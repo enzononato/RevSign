@@ -1,5 +1,6 @@
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
+import { foldTeamName } from '../../../revalle/unit-choice';
 import { foldName, matchesHrUnit } from './names';
 
 /**
@@ -323,13 +324,8 @@ export const decidePrimaryUnit = ({
   return { status: 'PRIMARY', organisationId: organisationIds[0] };
 };
 
-/** O mesmo nome de time de `getPrimaryUnitTeam` (`visibility/unit-team.ts`): sem acento, sem espaço nas pontas, minúsculo. */
-const normalizeTeamName = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
+/** O mesmo nome de time de `getPrimaryUnitTeam` (`visibility/unit-team.ts`) e da tela "Suas unidades". */
+const normalizeTeamName = foldTeamName;
 
 export type PersonUnitTeam = { teamId: number; organisationId: string; name: string };
 

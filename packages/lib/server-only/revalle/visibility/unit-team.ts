@@ -1,9 +1,7 @@
 import { prisma } from '@documenso/prisma';
 import { OrganisationType, RevalleInvoiceStatus } from '@prisma/client';
 
-import { getAllowedSignupDomains } from '../../../constants/auth';
 import { AppError } from '../../../errors/app-error';
-import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import {
   isLockedPersonalSpaceTeam,
@@ -13,8 +11,10 @@ import {
   planPersonalSpaceRedirect,
   UNIT_CHOICE_PATH,
 } from '../../../revalle/personal-space';
+import { foldTeamName } from '../../../revalle/unit-choice';
 import { mapDocumentIdToSecondaryId, mapTemplateIdToSecondaryId } from '../../../utils/envelope';
 import { buildTeamWhereQuery } from '../../../utils/teams';
+import { mustConfirmUnitChoice } from '../unit-choice/gate';
 
 /** Texto exato da recusa (e do aviso do diálogo de envio). */
 export const INVOICE_UNIT_TEAM_REQUIRED_MESSAGE =
@@ -90,13 +90,6 @@ export const assertTeamIsUnitForInvoice = async (teamId: number) => {
 export const isPersonalOrganisationTeam = async (teamId: number): Promise<boolean> =>
   (await prisma.team.count({ where: { id: teamId, organisation: { type: OrganisationType.PERSONAL } } })) > 0;
 
-const normalizeTeamName = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
-
 export type RevalleUnitTeam = { id: number; url: string };
 
 /**
@@ -129,8 +122,8 @@ export const getPrimaryUnitTeam = async (
       })
     ).filter((team) => !isCollaboratorContractTeamUrl(team.url));
 
-    const setor = choice.setor ? normalizeTeamName(choice.setor) : null;
-    const team = (setor && teams.find((item) => normalizeTeamName(item.name) === setor)) || teams[0];
+    const setor = choice.setor ? foldTeamName(choice.setor) : null;
+    const team = (setor && teams.find((item) => foldTeamName(item.name) === setor)) || teams[0];
 
     if (team) {
       return { id: team.id, url: team.url };
@@ -153,12 +146,10 @@ export const getPrimaryUnitTeamUrl = async (
  * a tela e o espaço pessoal.
  */
 export const getNoUnitTeamPath = async (userId: number): Promise<string> => {
-  const [user, choice] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
-    prisma.revalleUnitChoice.findUnique({ where: { userId }, select: { confirmedAt: true } }),
-  ]);
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
 
-  const mustChoose = isRevalleCompanyEmail(user?.email, getAllowedSignupDomains()) && !choice?.confirmedAt;
+  // A mesma regra do portão da tela (uma fonte só; ver `mustConfirmUnitChoice`).
+  const mustChoose = user !== null && (await mustConfirmUnitChoice({ userId, email: user.email }));
 
   return mustChoose ? UNIT_CHOICE_PATH : NO_UNIT_TEAM_PATH;
 };

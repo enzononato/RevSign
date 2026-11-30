@@ -3,13 +3,16 @@ import { useChildRouteFlags } from '@documenso/lib/client-only/hooks/use-child-r
 import { OrganisationProvider } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
+import { isUnitChoiceExemptPath, UNIT_CHOICE_PATH } from '@documenso/lib/revalle/unit-choice'; // REVALLE:
+import { mustConfirmUnitChoice } from '@documenso/lib/server-only/revalle/unit-choice/gate'; // REVALLE:
 import { findRevalleUnitTeams, getPrimaryUnitTeamUrl } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { getSiteSettings } from '@documenso/lib/server-only/site-settings/get-site-settings';
 import { SITE_SETTINGS_BANNER_ID } from '@documenso/lib/server-only/site-settings/schemas/banner';
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { Button } from '@documenso/ui/primitives/button';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Link, Outlet } from 'react-router';
+import { Link, Navigate, Outlet, useLocation } from 'react-router'; // REVALLE: Navigate, useLocation
 
 import { AppBanner } from '~/components/general/app-banner';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
@@ -44,7 +47,16 @@ export async function loader({ request }: Route.LoaderArgs) {
   const { user: sessionUser } = await getOptionalSession(request);
   const unitTeams = sessionUser ? await findRevalleUnitTeams(sessionUser.id).catch(() => []) : [];
   // REVALLE (v.27): o "Documentos" do menu e o envio abrem no time da unidade principal (ou no primeiro time de unidade).
-  const primaryUnitTeamUrl = sessionUser ? await getPrimaryUnitTeamUrl(sessionUser.id).catch(() => null) : null;
+  const primaryUnitTeamUrl = sessionUser
+    ? await getPrimaryUnitTeamUrl(sessionUser.id, { unitTeams }).catch(() => null)
+    : null;
+  // REVALLE (v.27): o portão da tela "Suas unidades" também no navegador. O middleware só roda quando há pedido ao
+  // servidor; ao abrir uma página sem loader (ex.: Notas fiscais), a navegação não pede nada. Lido uma vez por carga
+  // inteira (salvar a tela recarrega a página).
+  const unitChoiceGate = {
+    mustChoose: sessionUser ? await mustConfirmUnitChoice({ userId: sessionUser.id, email: sessionUser.email }) : false,
+    isAdmin: sessionUser ? isAdmin(sessionUser) : false,
+  };
 
   return {
     banner,
@@ -52,15 +64,18 @@ export async function loader({ request }: Route.LoaderArgs) {
     lastTeamUrl: readLastTeamCookie(request.headers.get('cookie')),
     unitTeamUrl: primaryUnitTeamUrl ?? unitTeams[0]?.url ?? null, // REVALLE:
     unitTeamIds: unitTeams.map((team) => team.id), // REVALLE:
+    unitChoiceGate, // REVALLE:
   };
 }
 
 export default function Layout({ loaderData, params, matches }: Route.ComponentProps) {
-  const { banner } = loaderData;
+  const { banner, unitChoiceGate } = loaderData; // REVALLE: unitChoiceGate
 
   const { user, organisations } = useSession();
 
   const { layoutMode } = useChildRouteFlags();
+
+  const { pathname } = useLocation(); // REVALLE:
 
   const teamUrl = params.teamUrl;
   const orgUrl = params.orgUrl;
@@ -88,6 +103,11 @@ export default function Layout({ loaderData, params, matches }: Route.ComponentP
 
   // Hide the header for editor routes.
   const hideHeader = isEditorRoute(matches); // REVALLE: the editor also hides the sidebar shell
+
+  // REVALLE (v.27): sem as unidades confirmadas, só a Caixa de entrada, a própria tela e (admin) o /admin.
+  if (unitChoiceGate.mustChoose && !isUnitChoiceExemptPath(pathname, { isAdmin: unitChoiceGate.isAdmin })) {
+    return <Navigate to={UNIT_CHOICE_PATH} replace />;
+  }
 
   if (orgNotFound || teamNotFound) {
     return (

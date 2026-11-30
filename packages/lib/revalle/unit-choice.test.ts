@@ -25,15 +25,23 @@ describe('isUnitChoiceExemptPath', () => {
 
 describe('findUnitsMissingSetor', () => {
   const units = [
-    { organisationId: 'jua', name: 'Juazeiro', teamNames: ['Recursos Humanos', 'Compras'], inTeam: false },
-    { organisationId: 'pet', name: 'Petrolina', teamNames: ['Compras'], inTeam: false },
-    { organisationId: 'bon', name: 'Bonfim', teamNames: ['Financeiro'], inTeam: true },
+    {
+      organisationId: 'jua',
+      name: 'Juazeiro',
+      teamNames: ['Recursos Humanos', 'Compras'],
+      inTeam: false,
+      isMember: false,
+    },
+    { organisationId: 'pet', name: 'Petrolina', teamNames: ['Compras'], inTeam: false, isMember: false },
+    { organisationId: 'bon', name: 'Bonfim', teamNames: ['Financeiro'], inTeam: true, isMember: true },
+    { organisationId: 'ser', name: 'Serrinha', teamNames: ['Vendas'], inTeam: false, isMember: true },
   ];
 
   it('acusa só as unidades marcadas sem o time do setor (sem acento nem maiúsculas)', () => {
     const missing = findUnitsMissingSetor({
       units,
       organisationIds: ['jua', 'pet'],
+      primaryOrganisationId: 'jua',
       setor: 'recursos  HUMANOS',
       noTeam: false,
     });
@@ -42,15 +50,44 @@ describe('findUnitsMissingSetor', () => {
   });
 
   it('quem já está num time da unidade não precisa do setor lá; "Meu setor não aparece" não acusa nada', () => {
-    expect(findUnitsMissingSetor({ units, organisationIds: ['bon'], setor: 'Compras', noTeam: false })).toEqual([]);
-    expect(findUnitsMissingSetor({ units, organisationIds: ['pet'], setor: null, noTeam: true })).toEqual([]);
+    expect(
+      findUnitsMissingSetor({
+        units,
+        organisationIds: ['bon'],
+        primaryOrganisationId: 'bon',
+        setor: 'Compras',
+        noTeam: false,
+      }),
+    ).toEqual([]);
+    expect(
+      findUnitsMissingSetor({
+        units,
+        organisationIds: ['pet'],
+        primaryOrganisationId: 'pet',
+        setor: null,
+        noTeam: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it('outra unidade em que a pessoa já é da organização sem time não trava; como principal, conta', () => {
+    const base = { units, organisationIds: ['jua', 'ser'], setor: 'Recursos Humanos', noTeam: false };
+
+    expect(findUnitsMissingSetor({ ...base, primaryOrganisationId: 'jua' })).toEqual([]);
+    expect(findUnitsMissingSetor({ ...base, primaryOrganisationId: 'ser' }).map((unit) => unit.organisationId)).toEqual(
+      ['ser'],
+    );
   });
 
   it('sem setor (e sem "Meu setor não aparece"), toda unidade nova falta', () => {
     expect(
-      findUnitsMissingSetor({ units, organisationIds: ['jua', 'bon'], setor: null, noTeam: false }).map(
-        (unit) => unit.organisationId,
-      ),
+      findUnitsMissingSetor({
+        units,
+        organisationIds: ['jua', 'bon'],
+        primaryOrganisationId: 'jua',
+        setor: null,
+        noTeam: false,
+      }).map((unit) => unit.organisationId),
     ).toEqual(['jua']);
   });
 });

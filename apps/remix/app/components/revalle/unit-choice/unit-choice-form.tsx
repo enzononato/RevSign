@@ -1,6 +1,7 @@
 import { AppError } from '@documenso/lib/errors/app-error';
 import {
   findUnitsMissingSetor,
+  foldTeamName,
   UNIT_CHOICE_LOCKED_CODE,
   UNIT_TEAM_NOT_FOUND_CODE,
   unitHasSetorTeam,
@@ -21,7 +22,7 @@ import {
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, InfoIcon } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AllUnitsToggle, UnitTile } from './unit-tile';
 
@@ -64,7 +65,6 @@ const HrPill = () => (
 const Warning = ({ children, testId }: { children: ReactNode; testId?: string }) => (
   <p
     className="mt-2 flex gap-2 rounded-lg bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-text leading-snug"
-    role="alert"
     data-testid={testId}
   >
     <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -99,8 +99,12 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   const [others, setOthers] = useState<Set<string>>(() => new Set(data.organisationIds));
   const [finance, setFinance] = useState<Set<string>>(() => new Set(data.coverageOrganisationIds));
   const [serverError, setServerError] = useState<string | null>(null);
+  // Salvo: o botão fica travado até a página trocar (a navegação inteira leva um instante).
+  const [isSaved, setIsSaved] = useState(false);
 
   const { mutateAsync: save, isPending } = trpc.revalle.unitChoice.save.useMutation();
+  const { mutate: recordAttempt } = trpc.revalle.unitChoice.recordAttempt.useMutation();
+  const reportedAttempts = useRef(new Set<string>());
 
   const unitsById = useMemo(() => new Map(data.units.map((unit) => [unit.organisationId, unit])), [data.units]);
   const isLockedUnit = (unit: Unit) => unit.isMember || unit.inTeam;
@@ -120,8 +124,42 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
     ]),
   ];
 
-  const missing = findUnitsMissingSetor({ units: data.units, organisationIds: selectedIds, setor, noTeam });
+  const missing = findUnitsMissingSetor({
+    units: data.units,
+    organisationIds: selectedIds,
+    primaryOrganisationId: primaryId,
+    setor,
+    noTeam,
+  });
   const missingIds = new Set(missing.map((unit) => unit.organisationId));
+  const missingKey = missing.map((unit) => unit.organisationId).join(',');
+
+  // O aviso que a tela mostra fica registrado para o TI ("Diferenças com o RH"): uma vez por unidade e setor nesta
+  // visita, depois de um instante parado (passar pelas opções do setor não registra cada uma). Erro aqui não atrapalha a
+  // tela.
+  useEffect(() => {
+    if (!setor || missingKey === '') {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      const fresh = missingKey
+        .split(',')
+        .filter((organisationId) => !reportedAttempts.current.has(`${organisationId}|${foldTeamName(setor)}`));
+
+      if (fresh.length === 0) {
+        return;
+      }
+
+      for (const organisationId of fresh) {
+        reportedAttempts.current.add(`${organisationId}|${foldTeamName(setor)}`);
+      }
+
+      recordAttempt({ setor, primaryOrganisationId: primaryId, organisationIds: fresh.slice(0, 20) });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [setor, missingKey, primaryId]);
 
   const warningFor = (unit: Unit) => {
     if (!setor || !missingIds.has(unit.organisationId)) {
@@ -171,7 +209,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   });
 
   const onSave = async () => {
-    if (!primaryId || blockReason) {
+    if (!primaryId || blockReason || isSaved) {
       return;
     }
 
@@ -188,6 +226,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
           : undefined,
       });
 
+      setIsSaved(true);
       toast({ title: t`Unidades salvas.` });
 
       // Navegação inteira: o menu e os times da sessão são lidos de novo, já com as unidades novas.
@@ -432,7 +471,8 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
       )}
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 border-border border-t bg-background px-4 py-4 md:static md:mx-0 md:flex-row md:items-center md:justify-between md:border-0 md:bg-transparent md:px-0 md:py-0">
-        <div className="min-w-0 text-[13.5px] leading-snug">
+        {/* Um aviso só para leitores de tela (os avisos das unidades são texto comum). */}
+        <div className="min-w-0 text-[13.5px] leading-snug" aria-live="polite">
           {blockReason ? (
             <p className="text-muted-foreground" data-testid="unit-choice-block-reason">
               {blockReason}
@@ -456,8 +496,8 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
         <Button
           type="button"
           className="w-full shrink-0 md:w-auto md:min-w-[160px]"
-          disabled={blockReason !== null}
-          loading={isPending}
+          disabled={blockReason !== null || isSaved}
+          loading={isPending || isSaved}
           onClick={() => void onSave()}
           data-testid="unit-choice-save"
         >

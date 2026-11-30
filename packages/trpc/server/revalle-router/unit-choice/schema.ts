@@ -46,5 +46,16 @@ export const ZUnitChoiceSaveResponseSchema = z.object({
   moved: z.number(),
 });
 
+/** A tela mostrou o aviso de setor sem time nestas unidades (o servidor refaz a conta). */
+export const ZUnitChoiceRecordAttemptRequestSchema = z.object({
+  setor: z.string().trim().min(1).max(120),
+  primaryOrganisationId: ZOrganisationIdSchema.nullable(),
+  organisationIds: z.array(ZOrganisationIdSchema).min(1).max(20),
+});
+
+export const ZUnitChoiceRecordAttemptResponseSchema = z.object({
+  recorded: z.number(),
+});
+
 export type TUnitChoiceGetResponse = z.infer<typeof ZUnitChoiceGetResponseSchema>;
 export type TUnitChoiceSaveRequest = z.infer<typeof ZUnitChoiceSaveRequestSchema>;

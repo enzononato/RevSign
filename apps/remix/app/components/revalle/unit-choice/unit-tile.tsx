@@ -64,7 +64,7 @@ export const UnitTile = ({
     </label>
 
     {warning && (
-      <p className="flex gap-2 px-3.5 pb-3 text-[13px] text-warning-text leading-snug" role="alert">
+      <p className="flex gap-2 px-3.5 pb-3 text-[13px] text-warning-text leading-snug">
         <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span>{warning}</span>
       </p>

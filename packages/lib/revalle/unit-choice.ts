@@ -67,6 +67,8 @@ export type UnitChoiceUnit = {
   teamNames: string[];
   /** A pessoa já está em algum time desta unidade: salvar não exige o setor nela (só soma). */
   inTeam: boolean;
+  /** A pessoa já é da organização da unidade (com ou sem time). */
+  isMember: boolean;
 };
 
 export const unitHasSetorTeam = (unit: Pick<UnitChoiceUnit, 'teamNames'>, setor: string | null): boolean => {
@@ -76,17 +78,21 @@ export const unitHasSetorTeam = (unit: Pick<UnitChoiceUnit, 'teamNames'>, setor:
 };
 
 /**
- * Unidades marcadas que não têm o time do setor, na ordem dada. Com "Meu setor não aparece" (`noTeam`), nenhuma. Quem
- * já está num time da unidade fica de fora da conta: lá a pessoa continua no que já tinha.
+ * Unidades marcadas que não têm o time do setor, na ordem dada. Com "Meu setor não aparece" (`noTeam`), nenhuma. Ficam
+ * de fora da conta as unidades em que a pessoa já está num time, e as outras unidades (não a principal) de que ela já é
+ * da organização sem time: salvar só soma, essas não podem ser desmarcadas, e lá a pessoa continua como está. A
+ * principal sempre conta, porque dá para trocá-la.
  */
 export const findUnitsMissingSetor = <U extends UnitChoiceUnit>({
   units,
   organisationIds,
+  primaryOrganisationId,
   setor,
   noTeam,
 }: {
   units: U[];
   organisationIds: string[];
+  primaryOrganisationId: string | null;
   setor: string | null;
   noTeam: boolean;
 }): U[] => {
@@ -96,7 +102,13 @@ export const findUnitsMissingSetor = <U extends UnitChoiceUnit>({
 
   const wanted = new Set(organisationIds);
 
-  return units.filter((unit) => wanted.has(unit.organisationId) && !unit.inTeam && !unitHasSetorTeam(unit, setor));
+  return units.filter(
+    (unit) =>
+      wanted.has(unit.organisationId) &&
+      !unit.inTeam &&
+      !(unit.isMember && unit.organisationId !== primaryOrganisationId) &&
+      !unitHasSetorTeam(unit, setor),
+  );
 };
 
 /** Setores da lista: os nomes de time que existem em pelo menos uma unidade, sem repetir (sem acento ou maiúsculas). */

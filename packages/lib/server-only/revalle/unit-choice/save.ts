@@ -17,6 +17,7 @@ import { revalleErrorCode } from '../error-code';
 import { joinUnitTeams } from '../units/members';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
 import { getPrimaryUnitTeamUrl } from '../visibility/unit-team';
+import { recordUnitTeamAttempts } from './attempts';
 import { loadUnitChoiceContext, type UnitChoiceContextUnit } from './form';
 
 /**
@@ -98,15 +99,17 @@ export const saveUnitChoice = async ({
     });
   }
 
-  const missing = findUnitsMissingSetor({ units: context.units, organisationIds, setor, noTeam: input.noTeam });
+  const missing = findUnitsMissingSetor({
+    units: context.units,
+    organisationIds,
+    primaryOrganisationId: input.primaryOrganisationId,
+    setor,
+    noTeam: input.noTeam,
+  });
 
   if (setor && missing.length > 0) {
-    // Registro para o TI ("Diferenças com o RH"): unidade e setor tentados, sem CPF, nome nem e-mail.
-    await prisma.revalleUnitTeamAttempt.createMany({
-      data: missing.map((unit) => ({ userId, organisationId: unit.organisationId, setor })),
-    });
-
-    console.info(`[revalle] Suas unidades: setor sem time em ${missing.length} unidade(s).`);
+    // Registro para o TI ("Diferenças com o RH"), com o mesmo dedupe e teto da tela.
+    await recordUnitTeamAttempts({ userId, setor, organisationIds: missing.map((unit) => unit.organisationId) });
 
     const message = unitTeamNotFoundMessage(setor, missing[0].name);
 
