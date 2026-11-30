@@ -13,6 +13,7 @@ export const ZOrganizeByHrPreviewResponseSchema = z.object({
   stayCount: z.number(),
   conflictCount: z.number(),
   systemStayCount: z.number(),
+  patrimonioAccountMissing: z.boolean(),
   leftPeople: z.array(
     z.object({
       userId: z.number(),
@@ -23,12 +24,7 @@ export const ZOrganizeByHrPreviewResponseSchema = z.object({
     }),
   ),
   leftPeopleCount: z.number(),
-  leftByReason: z.object({
-    NO_CPF_LINK: z.number(),
-    HR_UNIT_NOT_FOUND: z.number(),
-    SETOR_TEAM_NOT_FOUND: z.number(),
-    HR_UNAVAILABLE: z.number(),
-  }),
+  leftByReason: z.record(ZOrganizeLeftReasonSchema, z.number()),
 });
 
 export const ZOrganizeByHrRunResponseSchema = z.object({

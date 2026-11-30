@@ -165,12 +165,23 @@ export const countByOwner = (chains: EnvelopeChain[]): { userId: number; count: 
     .sort((a, b) => b.count - a.count || a.userId - b.userId);
 };
 
-/** Por que a pessoa ficou de fora do passo 1 (ou sem unidade principal). Só o código vai para log. */
+/**
+ * Por que a pessoa ficou de fora (ou por que documentos dela ficam no espaço pessoal). Toda pessoa com documento que
+ * fica tem um motivo. Só o código vai para log.
+ * - Passo 1: `NO_CPF_LINK`, `HR_UNIT_NOT_FOUND`, `SETOR_TEAM_NOT_FOUND`, `HR_UNAVAILABLE`.
+ * - `NO_TEAM_IN_PRIMARY`: tem unidade principal, mas não está em time de unidade nenhum.
+ * - `NO_PRIMARY_UNIT`: sem unidade principal e fora do passo 1 (e-mail de fora da empresa, escolha já gravada sem
+ *   unidade, o admin do sistema).
+ * - `VERSIONS_IN_DIFFERENT_TEAMS`: as versões de uma nota já estão em times de unidade diferentes (o TI resolve à mão).
+ */
 export const ORGANIZE_LEFT_REASONS = [
   'NO_CPF_LINK',
   'HR_UNIT_NOT_FOUND',
   'SETOR_TEAM_NOT_FOUND',
   'HR_UNAVAILABLE',
+  'NO_TEAM_IN_PRIMARY',
+  'NO_PRIMARY_UNIT',
+  'VERSIONS_IN_DIFFERENT_TEAMS',
 ] as const;
 
 export type OrganizeLeftReason = (typeof ORGANIZE_LEFT_REASONS)[number];
@@ -310,4 +321,76 @@ export const decidePrimaryUnit = ({
   }
 
   return { status: 'PRIMARY', organisationId: organisationIds[0] };
+};
+
+/** O mesmo nome de time de `getPrimaryUnitTeam` (`visibility/unit-team.ts`): sem acento, sem espaço nas pontas, minúsculo. */
+const normalizeTeamName = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+export type PersonUnitTeam = { teamId: number; organisationId: string; name: string };
+
+/**
+ * O destino dos documentos da pessoa: a mesma regra de `getPrimaryUnitTeam` (que `moveUserPersonalDocuments` usa), sem
+ * banco, para a prévia e o botão caírem no mesmo time. Na unidade principal, o time do setor escolhido (se a pessoa está
+ * nele), senão o de menor id dela lá; sem time lá, o primeiro time de unidade dela. `teams`: os times de unidade da pessoa
+ * (sem o "Contratos para colaboradores"). Sem unidade principal: null (o documento fica).
+ */
+export const pickPrimaryUnitTeam = ({
+  primaryOrganisationId,
+  setor,
+  teams,
+}: {
+  primaryOrganisationId: string | null;
+  setor: string | null;
+  teams: PersonUnitTeam[];
+}): number | null => {
+  if (!primaryOrganisationId) {
+    return null;
+  }
+
+  const byId = [...teams].sort((a, b) => a.teamId - b.teamId);
+  const inPrimary = byId.filter((team) => team.organisationId === primaryOrganisationId);
+  const key = setor ? normalizeTeamName(setor) : null;
+  const team = (key && inPrimary.find((item) => normalizeTeamName(item.name) === key)) || inPrimary[0] || byId[0];
+
+  return team?.teamId ?? null;
+};
+
+export type LeftPerson = { userId: number; reason: OrganizeLeftReason; count: number };
+
+/**
+ * Quem fica de fora e por quê, com quantos envelopes dele ficam no pessoal. Junta os motivos do passo 1 (`left`) com
+ * todo dono de envelope que fica: com unidade principal mas sem time (`targets` tem a pessoa, com null),
+ * `NO_TEAM_IN_PRIMARY`; sem unidade principal, `NO_PRIMARY_UNIT`; só com versões em times diferentes,
+ * `VERSIONS_IN_DIFFERENT_TEAMS`. Assim nenhum documento fica sem dono e motivo na prévia. Mais envelopes primeiro; no
+ * empate, a conta mais nova primeiro.
+ */
+export const explainLeftPeople = (
+  left: { userId: number; reason: OrganizeLeftReason }[],
+  plan: Pick<PersonalMovePlan, 'stays' | 'conflicts'>,
+  targets: ReadonlyMap<number, number | null>,
+): LeftPerson[] => {
+  const stays = new Map(countByOwner(plan.stays).map((owner) => [owner.userId, owner.count]));
+  const conflicts = new Map(countByOwner(plan.conflicts).map((owner) => [owner.userId, owner.count]));
+  const reasons = new Map(left.map((person) => [person.userId, person.reason]));
+
+  for (const userId of stays.keys()) {
+    if (!reasons.has(userId)) {
+      reasons.set(userId, targets.has(userId) ? 'NO_TEAM_IN_PRIMARY' : 'NO_PRIMARY_UNIT');
+    }
+  }
+
+  for (const userId of conflicts.keys()) {
+    if (!reasons.has(userId)) {
+      reasons.set(userId, 'VERSIONS_IN_DIFFERENT_TEAMS');
+    }
+  }
+
+  return [...reasons.entries()]
+    .map(([userId, reason]) => ({ userId, reason, count: (stays.get(userId) ?? 0) + (conflicts.get(userId) ?? 0) }))
+    .sort((a, b) => b.count - a.count || b.userId - a.userId);
 };

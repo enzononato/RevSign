@@ -42,6 +42,9 @@ export const OrganizeByHrButton = ({ className }: { className?: string }) => {
     HR_UNIT_NOT_FOUND: t`unidade do RH não existe`,
     SETOR_TEAM_NOT_FOUND: t`setor sem time`,
     HR_UNAVAILABLE: t`RH fora do ar`,
+    NO_TEAM_IN_PRIMARY: t`sem time na unidade principal`,
+    NO_PRIMARY_UNIT: t`sem unidade principal`,
+    VERSIONS_IN_DIFFERENT_TEAMS: t`versões em times diferentes`,
   };
 
   const placeCount = data?.placeCount ?? 0;
@@ -132,6 +135,12 @@ export const OrganizeByHrButton = ({ className }: { className?: string }) => {
                   </p>
                 )}
 
+                {data?.patrimonioAccountMissing && (
+                  <p className="font-semibold text-destructive">
+                    <Trans>A conta do Patrimônio não foi encontrada. Confira a configuração antes de organizar.</Trans>
+                  </p>
+                )}
+
                 {nothingToDo ? (
                   <p>
                     <Trans>Nada a organizar agora.</Trans>
@@ -161,8 +170,8 @@ export const OrganizeByHrButton = ({ className }: { className?: string }) => {
                 {stayCount > 0 && (
                   <p>
                     {t`${plural(stayCount, {
-                      one: '# documento fica no espaço pessoal porque quem enviou não tem unidade principal.',
-                      other: '# documentos ficam no espaço pessoal porque quem enviou não tem unidade principal.',
+                      one: '# documento fica no espaço pessoal (o motivo de cada pessoa está abaixo).',
+                      other: '# documentos ficam no espaço pessoal (o motivo de cada pessoa está abaixo).',
                     })}`}
                   </p>
                 )}

@@ -4,12 +4,14 @@ import {
   countByOwner,
   decidePlacement,
   decidePrimaryUnit,
+  explainLeftPeople,
   findSetorTeam,
   groupEnvelopeChains,
   linkedOutsideIds,
   matchUnitForHr,
   type PersonalEnvelopeRow,
   pickHrRecord,
+  pickPrimaryUnitTeam,
   planPersonalMoves,
   type UnitForMatch,
 } from './organize-by-hr-plan';
@@ -272,5 +274,64 @@ describe('decidePrimaryUnit', () => {
 
   it('sem unidade: nada a decidir', () => {
     expect(decidePrimaryUnit({ ...base, organisationIds: [] })).toBeNull();
+  });
+});
+
+describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
+  const teams = [
+    { teamId: 30, organisationId: 'org-jua', name: 'Recursos Humanos' },
+    { teamId: 10, organisationId: 'org-bon', name: 'Comercial' },
+    { teamId: 20, organisationId: 'org-jua', name: 'Administrativo' },
+  ];
+
+  it('o time do setor na unidade principal vence o de menor id', () => {
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: ' recursos HUMANOS', teams })).toBe(30);
+  });
+
+  it('sem o setor: o de menor id na unidade principal', () => {
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: null, teams })).toBe(20);
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: 'Logística', teams })).toBe(20);
+  });
+
+  it('sem time na unidade principal: o primeiro time de unidade da pessoa', () => {
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-pet', setor: null, teams })).toBe(10);
+  });
+
+  it('sem unidade principal, ou sem time de unidade nenhum: fica', () => {
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: null, setor: null, teams })).toBeNull();
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: 'X', teams: [] })).toBeNull();
+  });
+});
+
+describe('explainLeftPeople', () => {
+  it('todo dono de envelope que fica aparece com um motivo', () => {
+    const plan = {
+      stays: [
+        { envelopeIds: ['a'], ownerUserId: 1 },
+        { envelopeIds: ['b', 'c'], ownerUserId: 2 },
+        { envelopeIds: ['d'], ownerUserId: 3 },
+      ],
+      conflicts: [
+        { envelopeIds: ['e'], ownerUserId: 4 },
+        { envelopeIds: ['f'], ownerUserId: 1 },
+      ],
+    };
+
+    expect(
+      explainLeftPeople(
+        [
+          { userId: 1, reason: 'NO_CPF_LINK' },
+          { userId: 5, reason: 'SETOR_TEAM_NOT_FOUND' },
+        ],
+        plan,
+        new Map([[2, null]]),
+      ),
+    ).toEqual([
+      { userId: 2, reason: 'NO_TEAM_IN_PRIMARY', count: 2 },
+      { userId: 1, reason: 'NO_CPF_LINK', count: 2 },
+      { userId: 4, reason: 'VERSIONS_IN_DIFFERENT_TEAMS', count: 1 },
+      { userId: 3, reason: 'NO_PRIMARY_UNIT', count: 1 },
+      { userId: 5, reason: 'SETOR_TEAM_NOT_FOUND', count: 0 },
+    ]);
   });
 });
