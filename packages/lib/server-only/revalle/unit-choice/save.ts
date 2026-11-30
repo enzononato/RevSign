@@ -178,7 +178,7 @@ export const saveUnitChoice = async ({
           noTeam: input.noTeam,
           source: RevalleUnitChoiceSource.SELF,
           confirmedAt: new Date(),
-          updatedById: userId,
+          // updatedById fica com o TI: é o que tira a pessoa de "Revisar papel" na página Pessoas.
         },
       });
     },
