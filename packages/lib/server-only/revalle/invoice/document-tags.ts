@@ -2,7 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
 
 import { getTeamById } from '../../team/get-team';
-import { getRevalleOwnOnlyScope, revalleOwnOnlyPrismaWhere } from '../visibility/own-only';
+import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyAccessWhere } from '../visibility/own-only';
 
 export type InvoiceDocumentTags = {
   envelopeId: string;
@@ -30,16 +30,17 @@ export const findInvoiceDocumentTags = async ({
     return [];
   }
 
-  await getTeamById({ userId, teamId });
+  const team = await getTeamById({ userId, teamId });
 
-  // v.27: quem é só Membro do time vê só as notas de que é dono ou destinatário (Gerente e Administrador, todas).
-  const ownOnly = await getRevalleOwnOnlyScope(userId, teamId);
+  // v.27: quem é só Membro do time vê só as notas de que é dono ou destinatário (Gerente e Administrador, todas;
+  // Financeiro e Contabilidade, também as das unidades que cobrem).
+  const ownOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole });
 
   const rows = await prisma.revalleInvoiceClassification.findMany({
     where: {
       envelopeId: { in: envelopeIds },
       isInvoice: RevalleInvoiceStatus.YES,
-      envelope: { teamId, ...(ownOnly ? { AND: [revalleOwnOnlyPrismaWhere(ownOnly)] } : {}) },
+      envelope: { teamId, ...(ownOnly ? { AND: [revalleOwnOnlyAccessWhere(ownOnly)] } : {}) },
     },
     select: {
       envelopeId: true,

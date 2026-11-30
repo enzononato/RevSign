@@ -5,12 +5,20 @@
 //   - no B, U lista o documento do colega (e abre pela API);
 //   - o admin do sistema, mesmo só Membro do time A, vê tudo;
 //   - os modelos do time A continuam visíveis para U;
-//   - a marca `RevalleUserVisibility.ownOnly` da v.26 não decide mais nada.
+//   - a marca `RevalleUserVisibility.ownOnly` da v.26 não decide mais nada;
+//   - a busca do menu (vários times) traz o documento do colega no B (Gerente) e não o do A (Membro); o arquivo pela
+//     sessão do documento do colega no B abre;
+//   - R1: quem é do Financeiro, só Membro do A e com a unidade no escopo, abre pelo time a nota fiscal enviada do colega
+//     (estado da nota, bloco de conta, situação de envio, arquivo pela sessão, download pela API); o documento comum do
+//     colega segue 404; sem a unidade no escopo, a nota também dá 404.
 //
 // Montagem: o admin cria a organização e os dois times pelas rotas do upstream (`organisation.create`, `team.create`,
 // sem herdar membros); a marca de unidade (`RevalleUnit`) é gravada por SQL; as contas entram pelos times com o papel de
 // cada um pela rota do painel (`revalle.units.addMember`). Os tokens de API das contas comuns seguem o aceite da Fase 7
 // (promoção a ADMIN e a gerente só na criação do token).
+//
+// A nota fiscal é detectada pelo texto do PDF (DANFE) e enviada com conta e centro, como em units-visibility; a sugestão
+// de conta só chama o Gemini falso da stack (assertNoPaidGeminiCalls).
 //
 // Sessões: REVSIGN_ADMIN_* (admin). As contas do teste nascem pelo cadastro. Ver revalle/docs/testes.md.
 
@@ -20,15 +28,21 @@ import { after, before, test } from 'node:test';
 import './account-autologin.mjs';
 import {
   api,
+  assertNoPaidGeminiCalls,
   BASE_URL,
+  chooseInvoice,
   createConfirmedAccount,
   createEnvelope,
+  danfePdfFile,
   db,
+  ensureInvoiceAccounts,
   fetchIdempotent,
   retryCreateOnStaleSocket,
   signIn,
   trpcAs,
 } from './helpers.mjs';
+
+assertNoPaidGeminiCalls();
 
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
 
@@ -41,6 +55,8 @@ let adminCookie;
 let person;
 let colleague;
 let boss;
+let finance;
+let unitOrganisationId;
 const teams = {};
 const docs = {};
 
@@ -98,12 +114,13 @@ const tokenFor = async (account, teamId) => {
   }
 };
 
-const newEnvelope = async (label, { apiToken, recipientEmail, type = 'DOCUMENT' }) => {
+const newEnvelope = async (label, { apiToken, recipientEmail, type = 'DOCUMENT', pdf }) => {
   const created = await retryCreateOnStaleSocket(() =>
     createEnvelope({
       recipients: [{ email: recipientEmail ?? `papel-${label}-${RUN}@revalle.com.br` }],
       title: `[TESTE] papel ${label} ${RUN}`,
       type,
+      pdf,
       apiToken,
     }),
   );
@@ -130,6 +147,16 @@ const apiDownloadStatus = (apiToken, itemId) =>
     { headers: { Authorization: `Bearer ${apiToken}` } },
     (res) => res.status,
   );
+
+const sessionFileStatus = (cookie, { id, itemId }) =>
+  fetchIdempotent(
+    `${BASE_URL}/api/files/envelope/${id}/envelopeItem/${itemId}`,
+    { headers: { Cookie: cookie } },
+    (res) => res.status,
+  );
+
+const pageStatus = (cookie, pathname) =>
+  fetchIdempotent(`${BASE_URL}${pathname}`, { headers: { Cookie: cookie }, redirect: 'manual' }, (res) => res.status);
 
 const screenIds = async (cookie, teamId) => {
   const res = await trpcAs(
@@ -169,6 +196,8 @@ before(async () => {
 
   const organisationId = db(`select id from "Organisation" where name = '${name}' order by "createdAt" desc limit 1`);
 
+  unitOrganisationId = organisationId;
+
   db(`insert into "RevalleUnit" ("organisationId", "hrUnitName") values ('${organisationId}', 'TESTE PAPEL ${RUN}')`);
 
   teams.A = await createTeam(organisationId, 'A');
@@ -184,6 +213,7 @@ before(async () => {
   person = await account('pessoa');
   colleague = await account('colega');
   boss = await account('chefe');
+  finance = await account('financeiro');
 
   const addMember = (account, choices) =>
     ok(
@@ -203,18 +233,54 @@ before(async () => {
     { teamId: teams.B, role: 'MEMBER' },
   ]);
   await addMember(boss, [{ teamId: teams.A, role: 'MEMBER' }]);
+  await addMember(finance, [{ teamId: teams.A, role: 'MEMBER' }]);
+  await ok(trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', { userId: finance.id, member: true }));
+  await ok(
+    trpcAs(adminCookie, 'mutation', 'revalle.units.setScope', {
+      userId: finance.id,
+      organisationIds: [organisationId],
+    }),
+  );
 
   person.tokenA = await tokenFor(person, teams.A);
   person.tokenB = await tokenFor(person, teams.B);
   colleague.tokenA = await tokenFor(colleague, teams.A);
   colleague.tokenB = await tokenFor(colleague, teams.B);
   boss.tokenA = await tokenFor(boss, teams.A);
+  finance.tokenA = await tokenFor(finance, teams.A);
 
   docs.mineA = await newEnvelope('meu-a', { apiToken: person.tokenA });
   docs.colleagueA = await newEnvelope('colega-a', { apiToken: colleague.tokenA });
   docs.toMeA = await newEnvelope('para-mim-a', { apiToken: colleague.tokenA, recipientEmail: person.email });
   docs.colleagueB = await newEnvelope('colega-b', { apiToken: colleague.tokenB });
   docs.templateA = await newEnvelope('modelo-a', { apiToken: colleague.tokenA, type: 'TEMPLATE' });
+
+  // Nota fiscal do colega no A, já enviada (o rascunho comum é trabalho do dono e fica fora do perfil).
+  await ensureInvoiceAccounts(adminCookie);
+  docs.invoiceA = await newEnvelope('nf-a', { apiToken: colleague.tokenA, pdf: danfePdfFile(`papel nf ${RUN}`) });
+
+  const classified = await ok(
+    trpcAs(colleague.cookie, 'mutation', 'revalle.invoice.classify', { envelopeId: docs.invoiceA.id }),
+  );
+
+  assert.equal(classified?.isInvoice, 'YES', 'o PDF de teste não foi reconhecido como nota fiscal');
+
+  const chosen = await chooseInvoice({
+    cookie: colleague.cookie,
+    envelopeId: docs.invoiceA.id,
+    headers: { 'x-team-id': String(teams.A) },
+  });
+
+  assert.equal(chosen.status, 200, chosen.text);
+
+  const sent = await api(
+    'POST',
+    '/envelope/distribute',
+    { envelopeId: docs.invoiceA.id },
+    { apiToken: colleague.tokenA },
+  );
+
+  assert.equal(sent.status, 200, sent.text);
 });
 
 after(() => {
@@ -224,6 +290,11 @@ after(() => {
 
   if (boss?.id) {
     db(`update "User" set roles = array['USER']::"Role"[] where id = ${boss.id}`);
+  }
+
+  if (finance?.id) {
+    db(`delete from "RevalleUnitScope" where "userId" = ${finance.id}`);
+    db(`delete from "RevalleFinanceMember" where "userId" = ${finance.id}`);
   }
 });
 
@@ -291,3 +362,68 @@ sessionTest('a marca ownOnly da v.26 não decide mais nada', async () => {
     db(`delete from "RevalleUserVisibility" where "userId" = ${person.id}`);
   }
 });
+
+sessionTest('busca do menu e arquivo pela sessão: Gerente no B vê o do colega; Membro no A não', async () => {
+  const res = await trpcAs(person.cookie, 'query', 'document.search', { query: RUN });
+
+  assert.equal(res.status, 200, res.text);
+
+  const titles = data(res).map((row) => row.title);
+
+  assert.ok(titles.includes(`[TESTE] papel colega-b ${RUN}`), 'a busca não trouxe o documento do colega no B');
+  assert.ok(!titles.includes(`[TESTE] papel colega-a ${RUN}`), 'a busca trouxe o documento do colega no A');
+  assert.ok(titles.includes(`[TESTE] papel meu-a ${RUN}`), 'a busca não trouxe o próprio documento');
+
+  assert.equal(await sessionFileStatus(person.cookie, docs.colleagueB), 200, 'o Gerente não abriu o arquivo do colega');
+  assert.equal(await sessionFileStatus(person.cookie, docs.colleagueA), 403, 'o Membro abriu o arquivo do colega');
+});
+
+sessionTest(
+  'R1: Financeiro só Membro do A abre pelo time a nota da unidade que cobre, não o documento comum',
+  async () => {
+    const invoiceGet = () => trpcAs(finance.cookie, 'query', 'revalle.invoice.get', { envelopeId: docs.invoiceA.id });
+    const teamHeader = { 'x-team-id': String(teams.A) };
+    const envios = `/t/papel-a-${RUN}/documents/${docs.invoiceA.id}/envios`;
+
+    assert.equal((await invoiceGet()).status, 200, 'o Financeiro não leu o estado da nota');
+
+    const boxes = await trpcAs(
+      finance.cookie,
+      'query',
+      'revalle.invoice.annotationBox.find',
+      { envelopeId: docs.invoiceA.id },
+      teamHeader,
+    );
+
+    assert.equal(boxes.status, 200, boxes.text);
+    assert.equal(await pageStatus(finance.cookie, envios), 200, 'o Financeiro não viu a situação de envio');
+    assert.equal(
+      await sessionFileStatus(finance.cookie, docs.invoiceA),
+      200,
+      'o Financeiro não abriu o arquivo da nota',
+    );
+    assert.equal(await apiGetStatus(finance.tokenA, docs.invoiceA.id), 200, 'o Financeiro não abriu a nota pela API');
+    assert.equal(await apiDownloadStatus(finance.tokenA, docs.invoiceA.itemId), 200, 'o Financeiro não baixou a nota');
+
+    // Documento comum do colega: como qualquer Membro.
+    assert.equal(await apiGetStatus(finance.tokenA, docs.colleagueA.id), 404, 'o Financeiro abriu o documento comum');
+    assert.equal(await apiDownloadStatus(finance.tokenA, docs.colleagueA.itemId), 404);
+
+    // Sem a unidade no escopo, a nota também some.
+    await ok(trpcAs(adminCookie, 'mutation', 'revalle.units.setScope', { userId: finance.id, organisationIds: [] }));
+
+    try {
+      assert.equal((await invoiceGet()).status, 404, 'a nota abriu fora do escopo');
+      assert.equal(await apiGetStatus(finance.tokenA, docs.invoiceA.id), 404, 'a nota abriu pela API fora do escopo');
+      assert.equal(await apiDownloadStatus(finance.tokenA, docs.invoiceA.itemId), 404);
+      assert.equal(await sessionFileStatus(finance.cookie, docs.invoiceA), 403);
+    } finally {
+      await ok(
+        trpcAs(adminCookie, 'mutation', 'revalle.units.setScope', {
+          userId: finance.id,
+          organisationIds: [unitOrganisationId],
+        }),
+      );
+    }
+  },
+);

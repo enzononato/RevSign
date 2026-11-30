@@ -6,7 +6,7 @@ import type { Expression, ExpressionBuilder, SelectQueryBuilder, SqlBool } from 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
-import { getRevalleOwnOnlyScope, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 import { hasExpiredRecipient } from './query-helpers';
 
@@ -197,7 +197,7 @@ export const findEnvelopes = async ({
 
   // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): Membro só vê dono ou destinatário. Gerente,
   // Administrador do time e admin do sistema, não; modelos seguem só a regra do time.
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id);
+  const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole });
 
   if (revalleOwnOnly) {
     qb = qb.where((eb) => revalleOwnOnlyKyselyWhere(eb, revalleOwnOnly));

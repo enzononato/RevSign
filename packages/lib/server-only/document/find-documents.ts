@@ -17,7 +17,7 @@ import { match } from 'ts-pattern';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { hasExpiredRecipient } from '../envelope/query-helpers';
-import { getRevalleOwnOnlyScope, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
 export type PeriodSelectorValue = '' | '7d' | '14d' | '30d';
@@ -138,7 +138,7 @@ export const findDocuments = async ({
 
   // REVALLE: ver só o que enviou ou recebeu, pelo papel no time (v.27). Sem time (pessoal), a lista já é só dono ou
   // destinatário.
-  const revalleOwnOnly = team ? await getRevalleOwnOnlyScope(userId, team.id) : null;
+  const revalleOwnOnly = team ? await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole }) : null;
 
   const orderByColumn = orderBy?.column ?? 'createdAt';
   const orderByDirection = orderBy?.direction ?? 'desc';

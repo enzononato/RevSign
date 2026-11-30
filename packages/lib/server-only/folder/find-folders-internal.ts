@@ -3,7 +3,7 @@ import { EnvelopeType } from '@prisma/client';
 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { TFolderType } from '../../types/folder-type';
-import { getRevalleOwnOnlyScope, revalleOwnOnlyPrismaWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyPrismaWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
 export interface FindFoldersInternalOptions {
@@ -15,7 +15,7 @@ export interface FindFoldersInternalOptions {
 
 export const findFoldersInternal = async ({ userId, teamId, parentId, type }: FindFoldersInternalOptions) => {
   const team = await getTeamById({ userId, teamId });
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
+  const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole }); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
 
   const visibilityFilters = {
     visibility: {

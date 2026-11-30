@@ -5,7 +5,7 @@ import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
-import { getRevalleOwnOnlyScope, revalleOwnOnlyPrismaWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyAccessWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
 export type GetEnvelopeByIdOptions = {
@@ -164,12 +164,13 @@ export const getEnvelopeWhereInput = async ({ id, userId, teamId, type }: GetEnv
 
   // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): para quem é só Membro deste time, os acessos
   // pelo time passam a exigir dono ou destinatário (o 1º ramo, dono, já é isso). Gerente e Administrador do time e o
-  // admin do sistema não são limitados; modelos seguem só a regra do time.
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id);
+  // admin do sistema não são limitados; modelos seguem só a regra do time. Financeiro e Contabilidade continuam abrindo
+  // as notas fiscais das unidades que cobrem (R1).
+  const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole });
 
   if (revalleOwnOnly) {
     for (let index = 1; index < envelopeOrInput.length; index++) {
-      envelopeOrInput[index] = { AND: [envelopeOrInput[index], revalleOwnOnlyPrismaWhere(revalleOwnOnly)] };
+      envelopeOrInput[index] = { AND: [envelopeOrInput[index], revalleOwnOnlyAccessWhere(revalleOwnOnly)] };
     }
   }
 
