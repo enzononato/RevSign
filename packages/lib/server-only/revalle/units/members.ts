@@ -356,3 +356,94 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
     members: memberRows,
   };
 };
+
+/**
+ * REVALLE (v.27): põe a pessoa na unidade e nos times SÓ SOMANDO. Entra na organização como MEMBRO (sem o e-mail de
+ * "entrou na organização") e, em cada time em que ainda não está, como membro do time. Nunca tira de time nenhum nem
+ * muda o papel de quem já está no time (o Gerente continua Gerente). Usado por "Organizar pelo RH", que também organiza
+ * as contas desativadas (`allowDisabled`), e serve à tela "Suas unidades" (salvar só soma).
+ */
+export const joinUnitTeams = async ({
+  organisationId,
+  userId,
+  teamIds,
+  allowDisabled = false,
+}: {
+  organisationId: string;
+  userId: number;
+  teamIds: number[];
+  allowDisabled?: boolean;
+}) => {
+  await getUnitOrThrow(organisationId);
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, disabled: true } });
+
+  if (!user) {
+    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Usuário não encontrado.' });
+  }
+
+  if (user.disabled && !allowDisabled) {
+    throw new AppError('REVALLE_USER_DISABLED', { message: 'Conta desativada.', statusCode: 400 });
+  }
+
+  const roleGroups = await loadTeamRoleGroups(organisationId);
+
+  for (const teamId of teamIds) {
+    if (!roleGroups.get(teamId)?.get(TeamMemberRole.MEMBER)) {
+      throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Time fora da unidade.' });
+    }
+  }
+
+  const existing = await prisma.organisationMember.findUnique({
+    where: { userId_organisationId: { userId, organisationId } },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    const groups = await prisma.organisationGroup.findMany({ where: { organisationId } });
+
+    try {
+      await addUserToOrganisation({
+        userId,
+        organisationId,
+        organisationGroups: groups,
+        organisationMemberRole: OrganisationMemberRole.MEMBER,
+        bypassEmail: true,
+      });
+    } catch (error) {
+      // Duas chamadas ao mesmo tempo: a outra já pôs a pessoa na unidade.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
+        throw error;
+      }
+    }
+  }
+
+  const member = await getMemberOrThrow(organisationId, userId);
+  const allTeamGroupIds = [...roleGroups.values()].flatMap((groups) => [...groups.values()]);
+
+  const current = await prisma.organisationGroupMember.findMany({
+    where: { organisationMemberId: member.id, groupId: { in: allTeamGroupIds } },
+    select: { groupId: true },
+  });
+  const currentIds = new Set(current.map((row) => row.groupId));
+
+  // Time em que a pessoa já está (com qualquer papel) fica como está.
+  const toAdd = teamIds.flatMap((teamId) => {
+    const groups = roleGroups.get(teamId);
+    const alreadyIn = [...(groups?.values() ?? [])].some((groupId) => currentIds.has(groupId));
+    const memberGroupId = groups?.get(TeamMemberRole.MEMBER);
+
+    return alreadyIn || !memberGroupId ? [] : [memberGroupId];
+  });
+
+  if (toAdd.length > 0) {
+    await prisma.organisationGroupMember.createMany({
+      data: [...new Set(toAdd)].map((groupId) => ({
+        id: generateDatabaseId('group_member'),
+        organisationMemberId: member.id,
+        groupId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+};

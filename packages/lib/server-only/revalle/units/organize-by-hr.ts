@@ -1,0 +1,806 @@
+import { prisma } from '@documenso/prisma';
+import { OrganisationType, type Prisma, RevalleUnitChoiceSource } from '@prisma/client';
+
+import { getAllowedSignupDomains } from '../../../constants/auth';
+import { AppError } from '../../../errors/app-error';
+import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
+import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import { normalizeCpf } from '../../../revalle/cpf';
+import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
+import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { env } from '../../../utils/env';
+import { buildTeamWhereQuery } from '../../../utils/teams';
+import { getColaboradoresRepository } from '../colaboradores/repository';
+import { revalleErrorCode } from '../error-code';
+import { joinUnitTeams } from './members';
+import {
+  countByOwner,
+  decidePlacement,
+  decidePrimaryUnit,
+  type EnvelopeChain,
+  groupEnvelopeChains,
+  type HrUnitRecord,
+  linkedOutsideIds,
+  matchUnitForHr,
+  type OrganizeLeftReason,
+  type PersonalEnvelopeRow,
+  type PersonalMovePlan,
+  pickHrRecord,
+  planPersonalMoves,
+  type UnitForMatch,
+} from './organize-by-hr-plan';
+
+/**
+ * REVALLE (v.27, Task 4): "Organizar pelo RH" (página Pessoas). Generaliza o "Levar as notas antigas" da v.26.
+ *
+ * - Passo 1: conta de e-mail da empresa, com CPF vinculado e ainda sem unidade (também a desativada) entra como Membro
+ *   no time do setor da unidade do RH; a unidade principal (`RevalleUnitChoice`, origem HR_SYNC, sem confirmação) é
+ *   essa. Com o RH fora do ar, o passo 1 inteiro fica para depois (só o código do erro no log).
+ * - Quem já está em unidades e ainda não tem escolha ganha a unidade principal (a do RH, se estiver entre elas; senão,
+ *   a do time de menor id), só se ainda não tiver linha.
+ * - Passo 2: de toda conta com unidade principal, TODOS os documentos e modelos do espaço pessoal vão para o primeiro
+ *   time dela na unidade principal, com as versões juntas, sem pasta e com um evento no histórico (fora do PDF).
+ *
+ * Nada de nome, e-mail ou CPF em log: só contagens e códigos.
+ */
+
+/** Quantas pessoas que ficam a prévia lista (o resto vira "e mais N"). */
+export const ORGANIZE_LEFT_PEOPLE_LIMIT = 20;
+
+/**
+ * O time "Contratos para colaboradores" (v.22) fica na organização pessoal do admin e nunca sai de lá (o mesmo critério
+ * de `isCollaboratorContractTeamUrl`; o prefixo inteiro é reservado, então não pega time de ninguém).
+ */
+const COLLABORATOR_CONTRACT_TEAM_URL_PREFIX = 'contratos-colab-';
+
+/**
+ * Contas de uso do sistema, cujo espaço pessoal guarda documentos de propósito: a conta de serviço do Patrimônio
+ * (`NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL`, a mesma de `getPatrimonioSender`, aqui sem log quando falta). Nunca
+ * entram em unidade pelo RH, e nada sai do espaço pessoal delas.
+ */
+type SystemAccounts = { patrimonioUserId: number | null };
+
+const loadSystemAccounts = async (): Promise<SystemAccounts> => {
+  const email = env('NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL')?.trim();
+
+  if (!email) {
+    return { patrimonioUserId: null };
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select: { id: true },
+  });
+
+  return { patrimonioUserId: user?.id ?? null };
+};
+
+const isSystemAccount = (system: SystemAccounts, userId: number) => system.patrimonioUserId === userId;
+
+const personalSpaceTeamWhere = {
+  organisation: { type: OrganisationType.PERSONAL, revalleUnit: { is: null } },
+} satisfies Prisma.TeamWhereInput;
+
+/**
+ * Envelope do espaço pessoal: documento ou modelo (qualquer situação, também o excluído pelo remetente: levar só parte
+ * de uma cadeia separaria as versões) num time de organização pessoal que não é unidade, fora os de uso do sistema. O
+ * que foi apagado de vez já não existe.
+ */
+const personalEnvelopeWhere = (system: SystemAccounts): Prisma.EnvelopeWhereInput => ({
+  team: {
+    organisation: {
+      ...personalSpaceTeamWhere.organisation,
+      ...(system.patrimonioUserId !== null ? { NOT: { ownerUserId: system.patrimonioUserId } } : {}),
+    },
+    NOT: { url: { startsWith: COLLABORATOR_CONTRACT_TEAM_URL_PREFIX } },
+  },
+});
+
+/** Envelopes do espaço pessoal que ficam por serem de uso do sistema (contrato para colaboradores e Patrimônio). */
+const countSystemEnvelopes = async (system: SystemAccounts): Promise<number> =>
+  await prisma.envelope.count({
+    where: {
+      team: personalSpaceTeamWhere,
+      OR: [
+        { team: { url: { startsWith: COLLABORATOR_CONTRACT_TEAM_URL_PREFIX } } },
+        ...(system.patrimonioUserId !== null
+          ? [{ team: { organisation: { ownerUserId: system.patrimonioUserId } } }]
+          : []),
+      ],
+    },
+  });
+
+type UnitState = {
+  units: UnitForMatch[];
+  /** Unidades (organizações) de cada pessoa, na ordem do time de menor id; as sem time no fim. */
+  unitOrgsByUser: Map<number, string[]>;
+  /** Times de unidade de cada pessoa, em ordem de id (sem o time "Contratos para colaboradores"). */
+  unitTeamsByUser: Map<number, { teamId: number; organisationId: string }[]>;
+};
+
+const loadUnitState = async (): Promise<UnitState> => {
+  const rows = await prisma.revalleUnit.findMany({
+    select: {
+      organisationId: true,
+      hrUnitName: true,
+      organisation: {
+        select: {
+          members: { select: { userId: true } },
+          teams: {
+            select: {
+              id: true,
+              name: true,
+              url: true,
+              teamGroups: {
+                select: {
+                  organisationGroup: {
+                    select: {
+                      organisationGroupMembers: { select: { organisationMember: { select: { userId: true } } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const unitTeamsByUser = new Map<number, { teamId: number; organisationId: string }[]>();
+  const memberOrgsByUser = new Map<number, Set<string>>();
+
+  for (const unit of rows) {
+    for (const member of unit.organisation.members) {
+      memberOrgsByUser.set(member.userId, (memberOrgsByUser.get(member.userId) ?? new Set()).add(unit.organisationId));
+    }
+
+    for (const team of unit.organisation.teams) {
+      if (isCollaboratorContractTeamUrl(team.url)) {
+        continue;
+      }
+
+      const userIds = new Set(
+        team.teamGroups.flatMap((group) =>
+          group.organisationGroup.organisationGroupMembers.map((row) => row.organisationMember.userId),
+        ),
+      );
+
+      for (const userId of userIds) {
+        const list = unitTeamsByUser.get(userId) ?? [];
+
+        list.push({ teamId: team.id, organisationId: unit.organisationId });
+        unitTeamsByUser.set(userId, list);
+      }
+    }
+  }
+
+  const unitOrgsByUser = new Map<number, string[]>();
+
+  for (const [userId, orgs] of memberOrgsByUser) {
+    const teams = (unitTeamsByUser.get(userId) ?? []).sort((a, b) => a.teamId - b.teamId);
+    const ordered = [...new Set(teams.map((team) => team.organisationId))].filter((id) => orgs.has(id));
+    const withoutTeam = [...orgs].filter((id) => !ordered.includes(id)).sort();
+
+    unitOrgsByUser.set(userId, [...ordered, ...withoutTeam]);
+  }
+
+  return {
+    units: rows.map((unit) => ({
+      organisationId: unit.organisationId,
+      hrUnitName: unit.hrUnitName,
+      teams: unit.organisation.teams.map((team) => ({ id: team.id, name: team.name, url: team.url })),
+    })),
+    unitOrgsByUser,
+    unitTeamsByUser,
+  };
+};
+
+/** O primeiro time (menor id) da pessoa na unidade, ou null quando ela não está em time nenhum de lá. */
+const firstTeamIn = (state: UnitState, userId: number, organisationId: string): number | null =>
+  (state.unitTeamsByUser.get(userId) ?? []).find((team) => team.organisationId === organisationId)?.teamId ?? null;
+
+/** O destino do passo 2 de cada pessoa com unidade principal: o primeiro time dela nessa unidade. */
+const loadTargetTeams = async (state: UnitState, userId?: number): Promise<Map<number, number | null>> => {
+  const choices = await prisma.revalleUnitChoice.findMany({
+    where: { userId, primaryOrganisationId: { not: null } },
+    select: { userId: true, primaryOrganisationId: true },
+  });
+
+  return new Map(
+    choices.map((choice) => [
+      choice.userId,
+      choice.primaryOrganisationId ? firstTeamIn(state, choice.userId, choice.primaryOrganisationId) : null,
+    ]),
+  );
+};
+
+const HR_CHUNK = 500;
+
+/** Linhas do RH por CPF (só leitura). Base não configurada ou fora do ar: null (só o código do erro no log). */
+const loadHrByCpf = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> | null> => {
+  const byCpf = new Map<string, HrUnitRecord[]>();
+
+  if (cpfs.length === 0) {
+    return byCpf;
+  }
+
+  try {
+    const repository = getColaboradoresRepository();
+
+    if (!repository) {
+      console.error('[revalle] Organizar pelo RH: base do RH não configurada (HR_UNAVAILABLE).');
+
+      return null;
+    }
+
+    for (let index = 0; index < cpfs.length; index += HR_CHUNK) {
+      const rows = await repository.findManyByCpf(cpfs.slice(index, index + HR_CHUNK));
+
+      for (const row of rows) {
+        const list = byCpf.get(row.cpf) ?? [];
+
+        list.push({ unidade: row.unidade, setor: row.setor, situacao: row.situacao });
+        byCpf.set(row.cpf, list);
+      }
+    }
+
+    return byCpf;
+  } catch (error) {
+    console.error(`[revalle] Organizar pelo RH: base do RH indisponível (${revalleErrorCode(error)}).`);
+
+    return null;
+  }
+};
+
+type OrganizeDecisions = {
+  hrAvailable: boolean;
+  placements: { userId: number; organisationId: string; teamId: number; setor: string }[];
+  primaries: { userId: number; organisationId: string }[];
+  left: { userId: number; reason: OrganizeLeftReason }[];
+};
+
+const decideOrganize = async (state: UnitState, system: SystemAccounts): Promise<OrganizeDecisions> => {
+  const domains = getAllowedSignupDomains();
+  const [users, choices, links] = await Promise.all([
+    prisma.user.findMany({ select: { id: true, email: true } }),
+    prisma.revalleUnitChoice.findMany({ select: { userId: true, source: true } }),
+    prisma.revalleEmailLink.findMany({ select: { email: true, cpf: true } }),
+  ]);
+
+  const sourceByUser = new Map(choices.map((choice) => [choice.userId, choice.source]));
+  const cpfByEmail = new Map(links.map((link) => [link.email.trim().toLowerCase(), normalizeCpf(link.cpf)]));
+
+  // Passo 1: sem unidade, e-mail da empresa, e sem escolha da pessoa nem do TI (a do RH pode ser refeita). A conta de
+  // uso do sistema (Patrimônio) nunca entra em unidade nem ganha unidade principal.
+  const toPlace = users.filter(
+    (user) =>
+      !isSystemAccount(system, user.id) &&
+      !state.unitOrgsByUser.has(user.id) &&
+      isRevalleCompanyEmail(user.email, domains) &&
+      (sourceByUser.get(user.id) ?? RevalleUnitChoiceSource.HR_SYNC) === RevalleUnitChoiceSource.HR_SYNC,
+  );
+  // Já em unidades, sem linha ainda: só a unidade principal.
+  const toPrimary = users.filter(
+    (user) => !isSystemAccount(system, user.id) && state.unitOrgsByUser.has(user.id) && !sourceByUser.has(user.id),
+  );
+
+  const cpfOf = (email: string) => cpfByEmail.get(email.trim().toLowerCase()) ?? null;
+  const neededCpfs = [
+    ...new Set(
+      [...toPlace, ...toPrimary.filter((user) => (state.unitOrgsByUser.get(user.id)?.length ?? 0) > 1)]
+        .map((user) => cpfOf(user.email))
+        .filter((cpf): cpf is string => cpf !== null),
+    ),
+  ];
+
+  const hr = await loadHrByCpf(neededCpfs);
+  const hrAvailable = hr !== null;
+  const recordsOf = (cpf: string | null) => (cpf && hr ? (hr.get(cpf) ?? []) : []);
+
+  const decisions: OrganizeDecisions = { hrAvailable, placements: [], primaries: [], left: [] };
+
+  for (const user of toPlace) {
+    const cpf = cpfOf(user.email);
+    const decision = decidePlacement({
+      hasCpfLink: cpf !== null,
+      hrAvailable,
+      records: recordsOf(cpf),
+      units: state.units,
+    });
+
+    if (decision.status === 'PLACE') {
+      decisions.placements.push({ userId: user.id, ...decision });
+    } else {
+      decisions.left.push({ userId: user.id, reason: decision.reason });
+    }
+  }
+
+  for (const user of toPrimary) {
+    const cpf = cpfOf(user.email);
+    const record = pickHrRecord(recordsOf(cpf));
+    const hrUnit = record?.unidade ? matchUnitForHr(record.unidade, state.units) : null;
+    const decision = decidePrimaryUnit({
+      organisationIds: state.unitOrgsByUser.get(user.id) ?? [],
+      hasCpfLink: cpf !== null,
+      hrAvailable,
+      hrOrganisationId: hrUnit?.organisationId ?? null,
+    });
+
+    if (decision?.status === 'PRIMARY') {
+      decisions.primaries.push({ userId: user.id, organisationId: decision.organisationId });
+    } else if (decision?.status === 'LEFT') {
+      decisions.left.push({ userId: user.id, reason: decision.reason });
+    }
+  }
+
+  return decisions;
+};
+
+const loadPersonalRows = async (system: SystemAccounts, userId?: number): Promise<PersonalEnvelopeRow[]> => {
+  const envelopes = await prisma.envelope.findMany({
+    where: { ...personalEnvelopeWhere(system), userId },
+    select: {
+      id: true,
+      userId: true,
+      createdAt: true,
+      revalleInvoice: { select: { previousEnvelopeId: true, supersededByEnvelopeId: true } },
+    },
+  });
+
+  return envelopes.map((envelope) => ({
+    id: envelope.id,
+    userId: envelope.userId,
+    createdAt: envelope.createdAt,
+    previousEnvelopeId: envelope.revalleInvoice?.previousEnvelopeId ?? null,
+    supersededByEnvelopeId: envelope.revalleInvoice?.supersededByEnvelopeId ?? null,
+  }));
+};
+
+const buildMovePlan = async (
+  rows: PersonalEnvelopeRow[],
+  targetTeamByUser: ReadonlyMap<number, number | null>,
+): Promise<PersonalMovePlan> => {
+  // Versão ligada que já não está na lista (ex.: levada antes): se está num time de unidade, a cadeia vai para lá.
+  const outsideIds = [...new Set(groupEnvelopeChains(rows).flatMap((chain) => linkedOutsideIds(chain)))];
+  const linked = outsideIds.length
+    ? await prisma.envelope.findMany({
+        where: { id: { in: outsideIds } },
+        select: { id: true, teamId: true, team: { select: { organisation: { select: { revalleUnit: true } } } } },
+      })
+    : [];
+  const linkedUnitTeamById = new Map(
+    linked.map((envelope) => [envelope.id, envelope.team.organisation.revalleUnit ? envelope.teamId : null]),
+  );
+
+  return planPersonalMoves(rows, targetTeamByUser, linkedUnitTeamById);
+};
+
+const countEnvelopes = (chains: EnvelopeChain[]) =>
+  chains.reduce((total, chain) => total + chain.envelopeIds.length, 0);
+
+type Actor = { id: number; name: string | null; email: string };
+
+const loadActor = async (actorId: number): Promise<Actor> =>
+  await prisma.user.findUniqueOrThrow({ where: { id: actorId }, select: { id: true, name: true, email: true } });
+
+/**
+ * Cada cadeia numa transação própria: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por
+ * envelope. Só o que ainda está no pessoal no momento da gravação é levado (rodar de novo, ou duas abas ao mesmo tempo,
+ * não move nada duas vezes). Uma cadeia que falha não para as outras.
+ */
+const executeMoves = async (
+  system: SystemAccounts,
+  moves: PersonalMovePlan['moves'],
+  actor: Actor,
+  requestMetadata: ApiRequestMetadata | undefined,
+): Promise<{ moved: number; failed: number; failureCodes: Map<string, number> }> => {
+  const result = { moved: 0, failed: 0, failureCodes: new Map<string, number>() };
+
+  for (const chain of moves) {
+    try {
+      result.moved += await prisma.$transaction(async (tx) => {
+        const toTeam = await tx.team.findUniqueOrThrow({
+          where: { id: chain.toTeamId },
+          select: { id: true, name: true, organisation: { select: { name: true, revalleUnit: true } } },
+        });
+
+        if (!toTeam.organisation.revalleUnit) {
+          throw new AppError('REVALLE_MOVE_TARGET_NOT_UNIT');
+        }
+
+        const envelopes = await tx.envelope.findMany({
+          where: { id: { in: chain.envelopeIds }, ...personalEnvelopeWhere(system) },
+          select: { id: true, team: { select: { id: true, name: true } } },
+        });
+
+        if (envelopes.length === 0) {
+          return 0;
+        }
+
+        const { count } = await tx.envelope.updateMany({
+          where: { id: { in: envelopes.map((envelope) => envelope.id) }, ...personalEnvelopeWhere(system) },
+          data: { teamId: toTeam.id, folderId: null },
+        });
+
+        // Outra chamada ao mesmo tempo já levou a cadeia: nada a registrar. Só parte dela: desfaz (rodar de novo resolve).
+        if (count === 0) {
+          return 0;
+        }
+
+        if (count !== envelopes.length) {
+          throw new AppError('REVALLE_MOVE_RACE');
+        }
+
+        await tx.documentAuditLog.createMany({
+          data: envelopes.map((envelope) =>
+            createDocumentAuditLogData({
+              type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT,
+              envelopeId: envelope.id,
+              data: {
+                fromTeamId: envelope.team.id,
+                fromTeamName: envelope.team.name,
+                toTeamId: toTeam.id,
+                toTeamName: toTeam.name,
+                toUnitName: toTeam.organisation.name,
+                movedByUserId: actor.id,
+              },
+              user: actor,
+              metadata: requestMetadata,
+            }),
+          ),
+        });
+
+        return envelopes.length;
+      });
+    } catch (error) {
+      result.failed += chain.envelopeIds.length;
+
+      const code = revalleErrorCode(error);
+
+      result.failureCodes.set(code, (result.failureCodes.get(code) ?? 0) + 1);
+    }
+  }
+
+  return result;
+};
+
+const formatCodes = (codes: Map<string, number>) =>
+  [...codes.entries()].map(([code, count]) => `${code}:${count}`).join(',');
+
+/**
+ * Leva os documentos e modelos do espaço pessoal da pessoa para o primeiro time dela na unidade principal. Sem unidade
+ * principal, ou sem time nela, e para a conta de uso do sistema (Patrimônio): não faz nada. O time "Contratos para
+ * colaboradores" nunca sai do lugar. Idempotente e seguro com duas chamadas ao mesmo tempo (cada cadeia só sai
+ * do pessoal uma vez). `actorId`: quem fez a ação (a própria pessoa ao salvar a tela, ou o TI), vai para o histórico.
+ */
+export const moveUserPersonalDocuments = async ({
+  userId,
+  actorId,
+  requestMetadata,
+}: {
+  userId: number;
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<{ moved: number; failed: number }> => {
+  const choice = await prisma.revalleUnitChoice.findUnique({
+    where: { userId },
+    select: { primaryOrganisationId: true },
+  });
+
+  if (!choice?.primaryOrganisationId) {
+    return { moved: 0, failed: 0 };
+  }
+
+  const teams = await prisma.team.findMany({
+    where: { ...buildTeamWhereQuery({ teamId: undefined, userId }), organisationId: choice.primaryOrganisationId },
+    orderBy: { id: 'asc' },
+    select: { id: true, url: true },
+  });
+  const toTeamId = teams.find((team) => !isCollaboratorContractTeamUrl(team.url))?.id ?? null;
+
+  if (toTeamId === null) {
+    return { moved: 0, failed: 0 };
+  }
+
+  const system = await loadSystemAccounts();
+
+  if (isSystemAccount(system, userId)) {
+    return { moved: 0, failed: 0 };
+  }
+
+  const rows = await loadPersonalRows(system, userId);
+
+  if (rows.length === 0) {
+    return { moved: 0, failed: 0 };
+  }
+
+  const plan = await buildMovePlan(rows, new Map([[userId, toTeamId]]));
+  const { moved, failed, failureCodes } = await executeMoves(
+    system,
+    plan.moves,
+    await loadActor(actorId),
+    requestMetadata,
+  );
+  const codes = formatCodes(failureCodes);
+
+  console.info(
+    `[revalle] Espaço pessoal de uma conta: ${moved} levados, ${failed} com falha${codes ? ` (${codes})` : ''}.`,
+  );
+
+  return { moved, failed };
+};
+
+export type OrganizeByHrPreview = {
+  /** false: a base do RH não respondeu; ninguém entra em unidade agora (os documentos de quem já tem vão). */
+  hrAvailable: boolean;
+  /** Pessoas que entram numa unidade pelo RH (passo 1). */
+  placeCount: number;
+  /** Pessoas já em unidades que ganham a unidade principal. */
+  primaryCount: number;
+  /** Documentos e modelos (envelopes; cada versão conta) que vão para a unidade. */
+  moveCount: number;
+  /** Pessoas donas desses envelopes. */
+  movePeopleCount: number;
+  /** Envelopes que ficam no pessoal: o dono não tem unidade principal (ou não tem time nela). */
+  stayCount: number;
+  /** Envelopes que ficam porque as versões deles já estão em times de unidade diferentes (o TI resolve à mão). */
+  conflictCount: number;
+  /** Envelopes que ficam por serem de uso do sistema ("Contratos para colaboradores" e Patrimônio). Sem nomes. */
+  systemStayCount: number;
+  /** Quem fica de fora e por quê (só na tela do admin; nunca em log). Mais documentos primeiro. */
+  leftPeople: { userId: number; name: string | null; email: string; reason: OrganizeLeftReason; count: number }[];
+  leftPeopleCount: number;
+  leftByReason: Record<OrganizeLeftReason, number>;
+};
+
+/** Prévia: só consulta, não grava (nem no RevSign nem no RH). */
+export const previewOrganizeByHr = async (): Promise<OrganizeByHrPreview> => {
+  const system = await loadSystemAccounts();
+  const state = await loadUnitState();
+  const decisions = await decideOrganize(state, system);
+  const targets = await loadTargetTeams(state);
+
+  // O que o passo 1 e a unidade principal fariam, para contar os documentos como depois de rodar.
+  for (const placement of decisions.placements) {
+    targets.set(placement.userId, placement.teamId);
+  }
+
+  for (const primary of decisions.primaries) {
+    targets.set(primary.userId, firstTeamIn(state, primary.userId, primary.organisationId));
+  }
+
+  const plan = await buildMovePlan(await loadPersonalRows(system), targets);
+  const stayCountByUser = new Map(countByOwner(plan.stays).map((owner) => [owner.userId, owner.count]));
+
+  const leftByReason: Record<OrganizeLeftReason, number> = {
+    NO_CPF_LINK: 0,
+    HR_UNIT_NOT_FOUND: 0,
+    SETOR_TEAM_NOT_FOUND: 0,
+    HR_UNAVAILABLE: 0,
+  };
+
+  for (const person of decisions.left) {
+    leftByReason[person.reason] += 1;
+  }
+
+  const sortedLeft = decisions.left
+    .map((person) => ({ ...person, count: stayCountByUser.get(person.userId) ?? 0 }))
+    .sort((a, b) => b.count - a.count || a.userId - b.userId);
+  const shown = sortedLeft.slice(0, ORGANIZE_LEFT_PEOPLE_LIMIT);
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: shown.map((person) => person.userId) } },
+    select: { id: true, name: true, email: true },
+  });
+  const userById = new Map(users.map((user) => [user.id, user]));
+
+  return {
+    hrAvailable: decisions.hrAvailable,
+    placeCount: decisions.placements.length,
+    primaryCount: decisions.primaries.length,
+    moveCount: countEnvelopes(plan.moves),
+    movePeopleCount: new Set(plan.moves.map((chain) => chain.ownerUserId)).size,
+    stayCount: countEnvelopes(plan.stays),
+    conflictCount: countEnvelopes(plan.conflicts),
+    systemStayCount: await countSystemEnvelopes(system),
+    leftPeople: shown.flatMap((person) => {
+      const user = userById.get(person.userId);
+
+      return user
+        ? [{ userId: user.id, name: user.name, email: user.email, reason: person.reason, count: person.count }]
+        : [];
+    }),
+    leftPeopleCount: sortedLeft.length,
+    leftByReason,
+  };
+};
+
+export type OrganizeByHrResult = {
+  /** Outra chamada já está organizando: esta não fez nada. */
+  busy: boolean;
+  hrAvailable: boolean;
+  /** Pessoas postas numa unidade pelo RH. */
+  placed: number;
+  /** Pessoas já em unidades que ganharam a unidade principal. */
+  primarySet: number;
+  /** Pessoas que não deu para pôr (erro ao gravar; rodar de novo tenta outra vez). */
+  placeFailed: number;
+  /** Envelopes levados. */
+  moved: number;
+  /** Envelopes que não foram levados por erro (rodar de novo tenta outra vez). */
+  failed: number;
+  /** Envelopes que ficam no pessoal (sem unidade principal, sem time nela ou versões em times diferentes). */
+  stayed: number;
+  /** Pessoas que ficam de fora (os motivos estão na prévia). */
+  left: number;
+};
+
+const BUSY_RESULT: OrganizeByHrResult = {
+  busy: true,
+  hrAvailable: true,
+  placed: 0,
+  primarySet: 0,
+  placeFailed: 0,
+  moved: 0,
+  failed: 0,
+  stayed: 0,
+  left: 0,
+};
+
+/** Chave da trava de "Organizar pelo RH" (uma por banco). */
+const ORGANIZE_LOCK_KEY = 'revalle:people:organize-by-hr';
+
+/** Até quanto tempo a trava pode ficar presa (a transação que a segura só espera o trabalho). */
+const ORGANIZE_LOCK_TIMEOUT_MS = 60 * 60 * 1000;
+
+/**
+ * Organiza pelo RH. Uma chamada por vez no banco inteiro: a trava `pg_try_advisory_xact_lock` fica numa transação só
+ * dela, aberta até o fim; a segunda chamada (outra aba, outro admin, o clique de novo depois de um tempo esgotado no
+ * proxy) volta na hora com `busy` e não faz nada. Idempotente: rodar de novo não põe nem leva nada duas vezes.
+ */
+export const runOrganizeByHr = async (options: {
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<OrganizeByHrResult> =>
+  await prisma.$transaction(
+    async (lockTx) => {
+      const [lock] = await lockTx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${ORGANIZE_LOCK_KEY})) AS locked
+      `;
+
+      if (!lock?.locked) {
+        console.info('[revalle] Organizar pelo RH: já em andamento (REVALLE_ORGANIZE_BUSY).');
+
+        return BUSY_RESULT;
+      }
+
+      return await runOrganizeByHrLocked(options);
+    },
+    { maxWait: 10_000, timeout: ORGANIZE_LOCK_TIMEOUT_MS },
+  );
+
+/**
+ * Unidade principal pelo RH: cria a linha (origem HR_SYNC, sem confirmação). Uma linha que já existe só é trocada se
+ * também veio do RH e a pessoa ainda não confirmou (`replaceHrSync`); escolha da pessoa ou do TI nunca é tocada.
+ */
+const writeHrSyncChoice = async ({
+  userId,
+  organisationId,
+  setor,
+  actorId,
+  replaceHrSync,
+}: {
+  userId: number;
+  organisationId: string;
+  setor: string | null;
+  actorId: number;
+  replaceHrSync: boolean;
+}): Promise<boolean> => {
+  const { count } = await prisma.revalleUnitChoice.createMany({
+    data: [
+      {
+        userId,
+        primaryOrganisationId: organisationId,
+        setor,
+        noTeam: false,
+        source: RevalleUnitChoiceSource.HR_SYNC,
+        confirmedAt: null,
+        updatedById: actorId,
+      },
+    ],
+    skipDuplicates: true,
+  });
+
+  if (count > 0 || !replaceHrSync) {
+    return count > 0;
+  }
+
+  const updated = await prisma.revalleUnitChoice.updateMany({
+    where: { userId, source: RevalleUnitChoiceSource.HR_SYNC, confirmedAt: null },
+    data: { primaryOrganisationId: organisationId, setor, noTeam: false, updatedById: actorId },
+  });
+
+  return updated.count > 0;
+};
+
+const runOrganizeByHrLocked = async ({
+  actorId,
+  requestMetadata,
+}: {
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<OrganizeByHrResult> => {
+  const actor = await loadActor(actorId);
+  const system = await loadSystemAccounts();
+  const decisions = await decideOrganize(await loadUnitState(), system);
+  const placeCodes = new Map<string, number>();
+  let placed = 0;
+  let placeFailed = 0;
+  let primarySet = 0;
+
+  const noteFailure = (error: unknown) => {
+    const code = revalleErrorCode(error);
+
+    placeCodes.set(code, (placeCodes.get(code) ?? 0) + 1);
+  };
+
+  // Passo 1 (vazio quando o RH está fora do ar: todos ficam com HR_UNAVAILABLE).
+  for (const placement of decisions.placements) {
+    try {
+      await joinUnitTeams({
+        organisationId: placement.organisationId,
+        userId: placement.userId,
+        teamIds: [placement.teamId],
+        allowDisabled: true,
+      });
+      await writeHrSyncChoice({ ...placement, actorId, replaceHrSync: true });
+      placed += 1;
+    } catch (error) {
+      placeFailed += 1;
+      noteFailure(error);
+    }
+  }
+
+  for (const primary of decisions.primaries) {
+    try {
+      if (await writeHrSyncChoice({ ...primary, setor: null, actorId, replaceHrSync: false })) {
+        primarySet += 1;
+      }
+    } catch (error) {
+      placeFailed += 1;
+      noteFailure(error);
+    }
+  }
+
+  // Passo 2: do banco como ficou depois do passo 1.
+  const state = await loadUnitState();
+  const plan = await buildMovePlan(await loadPersonalRows(system), await loadTargetTeams(state));
+  const { moved, failed, failureCodes } = await executeMoves(system, plan.moves, actor, requestMetadata);
+
+  const result: OrganizeByHrResult = {
+    busy: false,
+    hrAvailable: decisions.hrAvailable,
+    placed,
+    primarySet,
+    placeFailed,
+    moved,
+    failed,
+    stayed: countEnvelopes(plan.stays) + countEnvelopes(plan.conflicts),
+    left: decisions.left.length,
+  };
+
+  // Só contagens e códigos.
+  for (const [code, count] of failureCodes) {
+    placeCodes.set(code, (placeCodes.get(code) ?? 0) + count);
+  }
+
+  const codes = formatCodes(placeCodes);
+
+  console.info(
+    `[revalle] Organizar pelo RH: ${placed} pessoas postas, ${primarySet} com unidade principal, ${placeFailed} sem gravar, ${result.left} de fora; ${moved} envelopes levados, ${result.stayed} ficam, ${failed} com falha${codes ? ` (${codes})` : ''}${decisions.hrAvailable ? '' : ' [HR_UNAVAILABLE]'}.`,
+  );
+
+  return result;
+};

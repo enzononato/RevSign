@@ -82,6 +82,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_SEND_RECEIPT', // REVALLE: comprovante de envio do e-mail com o link de assinatura (um por e-mail entregue ao servidor)
   'REVALLE_RECIPIENT_NAME_FROM_HR', // REVALLE: nome do destinatário trocado pelo nome do RH no portão (sem CPF)
   'REVALLE_INVOICE_MOVED_TO_UNIT', // REVALLE: nota antiga levada do espaço pessoal para o time da unidade (v.26)
+  'REVALLE_MOVED_TO_UNIT', // REVALLE: documento ou modelo levado do espaço pessoal para o time da unidade (v.27)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1034,6 +1035,13 @@ export const ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema = z.object({
   }),
 });
 
+// REVALLE: (v.27) documento ou modelo do espaço pessoal levado para o time da unidade principal ("Organizar pelo RH",
+// tela "Suas unidades", página Pessoas). Os mesmos dados do evento da v.26, que continua legível nos históricos antigos.
+export const ZDocumentAuditLogEventRevalleMovedToUnitSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT),
+  data: ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema.shape.data,
+});
+
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
@@ -1095,6 +1103,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleSendReceiptSchema, // REVALLE:
     ZDocumentAuditLogEventRevalleRecipientNameFromHrSchema, // REVALLE:
     ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema, // REVALLE: v.26
+    ZDocumentAuditLogEventRevalleMovedToUnitSchema, // REVALLE: v.27
   ]),
 );
 

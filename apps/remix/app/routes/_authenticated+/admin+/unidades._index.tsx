@@ -9,7 +9,7 @@ import { Building2Icon, ChevronRightIcon, PlusIcon, SparklesIcon } from 'lucide-
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { LegacyInvoicesCard } from '~/components/revalle/admin-units/legacy-invoices-card';
+import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-by-hr-button';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
 import { UnitScopeControl } from '~/components/revalle/admin-units/person-access';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
@@ -251,7 +251,25 @@ export default function AdminUnidadesPage() {
         </ul>
       )}
 
-      {units.length > 0 && <LegacyInvoicesCard />}
+      {/* v.27 (Task 4): provisório até a página Pessoas (Task 5) receber o botão. */}
+      {units.length > 0 && (
+        <section className="mt-10 rounded-lg border bg-card p-4" aria-labelledby="units-organize-by-hr-title">
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <h3 id="units-organize-by-hr-title" className="font-bold font-display text-xl tracking-[-0.02em]">
+                <Trans>Organizar pelo RH</Trans>
+              </h3>
+              <p className="mt-1 max-w-2xl text-muted-foreground text-sm">
+                <Trans>
+                  Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do
+                  espaço pessoal para a unidade principal de cada pessoa.
+                </Trans>
+              </p>
+            </div>
+            <OrganizeByHrButton className="shrink-0" />
+          </div>
+        </section>
+      )}
 
       <ProfilesSection units={units.map((unit) => ({ organisationId: unit.organisationId, name: unit.name }))} />
 

@@ -1,0 +1,313 @@
+import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
+import { foldName, matchesHrUnit } from './names';
+
+/**
+ * REVALLE (v.27, Task 4): o plano de "Organizar pelo RH", sem banco. Generaliza o plano da v.26 ("Levar as notas
+ * antigas"): agora vale para TODO documento e modelo do espaço pessoal, não só nota fiscal.
+ *
+ * - Passo 1 (pôr na unidade): a unidade e o setor do RH viram a unidade (pelo casamento de nomes da v.26) e o time
+ *   (nome do setor). Quem não dá para pôr fica, com o motivo.
+ * - Unidade principal de quem já está em unidades e ainda não tem escolha: a do RH, se estiver entre elas; senão, a
+ *   primeira (a do time de menor id).
+ * - Passo 2 (levar): uma nota e as versões dela (nova versão do Financeiro ou da Contabilidade) andam sempre juntas:
+ *   viram uma cadeia e vão para o mesmo time. Todas as versões têm o mesmo dono; se um dia não tiverem, vale o dono da
+ *   primeira versão da cadeia. Se uma versão ligada já está num time de unidade (fora da lista), a cadeia vai para esse
+ *   time, não para o do dono. Documento comum e modelo são cadeias de um só.
+ */
+
+export type PersonalEnvelopeRow = {
+  id: string;
+  userId: number;
+  createdAt: Date;
+  previousEnvelopeId: string | null;
+  supersededByEnvelopeId: string | null;
+};
+
+export type EnvelopeChain = {
+  envelopeIds: string[];
+  ownerUserId: number;
+};
+
+export type PersonalMovePlan = {
+  /** Cadeias com destino: o time da unidade principal do dono. */
+  moves: (EnvelopeChain & { toTeamId: number })[];
+  /** Cadeias que ficam no espaço pessoal: o dono não tem unidade principal (ou não tem time nela). */
+  stays: EnvelopeChain[];
+  /** Cadeias que ficam porque versões ligadas já estão em times de unidade diferentes (o TI resolve à mão). */
+  conflicts: EnvelopeChain[];
+};
+
+/**
+ * Junta os envelopes ligados por `previousEnvelopeId`/`supersededByEnvelopeId`. Ligação para um envelope que não está
+ * na lista (já levado, apagado de vez) é ignorada. Cada cadeia sai em ordem de criação (a primeira versão na frente).
+ */
+export const groupEnvelopeChains = (rows: PersonalEnvelopeRow[]): PersonalEnvelopeRow[][] => {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const parent = new Map(rows.map((row) => [row.id, row.id]));
+
+  const find = (id: string): string => {
+    let root = id;
+
+    while (parent.get(root) !== root) {
+      root = parent.get(root) ?? root;
+    }
+
+    let current = id;
+
+    while (current !== root) {
+      const next = parent.get(current) ?? root;
+
+      parent.set(current, root);
+      current = next;
+    }
+
+    return root;
+  };
+
+  const union = (a: string, b: string | null) => {
+    if (!b || !byId.has(b)) {
+      return;
+    }
+
+    const rootA = find(a);
+    const rootB = find(b);
+
+    if (rootA !== rootB) {
+      parent.set(rootB, rootA);
+    }
+  };
+
+  for (const row of rows) {
+    union(row.id, row.previousEnvelopeId);
+    union(row.id, row.supersededByEnvelopeId);
+  }
+
+  const chains = new Map<string, PersonalEnvelopeRow[]>();
+
+  for (const row of rows) {
+    const root = find(row.id);
+    const chain = chains.get(root) ?? [];
+
+    chain.push(row);
+    chains.set(root, chain);
+  }
+
+  const byCreation = (a: PersonalEnvelopeRow, b: PersonalEnvelopeRow) =>
+    a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
+
+  return [...chains.values()].map((chain) => [...chain].sort(byCreation)).sort((a, b) => byCreation(a[0], b[0]));
+};
+
+/** Dono da cadeia: o da primeira versão (sem anterior na lista); na falta, o da mais antiga. */
+const chainOwner = (chain: PersonalEnvelopeRow[]): number => {
+  const ids = new Set(chain.map((row) => row.id));
+  const first = chain.find((row) => !row.previousEnvelopeId || !ids.has(row.previousEnvelopeId)) ?? chain[0];
+
+  return first.userId;
+};
+
+/** Os ids ligados à cadeia (anterior ou seguinte) que não estão nela. */
+export const linkedOutsideIds = (chain: PersonalEnvelopeRow[]): string[] => {
+  const ids = new Set(chain.map((row) => row.id));
+  const links = chain.flatMap((row) => [row.previousEnvelopeId, row.supersededByEnvelopeId]);
+
+  return [...new Set(links.filter((id): id is string => id !== null && !ids.has(id)))];
+};
+
+/**
+ * `targetTeamByUser`: o time de destino de cada dono (o primeiro time dele na unidade principal), ou null sem nenhum.
+ * `linkedUnitTeamById`: para cada versão ligada fora da lista, o time dela quando é de unidade (null quando não é).
+ */
+export const planPersonalMoves = (
+  rows: PersonalEnvelopeRow[],
+  targetTeamByUser: ReadonlyMap<number, number | null>,
+  linkedUnitTeamById: ReadonlyMap<string, number | null> = new Map(),
+): PersonalMovePlan => {
+  const plan: PersonalMovePlan = { moves: [], stays: [], conflicts: [] };
+
+  for (const chain of groupEnvelopeChains(rows)) {
+    const ownerUserId = chainOwner(chain);
+    const envelopeIds = chain.map((row) => row.id);
+    const linkedTeams = new Set(
+      linkedOutsideIds(chain)
+        .map((id) => linkedUnitTeamById.get(id) ?? null)
+        .filter((teamId): teamId is number => teamId !== null),
+    );
+
+    if (linkedTeams.size > 1) {
+      plan.conflicts.push({ envelopeIds, ownerUserId });
+      continue;
+    }
+
+    const toTeamId = linkedTeams.size === 1 ? [...linkedTeams][0] : (targetTeamByUser.get(ownerUserId) ?? null);
+
+    if (toTeamId === null) {
+      plan.stays.push({ envelopeIds, ownerUserId });
+    } else {
+      plan.moves.push({ envelopeIds, ownerUserId, toTeamId });
+    }
+  }
+
+  return plan;
+};
+
+/** Os donos distintos de uma lista de cadeias, com quantos envelopes cada um tem nela (mais envelopes primeiro). */
+export const countByOwner = (chains: EnvelopeChain[]): { userId: number; count: number }[] => {
+  const counts = new Map<number, number>();
+
+  for (const chain of chains) {
+    counts.set(chain.ownerUserId, (counts.get(chain.ownerUserId) ?? 0) + chain.envelopeIds.length);
+  }
+
+  return [...counts.entries()]
+    .map(([userId, count]) => ({ userId, count }))
+    .sort((a, b) => b.count - a.count || a.userId - b.userId);
+};
+
+/** Por que a pessoa ficou de fora do passo 1 (ou sem unidade principal). Só o código vai para log. */
+export const ORGANIZE_LEFT_REASONS = [
+  'NO_CPF_LINK',
+  'HR_UNIT_NOT_FOUND',
+  'SETOR_TEAM_NOT_FOUND',
+  'HR_UNAVAILABLE',
+] as const;
+
+export type OrganizeLeftReason = (typeof ORGANIZE_LEFT_REASONS)[number];
+
+/** O que interessa de uma linha do RH (sem CPF, nome nem e-mail). */
+export type HrUnitRecord = { unidade: string | null; setor: string | null; situacao: string | null };
+
+export type UnitTeamForMatch = { id: number; name: string; url: string };
+
+export type UnitForMatch = { organisationId: string; hrUnitName: string; teams: UnitTeamForMatch[] };
+
+const hasText = (value: string | null | undefined): value is string => !!value && value.trim() !== '';
+
+/**
+ * A linha do RH que vale para a pessoa: a primeira ativa com unidade; sem ativa, a primeira com unidade (conta de quem
+ * saiu também é organizada). Sem unidade em nenhuma: null.
+ */
+export const pickHrRecord = (records: HrUnitRecord[]): HrUnitRecord | null => {
+  const withUnit = records.filter((record) => hasText(record.unidade));
+
+  return withUnit.find((record) => !isInactiveSituacao(record.situacao)) ?? withUnit[0] ?? null;
+};
+
+/**
+ * A unidade do RevSign da unidade do RH (casamento da v.26, `matchesHrUnit`). O nome igual vence; entre os que só
+ * terminam com o nome, o mais longo ("Senhor do Bonfim" antes de "Bonfim").
+ */
+export const matchUnitForHr = <T extends Pick<UnitForMatch, 'hrUnitName'>>(unidade: string, units: T[]): T | null => {
+  const exact = units.find((unit) => foldName(unit.hrUnitName) === foldName(unidade));
+
+  if (exact) {
+    return exact;
+  }
+
+  const suffix = units
+    .filter((unit) => matchesHrUnit(unidade, unit.hrUnitName))
+    .sort((a, b) => foldName(b.hrUnitName).length - foldName(a.hrUnitName).length);
+
+  return suffix[0] ?? null;
+};
+
+/** O time com o nome do setor (sem acento nem maiúsculas). O time "Contratos para colaboradores" nunca conta. */
+export const findSetorTeam = <T extends UnitTeamForMatch>(setor: string, teams: T[]): T | null => {
+  const key = foldName(setor);
+
+  if (!key) {
+    return null;
+  }
+
+  return (
+    [...teams]
+      .sort((a, b) => a.id - b.id)
+      .find((team) => !isCollaboratorContractTeamUrl(team.url) && foldName(team.name) === key) ?? null
+  );
+};
+
+export type PlacementDecision =
+  | { status: 'PLACE'; organisationId: string; teamId: number; setor: string }
+  | { status: 'LEFT'; reason: OrganizeLeftReason };
+
+/**
+ * Passo 1 para uma pessoa sem unidade. Sem vínculo de CPF: `NO_CPF_LINK` (sabido sem o RH). Com vínculo e o RH fora
+ * do ar: `HR_UNAVAILABLE`. Sem linha no RH, ou unidade do RH que não existe no RevSign: `HR_UNIT_NOT_FOUND`. Sem setor,
+ * ou setor sem time com o mesmo nome na unidade: `SETOR_TEAM_NOT_FOUND`.
+ */
+export const decidePlacement = ({
+  hasCpfLink,
+  hrAvailable,
+  records,
+  units,
+}: {
+  hasCpfLink: boolean;
+  hrAvailable: boolean;
+  records: HrUnitRecord[];
+  units: UnitForMatch[];
+}): PlacementDecision => {
+  if (!hasCpfLink) {
+    return { status: 'LEFT', reason: 'NO_CPF_LINK' };
+  }
+
+  if (!hrAvailable) {
+    return { status: 'LEFT', reason: 'HR_UNAVAILABLE' };
+  }
+
+  const record = pickHrRecord(records);
+  const unit = record?.unidade ? matchUnitForHr(record.unidade, units) : null;
+
+  if (!record || !unit) {
+    return { status: 'LEFT', reason: 'HR_UNIT_NOT_FOUND' };
+  }
+
+  const setor = record.setor?.replace(/\s+/g, ' ').trim() ?? '';
+  const team = setor ? findSetorTeam(setor, unit.teams) : null;
+
+  if (!team) {
+    return { status: 'LEFT', reason: 'SETOR_TEAM_NOT_FOUND' };
+  }
+
+  return { status: 'PLACE', organisationId: unit.organisationId, teamId: team.id, setor };
+};
+
+export type PrimaryDecision =
+  | { status: 'PRIMARY'; organisationId: string }
+  | { status: 'LEFT'; reason: 'HR_UNAVAILABLE' };
+
+/**
+ * Unidade principal de quem já está em unidades e ainda não tem escolha (regra 4 da passagem): a do RH, se estiver
+ * entre elas; senão, a primeira. `organisationIds` vem na ordem do time de menor id (as unidades sem time no fim).
+ * Numa unidade só, é ela. Em várias, com vínculo de CPF e o RH fora do ar: fica para a próxima vez (`HR_UNAVAILABLE`),
+ * para o RH não perder a vez por uma queda.
+ */
+export const decidePrimaryUnit = ({
+  organisationIds,
+  hasCpfLink,
+  hrAvailable,
+  hrOrganisationId,
+}: {
+  organisationIds: string[];
+  hasCpfLink: boolean;
+  hrAvailable: boolean;
+  hrOrganisationId: string | null;
+}): PrimaryDecision | null => {
+  if (organisationIds.length === 0) {
+    return null;
+  }
+
+  if (organisationIds.length === 1) {
+    return { status: 'PRIMARY', organisationId: organisationIds[0] };
+  }
+
+  if (hasCpfLink && !hrAvailable) {
+    return { status: 'LEFT', reason: 'HR_UNAVAILABLE' };
+  }
+
+  if (hrOrganisationId && organisationIds.includes(hrOrganisationId)) {
+    return { status: 'PRIMARY', organisationId: hrOrganisationId };
+  }
+
+  return { status: 'PRIMARY', organisationId: organisationIds[0] };
+};

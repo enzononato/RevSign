@@ -8,6 +8,7 @@ import { collaboratorContractRouter } from './collaborator-contract/router';
 import { confirmIdentityRoute } from './confirm-identity';
 import { financeRouter } from './finance/router';
 import { invoiceRouter } from './invoice/router';
+import { peopleRouter } from './people/router';
 import { recipientAccountNameRoute } from './recipient-account-name';
 import { recipientLinkStatusRoute } from './recipient-link-status';
 import { unitsRouter } from './units/router';
@@ -33,4 +34,5 @@ export const revalleRouter = router({
   accounting: accountingRouter,
   collaboratorContract: collaboratorContractRouter,
   units: unitsRouter,
+  people: peopleRouter,
 });
