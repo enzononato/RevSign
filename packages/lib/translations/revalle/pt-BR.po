@@ -6633,8 +6633,8 @@ msgstr "{primaryCount, plural, one {# pessoa que já está em unidades ganha a u
 msgid "{moveCount, plural, one {# documento ou modelo vai} other {# documentos e modelos vão}} do espaço pessoal para a unidade principal de {movePeopleCount, plural, one {# pessoa} other {# pessoas}}."
 msgstr "{moveCount, plural, one {# documento ou modelo vai} other {# documentos e modelos vão}} do espaço pessoal para a unidade principal de {movePeopleCount, plural, one {# pessoa} other {# pessoas}}."
 
-msgid "{stayCount, plural, one {# documento fica no espaço pessoal porque quem enviou não tem unidade principal.} other {# documentos ficam no espaço pessoal porque quem enviou não tem unidade principal.}}"
-msgstr "{stayCount, plural, one {# documento fica no espaço pessoal porque quem enviou não tem unidade principal.} other {# documentos ficam no espaço pessoal porque quem enviou não tem unidade principal.}}"
+msgid "{stayCount, plural, one {# documento fica no espaço pessoal (o motivo de cada pessoa está abaixo).} other {# documentos ficam no espaço pessoal (o motivo de cada pessoa está abaixo).}}"
+msgstr "{stayCount, plural, one {# documento fica no espaço pessoal (o motivo de cada pessoa está abaixo).} other {# documentos ficam no espaço pessoal (o motivo de cada pessoa está abaixo).}}"
 
 msgid "{conflicts, plural, one {# documento também fica porque as versões dele já estão em times de unidade diferentes.} other {# documentos também ficam porque as versões deles já estão em times de unidade diferentes.}}"
 msgstr "{conflicts, plural, one {# documento também fica porque as versões dele já estão em times de unidade diferentes.} other {# documentos também ficam porque as versões deles já estão em times de unidade diferentes.}}"
@@ -6656,6 +6656,18 @@ msgstr "setor sem time"
 
 msgid "RH fora do ar"
 msgstr "RH fora do ar"
+
+msgid "sem time na unidade principal"
+msgstr "sem time na unidade principal"
+
+msgid "sem unidade principal"
+msgstr "sem unidade principal"
+
+msgid "versões em times diferentes"
+msgstr "versões em times diferentes"
+
+msgid "A conta do Patrimônio não foi encontrada. Confira a configuração antes de organizar."
+msgstr "A conta do Patrimônio não foi encontrada. Confira a configuração antes de organizar."
 
 msgid "Organizar pelo RH já está em andamento. Espere terminar e atualize a página."
 msgstr "Organizar pelo RH já está em andamento. Espere terminar e atualize a página."
