@@ -195,9 +195,9 @@ export const findEnvelopes = async ({
     qb = qb.where((eb) => hasExpiredRecipient(eb));
   }
 
-  // REVALLE: "ver só o que enviou ou recebeu" (v.26): documentos só de que é dono ou destinatário. Admin nunca; modelos
-  // seguem só a regra do time.
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId);
+  // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): Membro só vê dono ou destinatário. Gerente,
+  // Administrador do time e admin do sistema, não; modelos seguem só a regra do time.
+  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id);
 
   if (revalleOwnOnly) {
     qb = qb.where((eb) => revalleOwnOnlyKyselyWhere(eb, revalleOwnOnly));

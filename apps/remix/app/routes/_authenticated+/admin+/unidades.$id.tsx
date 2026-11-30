@@ -22,7 +22,7 @@ import { Link, useParams } from 'react-router';
 import { UnitsConfirmDialog } from '~/components/revalle/admin-units/confirm-dialog';
 import { MemberTeamsDialog, type UnitTeamRole } from '~/components/revalle/admin-units/member-teams-dialog';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
-import { OwnOnlySwitch, UnitScopeControl } from '~/components/revalle/admin-units/person-access';
+import { UnitScopeControl } from '~/components/revalle/admin-units/person-access';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -416,7 +416,6 @@ export default function AdminUnidadePage() {
                   </div>
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
-                    <OwnOnlySwitch person={member} onChanged={refresh} />
                     <UnitScopeControl person={member} units={units} onChanged={refresh} />
                   </div>
                 </li>

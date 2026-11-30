@@ -32,8 +32,8 @@ export const findInvoiceDocumentTags = async ({
 
   await getTeamById({ userId, teamId });
 
-  // v.26: com "ver só o que enviou ou recebeu", só as notas de que é dono ou destinatário.
-  const ownOnly = await getRevalleOwnOnlyScope(userId);
+  // v.27: quem é só Membro do time vê só as notas de que é dono ou destinatário (Gerente e Administrador, todas).
+  const ownOnly = await getRevalleOwnOnlyScope(userId, teamId);
 
   const rows = await prisma.revalleInvoiceClassification.findMany({
     where: {

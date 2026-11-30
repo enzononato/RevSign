@@ -130,11 +130,6 @@ export const ZUnitsRemoveMemberRequestSchema = z.object({
   userId: z.number().int().positive(),
 });
 
-export const ZUnitsSetOwnOnlyRequestSchema = z.object({
-  userId: z.number().int().positive(),
-  ownOnly: z.boolean(),
-});
-
 export const ZUnitsSetScopeRequestSchema = z.object({
   userId: z.number().int().positive(),
   organisationIds: z.array(ZOrganisationId).max(100),

@@ -177,9 +177,10 @@ export const getMultipleEnvelopeWhereInput = async ({
     });
   }
 
-  // REVALLE: "ver só o que enviou ou recebeu" (v.26): os acessos pelo time passam a exigir dono ou destinatário (o 1º
-  // ramo, dono, já é isso). Admin do sistema nunca é limitado; modelos seguem só a regra do time.
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId);
+  // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): para quem é só Membro deste time, os acessos
+  // pelo time passam a exigir dono ou destinatário (o 1º ramo, dono, já é isso). Gerente e Administrador do time e o
+  // admin do sistema não são limitados; modelos seguem só a regra do time.
+  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id);
 
   if (revalleOwnOnly) {
     for (let index = 1; index < envelopeOrInput.length; index++) {

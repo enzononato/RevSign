@@ -10,25 +10,6 @@ const assertUserExists = async (userId: number) => {
   }
 };
 
-/** "Ver só o que enviou ou recebeu para assinar": liga ou desliga para a pessoa (vale em todos os times dela). */
-export const setUserOwnOnly = async ({
-  userId,
-  ownOnly,
-  actorId,
-}: {
-  userId: number;
-  ownOnly: boolean;
-  actorId: number;
-}) => {
-  await assertUserExists(userId);
-
-  await prisma.revalleUserVisibility.upsert({
-    where: { userId },
-    create: { userId, ownOnly, updatedById: actorId },
-    update: { ownOnly, updatedById: actorId },
-  });
-};
-
 /**
  * Unidades que a pessoa do Financeiro ou da Contabilidade cobre (troca a lista inteira). Só aceita organizações
  * marcadas como unidade. Lista vazia = não vê nota nenhuma.

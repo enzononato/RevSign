@@ -15,7 +15,7 @@ export interface FindFoldersInternalOptions {
 
 export const findFoldersInternal = async ({ userId, teamId, parentId, type }: FindFoldersInternalOptions) => {
   const team = await getTeamById({ userId, teamId });
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId); // REVALLE: ver só o que enviou ou recebeu (v.26)
+  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
 
   const visibilityFilters = {
     visibility: {

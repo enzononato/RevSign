@@ -11,7 +11,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { LegacyInvoicesCard } from '~/components/revalle/admin-units/legacy-invoices-card';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
-import { OwnOnlySwitch, UnitScopeControl } from '~/components/revalle/admin-units/person-access';
+import { UnitScopeControl } from '~/components/revalle/admin-units/person-access';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -45,9 +45,6 @@ const ProfilesSection = ({ units }: { units: { organisationId: string; name: str
               <th className="p-3 font-semibold">
                 <Trans>Unidades que cobre</Trans>
               </th>
-              <th className="p-3 font-semibold">
-                <Trans>Visibilidade</Trans>
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -59,9 +56,6 @@ const ProfilesSection = ({ units }: { units: { organisationId: string; name: str
                   </td>
                   <td className="p-3">
                     <div className="h-4 w-48 animate-pulse rounded bg-muted" />
-                  </td>
-                  <td className="p-3">
-                    <div className="h-6 w-11 animate-pulse rounded-full bg-muted" />
                   </td>
                 </tr>
               ))}
@@ -79,21 +73,18 @@ const ProfilesSection = ({ units }: { units: { organisationId: string; name: str
                 <td className="p-3">
                   <UnitScopeControl person={user} units={units} onChanged={refetch} />
                 </td>
-                <td className="p-3">
-                  <OwnOnlySwitch person={user} onChanged={refetch} />
-                </td>
               </tr>
             ))}
             {!isPending && !isError && users.length === 0 && (
               <tr>
-                <td colSpan={3} className="p-4 text-center text-muted-foreground">
+                <td colSpan={2} className="p-4 text-center text-muted-foreground">
                   <Trans>Ninguém marcado como Financeiro ou Contabilidade. Marque em Admin → Perfis.</Trans>
                 </td>
               </tr>
             )}
             {isError && (
               <tr>
-                <td colSpan={3} className="p-4 text-center text-muted-foreground">
+                <td colSpan={2} className="p-4 text-center text-muted-foreground">
                   <Trans>Não foi possível carregar. Tente de novo.</Trans>
                 </td>
               </tr>

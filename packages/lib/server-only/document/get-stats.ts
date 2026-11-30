@@ -90,7 +90,7 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
 
   const team = await getTeamById({ userId, teamId });
 
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId); // REVALLE: ver só o que enviou ou recebeu (v.26)
+  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, team.id); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
 
   const teamEmail = team.teamEmail?.email ?? null;
   const currentTeamRole = team.currentTeamRole ?? TeamMemberRole.MEMBER;
@@ -150,7 +150,7 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
       );
     }
 
-    // REVALLE: "ver só o que enviou ou recebeu" (v.26): os contadores batem com a lista.
+    // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): os contadores batem com a lista.
     if (revalleOwnOnly) {
       qb = qb.where((eb) => revalleOwnOnlyKyselyWhere(eb, revalleOwnOnly));
     }

@@ -33,7 +33,7 @@ const getUpstreamRecipientSuggestions = async ({ userId, teamId, query }: GetRec
       }
     : {};
 
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId); // REVALLE: ver só o que enviou ou recebeu (v.26)
+  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId, teamId); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
 
   const recipients = await prisma.recipient.findMany({
     where: {

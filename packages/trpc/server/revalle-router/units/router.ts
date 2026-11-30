@@ -1,4 +1,4 @@
-import { listProfileScopes, setUserOwnOnly, setUserUnitScope } from '@documenso/lib/server-only/revalle/units/access';
+import { listProfileScopes, setUserUnitScope } from '@documenso/lib/server-only/revalle/units/access';
 import { moveLegacyInvoices, previewLegacyInvoices } from '@documenso/lib/server-only/revalle/units/legacy-invoices';
 import {
   addUnitMember,
@@ -46,7 +46,6 @@ import {
   ZUnitsSearchUsersRequestSchema,
   ZUnitsSearchUsersResponseSchema,
   ZUnitsSetMemberTeamsRequestSchema,
-  ZUnitsSetOwnOnlyRequestSchema,
   ZUnitsSetScopeRequestSchema,
 } from './schema';
 
@@ -147,13 +146,6 @@ export const unitsRouter = router({
     .output(ZVoid)
     .mutation(async ({ input }) => {
       await removeUnitMember(input);
-    }),
-
-  setOwnOnly: procedure
-    .input(ZUnitsSetOwnOnlyRequestSchema)
-    .output(ZVoid)
-    .mutation(async ({ input, ctx }) => {
-      await setUserOwnOnly({ ...input, actorId: ctx.user.id });
     }),
 
   setScope: procedure

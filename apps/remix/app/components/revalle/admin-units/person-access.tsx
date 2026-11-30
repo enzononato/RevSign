@@ -1,11 +1,10 @@
 import { trpc } from '@documenso/trpc/react';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
-import { Switch } from '@documenso/ui/primitives/switch';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, Building2Icon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { UnitScopeDialog } from './unit-scope-dialog';
 import { useUnitsErrorToast } from './use-units-error';
@@ -21,47 +20,6 @@ export type PersonAccess = {
 };
 
 type UnitOption = { organisationId: string; name: string };
-
-/** Interruptor "ver só o seu" de uma pessoa. */
-export const OwnOnlySwitch = ({ person, onChanged }: { person: PersonAccess; onChanged: () => unknown }) => {
-  const { t } = useLingui();
-  const { toast } = useToast();
-  const showError = useUnitsErrorToast();
-  const switchId = useId();
-
-  const { mutateAsync, isPending } = trpc.revalle.units.setOwnOnly.useMutation();
-
-  const personName = person.name?.trim() || person.email;
-
-  const onToggle = async (ownOnly: boolean) => {
-    try {
-      await mutateAsync({ userId: person.userId, ownOnly });
-      toast({
-        title: ownOnly
-          ? t`${personName} agora vê só o que enviou ou recebeu para assinar.`
-          : t`${personName} volta a ver os documentos dos times dela.`,
-      });
-      await onChanged();
-    } catch (error) {
-      showError(error);
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-2">
-      <Switch
-        id={switchId}
-        checked={person.ownOnly}
-        disabled={isPending}
-        aria-label={t`Ver só o que enviou ou recebeu para assinar`}
-        onCheckedChange={(checked) => void onToggle(checked)}
-      />
-      <label htmlFor={switchId} className="text-sm">
-        <Trans>Ver só o que enviou ou recebeu para assinar</Trans>
-      </label>
-    </div>
-  );
-};
 
 /** Para quem é do Financeiro ou da Contabilidade: as unidades que cobre, com o aviso quando não há nenhuma. */
 export const UnitScopeControl = ({

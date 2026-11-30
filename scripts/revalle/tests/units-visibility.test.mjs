@@ -1,22 +1,23 @@
 // v.26, Task 2: visibilidade "ver só o que enviou ou recebeu para assinar" e nota fiscal só do time da unidade.
-//   - um membro vê os documentos do time e não os de outro time (API v2, lista da tela);
-//   - com `ownOnly`, o documento do colega some da lista, dos contadores, da busca, da API v2 (lista e por id = 404), do
-//     download pela API e do arquivo pela sessão; o documento em que a pessoa é destinatária continua; o colega sem a marca
-//     segue vendo tudo; o admin com a marca não é limitado;
+// v.27: a chave `ownOnly` saiu; o limite vem do papel no time (Membro só o seu; Gerente e Administrador, o time todo).
+//   - um membro vê os seus documentos do time e não os de outro time (API v2, lista da tela);
+//   - como Membro, o documento do colega some da lista, dos contadores, da busca, da API v2 (lista e por id = 404), do
+//     download pela API e do arquivo pela sessão; o documento em que a pessoa é destinatária continua; o colega, acima de
+//     Membro no time, vê tudo; o admin vê tudo;
 //   - nota fiscal (classificação YES) do espaço pessoal é recusada com a mensagem exata; "Apenas assinar" no pessoal
 //     passa; marcar como NF depois do envio um documento do pessoal é recusado com a mesma mensagem; a nota do time da
 //     unidade passa.
 //
 // Montagem: o admin cria as duas organizações e os times pelas rotas do upstream (`organisation.create`, `team.create`).
-// A marca de unidade (`RevalleUnit`), a entrada das duas contas na organização A (membro, no grupo interno MEMBER, que o
-// time herda) e a marca `ownOnly` são gravadas por SQL, só para preparar o cenário: as rotas do painel de unidades são de
-// outra tarefa. Os tokens de API das contas comuns seguem o aceite da Fase 7 (promoção a ADMIN só na criação do token).
+// A marca de unidade (`RevalleUnit`) e a entrada das duas contas na organização A (membro, no grupo interno MEMBER, que o
+// time herda; o colega sobe de papel só durante um passo) são gravadas por SQL, só para preparar o cenário: as rotas do
+// painel de unidades são de outra tarefa. Os tokens de API das contas comuns seguem o aceite da Fase 7 (promoção a ADMIN só na criação do token).
 //
 // Sessões: REVSIGN_USER_* (dono do REVSIGN_API_TOKEN, espaço pessoal) e REVSIGN_ADMIN_* (admin). As duas contas do time
 // nascem pelo cadastro. Ver revalle/docs/testes.md.
 
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { before, test } from 'node:test';
 
 import './account-autologin.mjs';
 import {
@@ -48,7 +49,6 @@ const data = (res) => res.body?.result?.data?.json;
 
 let userCookie;
 let adminCookie;
-let adminId;
 let member;
 let colleague;
 const units = {};
@@ -123,11 +123,26 @@ const tokenFor = async (account, teamId) => {
   }
 };
 
-const setOwnOnly = (userId, ownOnly) =>
+// v.27: durante `fn`, a conta não é limitada no time: entra no grupo interno MANAGER da organização, que o time tem como
+// Administrador (o upstream liga gerente e admin da organização ao papel ADMIN do time).
+const asTeamManager = async (account, teamId, fn) => {
+  const tempId = `rsvisgm_${account.id}_${teamId}_${RUN}`;
+
   db(
-    `insert into "RevalleUserVisibility" ("userId", "ownOnly", "updatedAt") values (${userId}, ${ownOnly}, now())
-       on conflict ("userId") do update set "ownOnly" = excluded."ownOnly", "updatedAt" = now()`,
+    `insert into "OrganisationGroupMember" (id, "groupId", "organisationMemberId")
+       select '${tempId}', g.id, m.id from "Team" t
+       join "OrganisationGroup" g on g."organisationId" = t."organisationId" and g.type = 'INTERNAL_ORGANISATION' and g."organisationRole" = 'MANAGER'
+       join "OrganisationMember" m on m."organisationId" = t."organisationId" and m."userId" = ${account.id}
+       where t.id = ${teamId}
+     on conflict do nothing`,
   );
+
+  try {
+    return await fn();
+  } finally {
+    db(`delete from "OrganisationGroupMember" where id = '${tempId}'`);
+  }
+};
 
 const newDoc = async (label, { apiToken, recipientEmail }) => {
   const created = await retryCreateOnStaleSocket(() =>
@@ -193,7 +208,6 @@ before(async () => {
 
   userCookie = await signIn(user.email, user.password);
   adminCookie = await signIn(admin.email, admin.password);
-  adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   await ensureInvoiceAccounts(adminCookie);
 
   units.A = await createUnit('A');
@@ -232,29 +246,21 @@ before(async () => {
   docs.otherTeam = await newDoc('outro-time', { apiToken: adminTeamBToken });
 });
 
-after(() => {
-  if (member?.id) {
-    db(`delete from "RevalleUserVisibility" where "userId" in (${member.id}, ${adminId})`);
-  }
-});
-
-sessionTest('membro vê os documentos do time e não os de outro time', async () => {
+sessionTest('membro vê os seus documentos do time e não os de outro time', async () => {
   const ids = await apiListIds(member.token);
 
-  assert.ok(ids.has(docs.mine.id) && ids.has(docs.colleague.id) && ids.has(docs.toMe.id), 'faltou documento do time');
+  assert.ok(ids.has(docs.mine.id) && ids.has(docs.toMe.id), 'faltou documento do time');
   assert.ok(!ids.has(docs.otherTeam.id), 'documento do outro time apareceu na API');
   assert.equal((await api('GET', `/envelope/${docs.otherTeam.id}`, undefined, { apiToken: member.token })).status, 404);
 
   const screen = await screenList(member.cookie, units.A.teamId);
 
   assert.equal(screen.status, 200);
-  assert.ok(screen.ids.has(docs.colleague.id), 'a lista da tela não trouxe o documento do colega');
+  assert.ok(screen.ids.has(docs.mine.id), 'a lista da tela não trouxe o próprio documento');
   assert.notEqual((await screenList(member.cookie, units.B.teamId)).status, 200, 'abriu a lista de um time de fora');
 });
 
-sessionTest('"ver só o seu": o documento do colega some da lista, da busca, da API e do download', async () => {
-  setOwnOnly(member.id, true);
-
+sessionTest('Membro do time: o documento do colega some da lista, da busca, da API e do download', async () => {
   const ids = await apiListIds(member.token);
 
   assert.ok(ids.has(docs.mine.id), 'o próprio documento sumiu');
@@ -291,21 +297,19 @@ sessionTest('"ver só o seu": o documento do colega some da lista, da busca, da 
 
   assert.ok(!titles.includes(`[TESTE] visao colega ${RUN}`), 'a busca trouxe o documento do colega');
 
-  // O colega, sem a marca, segue vendo tudo do time.
-  assert.ok((await apiListIds(colleague.token)).has(docs.mine.id));
+  // O colega como Membro também não vê o do outro; com papel acima de Membro no time, vê tudo.
+  assert.ok(!(await apiListIds(colleague.token)).has(docs.mine.id), 'o colega Membro viu o documento do outro');
+  assert.ok(
+    await asTeamManager(colleague, units.A.teamId, async () => (await apiListIds(colleague.token)).has(docs.mine.id)),
+    'o colega acima de Membro não viu o documento do membro',
+  );
 });
 
-sessionTest('admin com a marca não é limitado', async () => {
-  setOwnOnly(adminId, true);
+sessionTest('admin vê tudo do time', async () => {
+  const screen = await screenList(adminCookie, units.A.teamId);
 
-  try {
-    const screen = await screenList(adminCookie, units.A.teamId);
-
-    assert.equal(screen.status, 200, 'o admin não abriu a lista do time A');
-    assert.ok(screen.ids.has(docs.colleague.id) && screen.ids.has(docs.mine.id), 'o admin foi limitado');
-  } finally {
-    setOwnOnly(adminId, false);
-  }
+  assert.equal(screen.status, 200, 'o admin não abriu a lista do time A');
+  assert.ok(screen.ids.has(docs.colleague.id) && screen.ids.has(docs.mine.id), 'o admin foi limitado');
 });
 
 sessionTest(

@@ -7,8 +7,9 @@
 //   - salvar os times mantém o papel de gerente e de administrador do time que continua marcado;
 //   - criar, renomear e remover um time vazio;
 //   - uma pessoa entra na unidade como MEMBRO da organização e MEMBRO de dois times; trocar os times e tirar da unidade;
-//   - "Ver só o que enviou ou recebeu para assinar" e as unidades do Financeiro liga e desliga, e uma organização que não
-//     é unidade é recusada.
+//   - as unidades do Financeiro ligam e desligam, e uma organização que não é unidade é recusada;
+//   - v.27: a chave "Ver só o que enviou ou recebeu para assinar" saiu (a visibilidade vem do papel no time; ver
+//     role-visibility.test.mjs): a rota `setOwnOnly` não existe mais.
 //
 // Sessões: REVSIGN_ADMIN_* (rsadmin, ADMIN) e REVSIGN_USER_* (usuário comum). A pessoa adicionada é uma conta de teste
 // criada direto no banco a cada execução. As 7 unidades ficam no banco (outros testes da v.26 usam). Ver
@@ -79,11 +80,11 @@ test('usuário comum recebe 403 e nada é criado', async () => {
   const create = await units(userCookie, 'mutation', 'createDefaults', undefined);
   assert.equal(create.status, 403, create.text);
 
-  const scope = await units(userCookie, 'mutation', 'setOwnOnly', { userId: person.id, ownOnly: true });
+  const scope = await units(userCookie, 'mutation', 'setScope', { userId: person.id, organisationIds: [] });
   assert.equal(scope.status, 403, scope.text);
 
   assert.equal(unitCount(), before);
-  assert.equal(db(`select count(*) from "RevalleUserVisibility" where "userId" = ${person.id}`), '0');
+  assert.equal(db(`select count(*) from "RevalleUnitScope" where "userId" = ${person.id}`), '0');
 });
 
 test('"Criar as 7 unidades" é idempotente e os times vêm dos setores do RH', async () => {
@@ -334,12 +335,11 @@ test('pessoa entra como membro da unidade e de dois times; troca os times e sai'
   );
 });
 
-test('"ver só o seu" e as unidades do Financeiro ligam e desligam', async () => {
-  await ok(units(adminCookie, 'mutation', 'setOwnOnly', { userId: person.id, ownOnly: true }));
-  assert.equal(db(`select "ownOnly" from "RevalleUserVisibility" where "userId" = ${person.id}`), 't');
-
-  await ok(units(adminCookie, 'mutation', 'setOwnOnly', { userId: person.id, ownOnly: false }));
-  assert.equal(db(`select "ownOnly" from "RevalleUserVisibility" where "userId" = ${person.id}`), 'f');
+test('a chave "ver só o seu" saiu; as unidades do Financeiro ligam e desligam', async () => {
+  // v.27: a visibilidade vem do papel no time. A rota da chave não existe mais (tRPC responde 404) e nada é gravado.
+  const gone = await units(adminCookie, 'mutation', 'setOwnOnly', { userId: person.id, ownOnly: true });
+  assert.equal(gone.status, 404, gone.text);
+  assert.equal(db(`select count(*) from "RevalleUserVisibility" where "userId" = ${person.id}`), '0');
 
   const setFinance = await trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', {
     userId: person.id,

@@ -130,13 +130,15 @@ export const findDocuments = async ({
     select: { id: true, email: true, name: true },
   });
 
-  const revalleOwnOnly = await getRevalleOwnOnlyScope(userId); // REVALLE: ver só o que enviou ou recebeu (v.26)
-
   let team = null;
 
   if (teamId !== undefined) {
     team = await getTeamById({ userId, teamId });
   }
+
+  // REVALLE: ver só o que enviou ou recebeu, pelo papel no time (v.27). Sem time (pessoal), a lista já é só dono ou
+  // destinatário.
+  const revalleOwnOnly = team ? await getRevalleOwnOnlyScope(userId, team.id) : null;
 
   const orderByColumn = orderBy?.column ?? 'createdAt';
   const orderByDirection = orderBy?.direction ?? 'desc';
@@ -214,7 +216,8 @@ export const findDocuments = async ({
       qb = qb.where((eb) => hasExpiredRecipient(eb));
     }
 
-    // REVALLE: "ver só o que enviou ou recebeu" (v.26): só dono ou destinatário, em qualquer time. Admin nunca.
+    // REVALLE: "ver só o que enviou ou recebeu" (v.27): Membro do time só vê dono ou destinatário. Gerente,
+    // Administrador do time e admin do sistema, não.
     if (revalleOwnOnly) {
       qb = qb.where((eb) => revalleOwnOnlyKyselyWhere(eb, revalleOwnOnly));
     }

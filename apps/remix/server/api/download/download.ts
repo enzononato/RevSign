@@ -102,9 +102,14 @@ export const downloadRoute = new Hono<HonoEnv>()
           return c.json({ error: 'Envelope item not found' }, 404);
         }
 
-        // REVALLE: "ver só o que enviou ou recebeu" (v.26): documento do colega dá 404 também pela API.
+        // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): para quem é só Membro, o documento do
+        // colega dá 404 também pela API.
         if (
-          !(await isEnvelopeAllowedByRevalleOwnOnly({ userId: apiToken.user.id, envelopeId: envelopeItem.envelopeId }))
+          !(await isEnvelopeAllowedByRevalleOwnOnly({
+            userId: apiToken.user.id,
+            envelopeId: envelopeItem.envelopeId,
+            teamId: envelopeItem.envelope.teamId,
+          }))
         ) {
           return c.json({ error: 'Envelope item not found' }, 404);
         }

@@ -288,8 +288,9 @@ export const checkEnvelopeFileAccess = async ({
   envelopeType,
   templateType,
 }: CheckEnvelopeFileAccessOptions): Promise<boolean> => {
-  // REVALLE: com "ver só o que enviou ou recebeu", o arquivo de um documento do colega não sai (admin nunca é limitado).
-  if (!(await isEnvelopeAllowedByRevalleOwnOnly({ userId, envelopeId }))) {
+  // REVALLE: quem é só Membro do time do documento não tira o arquivo do documento do colega (v.27, pelo papel no time;
+  // Gerente, Administrador do time e admin do sistema não são limitados).
+  if (!(await isEnvelopeAllowedByRevalleOwnOnly({ userId, envelopeId, teamId }))) {
     return false;
   }
 
