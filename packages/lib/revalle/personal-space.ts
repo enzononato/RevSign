@@ -10,8 +10,15 @@ export const PERSONAL_SPACE_LOCKED_CODE = 'PERSONAL_SPACE_LOCKED';
 /** Texto exato da recusa (tela e API). */
 export const PERSONAL_SPACE_LOCKED_MESSAGE = 'O espaço pessoal foi desativado. Use o time da sua unidade.';
 
-/** Tela "Suas unidades": para onde vai quem abre o espaço pessoal sem ter unidade. */
+/** Tela "Suas unidades": para onde vai a conta da empresa que ainda não escolheu as unidades. */
 export const UNIT_CHOICE_PATH = '/suas-unidades';
+
+/** Criar organização é só do administrador do sistema (texto da recusa). */
+export const REVALLE_ORGANISATION_CREATE_ADMIN_ONLY_MESSAGE =
+  'Só o administrador do sistema cria organizações. Para um novo time ou unidade, fale com o TI.';
+
+/** Quem não tem time de unidade e não tem mais o que escolher (conta externa, "Meu setor não aparece") só assina. */
+export const NO_UNIT_TEAM_PATH = '/inbox';
 
 /**
  * O time está travado? Todo time de organização pessoal, menos o "Contratos para colaboradores" (v.22): ele nasce na

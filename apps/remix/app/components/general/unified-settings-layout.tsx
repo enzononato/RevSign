@@ -1,5 +1,6 @@
 import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import { hidePersonalSpace } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { canExecuteOrganisationAction } from '@documenso/lib/utils/organisations';
 import { getSettingsNavGroups, type SettingsNavGroup, type SettingsNavItem } from '@documenso/lib/utils/settings-nav';
@@ -88,10 +89,15 @@ export const UnifiedSettingsLayout = ({ activeScope, preferredTeamUrl = null }: 
     canExecuteOrganisationAction('MANAGE_ORGANISATION', org.currentOrganisationRole) ||
     org.teams.some((t) => canExecuteTeamAction('MANAGE_TEAM', t.currentTeamRole));
 
+  // REVALLE (v.27): o espaço pessoal fica escondido: nunca é a organização padrão da barra lateral.
+  const visibleOrganisations = hidePersonalSpace(organisations);
+
   const organisation =
     currentOrganisation ??
-    organisations.find((org) => org.teams.some((t) => t.url === preferredTeamUrl) && hasReachableSettings(org)) ??
-    organisations.find(hasReachableSettings) ??
+    visibleOrganisations.find(
+      (org) => org.teams.some((t) => t.url === preferredTeamUrl) && hasReachableSettings(org),
+    ) ??
+    visibleOrganisations.find(hasReachableSettings) ??
     null;
 
   const manageableTeams = organisation?.teams.filter((t) => canExecuteTeamAction('MANAGE_TEAM', t.currentTeamRole));

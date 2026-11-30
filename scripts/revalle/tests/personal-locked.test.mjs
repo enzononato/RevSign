@@ -6,7 +6,12 @@
 //   - abrir `/t/<pessoal>/documents` leva ao time da unidade principal (documento que já está na unidade: o mesmo
 //     caminho; que ainda está no pessoal: a lista); sem unidade, à tela "Suas unidades"; o admin do sistema continua
 //     abrindo o próprio pessoal;
+//   - conta externa e quem confirmou "Meu setor não aparece" (sem time de unidade) vão à Caixa de entrada, pela página
+//     inicial e pelo endereço do pessoal (nunca à tela "Suas unidades", que não é para elas);
+//   - o time "Contratos para colaboradores" do admin (organização pessoal dele) continua criando;
 //   - a Caixa de entrada continua listando o que a pessoa recebeu para assinar.
+//
+// Limpeza: as contas novas (com o espaço pessoal, o token e o que houver nele) e os envelopes criados saem no fim.
 //
 // Contas: uma nova pelo cadastro (só o espaço pessoal, sem unidade), REVSIGN_USER_* (dono do REVSIGN_API_TOKEN, do time
 // "Envios" da unidade de teste, ver bootstrap-creds) e REVSIGN_ADMIN_*. Para o redirecionamento não depender da tela
@@ -77,8 +82,21 @@ const lockedRefusal = (res, what) => {
   assert.ok(res.text.includes(LOCKED_MESSAGE), `${what} sem o texto exato: ${res.text}`);
 };
 
-const fx = {};
+const fx = { accounts: [], envelopes: [] };
 let insertedChoice = false;
+
+// Conta nova pelo cadastro (e-mail da empresa), guardada para sair no fim.
+const newAccount = async (tag, name) => {
+  const account = await createConfirmedAccount({
+    email: `pessoal-${tag}-${RUN}@revalle.com.br`,
+    name,
+    password: PASSWORD,
+  });
+
+  fx.accounts.push(account.id);
+
+  return { ...account, personal: personalTeamOf(account.id) };
+};
 
 const ready = () => Boolean(user.email && user.password && admin.email && admin.password && USER_TOKEN);
 
@@ -104,14 +122,20 @@ before(async () => {
   fx.adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   fx.userPersonal = personalTeamOf(fx.userId);
 
-  // Conta nova: só o espaço pessoal, nenhuma unidade.
-  const fresh = await createConfirmedAccount({
-    email: `pessoal-${RUN}@revalle.com.br`,
-    name: 'Teste Pessoal Travado',
-    password: PASSWORD,
-  });
+  // Conta nova: só o espaço pessoal, nenhuma unidade, e-mail da empresa sem escolha confirmada.
+  const fresh = await newAccount('nova', 'Teste Pessoal Travado');
 
-  fx.fresh = { ...fresh, personal: personalTeamOf(fresh.id) };
+  fx.fresh = fresh;
+
+  // Conta externa: o cadastro só aceita e-mail da empresa, então a conta nova troca o e-mail por SQL (só o cenário).
+  fx.external = await newAccount('externa', 'Teste Pessoal Externa');
+  db(`update "User" set email = 'pessoal-externa-${RUN}@example.com' where id = ${fx.external.id}`);
+
+  // "Meu setor não aparece": confirmou sem time de unidade.
+  fx.noTeam = await newAccount('sem-time', 'Teste Pessoal Sem Time');
+  db(
+    `insert into "RevalleUnitChoice" ("userId", "noTeam", source, "confirmedAt", "updatedAt") values (${fx.noTeam.id}, true, 'SELF', now(), now())`,
+  );
 
   // Token do time pessoal da conta nova (só ADMIN cria token: promoção só durante a criação).
   db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where id = ${fresh.id}`);
@@ -141,6 +165,7 @@ before(async () => {
     );
 
     assert.equal(created.status, 200, created.text);
+    fx.envelopes.push(created.id);
 
     return created.id;
   };
@@ -160,8 +185,25 @@ before(async () => {
 });
 
 after(() => {
+  const cleanup = (sql) => {
+    try {
+      db(sql);
+    } catch (error) {
+      console.error(`limpeza: ${error.message.split('\n')[0]}`);
+    }
+  };
+
   if (insertedChoice) {
-    db(`delete from "RevalleUnitChoice" where "userId" = ${fx.userId}`);
+    cleanup(`delete from "RevalleUnitChoice" where "userId" = ${fx.userId}`);
+  }
+
+  if (fx.envelopes.length > 0) {
+    cleanup(`delete from "Envelope" where id in (${fx.envelopes.map((id) => `'${id}'`).join(', ')})`);
+  }
+
+  // A conta leva junto (cascata) a organização pessoal, o time, o token e a escolha de unidade.
+  for (const id of fx.accounts) {
+    cleanup(`delete from "User" where id = ${Number(id)}`);
   }
 });
 
@@ -183,6 +225,11 @@ sessionTest('API v2: criar com o token do time pessoal dá 400 PERSONAL_SPACE_LO
   const folder = await api('POST', '/folder/create', { name: `Pasta ${RUN}` }, { apiToken: fx.fresh.token });
 
   lockedRefusal(folder, 'API v2 /folder/create');
+
+  // Usar modelo: a recusa vem antes de procurar o modelo.
+  const used = await api('POST', '/template/use', { templateId: 1, recipients: [] }, { apiToken: fx.fresh.token });
+
+  lockedRefusal(used, 'API v2 /template/use');
 });
 
 sessionTest('API v1: criar documento com o token do time pessoal dá 400 com o texto exato', async () => {
@@ -201,6 +248,9 @@ sessionTest('API v1: criar documento com o token do time pessoal dá 400 com o t
     }),
     'API v1 /documents',
   );
+
+  // Enviar: a recusa vem antes de procurar o documento.
+  lockedRefusal(await v1('/documents/999999999/send', {}), 'API v1 /documents/:id/send');
 });
 
 sessionTest('tRPC pela sessão: criar pasta e enviar pelo pessoal dão 400; o rascunho antigo fica DRAFT', async () => {
@@ -240,6 +290,27 @@ sessionTest('tRPC pela sessão: criar pasta e enviar pelo pessoal dão 400; o ra
   lockedRefusal(adminFolder, 'folder.createFolder (admin)');
 });
 
+sessionTest('o time "Contratos para colaboradores" do admin continua criando (fica fora da trava)', async (t) => {
+  const contractTeamId = db(`select id from "Team" where url = 'contratos-colab-${fx.adminId}'`);
+
+  if (!contractTeamId) {
+    t.skip('o admin ainda não tem o time "Contratos para colaboradores" (nasce no primeiro contrato)');
+
+    return;
+  }
+
+  const created = await trpcAs(
+    fx.adminCookie,
+    'mutation',
+    'folder.createFolder',
+    { name: `Pasta contratos ${RUN}`, type: 'DOCUMENT' },
+    { 'x-team-id': String(contractTeamId) },
+  );
+
+  assert.equal(created.status, 200, created.text);
+  db(`delete from "Folder" where id = '${data(created).id}'`);
+});
+
 sessionTest('endereço do pessoal leva ao time da unidade principal; sem unidade, a "Suas unidades"', async () => {
   const personal = `/t/${fx.userPersonal.url}`;
   const list = await page(fx.userCookie, `${personal}/documents?status=DRAFT`);
@@ -275,6 +346,30 @@ sessionTest('endereço do pessoal leva ao time da unidade principal; sem unidade
   assert.equal(asAdmin.status, 200, `admin: ${asAdmin.status} ${asAdmin.location}`);
 });
 
+sessionTest('conta externa e "Meu setor não aparece" vão à Caixa de entrada, nunca a "Suas unidades"', async () => {
+  for (const [label, account] of [
+    ['externa', fx.external],
+    ['sem time', fx.noTeam],
+  ]) {
+    const home = await page(account.cookie, '/');
+
+    assert.equal(locationPath(home.location), '/inbox', `${label}, página inicial: ${home.status} ${home.location}`);
+
+    const personal = await page(account.cookie, `/t/${account.personal.url}/documents`);
+
+    assert.equal(
+      locationPath(personal.location),
+      '/inbox',
+      `${label}, pessoal: ${personal.status} ${personal.location}`,
+    );
+  }
+
+  // A conta da empresa que ainda não escolheu vai à tela, também pela página inicial.
+  const home = await page(fx.fresh.cookie, '/');
+
+  assert.equal(locationPath(home.location), '/suas-unidades');
+});
+
 sessionTest('a Caixa de entrada continua listando o que a pessoa recebeu para assinar', async () => {
   const created = await retryCreateOnStaleSocket(() =>
     createEnvelope({
@@ -285,6 +380,7 @@ sessionTest('a Caixa de entrada continua listando o que a pessoa recebeu para as
   );
 
   assert.equal(created.status, 200, created.text);
+  fx.envelopes.push(created.id);
 
   const sent = await api('POST', '/envelope/distribute', { envelopeId: created.id }, { apiToken: USER_TOKEN });
 

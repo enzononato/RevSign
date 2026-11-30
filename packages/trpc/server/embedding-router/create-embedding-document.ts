@@ -4,6 +4,7 @@ import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envel
 import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { EnvelopeType } from '@prisma/client';
+
 import { procedure } from '../trpc';
 import {
   ZCreateEmbeddingDocumentRequestSchema,

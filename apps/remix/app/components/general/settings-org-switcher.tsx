@@ -190,14 +190,17 @@ export const SettingsOrgSwitcher = ({ currentOrgUrl }: SettingsOrgSwitcherProps)
           })}
         </ul>
 
-        <div className="border-t p-1">
-          <Button variant="ghost" asChild className="w-full justify-start" data-testid="settings-org-switcher-create">
-            <a href="/settings/organisations?action=add-organisation">
-              <PlusIcon className="mr-2 h-4 w-4" />
-              <Trans>Create organisation</Trans>
-            </a>
-          </Button>
-        </div>
+        {/* REVALLE (v.27): só o administrador do sistema cria organização (o servidor também recusa). */}
+        {isAdmin(user) && (
+          <div className="border-t p-1">
+            <Button variant="ghost" asChild className="w-full justify-start" data-testid="settings-org-switcher-create">
+              <a href="/settings/organisations?action=add-organisation">
+                <PlusIcon className="mr-2 h-4 w-4" />
+                <Trans>Create organisation</Trans>
+              </a>
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

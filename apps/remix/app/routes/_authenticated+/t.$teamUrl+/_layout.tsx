@@ -15,7 +15,7 @@ import { Trans } from '@lingui/react/macro';
 import { SubscriptionStatus } from '@prisma/client';
 import { useEffect, useMemo } from 'react';
 import type { ShouldRevalidateFunctionArgs } from 'react-router'; // REVALLE:
-import { Link, Outlet, redirect } from 'react-router';
+import { Link, Outlet, redirect } from 'react-router'; // REVALLE: redirect
 
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import { useOptionalCurrentTeam } from '~/providers/team';

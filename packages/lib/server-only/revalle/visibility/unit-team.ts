@@ -1,10 +1,13 @@
 import { prisma } from '@documenso/prisma';
 import { OrganisationType, RevalleInvoiceStatus } from '@prisma/client';
 
+import { getAllowedSignupDomains } from '../../../constants/auth';
 import { AppError } from '../../../errors/app-error';
+import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import {
   isLockedPersonalSpaceTeam,
+  NO_UNIT_TEAM_PATH,
   PERSONAL_SPACE_LOCKED_CODE,
   PERSONAL_SPACE_LOCKED_MESSAGE,
   planPersonalSpaceRedirect,
@@ -25,7 +28,8 @@ export const findRevalleUnitTeams = async (userId: number): Promise<{ id: number
   const teams = await prisma.team.findMany({
     where: {
       ...buildTeamWhereQuery({ teamId: undefined, userId }),
-      organisation: { revalleUnit: { isNot: null } },
+      // REVALLE (v.27): nunca uma organização pessoal, mesmo que alguém a marque como unidade (o time seria travado).
+      organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
     },
     orderBy: { id: 'asc' },
     select: { id: true, url: true },
@@ -93,12 +97,20 @@ const normalizeTeamName = (value: string) =>
     .trim()
     .toLowerCase();
 
+export type RevalleUnitTeam = { id: number; url: string };
+
 /**
  * REVALLE (v.27): o time da unidade principal da pessoa (`RevalleUnitChoice.primaryOrganisationId`): o time do setor
- * escolhido, se a pessoa está nele; senão o primeiro time dela nessa unidade. Sem unidade principal (ou sem time dela
+ * escolhido, se a pessoa está nele; senão o time de menor id dela nessa unidade. Sem unidade principal (ou sem time dela
  * lá), o primeiro time de unidade (`findRevalleUnitTeams`). Null quando a pessoa não está em time de unidade nenhum.
+ * Fonte única do destino: o envio, o menu, o redirecionamento do espaço pessoal e a mudança dos documentos do pessoal
+ * ("Organizar pelo RH", tela "Suas unidades") usam este mesmo time. `unitTeams`: os times de unidade já lidos por quem
+ * chama (evita repetir a consulta).
  */
-const findPrimaryUnitTeam = async (userId: number): Promise<{ id: number; url: string } | null> => {
+export const getPrimaryUnitTeam = async (
+  userId: number,
+  { unitTeams }: { unitTeams?: RevalleUnitTeam[] } = {},
+): Promise<RevalleUnitTeam | null> => {
   const choice = await prisma.revalleUnitChoice.findUnique({
     where: { userId },
     select: { primaryOrganisationId: true, setor: true },
@@ -110,7 +122,7 @@ const findPrimaryUnitTeam = async (userId: number): Promise<{ id: number; url: s
         where: {
           ...buildTeamWhereQuery({ teamId: undefined, userId }),
           organisationId: choice.primaryOrganisationId,
-          organisation: { revalleUnit: { isNot: null } },
+          organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
         },
         orderBy: { id: 'asc' },
         select: { id: true, url: true, name: true },
@@ -125,12 +137,31 @@ const findPrimaryUnitTeam = async (userId: number): Promise<{ id: number; url: s
     }
   }
 
-  return (await findRevalleUnitTeams(userId))[0] ?? null;
+  return (unitTeams ?? (await findRevalleUnitTeams(userId)))[0] ?? null;
 };
 
-/** `url` do time da unidade principal (ver `findPrimaryUnitTeam`). Usado pelo envio, pelo menu e pela tela (T3/T4). */
-export const getPrimaryUnitTeamUrl = async (userId: number): Promise<string | null> =>
-  (await findPrimaryUnitTeam(userId))?.url ?? null;
+/** `url` do time da unidade principal (ver `getPrimaryUnitTeam`). */
+export const getPrimaryUnitTeamUrl = async (
+  userId: number,
+  options: { unitTeams?: RevalleUnitTeam[] } = {},
+): Promise<string | null> => (await getPrimaryUnitTeam(userId, options))?.url ?? null;
+
+/**
+ * REVALLE (v.27): para onde vai quem não tem time de unidade (e abriu o espaço pessoal ou a página inicial). Só a conta
+ * da empresa que ainda não confirmou as unidades vai à tela "Suas unidades"; a conta externa (que nunca vê a tela) e
+ * quem já confirmou sem time ("Meu setor não aparece", `noTeam`) só assinam: Caixa de entrada. Assim não há volta entre
+ * a tela e o espaço pessoal.
+ */
+export const getNoUnitTeamPath = async (userId: number): Promise<string> => {
+  const [user, choice] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true } }),
+    prisma.revalleUnitChoice.findUnique({ where: { userId }, select: { confirmedAt: true } }),
+  ]);
+
+  const mustChoose = isRevalleCompanyEmail(user?.email, getAllowedSignupDomains()) && !choice?.confirmedAt;
+
+  return mustChoose ? UNIT_CHOICE_PATH : NO_UNIT_TEAM_PATH;
+};
 
 /** O time é travado do espaço pessoal (ver `isLockedPersonalSpaceTeam`)? A API v1 responde 400 por conta própria. */
 export const isPersonalSpaceLockedTeam = async (teamId: number): Promise<boolean> => {
@@ -140,6 +171,24 @@ export const isPersonalSpaceLockedTeam = async (teamId: number): Promise<boolean
   });
 
   return team !== null && isLockedPersonalSpaceTeam({ organisationType: team.organisation.type, teamUrl: team.url });
+};
+
+/** Dos times dados, os travados do espaço pessoal (para a página inicial nunca escolher um deles). */
+export const findLockedPersonalTeamIds = async (teamIds: number[]): Promise<Set<number>> => {
+  if (teamIds.length === 0) {
+    return new Set();
+  }
+
+  const teams = await prisma.team.findMany({
+    where: { id: { in: teamIds }, organisation: { type: OrganisationType.PERSONAL } },
+    select: { id: true, url: true },
+  });
+
+  return new Set(
+    teams
+      .filter((team) => isLockedPersonalSpaceTeam({ organisationType: OrganisationType.PERSONAL, teamUrl: team.url }))
+      .map((team) => team.id),
+  );
 };
 
 /**
@@ -163,9 +212,10 @@ export const assertNotPersonalTeam = async (teamId: number): Promise<void> => {
 
 /**
  * REVALLE (v.27): endereço de um time travado do espaço pessoal (de que a pessoa é membro) vira o mesmo caminho no time
- * da unidade principal; sem unidade, a tela "Suas unidades". Null quando o time não é travado (ou não é da pessoa: aí
- * segue o 404 de sempre). Quem chama isenta o administrador do sistema. Documento ou modelo que ainda não foi para o time
- * da unidade leva à lista da seção, nunca a uma página de erro.
+ * da unidade principal; sem time de unidade, `getNoUnitTeamPath` (tela "Suas unidades" ou Caixa de entrada). Null quando
+ * o time não é travado (ou não é da pessoa: aí segue o 404 de sempre). Quem chama isenta o administrador do sistema.
+ * Documento ou modelo aberto pelo endereço: vai ao time de unidade da pessoa em que ele está (só os dela, que vieram do
+ * pessoal dela; não revela documento de colega); se não está em nenhum, a lista da seção, nunca uma página de erro.
  */
 export const resolvePersonalSpaceRedirect = async ({
   userId,
@@ -187,13 +237,15 @@ export const resolvePersonalSpaceRedirect = async ({
     return null;
   }
 
-  const target = await findPrimaryUnitTeam(userId);
+  const unitTeams = await findRevalleUnitTeams(userId);
+  const target = await getPrimaryUnitTeam(userId, { unitTeams });
 
   if (!target) {
-    return UNIT_CHOICE_PATH;
+    return await getNoUnitTeamPath(userId);
   }
 
   const plan = planPersonalSpaceRedirect({ pathname, teamUrl });
+  let destination = target;
   let subPath = plan.subPath;
 
   if (plan.entity) {
@@ -205,16 +257,25 @@ export const resolvePersonalSpaceRedirect = async ({
           ? mapDocumentIdToSecondaryId(legacyId)
           : mapTemplateIdToSecondaryId(legacyId);
 
-    const found = await prisma.envelope.count({
-      where: { teamId: target.id, ...(secondaryId ? { secondaryId } : { id: plan.entity.id }) },
+    const envelope = await prisma.envelope.findFirst({
+      where: {
+        userId,
+        teamId: { in: unitTeams.map((unitTeam) => unitTeam.id) },
+        ...(secondaryId ? { secondaryId } : { id: plan.entity.id }),
+      },
+      select: { teamId: true },
     });
 
-    if (found === 0) {
+    const envelopeTeam = envelope ? unitTeams.find((unitTeam) => unitTeam.id === envelope.teamId) : undefined;
+
+    if (envelopeTeam) {
+      destination = envelopeTeam;
+    } else {
       subPath = plan.fallbackSubPath;
     }
   }
 
   const keepSearch = plan.keepSearch && subPath === plan.subPath;
 
-  return `/t/${target.url}${subPath}${keepSearch ? search : ''}`;
+  return `/t/${destination.url}${subPath}${keepSearch ? search : ''}`;
 };

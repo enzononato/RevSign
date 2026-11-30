@@ -2,9 +2,11 @@ import { createCheckoutSession } from '@documenso/ee/server-only/stripe/create-c
 import { createCustomer } from '@documenso/ee/server-only/stripe/create-customer';
 import { IS_BILLING_ENABLED, NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { REVALLE_ORGANISATION_CREATE_ADMIN_ONLY_MESSAGE } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { createOrganisation } from '@documenso/lib/server-only/organisation/create-organisation';
 import { getSubscriptionClaim } from '@documenso/lib/server-only/subscription/get-subscription-claim';
 import { INTERNAL_CLAIM_ID } from '@documenso/lib/types/subscription';
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { prisma } from '@documenso/prisma';
 import { OrganisationType, SubscriptionStatus } from '@prisma/client';
 import { authenticatedProcedure } from '../trpc';
@@ -17,6 +19,16 @@ export const createOrganisationRoute = authenticatedProcedure
   .mutation(async ({ input, ctx }) => {
     const { name, priceId } = input;
     const { user } = ctx;
+
+    // REVALLE (v.27): só o administrador do sistema cria organização. Uma organização própria seria um espaço fora da
+    // unidade (como o pessoal), por onde o documento deixaria de ser da unidade.
+    if (!isAdmin(await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { roles: true } }))) {
+      throw new AppError(AppErrorCode.FORBIDDEN, {
+        message: REVALLE_ORGANISATION_CREATE_ADMIN_ONLY_MESSAGE,
+        userMessage: REVALLE_ORGANISATION_CREATE_ADMIN_ONLY_MESSAGE,
+        statusCode: 403,
+      });
+    }
 
     ctx.logger.info({
       input: {

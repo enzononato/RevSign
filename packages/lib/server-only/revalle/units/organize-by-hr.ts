@@ -10,9 +10,9 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { env } from '../../../utils/env';
-import { buildTeamWhereQuery } from '../../../utils/teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
+import { getPrimaryUnitTeam } from '../visibility/unit-team';
 import { joinUnitTeams } from './members';
 import {
   countByOwner,
@@ -493,12 +493,8 @@ export const moveUserPersonalDocuments = async ({
     return { moved: 0, failed: 0 };
   }
 
-  const teams = await prisma.team.findMany({
-    where: { ...buildTeamWhereQuery({ teamId: undefined, userId }), organisationId: choice.primaryOrganisationId },
-    orderBy: { id: 'asc' },
-    select: { id: true, url: true },
-  });
-  const toTeamId = teams.find((team) => !isCollaboratorContractTeamUrl(team.url))?.id ?? null;
+  // v.27 (T2): o mesmo time do redirecionamento, do menu e do envio (o do setor, senão o de menor id da unidade).
+  const toTeamId = (await getPrimaryUnitTeam(userId))?.id ?? null;
 
   if (toTeamId === null) {
     return { moved: 0, failed: 0 };

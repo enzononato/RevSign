@@ -4,6 +4,7 @@ import { formatPath } from '@documenso/lib/constants/app';
 import { SUPPORTED_LANGUAGES } from '@documenso/lib/constants/i18n';
 import { DOCUMENTS_PAGE_SHORTCUT, SETTINGS_PAGE_SHORTCUT } from '@documenso/lib/constants/keyboard-shortcuts';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION, SKIP_QUERY_BATCH_META } from '@documenso/lib/constants/trpc';
+import { pickDocumentsTeamUrl } from '@documenso/lib/revalle/last-team'; // REVALLE:
 import { dynamicActivate } from '@documenso/lib/utils/i18n';
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
@@ -33,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useRouteLoaderData } from 'react-router'; // REVALLE: useRouteLoaderData
 import { Theme, useTheme } from 'remix-themes';
 import { match } from 'ts-pattern';
 
@@ -192,9 +193,13 @@ export const AppCommandMenu = ({ open, onOpenChange }: AppCommandMenuProps) => {
   // Fall back to the first available team so the default view always shows
   // the document/template page links, even outside a team context such as the
   // admin pages.
+  // REVALLE (v.27): fora de um time, o da unidade principal (dados do layout), nunca o espaço pessoal escondido.
+  const unitTeamUrl =
+    (useRouteLoaderData('routes/_authenticated+/_layout') as { unitTeamUrl?: string | null } | undefined)
+      ?.unitTeamUrl ?? null;
   const teamUrl = useMemo(
-    () => currentTeam?.url || organisations[0]?.teams[0]?.url || null,
-    [currentTeam, organisations],
+    () => pickDocumentsTeamUrl({ organisations, currentTeamUrl: currentTeam?.url, unitTeamUrl }),
+    [currentTeam, organisations, unitTeamUrl],
   );
 
   // Fuzzy match and rank the hardcoded items using the same scorer cmdk uses

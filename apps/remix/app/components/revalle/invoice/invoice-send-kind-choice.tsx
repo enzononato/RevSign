@@ -6,6 +6,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@documenso/ui/primitives/dropdown-menu';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
@@ -47,7 +49,8 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
   const currentOrganisation = useOptionalCurrentOrganisation();
   const isInUnitTeam =
     value === 'INVOICE' && currentTeam !== null && (layoutData?.unitTeamIds ?? []).includes(currentTeam.id);
-  const unidade = currentOrganisation?.name ?? '';
+  // A unidade em negrito, como na spec; como valor (elemento), o texto continua "Enviando pela unidade {unidade} · {time}".
+  const unidade = <strong className="font-bold">{currentOrganisation?.name ?? ''}</strong>;
   const time = currentTeam?.name ?? '';
   const unitTeamChoices = useMemo(() => {
     const unitTeamIds = new Set(layoutData?.unitTeamIds ?? []);
@@ -125,39 +128,52 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
           className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3"
           data-testid="invoice-send-unit"
         >
-          <p className="min-w-0 font-semibold text-foreground text-sm">
+          <p className="min-w-0 text-foreground text-sm">
             <Trans>
               Enviando pela unidade {unidade} · {time}
             </Trans>
           </p>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              disabled={disabled}
-              data-testid="invoice-send-unit-switch"
-            >
-              <Trans>Trocar</Trans>
-            </DropdownMenuTrigger>
+          {/* Só com mais de um time de unidade há para onde trocar. */}
+          {unitTeamChoices.length > 1 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                disabled={disabled}
+                data-testid="invoice-send-unit-switch"
+              >
+                <Trans>Trocar</Trans>
+              </DropdownMenuTrigger>
 
-            <DropdownMenuContent align="end" className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
-              {unitTeamChoices.map((choice) => (
-                <DropdownMenuItem key={choice.id} asChild>
-                  <Link
-                    to={`/t/${choice.url}/documents`}
-                    className="flex items-center gap-2"
-                    aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
-                  >
-                    <CheckIcon
-                      className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 truncate">{choice.label}</span>
-                  </Link>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <DropdownMenuContent align="end" className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
+                {/* O rascunho não vai junto: fica neste time, e o envio recomeça no time escolhido. */}
+                <DropdownMenuLabel
+                  className="font-normal text-muted-foreground text-xs"
+                  data-testid="invoice-send-unit-hint"
+                >
+                  <Trans>Este rascunho fica neste time. No outro time, envie o arquivo de novo.</Trans>
+                </DropdownMenuLabel>
+
+                <DropdownMenuSeparator />
+
+                {unitTeamChoices.map((choice) => (
+                  <DropdownMenuItem key={choice.id} asChild>
+                    <Link
+                      to={`/t/${choice.url}/documents`}
+                      className="flex items-center gap-2"
+                      aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
+                    >
+                      <CheckIcon
+                        className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
+                        aria-hidden
+                      />
+                      <span className="min-w-0 truncate">{choice.label}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       )}
 

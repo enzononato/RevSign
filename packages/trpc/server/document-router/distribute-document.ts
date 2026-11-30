@@ -2,6 +2,7 @@ import { sendDocument } from '@documenso/lib/server-only/document/send-document'
 import { updateDocumentMeta } from '@documenso/lib/server-only/document-meta/upsert-document-meta';
 import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { mapEnvelopeToDocumentLite } from '@documenso/lib/utils/document';
+
 import { authenticatedProcedure } from '../trpc';
 import {
   distributeDocumentMeta,

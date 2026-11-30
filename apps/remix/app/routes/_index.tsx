@@ -1,7 +1,10 @@
 import { extractCookieFromHeaders } from '@documenso/auth/server/lib/utils/cookies';
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { PREFERRED_TEAM_URL_COOKIE } from '@documenso/lib/constants/cookies';
+import { isCollaboratorContractTeamUrl } from '@documenso/lib/revalle/collaborator-contract-team'; // REVALLE:
 import {
+  findLockedPersonalTeamIds,
+  getNoUnitTeamPath,
   getPrimaryUnitTeamUrl,
   isPersonalOrganisationTeam,
 } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
@@ -38,7 +41,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     //   throw redirect('/inbox');
     // }
 
-    const teams = await getTeams({ userId: session.user.id });
+    // REVALLE (v.27): o espaço pessoal está travado: a página inicial nunca abre um time dele.
+    const allTeams = await getTeams({ userId: session.user.id });
+    const lockedTeamIds = await findLockedPersonalTeamIds(allTeams.map((team) => team.id)).catch(
+      () => new Set<number>(),
+    );
+    const teams = allTeams.filter((team) => !lockedTeamIds.has(team.id));
 
     let currentTeam = teams.find((team) => team.url === preferredTeamUrl);
 
@@ -52,12 +60,19 @@ export async function loader({ request }: Route.LoaderArgs) {
       currentTeam = revalleUnitTeam;
     }
 
-    if (!currentTeam && teams.length === 1) {
-      currentTeam = teams[0];
+    // REVALLE: o time "Contratos para colaboradores" nunca é escolhido sozinho (v.22).
+    const revalleCandidates = teams.filter((team) => !isCollaboratorContractTeamUrl(team.url));
+
+    if (!currentTeam && revalleCandidates.length === 1) {
+      currentTeam = revalleCandidates[0];
     }
 
     if (!currentTeam) {
-      throw redirect('/inbox');
+      // REVALLE (v.27): sem time nenhum fora do pessoal, a tela "Suas unidades" (conta da empresa que ainda não
+      // escolheu) ou a Caixa de entrada (conta externa, "Meu setor não aparece").
+      throw redirect(
+        revalleCandidates.length === 0 ? await getNoUnitTeamPath(session.user.id).catch(() => '/inbox') : '/inbox',
+      );
     }
 
     throw redirect(formatDocumentsPath(currentTeam.url));

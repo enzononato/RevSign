@@ -6,6 +6,7 @@ import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibi
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
+
 import { procedure } from '../trpc';
 import {
   ZCreateEmbeddingTemplateRequestSchema,

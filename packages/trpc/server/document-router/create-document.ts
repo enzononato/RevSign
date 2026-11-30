@@ -7,6 +7,7 @@ import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibi
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { EnvelopeType } from '@prisma/client';
+
 import { authenticatedProcedure } from '../trpc';
 import {
   createDocumentMeta,
