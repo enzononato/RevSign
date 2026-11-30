@@ -1,6 +1,15 @@
 import { trpc } from '@documenso/trpc/react';
 import type { TPeopleFilter, TPerson } from '@documenso/trpc/server/revalle-router/people/people.types';
 import { cn } from '@documenso/ui/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@documenso/ui/primitives/alert-dialog';
 import { Button } from '@documenso/ui/primitives/button';
 import { Input } from '@documenso/ui/primitives/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
@@ -35,12 +44,16 @@ const FILTER_SLUGS: Record<TPeopleFilter, string> = {
   HR_DIFF: 'diferencas-rh',
   SELF: 'escolhido-pela-pessoa',
   REVIEW_ROLE: 'revisar-papel',
+  PROFILES: 'perfis',
 };
 
 const filterFromSlug = (slug: string | null): TPeopleFilter =>
   (Object.entries(FILTER_SLUGS).find(([, value]) => value !== '' && value === slug)?.[0] as TPeopleFilter) ?? 'ALL';
 
 const ALL_UNITS = '__todas__';
+
+// Filtros que pedem ação do TI: a contagem fica em destaque.
+const WARNING_FILTERS = new Set<TPeopleFilter>(['NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'REVIEW_ROLE']);
 
 export default function AdminPessoasPage() {
   const { t } = useLingui();
@@ -56,6 +69,7 @@ export default function AdminPessoasPage() {
   const [searchInput, setSearchInput] = useState(query);
   const [editing, setEditing] = useState<number | null>(null);
   const [usingHrFor, setUsingHrFor] = useState<number | null>(null);
+  const [hrToConfirm, setHrToConfirm] = useState<TPerson | null>(null);
 
   const updateParams = (changes: Record<string, string | null>) => {
     setParams(
@@ -75,6 +89,11 @@ export default function AdminPessoasPage() {
       { replace: true, preventScrollReset: true },
     );
   };
+
+  // Voltar e avançar no navegador mudam a busca do endereço: a caixa acompanha.
+  useEffect(() => {
+    setSearchInput((current) => (current.trim() === query ? current : query));
+  }, [query]);
 
   // Busca com uma pausa curta; volta para a primeira página.
   useEffect(() => {
@@ -156,6 +175,16 @@ export default function AdminPessoasPage() {
         </Trans>
       ),
     },
+    {
+      value: 'PROFILES',
+      label: <Trans>Financeiro e Contabilidade</Trans>,
+      hint: (
+        <Trans>
+          Quem tem o perfil Financeiro ou Contabilidade, com as unidades das notas fiscais que acompanha (coluna
+          Perfis).
+        </Trans>
+      ),
+    },
   ];
 
   const activeFilter = filters.find((item) => item.value === filter);
@@ -179,6 +208,7 @@ export default function AdminPessoasPage() {
               })}`
             : undefined,
       });
+      setHrToConfirm(null);
       await refetch();
     } catch (error) {
       showError(error);
@@ -187,6 +217,10 @@ export default function AdminPessoasPage() {
     }
   };
 
+  const confirmName = hrToConfirm ? personDisplayName(hrToConfirm) : '';
+  const confirmUnit = units.find((unit) => unit.organisationId === hrToConfirm?.hr?.organisationId)?.name ?? '';
+  const confirmSetor = hrToConfirm?.hr?.setor ?? '';
+
   const emptyMessage: Record<TPeopleFilter, ReactNode> = {
     ALL: <Trans>Ninguém aqui ainda.</Trans>,
     NO_UNIT: <Trans>Todo mundo da empresa já está numa unidade.</Trans>,
@@ -194,6 +228,7 @@ export default function AdminPessoasPage() {
     HR_DIFF: <Trans>Nenhuma diferença com o RH.</Trans>,
     SELF: <Trans>Ninguém escolheu as próprias unidades ainda.</Trans>,
     REVIEW_ROLE: <Trans>Nenhum papel para revisar.</Trans>,
+    PROFILES: <Trans>Ninguém com o perfil Financeiro ou Contabilidade.</Trans>,
   };
 
   return (
@@ -301,7 +336,7 @@ export default function AdminPessoasPage() {
                     'min-w-5 rounded-full px-1.5 text-center font-semibold text-xs tabular-nums',
                     isActive
                       ? 'bg-background/20'
-                      : item.value !== 'ALL' && item.value !== 'SELF' && count > 0
+                      : WARNING_FILTERS.has(item.value) && count > 0
                         ? 'bg-warning-bg text-warning-text'
                         : 'bg-muted',
                   )}
@@ -398,7 +433,7 @@ export default function AdminPessoasPage() {
                 person={person}
                 units={units}
                 onEdit={() => setEditing(person.userId)}
-                onUseHr={() => void onUseHr(person)}
+                onUseHr={() => setHrToConfirm(person)}
                 usingHr={usingHrFor === person.userId}
               />
             ))}
@@ -439,6 +474,40 @@ export default function AdminPessoasPage() {
       )}
 
       <PersonEditDialog userId={editing} onOpenChange={(open) => !open && setEditing(null)} onSaved={() => refetch()} />
+
+      <AlertDialog
+        open={hrToConfirm !== null}
+        onOpenChange={(open) => !open && usingHrFor === null && setHrToConfirm(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <Trans>Usar o do RH para {confirmName}?</Trans>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <Trans>
+                {confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros
+                times continuam (tire em "Editar", se precisar). Os documentos do espaço pessoal vão para lá.
+              </Trans>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={usingHrFor !== null}>
+              <Trans>Cancelar</Trans>
+            </AlertDialogCancel>
+            <Button
+              loading={usingHrFor !== null}
+              onClick={() => {
+                if (hrToConfirm) {
+                  void onUseHr(hrToConfirm);
+                }
+              }}
+            >
+              <Trans>Usar o do RH</Trans>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -335,7 +335,7 @@ if (phase === 'main') {
 if (phase === 'admin-alert') {
   const { context, page } = await openAs(payload.adminCookie);
 
-  await page.goto(`${baseUrl}/admin/revalle-perfis`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/admin/pessoas`, { waitUntil: 'domcontentloaded' });
 
   const alert = page.getByTestId('accounting-admin-alert');
 
@@ -357,11 +357,12 @@ if (phase === 'admin-alert') {
 if (phase === 'admin-quiet') {
   const { context, page } = await openAs(payload.adminCookie);
 
-  await page.goto(`${baseUrl}/admin/revalle-perfis`, { waitUntil: 'domcontentloaded' });
-  // A lista carrega junto com a contagem de membros: espera uma linha antes de concluir que não há aviso.
+  await page.goto(`${baseUrl}/admin/pessoas`, { waitUntil: 'domcontentloaded' });
+  // v.27: os avisos ficam na página Pessoas e chegam junto com a lista: espera uma pessoa antes de concluir que não há
+  // aviso.
   await page
-    .getByRole('row')
-    .nth(1)
+    .getByTestId('people-row')
+    .first()
     .waitFor({ timeout: 20_000 })
     .catch(() => undefined);
   report(

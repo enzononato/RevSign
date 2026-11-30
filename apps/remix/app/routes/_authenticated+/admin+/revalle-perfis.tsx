@@ -41,7 +41,7 @@ export default function AdminRevallePerfisPage() {
       />
 
       <Button asChild className="mt-6">
-        <Link to="/admin/pessoas">
+        <Link to="/admin/pessoas?filtro=perfis">
           <Trans>Abrir Pessoas</Trans>
           <ArrowRightIcon className="ml-2 h-4 w-4" />
         </Link>

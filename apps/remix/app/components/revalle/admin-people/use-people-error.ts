@@ -15,6 +15,7 @@ export const usePeopleErrorToast = () => {
 
     const messages: Record<string, string> = {
       REVALLE_PEOPLE_PRIMARY_REQUIRED: t`Escolha a unidade principal entre as unidades marcadas.`,
+      REVALLE_PEOPLE_PRIMARY_TEAM_REQUIRED: t`Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos.`,
       REVALLE_HR_UNAVAILABLE: t`A base do RH não respondeu. Tente de novo mais tarde.`,
       REVALLE_HR_NOT_APPLICABLE: t`O RH não tem unidade e setor que existam no RevSign para esta pessoa.`,
     };

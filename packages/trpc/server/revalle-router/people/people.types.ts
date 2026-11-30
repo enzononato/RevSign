@@ -42,7 +42,10 @@ const ZPersonSchema = z.object({
   origin: z.object({
     source: z.enum(['SELF', 'ADMIN', 'HR_SYNC']).nullable(),
     confirmedAt: z.date().nullable(),
+    adminSavedAt: z.date().nullable(),
   }),
+  setor: z.string().nullable(),
+  noTeam: z.boolean(),
   hr: z
     .object({
       unidade: z.string().nullable(),
@@ -53,7 +56,9 @@ const ZPersonSchema = z.object({
     })
     .nullable(),
   hasCpfLink: z.boolean(),
-  attempts: z.array(z.object({ organisationId: z.string(), setor: z.string(), createdAt: z.date() })),
+  attempts: z.array(
+    z.object({ organisationId: z.string(), setor: z.string(), createdAt: z.date(), resolved: z.boolean() }),
+  ),
   flags: z.object({
     noUnit: z.boolean(),
     noTeam: z.boolean(),
@@ -61,6 +66,7 @@ const ZPersonSchema = z.object({
     hrDiff: z.boolean(),
     self: z.boolean(),
     reviewRole: z.boolean(),
+    profiles: z.boolean(),
   }),
 });
 
@@ -78,6 +84,7 @@ export const ZPeopleListResponseSchema = z.object({
     HR_DIFF: z.number(),
     SELF: z.number(),
     REVIEW_ROLE: z.number(),
+    PROFILES: z.number(),
   }),
   hrAvailable: z.boolean(),
   /** Os avisos que eram da tela Perfis: ninguém no perfil e notas esperando. */
@@ -126,6 +133,8 @@ export const ZPeopleSaveRequestSchema = z.object({
   isFinanceMember: z.boolean(),
   isAccountingMember: z.boolean(),
   scopeOrganisationIds: z.array(ZOrganisationId).max(100),
+  /** O setor escolhido: o nome de um time marcado na unidade principal. Ausente: mantém o gravado. */
+  setor: z.string().trim().min(1).max(120).nullable().optional(),
 });
 
 export const ZPeopleMoveResponseSchema = z.object({ moved: z.number(), failed: z.number() });

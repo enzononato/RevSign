@@ -4,12 +4,14 @@ import { OrganisationGroupType, type Prisma, Role, type TeamMemberRole } from '@
 import { getAllowedSignupDomains } from '../../../constants/auth';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { foldName, REVALLE_DEFAULT_UNITS } from '../units/names';
 import { loadPeopleHr, type PersonHr } from './hr';
 import {
   differsFromHr,
   effectivePrimaryUnit,
+  isAttemptPending,
   type PersonFacts,
   type PersonFlags,
   type PersonTeamRole,
@@ -114,6 +116,7 @@ const personSelect = {
       noTeam: true,
       source: true,
       confirmedAt: true,
+      adminSavedAt: true,
       updatedAt: true,
     },
   },
@@ -153,10 +156,15 @@ export type PersonView = {
   origin: {
     source: 'SELF' | 'ADMIN' | 'HR_SYNC' | null;
     confirmedAt: Date | null;
+    adminSavedAt: Date | null;
   };
+  /** O setor gravado (o time da unidade principal por onde a pessoa envia) e o "meu setor não aparece". */
+  setor: string | null;
+  noTeam: boolean;
   hr: (PersonHr & { canApply: boolean }) | null;
   hasCpfLink: boolean;
-  attempts: { organisationId: string; setor: string; createdAt: Date }[];
+  /** Todas as tentativas de setor sem time; `resolved`: anterior ao último "Editar" do TI (fica como histórico). */
+  attempts: { organisationId: string; setor: string; createdAt: Date; resolved: boolean }[];
   flags: PersonFlags;
 };
 
@@ -232,8 +240,18 @@ const buildPerson = ({
   const choice = record.revalleUnitChoice;
   const isCompany = isRevalleCompanyEmail(record.email, domains);
 
+  const adminSavedAt = choice?.adminSavedAt ?? null;
+  const attemptsView = attempts.map((attempt) => ({
+    ...attempt,
+    resolved: !isAttemptPending(attempt.createdAt, adminSavedAt),
+  }));
+  const isFinanceMember = record.revalleFinanceMember !== null;
+  const isAccountingMember = record.revalleAccountingMember !== null;
+
   const facts: PersonFacts = {
     isCompany,
+    disabled: record.disabled,
+    hasProfile: isFinanceMember || isAccountingMember,
     units: ordered,
     choice: choice
       ? {
@@ -241,10 +259,11 @@ const buildPerson = ({
           noTeam: choice.noTeam,
           source: choice.source,
           confirmedAt: choice.confirmedAt,
+          adminSavedAt,
         }
       : null,
     hr: hr ? { organisationId: hr.organisationId, setor: hr.setor } : null,
-    attemptCount: attempts.length,
+    attemptCount: attemptsView.filter((attempt) => !attempt.resolved).length,
     ownOnly: record.revalleVisibility?.ownOnly ?? false,
     v27At,
   };
@@ -270,18 +289,30 @@ const buildPerson = ({
     isSystemAdmin: record.roles.includes(Role.ADMIN),
     primaryOrganisationId: primary,
     units: unitsView,
-    isFinanceMember: record.revalleFinanceMember !== null,
-    isAccountingMember: record.revalleAccountingMember !== null,
+    isFinanceMember,
+    isAccountingMember,
     scopeOrganisationIds: record.revalleUnitScopes
       .map((scope) => scope.organisationId)
       .filter((organisationId) => unitById.has(organisationId)),
-    origin: { source: choice?.source ?? null, confirmedAt: choice?.confirmedAt ?? null },
+    origin: { source: choice?.source ?? null, confirmedAt: choice?.confirmedAt ?? null, adminSavedAt },
+    setor: choice?.setor ?? null,
+    noTeam: choice?.noTeam ?? false,
     // "Usar o do RH" só quando a unidade e o time do setor existem e ainda há diferença.
     hr: hr ? { ...hr, canApply: hr.teamId !== null && differsFromHr(facts) } : null,
     hasCpfLink,
-    attempts,
+    attempts: attemptsView,
     flags,
   };
+};
+
+/**
+ * A conta de serviço do Patrimônio (a mesma de "Organizar pelo RH") não é uma pessoa: fica fora da lista. Aberta pelo
+ * id, aparece.
+ */
+const excludeServiceAccounts = (userId: number | undefined): Prisma.UserWhereInput => {
+  const email = env('NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL')?.trim();
+
+  return userId === undefined && email ? { NOT: { email: { equals: email, mode: 'insensitive' } } } : {};
 };
 
 /**
@@ -291,7 +322,7 @@ const buildPerson = ({
 export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): Promise<PeopleSnapshot> => {
   const [units, records, attemptRows, v27At] = await Promise.all([
     loadPeopleUnits(),
-    prisma.user.findMany({ where: { id: userId }, select: personSelect }),
+    prisma.user.findMany({ where: { id: userId, ...excludeServiceAccounts(userId) }, select: personSelect }),
     prisma.revalleUnitTeamAttempt.findMany({
       where: { userId },
       select: { userId: true, organisationId: true, setor: true, createdAt: true },

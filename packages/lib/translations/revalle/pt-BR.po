@@ -6675,9 +6675,6 @@ msgstr "No RH: {hrUnit}"
 msgid "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
 msgstr "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
 
-msgid "Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá."
-msgstr "Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá."
-
 msgid "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
 msgstr "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
 
@@ -6732,9 +6729,6 @@ msgstr "Nenhuma unidade criada ainda. Crie as unidades em Unidades e times."
 msgid "Marque uma unidade abaixo"
 msgstr "Marque uma unidade abaixo"
 
-msgid "É por ela que a pessoa envia, e é para ela que vão os documentos do espaço pessoal."
-msgstr "É por ela que a pessoa envia, e é para ela que vão os documentos do espaço pessoal."
-
 msgid "criou a unidade"
 msgstr "criou a unidade"
 
@@ -6768,12 +6762,6 @@ msgstr "Só as notas destas unidades, mesmo sem time nelas."
 msgid "Sem unidades: não vê nota nenhuma."
 msgstr "Sem unidades: não vê nota nenhuma."
 
-msgid "{personalCount, plural, one {# documento do espaço pessoal vai para a unidade principal ao salvar} other {# documentos do espaço pessoal vão para a unidade principal ao salvar}} ({primaryName})."
-msgstr "{personalCount, plural, one {# documento do espaço pessoal vai para a unidade principal ao salvar} other {# documentos do espaço pessoal vão para a unidade principal ao salvar}} ({primaryName})."
-
-msgid "{personalCount, plural, one {# documento ainda está no espaço pessoal. Marque uma unidade para levá-lo.} other {# documentos ainda estão no espaço pessoal. Marque uma unidade para levá-los.}}"
-msgstr "{personalCount, plural, one {# documento ainda está no espaço pessoal. Marque uma unidade para levá-lo.} other {# documentos ainda estão no espaço pessoal. Marque uma unidade para levá-los.}}"
-
 msgid "A base do RH não respondeu agora: sem a unidade e o setor do RH."
 msgstr "A base do RH não respondeu agora: sem a unidade e o setor do RH."
 
@@ -6788,9 +6776,6 @@ msgstr "Essa unidade não existe no RevSign."
 
 msgid "Igual ao RH."
 msgstr "Igual ao RH."
-
-msgid "Ao salvar, as tentativas saem da lista \"Diferenças com o RH\"."
-msgstr "Ao salvar, as tentativas saem da lista \"Diferenças com o RH\"."
 
 msgid "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
 msgstr "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
@@ -6890,3 +6875,42 @@ msgstr "Para pôr ou tirar alguém de {unitName}, mudar o time ou o papel (Membr
 
 msgid "Ver as pessoas de {unitName}"
 msgstr "Ver as pessoas de {unitName}"
+
+msgid "Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time."
+msgstr "Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time."
+
+msgid "Marque um time da unidade principal"
+msgstr "Marque um time da unidade principal"
+
+msgid "É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço pessoal. Só muda se você escolher outro."
+msgstr "É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço pessoal. Só muda se você escolher outro."
+
+msgid "Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos."
+msgstr "Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos."
+
+msgid "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {setorName}."
+msgstr "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {setorName}."
+
+msgid "{personalCount, plural, one {# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.} other {# documentos ainda estão no espaço pessoal. Eles vão quando a pessoa tiver um time na unidade principal.}}"
+msgstr "{personalCount, plural, one {# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.} other {# documentos ainda estão no espaço pessoal. Eles vão quando a pessoa tiver um time na unidade principal.}}"
+
+msgid "RH"
+msgstr "RH"
+
+msgid "(já visto pelo TI)"
+msgstr "(já visto pelo TI)"
+
+msgid "Ao salvar, estas tentativas ficam como vistas e saem de \"Diferenças com o RH\"."
+msgstr "Ao salvar, estas tentativas ficam como vistas e saem de \"Diferenças com o RH\"."
+
+msgid "Quem tem o perfil Financeiro ou Contabilidade, com as unidades das notas fiscais que acompanha (coluna Perfis)."
+msgstr "Quem tem o perfil Financeiro ou Contabilidade, com as unidades das notas fiscais que acompanha (coluna Perfis)."
+
+msgid "Ninguém com o perfil Financeiro ou Contabilidade."
+msgstr "Ninguém com o perfil Financeiro ou Contabilidade."
+
+msgid "Usar o do RH para {confirmName}?"
+msgstr "Usar o do RH para {confirmName}?"
+
+msgid "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."
+msgstr "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."

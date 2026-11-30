@@ -41,6 +41,10 @@ const CACHE_MS = 60_000;
 // A lista pede o RH de todo mundo a cada busca: guarda as linhas por um minuto (só unidade, setor e situação).
 let cache: { at: number; byCpf: Map<string, HrUnitRecord[]> } | null = null;
 
+// RH fora do ar: cada consulta esperaria o tempo-limite da conexão. A falha vale por 30 s.
+const FAILURE_MS = 30_000;
+let failedAt: number | null = null;
+
 const loadRecords = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> | null> => {
   const now = Date.now();
 
@@ -52,6 +56,10 @@ const loadRecords = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> 
   const missing = [...new Set(cpfs)].filter((cpf) => !current.byCpf.has(cpf));
 
   if (missing.length > 0) {
+    if (failedAt !== null && now - failedAt < FAILURE_MS) {
+      return null;
+    }
+
     try {
       const repository = getColaboradoresRepository();
 
@@ -74,8 +82,11 @@ const loadRecords = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> 
           current.byCpf.set(cpf, records);
         }
       }
+
+      failedAt = null;
     } catch (error) {
       console.error(`[revalle] Pessoas: base do RH indisponível (${revalleErrorCode(error)}).`);
+      failedAt = now;
 
       return null;
     }

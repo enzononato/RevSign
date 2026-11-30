@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   effectivePrimaryUnit,
+  isAttemptPending,
   matchesPeopleFilter,
   matchesPeopleQuery,
   type PersonFacts,
@@ -13,8 +14,21 @@ const V27 = new Date('2026-12-01T00:00:00Z');
 const BEFORE = new Date('2026-11-01T00:00:00Z');
 const AFTER = new Date('2026-12-02T00:00:00Z');
 
+type Choice = NonNullable<PersonFacts['choice']>;
+
+const choice = (overrides: Partial<Choice> = {}): Choice => ({
+  primaryOrganisationId: null,
+  noTeam: false,
+  source: 'SELF',
+  confirmedAt: null,
+  adminSavedAt: null,
+  ...overrides,
+});
+
 const facts = (overrides: Partial<PersonFacts> = {}): PersonFacts => ({
   isCompany: true,
+  disabled: false,
+  hasProfile: false,
   units: [],
   choice: null,
   hr: null,
@@ -53,10 +67,7 @@ describe('people status', () => {
 
   it('sem time: em unidade sem time, ou "meu setor não aparece"; quem administra a unidade não conta', () => {
     expect(personFlags(facts({ units: [juazeiro([])] })).noTeam).toBe(true);
-    expect(
-      personFlags(facts({ choice: { primaryOrganisationId: null, noTeam: true, source: 'SELF', confirmedAt: BEFORE } }))
-        .noTeam,
-    ).toBe(true);
+    expect(personFlags(facts({ choice: choice({ noTeam: true, confirmedAt: BEFORE }) })).noTeam).toBe(true);
     expect(personFlags(facts({ units: [juazeiro([compras(1)])] })).noTeam).toBe(false);
     expect(personFlags(facts({ units: [{ ...juazeiro([]), organisationRole: 'ADMIN' }] })).noTeam).toBe(false);
   });
@@ -69,13 +80,13 @@ describe('people status', () => {
     expect(
       effectivePrimaryUnit({
         units,
-        choice: { primaryOrganisationId: 'org_bonfim', noTeam: false, source: 'ADMIN', confirmedAt: null },
+        choice: choice({ primaryOrganisationId: 'org_bonfim', source: 'ADMIN' }),
       }),
     ).toBe('org_bonfim');
     expect(
       effectivePrimaryUnit({
         units,
-        choice: { primaryOrganisationId: 'org_outra', noTeam: false, source: 'ADMIN', confirmedAt: null },
+        choice: choice({ primaryOrganisationId: 'org_outra', source: 'ADMIN' }),
       }),
     ).toBe('org_juazeiro');
   });
@@ -97,18 +108,30 @@ describe('people status', () => {
       false,
     );
     expect(personFlags(facts({ ...inJuazeiroCompras, attemptCount: 1 })).hrDiff).toBe(true);
-    // Unidade principal gravada sem time da pessoa: os documentos não têm para onde ir.
-    const noTeamThere = personFlags(
-      facts({
-        units: [juazeiro([]), bonfim([compras(2)])],
-        choice: { primaryOrganisationId: 'org_juazeiro', noTeam: false, source: 'HR_SYNC', confirmedAt: null },
-      }),
+    // Unidade principal gravada e nenhum time de unidade (o NO_TEAM_IN_PRIMARY do "Organizar pelo RH"): os documentos
+    // não têm para onde ir. Com time em outra unidade, eles vão para lá: não é esse caso.
+    const noTeamAnywhere = personFlags(
+      facts({ units: [juazeiro([])], choice: choice({ primaryOrganisationId: 'org_juazeiro', source: 'HR_SYNC' }) }),
     );
-    expect(noTeamThere.noTeamInPrimary).toBe(true);
-    expect(noTeamThere.hrDiff).toBe(true);
+    expect(noTeamAnywhere.noTeamInPrimary).toBe(true);
+    expect(noTeamAnywhere.hrDiff).toBe(true);
+    expect(
+      personFlags(
+        facts({
+          units: [juazeiro([]), bonfim([compras(2)])],
+          choice: choice({ primaryOrganisationId: 'org_juazeiro', source: 'HR_SYNC' }),
+        }),
+      ).noTeamInPrimary,
+    ).toBe(false);
     expect(personFlags(facts({ ...inJuazeiroCompras })).noTeamInPrimary).toBe(false);
     // Sem unidade e com unidade do RH que existe: diferença (o "Usar o do RH" resolve).
     expect(personFlags(facts({ hr: { organisationId: 'org_juazeiro', setor: 'Compras' } })).hrDiff).toBe(true);
+  });
+
+  it('tentativas: só as feitas depois do último "Editar" do TI contam', () => {
+    expect(isAttemptPending(BEFORE, null)).toBe(true);
+    expect(isAttemptPending(BEFORE, V27)).toBe(false);
+    expect(isAttemptPending(AFTER, V27)).toBe(true);
   });
 
   it('revisar papel: Membro, sem a marca "só o seu", na unidade antes da v.27, e o TI ainda não salvou', () => {
@@ -118,24 +141,29 @@ describe('people status', () => {
     expect(personFlags(facts({ ...old, ownOnly: true })).reviewRole).toBe(false);
     expect(personFlags(facts({ units: [juazeiro([compras(1)], AFTER)] })).reviewRole).toBe(false);
     expect(personFlags(facts({ units: [juazeiro([compras(1, 'MANAGER')], BEFORE)] })).reviewRole).toBe(false);
-    expect(
-      personFlags(
-        facts({ ...old, choice: { primaryOrganisationId: null, noTeam: false, source: 'ADMIN', confirmedAt: null } }),
-      ).reviewRole,
-    ).toBe(false);
+    expect(personFlags(facts({ ...old, choice: choice({ source: 'ADMIN', adminSavedAt: V27 }) })).reviewRole).toBe(
+      false,
+    );
+    // A pessoa confirmou a tela depois do TI (origem SELF): continua fora, porque o TI já salvou.
+    expect(personFlags(facts({ ...old, choice: choice({ source: 'SELF', adminSavedAt: V27 }) })).reviewRole).toBe(
+      false,
+    );
+    // Origem ADMIN sem o TI ter salvo na página Pessoas não tira do filtro.
+    expect(personFlags(facts({ ...old, choice: choice({ source: 'ADMIN' }) })).reviewRole).toBe(true);
+    expect(personFlags(facts({ ...old, disabled: true })).reviewRole).toBe(false);
     // Sem a data da v.27 (banco sem o histórico), toda entrada conta como anterior.
     expect(personFlags(facts({ units: [juazeiro([compras(1)], AFTER)], v27At: null })).reviewRole).toBe(true);
   });
 
   it('filtros e busca', () => {
-    const flags = personFlags(
-      facts({ choice: { primaryOrganisationId: null, noTeam: false, source: 'SELF', confirmedAt: BEFORE } }),
-    );
+    const flags = personFlags(facts({ choice: choice({ confirmedAt: BEFORE }) }));
 
     expect(matchesPeopleFilter(flags, 'ALL')).toBe(true);
     expect(matchesPeopleFilter(flags, 'SELF')).toBe(true);
     expect(matchesPeopleFilter(flags, 'NO_UNIT')).toBe(true);
     expect(matchesPeopleFilter(flags, 'REVIEW_ROLE')).toBe(false);
+    expect(matchesPeopleFilter(flags, 'PROFILES')).toBe(false);
+    expect(matchesPeopleFilter(personFlags(facts({ hasProfile: true })), 'PROFILES')).toBe(true);
 
     expect(matchesPeopleQuery({ name: 'Késsia Araújo', email: 'k@revalle.com.br' }, 'kessia')).toBe(true);
     expect(matchesPeopleQuery({ name: null, email: 'carla@revalle.com.br' }, 'CARLA@')).toBe(true);

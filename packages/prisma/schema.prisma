@@ -1924,6 +1924,10 @@ model RevalleUnitChoice {
   source                RevalleUnitChoiceSource
   confirmedAt           DateTime?
   updatedById           Int?
+  /// Quando o TI salvou a pessoa na página Pessoas ("Editar" ou "Usar o do RH"). A tela "Suas unidades" e o
+  /// "Organizar pelo RH" nunca gravam. Tira a pessoa de "Revisar papel"; tentativas de setor sem time anteriores a esta
+  /// data ficam como resolvidas.
+  adminSavedAt          DateTime?
   updatedAt             DateTime                @updatedAt
 
   @@index([primaryOrganisationId])

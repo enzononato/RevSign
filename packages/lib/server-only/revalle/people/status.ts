@@ -5,7 +5,7 @@ import { foldName } from '../units/names';
  * as contagens dos filtros.
  */
 
-export const PEOPLE_FILTERS = ['ALL', 'NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'SELF', 'REVIEW_ROLE'] as const;
+export const PEOPLE_FILTERS = ['ALL', 'NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'SELF', 'REVIEW_ROLE', 'PROFILES'] as const;
 
 export type PeopleFilter = (typeof PEOPLE_FILTERS)[number];
 
@@ -24,17 +24,22 @@ export type PersonChoiceFacts = {
   noTeam: boolean;
   source: 'SELF' | 'ADMIN' | 'HR_SYNC';
   confirmedAt: Date | null;
+  /** Quando o TI salvou a pessoa na página Pessoas (só o TI grava). */
+  adminSavedAt: Date | null;
 };
 
 export type PersonFacts = {
   /** E-mail da empresa: só essas contas precisam de unidade (a de fora só assina). */
   isCompany: boolean;
+  disabled: boolean;
+  /** Tem o perfil Financeiro ou Contabilidade. */
+  hasProfile: boolean;
   /** Unidades da pessoa, na ordem do time de menor id (as sem time no fim). */
   units: PersonUnitFacts[];
   choice: PersonChoiceFacts | null;
   /** A unidade (do RevSign) e o setor do RH, quando a base respondeu e a pessoa tem CPF vinculado com unidade. */
   hr: { organisationId: string | null; setor: string | null } | null;
-  /** Tentativas de setor sem time ainda não resolvidas pelo TI. */
+  /** Tentativas de setor sem time depois do último "Editar" do TI (as anteriores ficam como histórico). */
   attemptCount: number;
   /** A marca "ver só o seu" da v.26 (só leitura). */
   ownOnly: boolean;
@@ -46,13 +51,14 @@ export type PersonFlags = {
   noUnit: boolean;
   noTeam: boolean;
   /**
-   * A unidade principal gravada não tem time da pessoa: os documentos do espaço pessoal não têm para onde ir (o
-   * "Organizar pelo RH" deixa a pessoa de fora com `NO_TEAM_IN_PRIMARY`).
+   * Tem unidade principal gravada, mas não está em time de unidade nenhum: os documentos do espaço pessoal não têm para
+   * onde ir. O mesmo caso que o "Organizar pelo RH" mostra como `NO_TEAM_IN_PRIMARY`.
    */
   noTeamInPrimary: boolean;
   hrDiff: boolean;
   self: boolean;
   reviewRole: boolean;
+  profiles: boolean;
 };
 
 /** Ordem das unidades: a do time de menor id primeiro; as sem time no fim, pelo id da organização. */
@@ -100,6 +106,10 @@ export const differsFromHr = (facts: Pick<PersonFacts, 'units' | 'choice' | 'hr'
   return setor !== '' && !primaryTeams.some((team) => foldName(team.name) === setor);
 };
 
+/** As tentativas de setor sem time que ainda contam: as feitas depois do último "Editar" do TI. */
+export const isAttemptPending = (createdAt: Date, adminSavedAt: Date | null | undefined): boolean =>
+  !adminSavedAt || createdAt > adminSavedAt;
+
 export const personFlags = (facts: PersonFacts): PersonFlags => {
   const teamCount = facts.units.reduce((total, unit) => total + unit.teams.length, 0);
   const administersUnit = facts.units.some((unit) => unit.organisationRole !== 'MEMBER');
@@ -111,13 +121,7 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
   // os times e não precisa de time.
   const noTeam = (facts.units.length > 0 || facts.choice?.noTeam === true) && teamCount === 0 && !administersUnit;
 
-  const chosenPrimary = facts.choice?.primaryOrganisationId ?? null;
-  const chosenUnit = facts.units.find((unit) => unit.organisationId === chosenPrimary);
-  const noTeamInPrimary =
-    chosenPrimary !== null &&
-    (chosenUnit?.teams.length ?? 0) === 0 &&
-    chosenUnit?.organisationRole !== 'ADMIN' &&
-    chosenUnit?.organisationRole !== 'MANAGER';
+  const noTeamInPrimary = !!facts.choice?.primaryOrganisationId && teamCount === 0 && !administersUnit;
 
   // Diferença com o RH: tentou um setor sem time, está sem time na unidade principal, ou a unidade principal/o setor
   // não são os do RH.
@@ -126,16 +130,18 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
   const self = facts.choice?.source === 'SELF';
 
   // Revisar papel: na v.26 via o time todo (sem a marca "só o seu"), já estava na unidade antes da v.27 e hoje é Membro
-  // em algum time (agora vê só o seu). Some depois que o TI salva a pessoa (origem ADMIN).
+  // em algum time (agora vê só o seu). Some quando o TI salva a pessoa (`adminSavedAt`), e confirmar a tela "Suas
+  // unidades" não a traz de volta. Conta desativada não precisa de revisão.
   const reviewRole =
+    !facts.disabled &&
     !facts.ownOnly &&
-    facts.choice?.source !== 'ADMIN' &&
+    !facts.choice?.adminSavedAt &&
     facts.units.some(
       (unit) =>
         (facts.v27At === null || unit.joinedAt < facts.v27At) && unit.teams.some((team) => team.role === 'MEMBER'),
     );
 
-  return { noUnit, noTeam, noTeamInPrimary, hrDiff, self, reviewRole };
+  return { noUnit, noTeam, noTeamInPrimary, hrDiff, self, reviewRole, profiles: facts.hasProfile };
 };
 
 export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): boolean => {
@@ -150,6 +156,8 @@ export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): b
       return flags.self;
     case 'REVIEW_ROLE':
       return flags.reviewRole;
+    case 'PROFILES':
+      return flags.profiles;
     default:
       return true;
   }

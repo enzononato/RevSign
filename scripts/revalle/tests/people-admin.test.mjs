@@ -5,8 +5,13 @@
 //     e sem confirmação (a pessoa ainda passa pela tela "Suas unidades");
 //   - salvar com unidade principal leva o documento do espaço pessoal para o time da unidade principal (um evento
 //     REVALLE_MOVED_TO_UNIT);
+//   - o setor (o time da unidade principal por onde a pessoa envia) só muda quando o TI escolhe outro; com algum time
+//     marcado, a unidade principal precisa ter time (400 `REVALLE_PEOPLE_PRIMARY_TEAM_REQUIRED`);
 //   - o TI tira a pessoa de uma unidade (a pessoa não pode); a unidade principal precisa estar entre as marcadas (400);
-//   - "Diferenças com o RH": a tentativa de setor sem time põe a pessoa no filtro; salvar em "Editar" resolve;
+//   - "Diferenças com o RH": a tentativa de setor sem time põe a pessoa no filtro; salvar em "Editar" a deixa como vista
+//     (a tentativa fica gravada, como histórico) e uma tentativa nova traz a pessoa de volta;
+//   - "Revisar papel": sai quando o TI salva (`adminSavedAt`), e a confirmação da tela "Suas unidades" (origem SELF) não
+//     a traz de volta nem grava `adminSavedAt`;
 //   - "Usar o do RH": a pessoa entra no time do setor do RH na unidade do RH (só soma) e essa vira a principal.
 //
 // Base do RH de teste (`revalle/colaboradores/dev-seed.sql`, só leitura): "Teste Cadastro" (11144477735), Juazeiro,
@@ -54,6 +59,7 @@ let bonfim;
 let edited;
 let hrPerson;
 let personalDoc;
+let juazeiroOther;
 
 const people = (cookie, kind, name, input) => trpcAs(cookie, kind, `revalle.people.${name}`, input);
 
@@ -112,7 +118,7 @@ const isOrgMember = (userId, organisationId) =>
 
 const choiceOf = (userId) => {
   const row = db(
-    `select json_build_object('primary', "primaryOrganisationId", 'setor', setor, 'noTeam', "noTeam", 'source', source, 'confirmedAt', "confirmedAt", 'updatedById', "updatedById") from "RevalleUnitChoice" where "userId" = ${userId}`,
+    `select json_build_object('primary', "primaryOrganisationId", 'setor', setor, 'noTeam', "noTeam", 'source', source, 'confirmedAt', "confirmedAt", 'updatedById', "updatedById", 'adminSavedAt', "adminSavedAt") from "RevalleUnitChoice" where "userId" = ${userId}`,
   );
 
   return row ? JSON.parse(row) : null;
@@ -151,6 +157,8 @@ before(async () => {
 
   juazeiro = await unitWithTeam('Juazeiro', 'Recursos Humanos');
   bonfim = await unitWithTeam('Bonfim', 'Compras');
+  // Um segundo time em Juazeiro (nome fixo, reaproveitado entre execuções) para o teste do setor.
+  juazeiroOther = await unitWithTeam('Juazeiro', 'Pessoas Teste');
 
   edited = await createConfirmedAccount({
     email: `pessoas-editar-${RUN}@revalle.com.br`,
@@ -237,6 +245,7 @@ sessionTest('Editar grava a unidade principal, os times com o papel e o Financei
   assert.equal(choice.primary, juazeiro.organisationId);
   assert.equal(choice.source, 'ADMIN');
   assert.equal(choice.updatedById, adminId);
+  assert.ok(choice.adminSavedAt, 'o TI salvou: adminSavedAt');
   assert.equal(choice.confirmedAt, null, 'sem confirmação: a pessoa ainda passa pela tela');
   assert.equal(choice.noTeam, false);
 
@@ -274,6 +283,56 @@ sessionTest('Editar grava a unidade principal, os times com o papel e o Financei
   assert.equal(detail.personalDocumentCount, 0);
 });
 
+sessionTest('o setor só muda quando o TI escolhe outro; a unidade principal precisa ter time', async () => {
+  const base = { userId: edited.id, isFinanceMember: true, isAccountingMember: false, scopeOrganisationIds: [] };
+  const juazeiroTeams = (teamIds) => ({
+    organisationId: juazeiro.organisationId,
+    teams: teamIds.map((teamId) => ({ teamId })),
+  });
+  const bonfimUnit = { organisationId: bonfim.organisationId, teams: [{ teamId: bonfim.teamId }] };
+
+  await ok(
+    people(adminCookie, 'mutation', 'save', {
+      ...base,
+      primaryOrganisationId: juazeiro.organisationId,
+      units: [juazeiroTeams([juazeiro.teamId, juazeiroOther.teamId]), bonfimUnit],
+      setor: 'Pessoas Teste',
+    }),
+  );
+  assert.equal(choiceOf(edited.id).setor, 'Pessoas Teste');
+
+  // Salvar de novo sem escolher o setor mantém o escolhido, mesmo havendo time de menor id na unidade principal.
+  await ok(
+    people(adminCookie, 'mutation', 'save', {
+      ...base,
+      primaryOrganisationId: juazeiro.organisationId,
+      units: [juazeiroTeams([juazeiro.teamId, juazeiroOther.teamId]), bonfimUnit],
+    }),
+  );
+  assert.equal(choiceOf(edited.id).setor, 'Pessoas Teste');
+
+  // Unidade principal marcada sem time, com time em outra unidade: recusa, e nada muda.
+  const noTeam = await people(adminCookie, 'mutation', 'save', {
+    ...base,
+    primaryOrganisationId: juazeiro.organisationId,
+    units: [juazeiroTeams([]), bonfimUnit],
+  });
+
+  assert.equal(noTeam.status, 400, noTeam.text);
+  assert.ok(noTeam.text.includes('REVALLE_PEOPLE_PRIMARY_TEAM_REQUIRED'), noTeam.text);
+  assert.equal(teamRoleOf(edited.id, juazeiroOther.teamId), 'MEMBER', 'a recusa não mudou nada');
+
+  // Time fora das unidades (id inexistente): recusa antes de gravar.
+  const strange = await people(adminCookie, 'mutation', 'save', {
+    ...base,
+    primaryOrganisationId: juazeiro.organisationId,
+    units: [juazeiroTeams([juazeiro.teamId, bonfim.teamId])],
+  });
+
+  assert.equal(strange.status, 400, strange.text);
+  assert.equal(isOrgMember(edited.id, bonfim.organisationId), true, 'a recusa não mudou nada');
+});
+
 sessionTest('o TI tira a pessoa de uma unidade; a principal precisa estar entre as marcadas', async () => {
   const base = { userId: edited.id, isFinanceMember: true, isAccountingMember: false, scopeOrganisationIds: [] };
 
@@ -305,7 +364,7 @@ sessionTest('o TI tira a pessoa de uma unidade; a principal precisa estar entre 
   assert.equal(Number(db(`select "teamId" from "Envelope" where id = '${personalDoc}'`)), juazeiro.teamId);
 });
 
-sessionTest('"Diferenças com o RH" lista quem tentou um setor sem time; salvar em "Editar" resolve', async () => {
+sessionTest('"Diferenças com o RH": a tentativa conta até o TI salvar; a seguinte traz a pessoa de volta', async () => {
   db(
     `insert into "RevalleUnitTeamAttempt" (id, "userId", "organisationId", setor) values ('rspeople_${RUN}', ${edited.id}, '${juazeiro.organisationId}', 'Setor Que Nao Existe ${RUN}')`,
   );
@@ -334,8 +393,122 @@ sessionTest('"Diferenças com o RH" lista quem tentou um setor sem time; salvar 
     }),
   );
 
-  assert.equal(db(`select count(*) from "RevalleUnitTeamAttempt" where "userId" = ${edited.id}`), '0');
+  // A tentativa fica gravada (histórico), marcada como vista, e a pessoa sai do filtro.
+  assert.equal(db(`select count(*) from "RevalleUnitTeamAttempt" where "userId" = ${edited.id}`), '1');
   assert.equal(await listFor(edited.email, 'HR_DIFF'), null);
+
+  const seen = await ok(people(adminCookie, 'query', 'get', { userId: edited.id }));
+
+  assert.deepEqual(
+    seen.person.attempts.map((attempt) => attempt.resolved),
+    [true],
+  );
+
+  // Uma tentativa depois do "Editar" volta a contar.
+  db(
+    `insert into "RevalleUnitTeamAttempt" (id, "userId", "organisationId", setor, "createdAt") values ('rspeople2_${RUN}', ${edited.id}, '${juazeiro.organisationId}', 'Outro Setor ${RUN}', now() + interval '2 seconds')`,
+  );
+
+  const again = await listFor(edited.email, 'HR_DIFF');
+
+  assert.ok(again, 'a tentativa nova traz a pessoa de volta');
+  assert.deepEqual(
+    again.attempts.map((attempt) => [attempt.setor, attempt.resolved]),
+    [
+      [`Outro Setor ${RUN}`, false],
+      [`Setor Que Nao Existe ${RUN}`, true],
+    ],
+  );
+});
+
+sessionTest('"Revisar papel": sai quando o TI salva; confirmar "Suas unidades" não traz de volta', async () => {
+  await ok(
+    people(adminCookie, 'mutation', 'save', {
+      userId: edited.id,
+      primaryOrganisationId: bonfim.organisationId,
+      units: [{ organisationId: bonfim.organisationId, teams: [{ teamId: bonfim.teamId, role: 'MEMBER' }] }],
+      isFinanceMember: false,
+      isAccountingMember: false,
+      scopeOrganisationIds: [],
+    }),
+  );
+  // Como um Membro da v.26 ainda não revisado: entrou na unidade antes da v.27 e o TI nunca salvou.
+  db(
+    `update "OrganisationMember" set "createdAt" = '2020-01-01' where "userId" = ${edited.id} and "organisationId" = '${bonfim.organisationId}'`,
+  );
+  db(`update "RevalleUnitChoice" set "adminSavedAt" = null where "userId" = ${edited.id}`);
+
+  assert.ok(await listFor(edited.email, 'REVIEW_ROLE'), 'Membro da v.26 não revisado aparece');
+
+  // O TI revisa (mantém Membro) e salva: sai do filtro.
+  await ok(
+    people(adminCookie, 'mutation', 'save', {
+      userId: edited.id,
+      primaryOrganisationId: bonfim.organisationId,
+      units: [{ organisationId: bonfim.organisationId, teams: [{ teamId: bonfim.teamId }] }],
+      isFinanceMember: false,
+      isAccountingMember: false,
+      scopeOrganisationIds: [],
+    }),
+  );
+
+  const savedAt = choiceOf(edited.id).adminSavedAt;
+
+  assert.ok(savedAt);
+  assert.equal(await listFor(edited.email, 'REVIEW_ROLE'), null);
+
+  // A pessoa confirma a tela "Suas unidades": origem SELF, adminSavedAt intacto, e continua fora do filtro.
+  const confirmed = await trpcAs(edited.cookie, 'mutation', 'revalle.unitChoice.save', {
+    primaryOrganisationId: bonfim.organisationId,
+    setor: 'Compras',
+    noTeam: false,
+    organisationIds: [bonfim.organisationId],
+  });
+
+  assert.equal(confirmed.status, 200, confirmed.text);
+
+  const afterSelf = choiceOf(edited.id);
+
+  assert.equal(afterSelf.source, 'SELF');
+  assert.equal(afterSelf.adminSavedAt, savedAt);
+  assert.equal(await listFor(edited.email, 'REVIEW_ROLE'), null);
+  assert.ok(await listFor(edited.email, 'SELF'), 'aparece em "Escolhido pela pessoa"');
+});
+
+sessionTest('a confirmação da pessoa não grava adminSavedAt', async () => {
+  // `hrPerson` ainda não foi salva pelo TI: confirma a tela sozinha.
+  const confirmed = await trpcAs(hrPerson.cookie, 'mutation', 'revalle.unitChoice.save', {
+    primaryOrganisationId: juazeiro.organisationId,
+    setor: 'Recursos Humanos',
+    noTeam: false,
+    organisationIds: [juazeiro.organisationId],
+  });
+
+  assert.equal(confirmed.status, 200, confirmed.text);
+
+  const choice = choiceOf(hrPerson.id);
+
+  assert.equal(choice.source, 'SELF');
+  assert.equal(choice.adminSavedAt, null);
+});
+
+sessionTest('o filtro "Financeiro e Contabilidade" lista quem tem os perfis', async () => {
+  await ok(
+    people(adminCookie, 'mutation', 'save', {
+      userId: edited.id,
+      primaryOrganisationId: bonfim.organisationId,
+      units: [{ organisationId: bonfim.organisationId, teams: [{ teamId: bonfim.teamId }] }],
+      isFinanceMember: false,
+      isAccountingMember: true,
+      scopeOrganisationIds: [bonfim.organisationId],
+    }),
+  );
+
+  const row = await listFor(edited.email, 'PROFILES');
+
+  assert.ok(row, 'quem é da Contabilidade aparece');
+  assert.deepEqual(row.scopeOrganisationIds, [bonfim.organisationId]);
+  assert.equal(await listFor(hrPerson.email, 'PROFILES'), null);
 });
 
 sessionTest('"Usar o do RH" põe a pessoa no time do setor do RH e faz dessa a unidade principal', async () => {

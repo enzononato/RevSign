@@ -75,6 +75,8 @@ export const PersonEditDialog = ({
   const [isFinance, setIsFinance] = useState(false);
   const [isAccounting, setIsAccounting] = useState(false);
   const [scope, setScope] = useState<Set<string>>(new Set());
+  // O setor só vai no pedido quando o TI escolhe outro; sem isso o servidor mantém o gravado.
+  const [setorChoice, setSetorChoice] = useState<string | null>(null);
 
   const [formFor, setFormFor] = useState<number | null>(null);
 
@@ -97,6 +99,7 @@ export const PersonEditDialog = ({
     setIsFinance(detail.person.isFinanceMember);
     setIsAccounting(detail.person.isAccountingMember);
     setScope(new Set(detail.person.scopeOrganisationIds));
+    setSetorChoice(null);
     setFormFor(detail.person.userId);
   }, [open, detail, formFor]);
 
@@ -114,6 +117,19 @@ export const PersonEditDialog = ({
   );
 
   const checkedUnits = units.filter((unit) => membership.has(unit.organisationId));
+  const checkedTeamCount = [...membership.values()].reduce((total, teams) => total + teams.size, 0);
+  const primaryUnit = units.find((unit) => unit.organisationId === primary);
+  const primaryCheckedTeams = (primaryUnit?.teams ?? [])
+    .filter((team) => membership.get(primaryUnit?.organisationId ?? '')?.has(team.id))
+    .sort((a, b) => a.id - b.id);
+  const sameName = (a: string | null | undefined, b: string) =>
+    !!a && a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
+  // O mesmo que o servidor grava: o escolhido aqui; senão o gravado, se ainda marcado; senão o time de menor id.
+  const setorTeam =
+    primaryCheckedTeams.find((team) => sameName(setorChoice, team.name)) ??
+    primaryCheckedTeams.find((team) => sameName(person?.setor, team.name)) ??
+    primaryCheckedTeams[0];
+  const needsPrimaryTeam = checkedTeamCount > 0 && primaryCheckedTeams.length === 0;
   const removedUnits = (person?.units ?? []).filter((unit) => !membership.has(unit.organisationId));
   const hasProfile = isFinance || isAccounting;
 
@@ -185,6 +201,10 @@ export const PersonEditDialog = ({
     next.set(hr.organisationId, teams);
     setMembership(next);
     setPrimary(hr.organisationId);
+    setSetorChoice(
+      units.find((unit) => unit.organisationId === hr.organisationId)?.teams.find((team) => team.id === hr.teamId)
+        ?.name ?? null,
+    );
   };
 
   const hrMatchesForm = (() => {
@@ -199,6 +219,7 @@ export const PersonEditDialog = ({
     !!detail &&
     formFor === detail.person.userId &&
     !isSaving &&
+    !needsPrimaryTeam &&
     (checkedUnits.length === 0 || (primary !== null && membership.has(primary)));
 
   const onSave = async () => {
@@ -216,6 +237,7 @@ export const PersonEditDialog = ({
       isFinanceMember: isFinance,
       isAccountingMember: isAccounting,
       scopeOrganisationIds: hasProfile ? [...scope] : [],
+      ...(setorChoice && setorTeam && sameName(setorChoice, setorTeam.name) ? { setor: setorTeam.name } : {}),
     };
 
     try {
@@ -247,7 +269,8 @@ export const PersonEditDialog = ({
   };
 
   const personalCount = detail?.personalDocumentCount ?? 0;
-  const primaryName = units.find((unit) => unit.organisationId === primary)?.name ?? '';
+  const primaryName = primaryUnit?.name ?? '';
+  const setorName = setorTeam?.name ?? '';
   const removedNames = removedUnits.map((unit) => unit.name).join(', ');
   const allScope = units.length > 0 && units.every((unit) => scope.has(unit.organisationId));
 
@@ -339,9 +362,47 @@ export const PersonEditDialog = ({
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                    <Label htmlFor="person-setor" className="shrink-0 font-semibold">
+                      <Trans>Setor (time)</Trans>
+                    </Label>
+                    <Select
+                      value={setorTeam ? String(setorTeam.id) : undefined}
+                      onValueChange={(value) =>
+                        setSetorChoice(primaryCheckedTeams.find((team) => String(team.id) === value)?.name ?? null)
+                      }
+                      disabled={primaryCheckedTeams.length === 0}
+                    >
+                      <SelectTrigger id="person-setor" className="h-10 sm:w-64">
+                        <SelectValue placeholder={t`Marque um time da unidade principal`} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {primaryCheckedTeams.map((team) => (
+                          <SelectItem key={team.id} value={String(team.id)}>
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <p className="-mt-1 text-muted-foreground text-xs">
-                    <Trans>É por ela que a pessoa envia, e é para ela que vão os documentos do espaço pessoal.</Trans>
+                    <Trans>
+                      É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço
+                      pessoal. Só muda se você escolher outro.
+                    </Trans>
                   </p>
+
+                  {needsPrimaryTeam && (
+                    <p
+                      className="flex items-start gap-1.5 text-sm text-warning-text"
+                      data-testid="person-primary-team-required"
+                    >
+                      <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                      <Trans>
+                        Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos.
+                      </Trans>
+                    </p>
+                  )}
 
                   <ul className="divide-y rounded-lg border">
                     {units.map((unit) => {
@@ -553,14 +614,15 @@ export const PersonEditDialog = ({
             {personalCount > 0 && (
               <p className="flex items-start gap-1.5 rounded-lg bg-muted/50 p-3 text-sm">
                 <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                {checkedUnits.length > 0 && primary
+                {primary && setorTeam
                   ? t`${plural(personalCount, {
-                      one: '# documento do espaço pessoal vai para a unidade principal ao salvar',
-                      other: '# documentos do espaço pessoal vão para a unidade principal ao salvar',
-                    })} (${primaryName}).`
+                      one: '# documento do espaço pessoal vai ao salvar para',
+                      other: '# documentos do espaço pessoal vão ao salvar para',
+                    })} ${primaryName} · ${setorName}.`
                   : t`${plural(personalCount, {
-                      one: '# documento ainda está no espaço pessoal. Marque uma unidade para levá-lo.',
-                      other: '# documentos ainda estão no espaço pessoal. Marque uma unidade para levá-los.',
+                      one: '# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.',
+                      other:
+                        '# documentos ainda estão no espaço pessoal. Eles vão quando a pessoa tiver um time na unidade principal.',
                     })}`}
               </p>
             )}
@@ -583,7 +645,9 @@ export const PersonEditDialog = ({
 
 /** O que o RH diz (ou por que não diz) e as tentativas de setor sem time. */
 const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolean; onApply: () => void }) => {
+  const { t } = useLingui();
   const { person, units } = detail;
+  const pendingAttempts = person.attempts.filter((attempt) => !attempt.resolved);
   const hr = person.hr;
   const unitName = (organisationId: string | null) =>
     units.find((unit) => unit.organisationId === organisationId)?.name ?? null;
@@ -598,7 +662,7 @@ const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolea
         'flex flex-col gap-2 rounded-lg border p-3 text-sm',
         person.flags.hrDiff && 'border-warning/40 bg-warning-bg/60',
       )}
-      aria-label="RH"
+      aria-label={t`RH`}
     >
       {!detail.hrAvailable ? (
         <p className="text-muted-foreground">
@@ -655,7 +719,7 @@ const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolea
         <p className="text-xs">
           <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
           <Trans>
-            Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá.
+            Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time.
           </Trans>
         </p>
       )}
@@ -666,17 +730,26 @@ const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolea
         const data = formatPeopleDay(attempt.createdAt);
 
         return (
-          <p key={`${attempt.organisationId}-${attempt.setor}-${String(attempt.createdAt)}`} className="text-xs">
+          <p
+            key={`${attempt.organisationId}-${attempt.setor}-${String(attempt.createdAt)}`}
+            className={cn('text-xs', attempt.resolved && 'text-muted-foreground')}
+          >
             <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
             <Trans>
               Tentou o setor {setor} em {unidade} ({data}): o time não existe.
             </Trans>
+            {attempt.resolved && (
+              <>
+                {' '}
+                <Trans>(já visto pelo TI)</Trans>
+              </>
+            )}
           </p>
         );
       })}
-      {person.attempts.length > 0 && (
+      {pendingAttempts.length > 0 && (
         <p className="text-muted-foreground text-xs">
-          <Trans>Ao salvar, as tentativas saem da lista "Diferenças com o RH".</Trans>
+          <Trans>Ao salvar, estas tentativas ficam como vistas e saem de "Diferenças com o RH".</Trans>
         </p>
       )}
     </section>

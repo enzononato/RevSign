@@ -173,25 +173,27 @@ export const PersonHrNote = ({
         <p className="text-xs">
           <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
           <Trans>
-            Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá.
+            Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time.
           </Trans>
         </p>
       )}
 
-      {person.attempts.map((attempt) => {
-        const setor = attempt.setor;
-        const unidade = unitName(attempt.organisationId) ?? '?';
-        const data = formatPeopleDay(attempt.createdAt);
+      {person.attempts
+        .filter((attempt) => !attempt.resolved)
+        .map((attempt) => {
+          const setor = attempt.setor;
+          const unidade = unitName(attempt.organisationId) ?? '?';
+          const data = formatPeopleDay(attempt.createdAt);
 
-        return (
-          <p key={`${attempt.organisationId}-${attempt.setor}-${String(attempt.createdAt)}`} className="text-xs">
-            <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
-            <Trans>
-              Tentou o setor {setor} em {unidade} ({data}): o time não existe.
-            </Trans>
-          </p>
-        );
-      })}
+          return (
+            <p key={`${attempt.organisationId}-${attempt.setor}-${String(attempt.createdAt)}`} className="text-xs">
+              <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+              <Trans>
+                Tentou o setor {setor} em {unidade} ({data}): o time não existe.
+              </Trans>
+            </p>
+          );
+        })}
 
       {hr?.canApply && onUseHr && (
         <Button

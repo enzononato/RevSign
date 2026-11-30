@@ -12,6 +12,7 @@ CREATE TABLE "RevalleUnitChoice" (
     "source" "RevalleUnitChoiceSource" NOT NULL,
     "confirmedAt" TIMESTAMP(3),
     "updatedById" INTEGER,
+    "adminSavedAt" TIMESTAMP(3),
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "RevalleUnitChoice_pkey" PRIMARY KEY ("userId")
