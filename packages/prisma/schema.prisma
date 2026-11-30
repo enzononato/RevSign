@@ -80,6 +80,7 @@ model User {
   revalleVisibility       RevalleUserVisibility? // REVALLE: back-relation (v.26, ver só o que enviou ou recebeu)
   revalleUnitScopes       RevalleUnitScope[] // REVALLE: back-relation (v.26, unidades do Financeiro e da Contabilidade)
   revalleKeepActive       RevalleUserKeepActive? // REVALLE: back-relation (v.26, mantido ativo pelo TI)
+  revalleUnitChoice       RevalleUnitChoice? // REVALLE: back-relation (escolha de unidade do colaborador)
 
   @@index([email])
 }
@@ -874,8 +875,9 @@ model Organisation {
 
   avatarImage AvatarImage? @relation(fields: [avatarImageId], references: [id], onDelete: SetNull)
 
-  revalleUnit       RevalleUnit? // REVALLE: back-relation (v.26, organização marcada como unidade)
-  revalleUnitScopes RevalleUnitScope[] // REVALLE: back-relation (v.26, escopo de unidades)
+  revalleUnit        RevalleUnit? // REVALLE: back-relation (v.26, organização marcada como unidade)
+  revalleUnitScopes  RevalleUnitScope[] // REVALLE: back-relation (v.26, escopo de unidades)
+  revalleUnitChoices RevalleUnitChoice[] // REVALLE: back-relation (unidade principal escolhida pelo colaborador)
 
   ownerUserId Int
   owner       User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -1903,4 +1905,37 @@ model RevalleUserKeepActive {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   setById   Int
   createdAt DateTime @default(now())
+}
+
+enum RevalleUnitChoiceSource {
+  SELF
+  ADMIN
+  HR_SYNC
+}
+
+/// REVALLE: unidade principal e setor do colaborador. confirmedAt nulo = a pessoa ainda precisa ver a tela.
+model RevalleUnitChoice {
+  userId                Int                     @id
+  user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primaryOrganisationId String?
+  primaryOrganisation   Organisation?           @relation(fields: [primaryOrganisationId], references: [id], onDelete: SetNull)
+  setor                 String?
+  noTeam                Boolean                 @default(false)
+  source                RevalleUnitChoiceSource
+  confirmedAt           DateTime?
+  updatedById           Int?
+  updatedAt             DateTime                @updatedAt
+
+  @@index([primaryOrganisationId])
+}
+
+/// REVALLE: tentativas de "setor sem time" (unidade + setor sem time correspondente).
+model RevalleUnitTeamAttempt {
+  id             String   @id @default(cuid())
+  userId         Int
+  organisationId String
+  setor          String
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
 }
