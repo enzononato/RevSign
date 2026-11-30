@@ -1,8 +1,18 @@
+import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { useSession } from '@documenso/lib/client-only/providers/session';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@documenso/ui/primitives/dropdown-menu';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useRouteLoaderData } from 'react-router';
+import { CheckIcon } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useRouteLoaderData } from 'react-router';
 
 import { useOptionalCurrentTeam } from '~/providers/team';
 
@@ -29,6 +39,25 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
   const layoutData = useRouteLoaderData('routes/_authenticated+/_layout') as { unitTeamIds?: number[] } | undefined;
   const isOutsideUnitTeam =
     value === 'INVOICE' && currentTeam !== null && !(layoutData?.unitTeamIds ?? []).includes(currentTeam.id);
+
+  // v.27: no envio de nota, a unidade e o time em destaque, para quem está em várias unidades não mandar pela errada.
+  // "Trocar" abre aqui mesmo o seletor dos times de unidade da pessoa (o seletor do menu fica inerte atrás do diálogo,
+  // e no celular ele está dentro do menu fechado). Escolher um time abre os documentos dele.
+  const { organisations } = useSession();
+  const currentOrganisation = useOptionalCurrentOrganisation();
+  const isInUnitTeam =
+    value === 'INVOICE' && currentTeam !== null && (layoutData?.unitTeamIds ?? []).includes(currentTeam.id);
+  const unidade = currentOrganisation?.name ?? '';
+  const time = currentTeam?.name ?? '';
+  const unitTeamChoices = useMemo(() => {
+    const unitTeamIds = new Set(layoutData?.unitTeamIds ?? []);
+
+    return organisations.flatMap((organisation) =>
+      organisation.teams
+        .filter((team) => unitTeamIds.has(team.id))
+        .map((team) => ({ id: team.id, url: team.url, label: `${organisation.name} · ${team.name}` })),
+    );
+  }, [organisations, layoutData?.unitTeamIds]);
 
   const options = [
     {
@@ -90,6 +119,47 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
           </label>
         ))}
       </RadioGroup>
+
+      {isInUnitTeam && (
+        <div
+          className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3"
+          data-testid="invoice-send-unit"
+        >
+          <p className="min-w-0 font-semibold text-foreground text-sm">
+            <Trans>
+              Enviando pela unidade {unidade} · {time}
+            </Trans>
+          </p>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={disabled}
+              data-testid="invoice-send-unit-switch"
+            >
+              <Trans>Trocar</Trans>
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent align="end" className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
+              {unitTeamChoices.map((choice) => (
+                <DropdownMenuItem key={choice.id} asChild>
+                  <Link
+                    to={`/t/${choice.url}/documents`}
+                    className="flex items-center gap-2"
+                    aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
+                  >
+                    <CheckIcon
+                      className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 truncate">{choice.label}</span>
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
 
       {isOutsideUnitTeam && (
         <Alert variant="destructive" className="mb-4 py-3" data-testid="invoice-unit-team-required">

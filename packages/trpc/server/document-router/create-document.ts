@@ -3,10 +3,10 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { convertToPdf } from '@documenso/lib/server-only/document-conversion';
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
 import { insertFormValuesInPdf } from '@documenso/lib/server-only/pdf/insert-form-values-in-pdf';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { EnvelopeType } from '@prisma/client';
-
 import { authenticatedProcedure } from '../trpc';
 import {
   createDocumentMeta,
@@ -20,6 +20,8 @@ export const createDocumentRoute = authenticatedProcedure
   .output(ZCreateDocumentResponseSchema)
   .mutation(async ({ input, ctx }) => {
     const { user, teamId } = ctx;
+
+    await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
 
     const { payload, file } = input;
 

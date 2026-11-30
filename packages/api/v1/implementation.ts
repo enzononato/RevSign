@@ -7,6 +7,7 @@ import { match } from 'ts-pattern';
 import '@documenso/lib/constants/time-zones';
 import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import { AppError } from '@documenso/lib/errors/app-error';
+import { PERSONAL_SPACE_LOCKED_MESSAGE } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { deleteDocument } from '@documenso/lib/server-only/document/delete-document';
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
 import { resendDocument } from '@documenso/lib/server-only/document/resend-document';
@@ -23,6 +24,7 @@ import { getRecipientsForDocument } from '@documenso/lib/server-only/recipient/g
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/update-envelope-recipients';
 import { assertRevalleFieldTypesAllowed } from '@documenso/lib/server-only/revalle/signature-only'; // REVALLE:
+import { isPersonalSpaceLockedTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
 import { deleteTemplate } from '@documenso/lib/server-only/template/delete-template';
 import { findTemplates } from '@documenso/lib/server-only/template/find-templates';
@@ -350,6 +352,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
   createDocument: authenticatedMiddleware(async (args, user, team, { metadata }) => {
     const { body } = args;
 
+    // REVALLE: (v.27) espaço pessoal travado: 400 com o texto exato, antes de criar ou enviar qualquer coisa.
+    if (await isPersonalSpaceLockedTeam(team.id)) {
+      return { status: 400, body: { message: PERSONAL_SPACE_LOCKED_MESSAGE } };
+    }
+
     try {
       if (process.env.NEXT_PUBLIC_UPLOAD_TRANSPORT !== 's3') {
         return {
@@ -486,6 +493,12 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
   createTemplate: authenticatedMiddleware(async (args, user, team, { metadata }) => {
     const { body } = args;
+
+    // REVALLE: (v.27) espaço pessoal travado: 400 com o texto exato, antes de criar ou enviar qualquer coisa.
+    if (await isPersonalSpaceLockedTeam(team.id)) {
+      return { status: 400, body: { message: PERSONAL_SPACE_LOCKED_MESSAGE } };
+    }
+
     const {
       title,
       folderId,
@@ -725,6 +738,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
   createDocumentFromTemplate: authenticatedMiddleware(async (args, user, team, { logger, metadata }) => {
     const { body, params } = args;
 
+    // REVALLE: (v.27) espaço pessoal travado: 400 com o texto exato, antes de criar ou enviar qualquer coisa.
+    if (await isPersonalSpaceLockedTeam(team.id)) {
+      return { status: 400, body: { message: PERSONAL_SPACE_LOCKED_MESSAGE } };
+    }
+
     logger.info({
       input: {
         templateId: params.templateId,
@@ -869,6 +887,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
   generateDocumentFromTemplate: authenticatedMiddleware(async (args, user, team, { logger, metadata }) => {
     const { body, params } = args;
 
+    // REVALLE: (v.27) espaço pessoal travado: 400 com o texto exato, antes de criar ou enviar qualquer coisa.
+    if (await isPersonalSpaceLockedTeam(team.id)) {
+      return { status: 400, body: { message: PERSONAL_SPACE_LOCKED_MESSAGE } };
+    }
+
     logger.info({
       input: {
         templateId: params.templateId,
@@ -946,6 +969,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
   sendDocument: authenticatedMiddleware(async (args, user, team, { logger, metadata }) => {
     const { id: documentId } = args.params;
     const { sendEmail, sendCompletionEmails } = args.body;
+
+    // REVALLE: (v.27) espaço pessoal travado: 400 com o texto exato, antes de criar ou enviar qualquer coisa.
+    if (await isPersonalSpaceLockedTeam(team.id)) {
+      return { status: 400, body: { message: PERSONAL_SPACE_LOCKED_MESSAGE } };
+    }
 
     logger.info({
       input: {

@@ -4,9 +4,9 @@
 //   - como Membro, o documento do colega some da lista, dos contadores, da busca, da API v2 (lista e por id = 404), do
 //     download pela API e do arquivo pela sessão; o documento em que a pessoa é destinatária continua; o colega, acima de
 //     Membro no time, vê tudo; o admin vê tudo;
-//   - nota fiscal (classificação YES) do espaço pessoal é recusada com a mensagem exata; "Apenas assinar" no pessoal
-//     passa; marcar como NF depois do envio um documento do pessoal é recusado com a mesma mensagem; a nota do time da
-//     unidade passa.
+//   - v.27: o espaço pessoal está travado: criar e enviar por ele dão `PERSONAL_SPACE_LOCKED` (antes, "Apenas assinar"
+//     no pessoal passava); marcar como NF depois do envio um documento que está no pessoal continua recusado com a
+//     mensagem da unidade; a nota do time da unidade passa.
 //
 // Montagem: o admin cria as duas organizações e os times pelas rotas do upstream (`organisation.create`, `team.create`).
 // A marca de unidade (`RevalleUnit`) e a entrada das duas contas na organização A (membro, no grupo interno MEMBER, que o
@@ -313,8 +313,9 @@ sessionTest('admin vê tudo do time', async () => {
 });
 
 sessionTest(
-  'nota fiscal do espaço pessoal é recusada; "Apenas assinar" no pessoal e NF da unidade passam',
+  'espaço pessoal travado (v.27): criar e enviar pelo pessoal são recusados; NF marcada depois de sair do pessoal também; NF da unidade passa',
   async () => {
+    const PERSONAL_LOCKED_MESSAGE = 'O espaço pessoal foi desativado. Use o time da sua unidade.';
     const draft = async (label, apiToken) => {
       const created = await retryCreateOnStaleSocket(() =>
         createEnvelope({
@@ -332,54 +333,62 @@ sessionTest(
     const classify = async (cookie, envelopeId) =>
       data(await trpcAs(cookie, 'mutation', 'revalle.invoice.classify', { envelopeId }))?.isInvoice;
 
-    // Pessoal: o REVSIGN_API_TOKEN é do time da unidade de teste (bootstrap-creds), então o remetente ganha aqui um token
-    // do próprio time pessoal (promoção a ADMIN só na criação do token).
-    const userId = Number(db(`select id from "User" where email = '${user.email}'`));
+    // Time pessoal do membro (conta nova desta suíte) e um token dele (promoção a ADMIN só na criação do token).
     const personalTeamId = Number(
       db(
-        `select t.id from "Team" t join "Organisation" o on o.id = t."organisationId" where o.type = 'PERSONAL' and o."ownerUserId" = ${userId} order by t.id limit 1`,
+        `select t.id from "Team" t join "Organisation" o on o.id = t."organisationId" where o.type = 'PERSONAL' and o."ownerUserId" = ${member.id} order by t.id limit 1`,
       ),
     );
-    const personalToken = await tokenFor({ id: userId, cookie: userCookie }, personalTeamId);
-    const sendPersonal = (envelopeId) =>
-      api('POST', '/envelope/distribute', { envelopeId }, { apiToken: personalToken });
+    const personalToken = await tokenFor(member, personalTeamId);
+    const toPersonal = (envelopeId) =>
+      db(`update "Envelope" set "teamId" = ${personalTeamId} where id = '${envelopeId}'`);
 
-    // NF com conta e centro é recusada com a mensagem exata.
-    const personal = await draft('pessoal', personalToken);
+    // v.27: criar pelo pessoal é recusado (antes, "Apenas assinar" no pessoal passava).
+    const created = await createEnvelope({
+      recipients: [{ email: `visao-nf-pessoal-${RUN}@revalle.com.br` }],
+      pdf: danfePdfFile(`visao pessoal ${RUN}`),
+      title: `[TESTE NF] visao pessoal ${RUN}`,
+      apiToken: personalToken,
+    });
 
-    assert.equal(await classify(userCookie, personal), 'YES');
-    assert.equal((await chooseInvoice({ cookie: userCookie, envelopeId: personal })).status, 200);
+    assert.equal(created.status, 400, created.text);
+    assert.ok(created.text.includes('PERSONAL_SPACE_LOCKED'), created.text);
+    assert.ok(created.text.includes(PERSONAL_LOCKED_MESSAGE), created.text);
 
-    const refused = await sendPersonal(personal);
+    // Rascunho antigo do pessoal (de antes da v.27, que o "Organizar pelo RH" não levou): enviar é recusado pelo
+    // pessoal travado, antes da regra da nota fiscal, e o rascunho fica DRAFT.
+    const personal = await draft('pessoal-antigo', member.token);
+
+    assert.equal(await classify(member.cookie, personal), 'YES');
+    toPersonal(personal);
+
+    const refused = await api('POST', '/envelope/distribute', { envelopeId: personal }, { apiToken: personalToken });
 
     assert.equal(refused.status, 400, refused.text);
-    assert.ok(refused.text.includes(UNIT_MESSAGE), refused.text);
+    assert.ok(refused.text.includes(PERSONAL_LOCKED_MESSAGE), refused.text);
     assert.equal(db(`select status from "Envelope" where id = '${personal}'`), 'DRAFT');
 
-    // Sem conta escolhida, a recusa do time vem antes da falta de conta.
-    const noAccount = await draft('pessoal-sem-conta', personalToken);
+    // Enviado como "Apenas assinar" (no time da unidade) e depois de volta ao pessoal, como as notas de antes da v.26:
+    // marcar como nota fiscal continua recusado com a mensagem da unidade.
+    const signOnlyDoc = await draft('pessoal-enviado', member.token);
 
-    assert.equal(await classify(userCookie, noAccount), 'YES');
+    assert.equal(await classify(member.cookie, signOnlyDoc), 'YES');
 
-    const refusedNoAccount = await sendPersonal(noAccount);
-
-    assert.equal(refusedNoAccount.status, 400, refusedNoAccount.text);
-    assert.ok(refusedNoAccount.text.includes(UNIT_MESSAGE), refusedNoAccount.text);
-
-    // "Apenas assinar" no pessoal passa.
-    const signOnly = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setInvoiceFlag', {
-      envelopeId: personal,
+    const signOnly = await trpcAs(member.cookie, 'mutation', 'revalle.invoice.setInvoiceFlag', {
+      envelopeId: signOnlyDoc,
       isInvoice: false,
     });
 
     assert.equal(signOnly.status, 200, signOnly.text);
 
-    const sent = await sendPersonal(personal);
+    const sent = await api('POST', '/envelope/distribute', { envelopeId: signOnlyDoc }, { apiToken: member.token });
 
     assert.equal(sent.status, 200, sent.text);
+    toPersonal(signOnlyDoc);
 
-    // Marcar depois do envio como nota fiscal o que saiu do pessoal também é recusado (mesma mensagem).
-    const marked = await trpcAs(userCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: personal });
+    const marked = await trpcAs(member.cookie, 'mutation', 'revalle.invoice.markAsInvoice', {
+      envelopeId: signOnlyDoc,
+    });
 
     assert.equal(marked.status, 400, marked.text);
     assert.ok(marked.text.includes(UNIT_MESSAGE), marked.text);

@@ -1,9 +1,12 @@
+import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session'; // REVALLE:
 import { DEFAULT_MINIMUM_ENVELOPE_ITEM_COUNT, PAID_PLAN_LIMITS } from '@documenso/ee/server-only/limits/constants';
 import { LimitsProvider } from '@documenso/ee/server-only/limits/provider/client';
 import { useChildRouteFlags } from '@documenso/lib/client-only/hooks/use-child-route-flags';
 import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { serializeLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
+import { resolvePersonalSpaceRedirect } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { isOrganisationPendingPayment } from '@documenso/lib/utils/billing';
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { TrpcProvider } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -11,10 +14,46 @@ import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { SubscriptionStatus } from '@prisma/client';
 import { useEffect, useMemo } from 'react';
-import { Link, Outlet } from 'react-router';
+import type { ShouldRevalidateFunctionArgs } from 'react-router'; // REVALLE:
+import { Link, Outlet, redirect } from 'react-router';
 
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import { useOptionalCurrentTeam } from '~/providers/team';
+
+import type { Route } from './+types/_layout'; // REVALLE:
+
+/**
+ * REVALLE (v.27): o espaço pessoal fica escondido e travado. Abrir um endereço dele (favorito antigo, link do menu)
+ * leva ao mesmo caminho no time da unidade principal; sem unidade, à tela "Suas unidades". O administrador do sistema
+ * continua abrindo (suporte e documentos que ainda não foram para uma unidade). Roda só ao trocar de time.
+ */
+export const shouldRevalidate = ({ currentParams, nextParams }: ShouldRevalidateFunctionArgs) =>
+  currentParams.teamUrl !== nextParams.teamUrl;
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const { user } = await getOptionalSession(request);
+
+  if (!user || !params.teamUrl || isAdmin(user)) {
+    return null;
+  }
+
+  // Pedido de dados da navegação no navegador: sem o sufixo `.data` e o `_routes` (caso o React Router não os tire).
+  const url = new URL(request.url);
+  url.searchParams.delete('_routes');
+
+  const target = await resolvePersonalSpaceRedirect({
+    userId: user.id,
+    teamUrl: params.teamUrl,
+    pathname: url.pathname.replace(/\.data$/, ''),
+    search: url.search,
+  });
+
+  if (target) {
+    throw redirect(target);
+  }
+
+  return null;
+}
 
 export default function Layout() {
   const team = useOptionalCurrentTeam();

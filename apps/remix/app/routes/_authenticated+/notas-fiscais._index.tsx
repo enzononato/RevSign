@@ -1,5 +1,6 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { type AccountingFilter, invoicesDefaultFilters } from '@documenso/lib/revalle/accounting/accounting-status'; // REVALLE:
+import { isCollaboratorContractTeamUrl } from '@documenso/lib/revalle/collaborator-contract-team'; // REVALLE:
 import type { FinanceFilter } from '@documenso/lib/revalle/finance/finance-status';
 import { formatInvoiceDataLine } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8
 import {
@@ -10,13 +11,14 @@ import {
   readInvoiceFilterParams,
   type TInvoiceFilters,
 } from '@documenso/lib/revalle/invoice/invoice-filters';
+import { hidePersonalSpace } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useRouteLoaderData, useSearchParams } from 'react-router';
 
 // REVALLE (redesign v3): a lista virou cartões, com a barra de filtros e a coluna das filas em componentes próprios.
 import { InvoiceFilterBar } from '~/components/revalle/invoice/list/invoice-filter-bar';
@@ -154,8 +156,17 @@ export default function InvoicesPage() {
     return `/notas-fiscais?${params.toString()}`;
   };
 
-  // O envio de documentos fica na página "Documentos" do time pessoal (a NF é reconhecida no envio).
-  const teamUrl = organisations.flatMap((organisation) => organisation.teams)[0]?.url ?? null;
+  // O envio de documentos fica na página "Documentos" do time (a NF é reconhecida no envio). v.27: o time da unidade
+  // principal (dados do layout), senão o primeiro time fora do espaço pessoal, que fica escondido e travado.
+  const layoutData = useRouteLoaderData('routes/_authenticated+/_layout') as
+    | { unitTeamUrl?: string | null }
+    | undefined;
+  const teamUrl =
+    layoutData?.unitTeamUrl ??
+    hidePersonalSpace(organisations)
+      .flatMap((organisation) => organisation.teams)
+      .find((team) => !isCollaboratorContractTeamUrl(team.url))?.url ??
+    null;
   const sendHref = teamUrl ? `/t/${teamUrl}/documents` : null;
 
   const exportBlockedMessage = dateError

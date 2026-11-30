@@ -1,5 +1,6 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
+import { hidePersonalSpace } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { type INTERNAL_CLAIM_ID, internalClaims } from '@documenso/lib/types/subscription';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
@@ -34,7 +35,8 @@ export const SettingsOrgSwitcher = ({ currentOrgUrl }: SettingsOrgSwitcherProps)
 
   const manageableOrgs = useMemo(
     () =>
-      organisations.filter(
+      // REVALLE (v.27): sem o espaço pessoal (fica só o "Contratos para colaboradores" do admin).
+      hidePersonalSpace(organisations).filter(
         (org) =>
           canExecuteOrganisationAction('MANAGE_ORGANISATION', org.currentOrganisationRole) ||
           org.teams.some((team) => canExecuteTeamAction('MANAGE_TEAM', team.currentTeamRole)),

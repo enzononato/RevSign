@@ -18,8 +18,15 @@ export const FAIR_USE_LIMIT_EXCEEDED_ERROR_MESSAGE = {
   description: msg`Your organisation has reached its plan's fair use limit. Please contact your organisation administrator or support to continue.`,
 };
 
+// REVALLE (v.27): o espaço pessoal está travado (criar, usar modelo e enviar). Mesmo texto da recusa do servidor.
+export const PERSONAL_SPACE_LOCKED_ERROR_MESSAGE = {
+  title: msg`Espaço pessoal desativado`,
+  description: msg`O espaço pessoal foi desativado. Use o time da sua unidade.`,
+};
+
 export const getDistributeErrorMessage = (code: string): ToastMessageDescriptor => {
   return match(code)
+    .with('PERSONAL_SPACE_LOCKED', () => PERSONAL_SPACE_LOCKED_ERROR_MESSAGE) // REVALLE:
     .with('RECIPIENT_LIMIT_EXCEEDED', () => RECIPIENT_LIMIT_EXCEEDED_ERROR_MESSAGE)
     .with(AppErrorCode.TOO_MANY_REQUESTS, () => FAIR_USE_LIMIT_EXCEEDED_ERROR_MESSAGE)
     .with('INVOICE_ACCOUNT_REQUIRED', () => ({
@@ -109,6 +116,7 @@ export const getSigningCompletionErrorMessage = (code: string): ToastMessageDesc
 
 export const getUploadErrorMessage = (code: string): ToastMessageDescriptor => {
   return match(code)
+    .with('PERSONAL_SPACE_LOCKED', () => PERSONAL_SPACE_LOCKED_ERROR_MESSAGE) // REVALLE:
     .with(AppErrorCode.TOO_MANY_REQUESTS, () => FAIR_USE_LIMIT_EXCEEDED_ERROR_MESSAGE)
     .with('INVALID_DOCUMENT_FILE', () => ({
       title: msg`Error`,
@@ -142,6 +150,7 @@ export const getUploadErrorMessage = (code: string): ToastMessageDescriptor => {
 
 export const getTemplateUseErrorMessage = (code: string): ToastMessageDescriptor => {
   return match(code)
+    .with('PERSONAL_SPACE_LOCKED', () => PERSONAL_SPACE_LOCKED_ERROR_MESSAGE) // REVALLE:
     .with('DOCUMENT_SEND_FAILED', () => ({
       title: msg`Error`,
       description: msg`The document was created but could not be sent to recipients.`,

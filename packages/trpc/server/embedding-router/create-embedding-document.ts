@@ -1,9 +1,9 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { EnvelopeType } from '@prisma/client';
-
 import { procedure } from '../trpc';
 import {
   ZCreateEmbeddingDocumentRequestSchema,
@@ -27,6 +27,10 @@ export const createEmbeddingDocumentRoute = procedure
       }
 
       const apiToken = await verifyEmbeddingPresignToken({ token: presignToken });
+
+      if (apiToken.teamId) {
+        await assertNotPersonalTeam(apiToken.teamId); // REVALLE: (v.27) espaço pessoal travado
+      }
 
       const { title, documentDataId, externalId, recipients, meta } = input;
 

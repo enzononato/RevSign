@@ -11,6 +11,7 @@ import { duplicateEnvelope } from '@documenso/lib/server-only/envelope/duplicate
 import { updateEnvelope } from '@documenso/lib/server-only/envelope/update-envelope';
 import { uploadCollaboratorBulkSend } from '@documenso/lib/server-only/revalle/collaborator-contract/bulk-send'; // REVALLE:
 import { findCollaboratorContractByTemplateEnvelopeId } from '@documenso/lib/server-only/revalle/collaborator-contract/marker'; // REVALLE:
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import {
   createDocumentFromDirectTemplate,
   ZCreateDocumentFromDirectTemplateResponseSchema,
@@ -221,6 +222,8 @@ export const templateRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { teamId } = ctx;
 
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
       const { payload, file } = input;
 
       const {
@@ -310,6 +313,8 @@ export const templateRouter = router({
     .output(ZCreateTemplateV2ResponseSchema)
     .mutation(async ({ input, ctx }) => {
       const { teamId, user } = ctx;
+
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
 
       const {
         title,
@@ -442,6 +447,9 @@ export const templateRouter = router({
     .output(ZDuplicateTemplateResponseSchema)
     .mutation(async ({ input, ctx }) => {
       const { teamId } = ctx;
+
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
       const { templateId } = input;
 
       ctx.logger.info({
@@ -521,6 +529,9 @@ export const templateRouter = router({
     .output(ZCreateDocumentFromTemplateResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const { teamId } = ctx;
+
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
       const {
         templateId,
         recipients,
@@ -678,6 +689,9 @@ export const templateRouter = router({
     .output(ZCreateTemplateDirectLinkResponseSchema)
     .mutation(async ({ input, ctx }) => {
       const { teamId } = ctx;
+
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
       const { templateId, directRecipientId } = input;
 
       const userId = ctx.user.id;
@@ -791,6 +805,11 @@ export const templateRouter = router({
       const { teamId } = ctx;
       const { templateId, enabled } = input;
 
+      // REVALLE: (v.27) espaço pessoal travado: desligar o link direto continua valendo.
+      if (enabled) {
+        await assertNotPersonalTeam(teamId);
+      }
+
       const userId = ctx.user.id;
 
       ctx.logger.info({
@@ -850,6 +869,8 @@ export const templateRouter = router({
         userId: user.id,
       });
     }
+
+    await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
 
     const csvValidationResult = validateBulkSendCsv({
       csvContent: csv,

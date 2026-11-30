@@ -46,11 +46,14 @@ type MenuOrganisation = {
 };
 
 /**
- * Time do link "Documentos": o time da página; senão o último aberto, se ainda é da pessoa; senão o primeiro time de
- * unidade (v.26, `unitTeamUrl`, calculado no servidor); senão o primeiro que não é o pessoal; por último o pessoal.
- * v.26: um último time da organização pessoal perde para o time da unidade (o envio abre na unidade); o último time de
- * outra organização continua valendo. "Pessoal" é o primeiro time criado da organização pessoal. Sem time nenhum, null.
- * O time "Contratos para colaboradores" (v.22) só vale quando é o da página: nunca é escolhido sozinho.
+ * Time do link "Documentos": o time da página; senão o último aberto, se ainda é da pessoa; senão o time da unidade
+ * principal (`unitTeamUrl`, calculado no servidor: v.27, a unidade principal; v.26, o primeiro time de unidade); senão o
+ * primeiro time fora da organização pessoal; senão o primeiro que não é o pessoal; por último o pessoal.
+ * v.26/v.27: o espaço pessoal fica escondido e travado, então um último time da organização pessoal perde para o time
+ * da unidade principal e para qualquer time de outra organização (o envio abre na unidade); o último time de outra
+ * organização (inclusive outro time de unidade) continua valendo. "Pessoal" é o primeiro time criado da organização
+ * pessoal. Sem time nenhum, null. O time "Contratos para colaboradores" (v.22) só vale quando é o da página: nunca é
+ * escolhido sozinho.
  */
 export const pickDocumentsTeamUrl = ({
   organisations,
@@ -83,8 +86,9 @@ export const pickDocumentsTeamUrl = ({
 
   const lastTeam = lastTeamUrl ? teams.find((team) => team.url === lastTeamUrl) : undefined;
   const hasUnitTeam = Boolean(unitTeamUrl && teams.some((team) => team.url === unitTeamUrl));
+  const firstOutsidePersonal = teams.find((team) => !team.isPersonalOrganisation);
 
-  if (lastTeam && !(lastTeam.isPersonalOrganisation && hasUnitTeam)) {
+  if (lastTeam && !(lastTeam.isPersonalOrganisation && (hasUnitTeam || firstOutsidePersonal))) {
     return lastTeam.url;
   }
 
@@ -92,5 +96,5 @@ export const pickDocumentsTeamUrl = ({
     return unitTeamUrl;
   }
 
-  return (teams.find((team) => !team.isPersonal) ?? teams[0])?.url ?? null;
+  return (firstOutsidePersonal ?? teams.find((team) => !team.isPersonal) ?? teams[0])?.url ?? null;
 };

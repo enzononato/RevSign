@@ -4,6 +4,7 @@ import { convertToPdf } from '@documenso/lib/server-only/document-conversion';
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
 import { extractPdfPlaceholders } from '@documenso/lib/server-only/pdf/auto-place-fields';
 import { normalizePdf } from '@documenso/lib/server-only/pdf/normalize-pdf';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { EnvelopeType } from '@prisma/client';
@@ -71,6 +72,8 @@ export const createEnvelopeRouteCaller = async ({
   logger,
   options = {},
 }: CreateEnvelopeRouteOptions) => {
+  await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
   const { payload, files } = input;
 
   const {

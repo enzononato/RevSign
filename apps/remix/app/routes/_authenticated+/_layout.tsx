@@ -3,7 +3,7 @@ import { useChildRouteFlags } from '@documenso/lib/client-only/hooks/use-child-r
 import { OrganisationProvider } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
-import { findRevalleUnitTeams } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
+import { findRevalleUnitTeams, getPrimaryUnitTeamUrl } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { getSiteSettings } from '@documenso/lib/server-only/site-settings/get-site-settings';
 import { SITE_SETTINGS_BANNER_ID } from '@documenso/lib/server-only/site-settings/schemas/banner';
 import { Button } from '@documenso/ui/primitives/button';
@@ -41,12 +41,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   // aberto; os ids dizem ao diálogo de envio se o time da página pode mandar nota fiscal (o servidor confere de novo).
   const { user: sessionUser } = await getOptionalSession(request);
   const unitTeams = sessionUser ? await findRevalleUnitTeams(sessionUser.id).catch(() => []) : [];
+  // REVALLE (v.27): o "Documentos" do menu e o envio abrem no time da unidade principal (ou no primeiro time de unidade).
+  const primaryUnitTeamUrl = sessionUser ? await getPrimaryUnitTeamUrl(sessionUser.id).catch(() => null) : null;
 
   return {
     banner,
     // REVALLE: último time aberto, para o menu sair certo já na renderização do servidor (ver shell-nav).
     lastTeamUrl: readLastTeamCookie(request.headers.get('cookie')),
-    unitTeamUrl: unitTeams[0]?.url ?? null, // REVALLE:
+    unitTeamUrl: primaryUnitTeamUrl ?? unitTeams[0]?.url ?? null, // REVALLE:
     unitTeamIds: unitTeams.map((team) => team.id), // REVALLE:
   };
 }

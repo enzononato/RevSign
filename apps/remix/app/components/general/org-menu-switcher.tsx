@@ -4,6 +4,7 @@ import { useSession } from '@documenso/lib/client-only/providers/session';
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
 import { EXTENDED_ORGANISATION_MEMBER_ROLE_MAP } from '@documenso/lib/constants/organisations-translations';
 import { EXTENDED_TEAM_MEMBER_ROLE_MAP } from '@documenso/lib/constants/teams-translations';
+import { hidePersonalSpace } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import {
@@ -42,7 +43,10 @@ export type OrgMenuSwitcherProps = {
 export const OrgMenuSwitcher = ({ side = 'right', contentClassName }: OrgMenuSwitcherProps) => {
   const { _ } = useLingui();
 
-  const { user, organisations } = useSession();
+  const { user, organisations: sessionOrganisations } = useSession(); // REVALLE:
+
+  // REVALLE (v.27): o espaço pessoal some do seletor (fica só o "Contratos para colaboradores" do admin).
+  const organisations = useMemo(() => hidePersonalSpace(sessionOrganisations), [sessionOrganisations]);
 
   const { pathname } = useLocation();
 

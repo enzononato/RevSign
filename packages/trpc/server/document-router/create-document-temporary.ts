@@ -2,11 +2,11 @@ import { getServerLimits } from '@documenso/ee/server-only/limits/server';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { createDocumentData } from '@documenso/lib/server-only/document-data/create-document-data';
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 import { DocumentDataType, EnvelopeType } from '@prisma/client';
-
 import { authenticatedProcedure } from '../trpc';
 import {
   createDocumentTemporaryMeta,
@@ -26,6 +26,8 @@ export const createDocumentTemporaryRoute = authenticatedProcedure
   .output(ZCreateDocumentTemporaryResponseSchema)
   .mutation(async ({ input, ctx }) => {
     const { teamId, user } = ctx;
+
+    await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
 
     const {
       title,

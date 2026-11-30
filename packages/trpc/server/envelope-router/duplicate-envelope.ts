@@ -1,5 +1,6 @@
 import { duplicateEnvelope } from '@documenso/lib/server-only/envelope/duplicate-envelope';
 
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { authenticatedProcedure } from '../trpc';
 import {
   duplicateEnvelopeMeta,
@@ -13,6 +14,9 @@ export const duplicateEnvelopeRoute = authenticatedProcedure
   .output(ZDuplicateEnvelopeResponseSchema)
   .mutation(async ({ input, ctx }) => {
     const { teamId } = ctx;
+
+    await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
     const { envelopeId, includeRecipients, includeFields } = input;
 
     ctx.logger.info({

@@ -1,7 +1,7 @@
 import { sendDocument } from '@documenso/lib/server-only/document/send-document';
 import { updateDocumentMeta } from '@documenso/lib/server-only/document-meta/upsert-document-meta';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { formatSigningLink } from '@documenso/lib/utils/recipients';
-
 import { authenticatedProcedure } from '../trpc';
 import {
   distributeEnvelopeMeta,
@@ -15,6 +15,9 @@ export const distributeEnvelopeRoute = authenticatedProcedure
   .output(ZDistributeEnvelopeResponseSchema)
   .mutation(async ({ input, ctx }) => {
     const { teamId } = ctx;
+
+    await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
+
     const { envelopeId, meta = {} } = input;
 
     ctx.logger.info({

@@ -22,8 +22,41 @@ describe('pickDocumentsTeamUrl', () => {
     expect(pickDocumentsTeamUrl({ organisations: [personalOrg], lastTeamUrl: 'personal_abc' })).toBe('personal_abc');
   });
 
-  it('ignores a last team that is not the person’s and picks the first non-personal team', () => {
-    expect(pickDocumentsTeamUrl({ organisations: [personalOrg, otherOrg], lastTeamUrl: 'gone' })).toBe('ti');
+  it('ignores a last team that is not the person’s and picks the first team outside the personal organisation', () => {
+    expect(pickDocumentsTeamUrl({ organisations: [personalOrg, otherOrg], lastTeamUrl: 'gone' })).toBe('financeiro');
+    // Só a organização pessoal: o primeiro time que não é o pessoal.
+    expect(pickDocumentsTeamUrl({ organisations: [personalOrg], lastTeamUrl: 'gone' })).toBe('ti');
+  });
+
+  it('v.27: a last team of the personal organisation loses to the primary unit team and to any other organisation', () => {
+    const unitOrg = {
+      type: OrganisationType.ORGANISATION,
+      teams: [
+        { id: 50, url: 'juazeiro-compras' },
+        { id: 60, url: 'petrolina-compras' },
+      ],
+    };
+
+    // Pessoal no cookie: vale a unidade principal (mesmo que não seja o primeiro time de unidade).
+    expect(
+      pickDocumentsTeamUrl({
+        organisations: [personalOrg, unitOrg],
+        lastTeamUrl: 'personal_abc',
+        unitTeamUrl: 'petrolina-compras',
+      }),
+    ).toBe('petrolina-compras');
+    // Outro time de unidade no cookie continua valendo.
+    expect(
+      pickDocumentsTeamUrl({
+        organisations: [personalOrg, unitOrg],
+        lastTeamUrl: 'juazeiro-compras',
+        unitTeamUrl: 'petrolina-compras',
+      }),
+    ).toBe('juazeiro-compras');
+    // Sem unidade principal, o pessoal no cookie perde para o time de outra organização.
+    expect(pickDocumentsTeamUrl({ organisations: [personalOrg, otherOrg], lastTeamUrl: 'personal_abc' })).toBe(
+      'financeiro',
+    );
   });
 
   it('uses the unit team when there is no last team (v.26)', () => {
@@ -54,7 +87,7 @@ describe('pickDocumentsTeamUrl', () => {
         unitTeamUrl: 'juazeiro-compras',
       }),
     ).toBe('personal_abc');
-    expect(pickDocumentsTeamUrl({ organisations: [personalOrg, otherOrg], unitTeamUrl: 'gone' })).toBe('ti');
+    expect(pickDocumentsTeamUrl({ organisations: [personalOrg, otherOrg], unitTeamUrl: 'gone' })).toBe('financeiro');
   });
 
   it('falls back to the personal team', () => {

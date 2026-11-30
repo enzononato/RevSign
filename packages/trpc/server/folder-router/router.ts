@@ -6,6 +6,7 @@ import { findFoldersInternal } from '@documenso/lib/server-only/folder/find-fold
 import { getFolderBreadcrumbs } from '@documenso/lib/server-only/folder/get-folder-breadcrumbs';
 import { getFolderById } from '@documenso/lib/server-only/folder/get-folder-by-id';
 import { updateFolder } from '@documenso/lib/server-only/folder/update-folder';
+import { assertNotPersonalTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 
 import { ZGenericSuccessResponse, ZSuccessResponseSchema } from '../schema';
 import { authenticatedProcedure, router } from '../trpc';
@@ -158,6 +159,8 @@ export const folderRouter = router({
     .mutation(async ({ input, ctx }) => {
       const { teamId, user } = ctx;
       const { name, parentId, type } = input;
+
+      await assertNotPersonalTeam(teamId); // REVALLE: (v.27) espaço pessoal travado
 
       ctx.logger.info({
         input: {
