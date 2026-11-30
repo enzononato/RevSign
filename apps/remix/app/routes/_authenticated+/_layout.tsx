@@ -19,6 +19,7 @@ import { VerifyEmailBanner } from '~/components/general/verify-email-banner';
 import { AppShell } from '~/components/revalle/shell/app-shell'; // REVALLE:
 import { isEditorRoute } from '~/components/revalle/shell/shell-routes'; // REVALLE:
 import { authenticatedMiddleware } from '~/middleware/authenticated';
+import { unitChoiceMiddleware } from '~/middleware/unit-choice'; // REVALLE:
 import { TeamProvider } from '~/providers/team';
 
 import type { Route } from './+types/_layout';
@@ -30,7 +31,8 @@ import type { Route } from './+types/_layout';
  */
 export const shouldRevalidate = () => false;
 
-export const middleware = [authenticatedMiddleware];
+// REVALLE (v.27): depois do login, a tela "Suas unidades" para quem ainda não confirmou (ver unit-choice.ts).
+export const middleware = [authenticatedMiddleware, unitChoiceMiddleware];
 
 export async function loader({ request }: Route.LoaderArgs) {
   const banner = await getSiteSettings().then((settings) =>

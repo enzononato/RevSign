@@ -11,6 +11,7 @@ import { AvatarImageForm } from '~/components/forms/avatar-image';
 import { ProfileForm } from '~/components/forms/profile';
 import { SettingsHeader } from '~/components/general/settings-header';
 import { TeamEmailUsage } from '~/components/general/teams/team-email-usage';
+import { UnitChoiceSummary } from '~/components/revalle/unit-choice/unit-choice-summary'; // REVALLE:
 import { appMetaTags } from '~/utils/meta';
 
 export function meta() {
@@ -31,6 +32,9 @@ export default function SettingsProfile() {
 
       <AvatarImageForm className="mb-8 max-w-xl" />
       <ProfileForm className="mb-8 max-w-xl" />
+
+      {/* REVALLE (v.27): unidades só para leitura; mudar, só com o TI. */}
+      <UnitChoiceSummary className="mb-8 max-w-xl" />
 
       <div className="max-w-xl space-y-8">
         <AnimatePresence>

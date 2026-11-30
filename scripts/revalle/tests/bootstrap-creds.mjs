@@ -415,6 +415,37 @@ await ensureToken({
   teamId: await ensureUserUnitTeam(adminCookie, ADMIN_EMAIL, 'Envios do admin'),
 });
 
+// v.27: conta da empresa sem as unidades confirmadas cai na tela "Suas unidades" em toda página logada (menos /inbox e,
+// para o admin, /admin). rsadmin (e-mail da empresa) confirma pela própria tela, com a unidade de teste e o time dele;
+// admin@hml.local é de fora da empresa e nunca passa por ela.
+const ensureAdminUnitChoice = async () => {
+  const adminId = userRow(ADMIN_EMAIL).id;
+
+  if (
+    db(`select count(*) from "RevalleUnitChoice" where "userId" = ${adminId} and "confirmedAt" is not null`) !== '0'
+  ) {
+    console.log('suas unidades (rsadmin): ok');
+
+    return;
+  }
+
+  const organisationId = db(`select "organisationId" from "RevalleUnit" where "hrUnitName" = ${sql(UNIT_HR_NAME)}`);
+  const res = await trpcAs(adminCookie, 'mutation', 'revalle.unitChoice.save', {
+    primaryOrganisationId: organisationId,
+    setor: 'Envios do admin',
+    noTeam: false,
+    organisationIds: [organisationId],
+  });
+
+  if (!res.ok) {
+    throw failure('confirmação das unidades de rsadmin', res);
+  }
+
+  console.log('suas unidades (rsadmin): confirmada');
+};
+
+await ensureAdminUnitChoice();
+
 const roles = userRow(USER_EMAIL).roles.join(',');
 
 console.log(`papéis: ${USER_EMAIL}=${roles}; ${ADMIN_EMAIL}=${userRow(ADMIN_EMAIL).roles.join(',')}`);

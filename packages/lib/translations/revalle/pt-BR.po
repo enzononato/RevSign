@@ -6683,3 +6683,114 @@ msgstr "{failed, plural, one {# documento não foi levado. Tente de novo.} other
 
 msgid "Levado do espaço pessoal para o time {team} da unidade {unit}"
 msgstr "Levado do espaço pessoal para o time {team} da unidade {unit}"
+
+msgid "Suas unidades"
+msgstr "Suas unidades"
+
+msgid "Diga de qual unidade você é. Depois de salvar, só o TI muda."
+msgstr "Diga de qual unidade você é. Depois de salvar, só o TI muda."
+
+msgid "Unidade principal"
+msgstr "Unidade principal"
+
+msgid "Setor (time)"
+msgstr "Setor (time)"
+
+msgid "Outras unidades"
+msgstr "Outras unidades"
+
+msgid "Todas"
+msgstr "Todas"
+
+msgid "Não existe o time {setor} na unidade {unidade}. Se notar algum erro, fale com o TI."
+msgstr "Não existe o time {setor} na unidade {unidade}. Se notar algum erro, fale com o TI."
+
+msgid "Meu setor não aparece na lista"
+msgstr "Meu setor não aparece na lista"
+
+msgid "Notas fiscais que você acompanha"
+msgstr "Notas fiscais que você acompanha"
+
+msgid "Para mudar, fale com o TI"
+msgstr "Para mudar, fale com o TI"
+
+msgid "Sem unidade"
+msgstr "Sem unidade"
+
+msgid "Sem time"
+msgstr "Sem time"
+
+msgid "do RH"
+msgstr "do RH"
+
+msgid "Escolha a unidade"
+msgstr "Escolha a unidade"
+
+msgid "Escolha o setor"
+msgstr "Escolha o setor"
+
+msgid "Sem time por enquanto"
+msgstr "Sem time por enquanto"
+
+msgid "Times de {primaryUnitName}"
+msgstr "Times de {primaryUnitName}"
+
+msgid "Outros setores"
+msgstr "Outros setores"
+
+msgid "Você entra só nas unidades, sem time. Até o TI pôr você no time certo, você assina documentos, mas não envia."
+msgstr "Você entra só nas unidades, sem time. Até o TI pôr você no time certo, você assina documentos, mas não envia."
+
+msgid "Você já está aqui: {teams}"
+msgstr "Você já está aqui: {teams}"
+
+msgid "Você já está aqui"
+msgstr "Você já está aqui"
+
+msgid "As unidades cujas notas fiscais você confere. Não precisa ter time nelas. As que você já acompanha continuam."
+msgstr "As unidades cujas notas fiscais você confere. Não precisa ter time nelas. As que você já acompanha continuam."
+
+msgid "Você já acompanha"
+msgstr "Você já acompanha"
+
+msgid "Ao salvar, você fica em:"
+msgstr "Ao salvar, você fica em:"
+
+msgid "(principal)"
+msgstr "(principal)"
+
+msgid "Escolha a unidade principal."
+msgstr "Escolha a unidade principal."
+
+msgid "Escolha o setor ou marque \"Meu setor não aparece na lista\"."
+msgstr "Escolha o setor ou marque \"Meu setor não aparece na lista\"."
+
+msgid "Desmarque as unidades com aviso ou troque o setor para salvar."
+msgstr "Desmarque as unidades com aviso ou troque o setor para salvar."
+
+msgid "Unidades salvas."
+msgstr "Unidades salvas."
+
+msgid "Uma das unidades marcadas não tem o time do setor. Se notar algum erro, fale com o TI."
+msgstr "Uma das unidades marcadas não tem o time do setor. Se notar algum erro, fale com o TI."
+
+msgid "Suas unidades já estavam salvas."
+msgstr "Suas unidades já estavam salvas."
+
+msgid "Preenchemos com a sua unidade e o seu setor no RH. Confira antes de salvar."
+msgstr "Preenchemos com a sua unidade e o seu setor no RH. Confira antes de salvar."
+
+msgid "Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar."
+msgstr "Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar."
+
+msgid "Não conseguimos consultar o RH agora. Escolha a sua unidade e o seu setor."
+msgstr "Não conseguimos consultar o RH agora. Escolha a sua unidade e o seu setor."
+
+msgid "Não foi possível carregar as unidades. Tente de novo."
+msgstr "Não foi possível carregar as unidades. Tente de novo."
+
+msgid "Ainda não há unidades cadastradas. Fale com o TI."
+msgstr "Ainda não há unidades cadastradas. Fale com o TI."
+
+msgid "nenhuma unidade"
+msgstr "nenhuma unidade"
