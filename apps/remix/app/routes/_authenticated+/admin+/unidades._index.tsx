@@ -5,96 +5,17 @@ import { Label } from '@documenso/ui/primitives/label';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Building2Icon, ChevronRightIcon, PlusIcon, SparklesIcon } from 'lucide-react';
+import { ArrowRightIcon, Building2Icon, ChevronRightIcon, PlusIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-by-hr-button';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
-import { UnitScopeControl } from '~/components/revalle/admin-units/person-access';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
 
 export function meta() {
   return appMetaTags(msg`Unidades e times`);
 }
-
-const ProfilesSection = ({ units }: { units: { organisationId: string; name: string }[] }) => {
-  const { data, isPending, isError, refetch } = trpc.revalle.units.listProfiles.useQuery();
-  const users = data?.users ?? [];
-
-  return (
-    <section className="mt-10" aria-labelledby="units-profiles-title">
-      <h3 id="units-profiles-title" className="font-bold font-display text-xl tracking-[-0.02em]">
-        <Trans>Financeiro e Contabilidade</Trans>
-      </h3>
-      <p className="mt-1 max-w-2xl text-muted-foreground text-sm">
-        <Trans>
-          Quem é do Financeiro ou da Contabilidade só vê e age nas notas fiscais das unidades escolhidas aqui. Os perfis
-          são marcados em Admin → Perfis.
-        </Trans>
-      </p>
-
-      <div className="mt-4 overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-muted/60 font-semibold text-muted-foreground text-xs uppercase tracking-[0.04em]">
-            <tr>
-              <th className="p-3 font-semibold">
-                <Trans>Pessoa</Trans>
-              </th>
-              <th className="p-3 font-semibold">
-                <Trans>Unidades que cobre</Trans>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {isPending &&
-              Array.from({ length: 3 }, (_, index) => (
-                <tr key={`skeleton-${index}`} className="border-t" aria-hidden>
-                  <td className="p-3">
-                    <div className="h-4 w-40 animate-pulse rounded bg-muted" />
-                  </td>
-                  <td className="p-3">
-                    <div className="h-4 w-48 animate-pulse rounded bg-muted" />
-                  </td>
-                </tr>
-              ))}
-            {users.map((user) => (
-              <tr key={user.userId} className="border-t align-top">
-                <td className="p-3">
-                  <p className="font-medium">{user.name?.trim() || user.email}</p>
-                  <p className="text-muted-foreground">{user.email}</p>
-                  {user.disabled && (
-                    <p className="mt-1 text-muted-foreground text-xs">
-                      <Trans>Conta desativada</Trans>
-                    </p>
-                  )}
-                </td>
-                <td className="p-3">
-                  <UnitScopeControl person={user} units={units} onChanged={refetch} />
-                </td>
-              </tr>
-            ))}
-            {!isPending && !isError && users.length === 0 && (
-              <tr>
-                <td colSpan={2} className="p-4 text-center text-muted-foreground">
-                  <Trans>Ninguém marcado como Financeiro ou Contabilidade. Marque em Admin → Perfis.</Trans>
-                </td>
-              </tr>
-            )}
-            {isError && (
-              <tr>
-                <td colSpan={2} className="p-4 text-center text-muted-foreground">
-                  <Trans>Não foi possível carregar. Tente de novo.</Trans>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-};
 
 export default function AdminUnidadesPage() {
   const { t } = useLingui();
@@ -251,27 +172,32 @@ export default function AdminUnidadesPage() {
         </ul>
       )}
 
-      {/* v.27 (Task 4): provisório até a página Pessoas (Task 5) receber o botão. */}
-      {units.length > 0 && (
-        <section className="mt-10 rounded-lg border bg-card p-4" aria-labelledby="units-organize-by-hr-title">
-          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-            <div>
-              <h3 id="units-organize-by-hr-title" className="font-bold font-display text-xl tracking-[-0.02em]">
-                <Trans>Organizar pelo RH</Trans>
-              </h3>
-              <p className="mt-1 max-w-2xl text-muted-foreground text-sm">
-                <Trans>
-                  Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do
-                  espaço pessoal para a unidade principal de cada pessoa.
-                </Trans>
-              </p>
-            </div>
-            <OrganizeByHrButton className="shrink-0" />
+      {/* REVALLE (v.27): as pessoas (unidade, time, papel e perfis) ficam na página Pessoas, um lugar só. */}
+      <section
+        className="mt-10 flex flex-col gap-4 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between"
+        aria-labelledby="units-people-title"
+      >
+        <div className="flex items-start gap-3">
+          <UsersRoundIcon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+          <div>
+            <h3 id="units-people-title" className="font-bold font-display text-lg tracking-[-0.02em]">
+              <Trans>Pessoas</Trans>
+            </h3>
+            <p className="mt-1 max-w-2xl text-muted-foreground text-sm">
+              <Trans>
+                Quem está em cada unidade e time, o papel (Membro ou Gerente) e os perfis Financeiro e Contabilidade
+                ficam em Pessoas. Aqui ficam só as unidades e os times.
+              </Trans>
+            </p>
           </div>
-        </section>
-      )}
-
-      <ProfilesSection units={units.map((unit) => ({ organisationId: unit.organisationId, name: unit.name }))} />
+        </div>
+        <Button asChild variant="outline" className="w-fit shrink-0">
+          <Link to="/admin/pessoas">
+            <Trans>Abrir Pessoas</Trans>
+            <ArrowRightIcon className="ml-2 h-4 w-4" />
+          </Link>
+        </Button>
+      </section>
 
       <UnitsNameDialog
         open={isCreateOpen}

@@ -256,7 +256,7 @@ export const removeUnitMember = async ({ organisationId, userId }: { organisatio
 
 export type UnitDetail = Awaited<ReturnType<typeof getUnitDetail>>;
 
-/** Unidade aberta: times (com pessoas e documentos) e pessoas (com times, papel e as marcas de acesso). */
+/** Unidade aberta: times (com pessoas e documentos) e pessoas (com times, papel e os perfis). */
 export const getUnitDetail = async ({ organisationId }: { organisationId: string }) => {
   const unit = await getUnitOrThrow(organisationId);
 
@@ -277,7 +277,6 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
             name: true,
             email: true,
             disabled: true,
-            revalleVisibility: { select: { ownOnly: true } },
             revalleFinanceMember: { select: { userId: true } },
             revalleAccountingMember: { select: { userId: true } },
             revalleUnitScopes: { select: { organisationId: true } },
@@ -333,7 +332,6 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
         isOwner: member.user.id === unit.ownerUserId,
         organisationRole,
         teams: [...teamRoles].map(([teamId, role]) => ({ teamId, role })),
-        ownOnly: member.user.revalleVisibility?.ownOnly ?? false,
         isFinanceMember: member.user.revalleFinanceMember !== null,
         isAccountingMember: member.user.revalleAccountingMember !== null,
         scopeOrganisationIds: member.user.revalleUnitScopes.map((scope) => scope.organisationId),

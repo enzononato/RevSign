@@ -17,8 +17,8 @@ import {
   Settings,
   ShieldCheck, // REVALLE:
   Trophy,
-  UserCogIcon, // REVALLE:
   Users,
+  UsersRound, // REVALLE: v.27, Pessoas
   Wallet2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -68,7 +68,8 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
     { to: '/admin/site-settings', icon: Settings, label: <Trans>Site Settings</Trans> },
     { to: '/admin/revalle-verificacoes', icon: ShieldCheck, label: 'Verificações' },
     { to: '/admin/revalle-contas-contabeis', icon: Calculator, label: 'Contas contábeis' },
-    { to: '/admin/revalle-perfis', icon: UserCogIcon, label: 'Perfis' },
+    // REVALLE: v.27, Pessoas é o lugar das pessoas (unidades, times, papel e os perfis que eram de "Perfis").
+    { to: '/admin/pessoas', icon: UsersRound, label: 'Pessoas' },
     { to: '/admin/unidades', icon: Network, label: 'Unidades e times' }, // REVALLE: v.26
   ];
 

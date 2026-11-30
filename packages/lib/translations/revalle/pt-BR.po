@@ -4541,12 +4541,6 @@ msgid "É uma nota fiscal?"
 msgstr "É uma nota fiscal?"
 
 # REVALLE: Fase 6, tela Admin → Financeiro e página "Notas fiscais" (msgids já em pt-BR).
-msgid "{name} agora é do Financeiro."
-msgstr "{name} agora é do Financeiro."
-
-msgid "{name} saiu do Financeiro."
-msgstr "{name} saiu do Financeiro."
-
 msgid "Buscar por nome ou e-mail"
 msgstr "Buscar por nome ou e-mail"
 
@@ -4555,18 +4549,6 @@ msgstr "E-mail"
 
 msgid "Financeiro"
 msgstr "Financeiro"
-
-msgid "Financeiro: {0}"
-msgstr "Financeiro: {0}"
-
-msgid "Mostrando os primeiros {USERS_LIMIT}. Use a busca para achar os outros."
-msgstr "Mostrando os primeiros {USERS_LIMIT}. Use a busca para achar os outros."
-
-msgid "Não foi possível carregar os usuários. Tente de novo."
-msgstr "Não foi possível carregar os usuários. Tente de novo."
-
-msgid "Nenhum usuário encontrado."
-msgstr "Nenhum usuário encontrado."
 
 msgid "Todas as notas fiscais enviadas para assinatura (você é do Financeiro)."
 msgstr "Todas as notas fiscais enviadas para assinatura (você é do Financeiro)."
@@ -4831,9 +4813,6 @@ msgstr "Enviar de novo?"
 msgid "Esta nota fiscal foi marcada depois do envio e ainda não tem conta. Escolha a conta: ela fica aprovada na hora, sem nova versão (ninguém viu conta ao assinar)."
 msgstr "Esta nota fiscal foi marcada depois do envio e ainda não tem conta. Escolha a conta: ela fica aprovada na hora, sem nova versão (ninguém viu conta ao assinar)."
 
-msgid "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: marque alguém abaixo. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
-msgstr "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: marque alguém abaixo. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
-
 msgid "Verificar um documento"
 msgstr "Verificar um documento"
 
@@ -4896,20 +4875,8 @@ msgstr "Perfis"
 msgid "Contabilidade"
 msgstr "Contabilidade"
 
-msgid "Contabilidade: {0}"
-msgstr "Contabilidade: {0}"
-
-msgid "{name} agora é da Contabilidade."
-msgstr "{name} agora é da Contabilidade."
-
-msgid "{name} saiu da Contabilidade."
-msgstr "{name} saiu da Contabilidade."
-
 msgid "Toda conta é de colaborador: envia e assina. Marque quem também é do Financeiro (aprova a conta contábil de cada nota fiscal) ou da Contabilidade (valida e corrige o centro de custo). Os dois perfis veem todas as notas fiscais, e a mesma pessoa pode ter os dois. A mudança vale na hora."
 msgstr "Toda conta é de colaborador: envia e assina. Marque quem também é do Financeiro (aprova a conta contábil de cada nota fiscal) ou da Contabilidade (valida e corrige o centro de custo). Os dois perfis veem todas as notas fiscais, e a mesma pessoa pode ter os dois. A mudança vale na hora."
-
-msgid "Notas fiscais com o centro de custo aguardando a Contabilidade: {accountingPendingCount}. Ninguém está marcado como Contabilidade: marque alguém abaixo para validar ou corrigir os centros. As notas seguem o fluxo normal enquanto isso."
-msgstr "Notas fiscais com o centro de custo aguardando a Contabilidade: {accountingPendingCount}. Ninguém está marcado como Contabilidade: marque alguém abaixo para validar ou corrigir os centros. As notas seguem o fluxo normal enquanto isso."
 
 msgid "Todas as notas fiscais enviadas para assinatura (você é do Financeiro e da Contabilidade)."
 msgstr "Todas as notas fiscais enviadas para assinatura (você é do Financeiro e da Contabilidade)."
@@ -6288,23 +6255,11 @@ msgstr "Nota fiscal fora do time da unidade"
 msgid "Financeiro e Contabilidade"
 msgstr "Financeiro e Contabilidade"
 
-msgid "Quem é do Financeiro ou da Contabilidade só vê e age nas notas fiscais das unidades escolhidas aqui. Os perfis são marcados em Admin → Perfis."
-msgstr "Quem é do Financeiro ou da Contabilidade só vê e age nas notas fiscais das unidades escolhidas aqui. Os perfis são marcados em Admin → Perfis."
-
-msgid "Pessoa"
-msgstr "Pessoa"
-
-msgid "Unidades que cobre"
-msgstr "Unidades que cobre"
-
 msgid "Visibilidade"
 msgstr "Visibilidade"
 
 msgid "Conta desativada"
 msgstr "Conta desativada"
-
-msgid "Ninguém marcado como Financeiro ou Contabilidade. Marque em Admin → Perfis."
-msgstr "Ninguém marcado como Financeiro ou Contabilidade. Marque em Admin → Perfis."
 
 msgid "Não foi possível carregar. Tente de novo."
 msgstr "Não foi possível carregar. Tente de novo."
@@ -6399,30 +6354,6 @@ msgstr "Time com documentos não pode ser removido."
 msgid "Pessoas"
 msgstr "Pessoas"
 
-msgid "Adicionar pessoa"
-msgstr "Adicionar pessoa"
-
-msgid "Ninguém nesta unidade ainda. Adicione quem já tem conta."
-msgstr "Ninguém nesta unidade ainda. Adicione quem já tem conta."
-
-msgid "Criou a unidade"
-msgstr "Criou a unidade"
-
-msgid "Administra a unidade (todos os times)"
-msgstr "Administra a unidade (todos os times)"
-
-msgid "gerente"
-msgstr "gerente"
-
-msgid "admin"
-msgstr "admin"
-
-msgid "Sem time: ainda não vê documentos da unidade."
-msgstr "Sem time: ainda não vê documentos da unidade."
-
-msgid "Tirar da unidade"
-msgstr "Tirar da unidade"
-
 msgid "Renomear unidade"
 msgstr "Renomear unidade"
 
@@ -6450,12 +6381,6 @@ msgstr "Remover o time {teamToDeleteName}?"
 msgid "Remover time"
 msgstr "Remover time"
 
-msgid "Tirar {memberToRemoveName} de {unitName}?"
-msgstr "Tirar {memberToRemoveName} de {unitName}?"
-
-msgid "A pessoa sai da unidade e de todos os times dela. Os documentos que ela enviou ou recebeu para assinar continuam com ela."
-msgstr "A pessoa sai da unidade e de todos os times dela. Os documentos que ela enviou ou recebeu para assinar continuam com ela."
-
 msgid "Unidade renomeada para {name}."
 msgstr "Unidade renomeada para {name}."
 
@@ -6480,42 +6405,6 @@ msgstr "Time renomeado para {name}."
 msgid "Time {teamName} removido."
 msgstr "Time {teamName} removido."
 
-msgid "Pessoa adicionada em {unitName}."
-msgstr "Pessoa adicionada em {unitName}."
-
-msgid "Times salvos."
-msgstr "Times salvos."
-
-msgid "{name} saiu de {unitName}."
-msgstr "{name} saiu de {unitName}."
-
-msgid "Adicionar pessoa em {unitName}"
-msgstr "Adicionar pessoa em {unitName}"
-
-msgid "Times de {personName}"
-msgstr "Times de {personName}"
-
-msgid "Busque quem já tem conta pelo nome ou e-mail. A pessoa entra na unidade como membro e só vê os times marcados."
-msgstr "Busque quem já tem conta pelo nome ou e-mail. A pessoa entra na unidade como membro e só vê os times marcados."
-
-msgid "Marque os times desta pessoa. Gerente também gerencia o time; membro só envia e assina."
-msgstr "Marque os times desta pessoa. Gerente também gerencia o time; membro só envia e assina."
-
-msgid "Buscando..."
-msgstr "Buscando..."
-
-msgid "Ninguém com esse nome ou e-mail. A pessoa precisa criar a conta antes."
-msgstr "Ninguém com esse nome ou e-mail. A pessoa precisa criar a conta antes."
-
-msgid "Já está na unidade"
-msgstr "Já está na unidade"
-
-msgid "Digite pelo menos 2 letras."
-msgstr "Digite pelo menos 2 letras."
-
-msgid "Esta unidade ainda não tem times. A pessoa entra só na unidade; crie os times depois."
-msgstr "Esta unidade ainda não tem times. A pessoa entra só na unidade; crie os times depois."
-
 msgid "Membro"
 msgstr "Membro"
 
@@ -6525,53 +6414,14 @@ msgstr "Gerente"
 msgid "Adicionar"
 msgstr "Adicionar"
 
-msgid "Salvar times"
-msgstr "Salvar times"
-
-msgid "Nome ou e-mail"
-msgstr "Nome ou e-mail"
-
-msgid "Buscar pessoa por nome ou e-mail"
-msgstr "Buscar pessoa por nome ou e-mail"
-
-msgid "Papel em {teamName}"
-msgstr "Papel em {teamName}"
-
 msgid "Ver só o que enviou ou recebeu para assinar"
 msgstr "Ver só o que enviou ou recebeu para assinar"
-
-msgid "Sem unidades: escolha as unidades desta pessoa"
-msgstr "Sem unidades: escolha as unidades desta pessoa"
-
-msgid "Escolher unidades"
-msgstr "Escolher unidades"
 
 msgid "{personName} agora vê só o que enviou ou recebeu para assinar."
 msgstr "{personName} agora vê só o que enviou ou recebeu para assinar."
 
 msgid "{personName} volta a ver os documentos dos times dela."
 msgstr "{personName} volta a ver os documentos dos times dela."
-
-msgid "Unidades de {personName} salvas."
-msgstr "Unidades de {personName} salvas."
-
-msgid "Unidades de {personName}"
-msgstr "Unidades de {personName}"
-
-msgid "No Financeiro e na Contabilidade, a pessoa só vê e age nas notas fiscais das unidades marcadas. Sem nenhuma marcada, não vê nota nenhuma."
-msgstr "No Financeiro e na Contabilidade, a pessoa só vê e age nas notas fiscais das unidades marcadas. Sem nenhuma marcada, não vê nota nenhuma."
-
-msgid "Ainda não há unidades. Crie as unidades primeiro."
-msgstr "Ainda não há unidades. Crie as unidades primeiro."
-
-msgid "Desmarcar todas"
-msgstr "Desmarcar todas"
-
-msgid "Marcar todas"
-msgstr "Marcar todas"
-
-msgid "Salvar unidades"
-msgstr "Salvar unidades"
 
 msgid "Já existe uma unidade com esse nome na base do RH."
 msgstr "Já existe uma unidade com esse nome na base do RH."
@@ -6594,9 +6444,6 @@ msgstr "Só o administrador pode fazer isso."
 msgid "Não encontrado. Atualize a página e tente de novo."
 msgstr "Não encontrado. Atualize a página e tente de novo."
 
-msgid "Toda conta é de colaborador: envia e assina. Marque quem também é do Financeiro (aprova a conta contábil de cada nota fiscal) ou da Contabilidade (valida e corrige o centro de custo). Cada pessoa desses perfis só vê as notas fiscais das unidades escolhidas para ela em <0>Unidades e times</0>; sem unidade escolhida, não vê nota nenhuma. A mesma pessoa pode ter os dois perfis. A mudança vale na hora."
-msgstr "Toda conta é de colaborador: envia e assina. Marque quem também é do Financeiro (aprova a conta contábil de cada nota fiscal) ou da Contabilidade (valida e corrige o centro de custo). Cada pessoa desses perfis só vê as notas fiscais das unidades escolhidas para ela em <0>Unidades e times</0>; sem unidade escolhida, não vê nota nenhuma. A mesma pessoa pode ter os dois perfis. A mudança vale na hora."
-
 msgid "O time não tem documentos. As pessoas saem dele, mas continuam na unidade, e recebem um e-mail avisando. Não dá para desfazer."
 msgstr "O time não tem documentos. As pessoas saem dele, mas continuam na unidade, e recebem um e-mail avisando. Não dá para desfazer."
 
@@ -6614,9 +6461,6 @@ msgstr "Organizar pelo RH"
 
 msgid "Organizar"
 msgstr "Organizar"
-
-msgid "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
-msgstr "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
 
 msgid "A base do RH não respondeu. Ninguém entra em unidade agora; os documentos de quem já tem unidade principal vão mesmo assim."
 msgstr "A base do RH não respondeu. Ninguém entra em unidade agora; os documentos de quem já tem unidade principal vão mesmo assim."
@@ -6794,3 +6638,255 @@ msgstr "Ainda não há unidades cadastradas. Fale com o TI."
 
 msgid "nenhuma unidade"
 msgstr "nenhuma unidade"
+
+msgid "Diferenças com o RH"
+msgstr "Diferenças com o RH"
+
+msgid "Revisar papel"
+msgstr "Revisar papel"
+
+msgid "Admin do sistema"
+msgstr "Admin do sistema"
+
+msgid "Conta de fora: só assina"
+msgstr "Conta de fora: só assina"
+
+msgid "Nenhuma unidade"
+msgstr "Nenhuma unidade"
+
+msgid "Não precisa de unidade"
+msgstr "Não precisa de unidade"
+
+msgid "principal"
+msgstr "principal"
+
+msgid "administra a unidade (todos os times)"
+msgstr "administra a unidade (todos os times)"
+
+msgid "sem time"
+msgstr "sem time"
+
+msgid "No RH: {hrUnit} · {hrSetor}"
+msgstr "No RH: {hrUnit} · {hrSetor}"
+
+msgid "No RH: {hrUnit}"
+msgstr "No RH: {hrUnit}"
+
+msgid "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
+msgstr "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
+
+msgid "Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá."
+msgstr "Sem time na unidade principal: os documentos do espaço pessoal só vão depois que entrar num time de lá."
+
+msgid "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
+msgstr "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
+
+msgid "Usar o do RH"
+msgstr "Usar o do RH"
+
+msgid "sem unidades: não vê nota nenhuma"
+msgstr "sem unidades: não vê nota nenhuma"
+
+msgid "notas de todas as unidades"
+msgstr "notas de todas as unidades"
+
+msgid "escolhido pela pessoa em {data}"
+msgstr "escolhido pela pessoa em {data}"
+
+msgid "ainda não escolheu"
+msgstr "ainda não escolheu"
+
+msgid "ajustado pelo TI"
+msgstr "ajustado pelo TI"
+
+msgid "posto pelo RH"
+msgstr "posto pelo RH"
+
+msgid "Editar {name}"
+msgstr "Editar {name}"
+
+msgid "Editar"
+msgstr "Editar"
+
+msgid "Origem"
+msgstr "Origem"
+
+msgid "{name} salvo."
+msgstr "{name} salvo."
+
+msgid "{failed, plural, one {# documento do espaço pessoal não foi levado. Tente de novo.} other {# documentos do espaço pessoal não foram levados. Tente de novo.}}"
+msgstr "{failed, plural, one {# documento do espaço pessoal não foi levado. Tente de novo.} other {# documentos do espaço pessoal não foram levados. Tente de novo.}}"
+
+msgid "{moved, plural, one {# documento foi do espaço pessoal para a unidade principal.} other {# documentos foram do espaço pessoal para a unidade principal.}}"
+msgstr "{moved, plural, one {# documento foi do espaço pessoal para a unidade principal.} other {# documentos foram do espaço pessoal para a unidade principal.}}"
+
+msgid "Tudo o que esta pessoa acessa: unidades, times, papel e perfis. Vale ao salvar."
+msgstr "Tudo o que esta pessoa acessa: unidades, times, papel e perfis. Vale ao salvar."
+
+msgid "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira de todos os times dela."
+msgstr "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira de todos os times dela."
+
+msgid "Nenhuma unidade criada ainda. Crie as unidades em Unidades e times."
+msgstr "Nenhuma unidade criada ainda. Crie as unidades em Unidades e times."
+
+msgid "Marque uma unidade abaixo"
+msgstr "Marque uma unidade abaixo"
+
+msgid "É por ela que a pessoa envia, e é para ela que vão os documentos do espaço pessoal."
+msgstr "É por ela que a pessoa envia, e é para ela que vão os documentos do espaço pessoal."
+
+msgid "criou a unidade"
+msgstr "criou a unidade"
+
+msgid "administra a unidade"
+msgstr "administra a unidade"
+
+msgid "{teamCount, plural, one {# time} other {# times}}"
+msgstr "{teamCount, plural, one {# time} other {# times}}"
+
+msgid "Esta unidade ainda não tem times. Crie em Unidades e times."
+msgstr "Esta unidade ainda não tem times. Crie em Unidades e times."
+
+msgid "Papel em {teamName} ({unitName})"
+msgstr "Papel em {teamName} ({unitName})"
+
+msgid "Sai de {removedNames}: perde o acesso pelos times de lá. O que enviou ou recebeu para assinar continua com a pessoa."
+msgstr "Sai de {removedNames}: perde o acesso pelos times de lá. O que enviou ou recebeu para assinar continua com a pessoa."
+
+msgid "Aprova a conta contábil das notas fiscais."
+msgstr "Aprova a conta contábil das notas fiscais."
+
+msgid "Valida e corrige o centro de custo."
+msgstr "Valida e corrige o centro de custo."
+
+msgid "Notas fiscais que acompanha"
+msgstr "Notas fiscais que acompanha"
+
+msgid "Só as notas destas unidades, mesmo sem time nelas."
+msgstr "Só as notas destas unidades, mesmo sem time nelas."
+
+msgid "Sem unidades: não vê nota nenhuma."
+msgstr "Sem unidades: não vê nota nenhuma."
+
+msgid "{personalCount, plural, one {# documento do espaço pessoal vai para a unidade principal ao salvar} other {# documentos do espaço pessoal vão para a unidade principal ao salvar}} ({primaryName})."
+msgstr "{personalCount, plural, one {# documento do espaço pessoal vai para a unidade principal ao salvar} other {# documentos do espaço pessoal vão para a unidade principal ao salvar}} ({primaryName})."
+
+msgid "{personalCount, plural, one {# documento ainda está no espaço pessoal. Marque uma unidade para levá-lo.} other {# documentos ainda estão no espaço pessoal. Marque uma unidade para levá-los.}}"
+msgstr "{personalCount, plural, one {# documento ainda está no espaço pessoal. Marque uma unidade para levá-lo.} other {# documentos ainda estão no espaço pessoal. Marque uma unidade para levá-los.}}"
+
+msgid "A base do RH não respondeu agora: sem a unidade e o setor do RH."
+msgstr "A base do RH não respondeu agora: sem a unidade e o setor do RH."
+
+msgid "Sem CPF vinculado: o RH não diz a unidade desta pessoa."
+msgstr "Sem CPF vinculado: o RH não diz a unidade desta pessoa."
+
+msgid "O RH não tem unidade para esta pessoa."
+msgstr "O RH não tem unidade para esta pessoa."
+
+msgid "Essa unidade não existe no RevSign."
+msgstr "Essa unidade não existe no RevSign."
+
+msgid "Igual ao RH."
+msgstr "Igual ao RH."
+
+msgid "Ao salvar, as tentativas saem da lista \"Diferenças com o RH\"."
+msgstr "Ao salvar, as tentativas saem da lista \"Diferenças com o RH\"."
+
+msgid "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
+msgstr "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
+
+msgid "Notas fiscais com o centro de custo aguardando a Contabilidade: {accountingPendingCount}. Ninguém está marcado como Contabilidade: abra \"Editar\" de quem valida e ligue o perfil. As notas seguem o fluxo normal enquanto isso."
+msgstr "Notas fiscais com o centro de custo aguardando a Contabilidade: {accountingPendingCount}. Ninguém está marcado como Contabilidade: abra \"Editar\" de quem valida e ligue o perfil. As notas seguem o fluxo normal enquanto isso."
+
+msgid "Escolha a unidade principal entre as unidades marcadas."
+msgstr "Escolha a unidade principal entre as unidades marcadas."
+
+msgid "A base do RH não respondeu. Tente de novo mais tarde."
+msgstr "A base do RH não respondeu. Tente de novo mais tarde."
+
+msgid "O RH não tem unidade e setor que existam no RevSign para esta pessoa."
+msgstr "O RH não tem unidade e setor que existam no RevSign para esta pessoa."
+
+msgid "Contas da empresa que ainda não estão em nenhuma unidade: não enviam documentos até entrar numa."
+msgstr "Contas da empresa que ainda não estão em nenhuma unidade: não enviam documentos até entrar numa."
+
+msgid "Estão numa unidade, mas em nenhum time: só assinam. Ponha no time do setor em \"Editar\"."
+msgstr "Estão numa unidade, mas em nenhum time: só assinam. Ponha no time do setor em \"Editar\"."
+
+msgid "Unidade principal ou setor diferente do RH, sem time na unidade principal, ou tentou um setor que não tem time. Corrija com \"Usar o do RH\" ou em \"Editar\"."
+msgstr "Unidade principal ou setor diferente do RH, sem time na unidade principal, ou tentou um setor que não tem time. Corrija com \"Usar o do RH\" ou em \"Editar\"."
+
+msgid "Escolhido pela pessoa"
+msgstr "Escolhido pela pessoa"
+
+msgid "Escolheram as próprias unidades na tela \"Suas unidades\". Confira se está certo."
+msgstr "Escolheram as próprias unidades na tela \"Suas unidades\". Confira se está certo."
+
+msgid "Antes viam o time todo; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
+msgstr "Antes viam o time todo; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
+
+msgid "{name} agora está na unidade e no setor do RH."
+msgstr "{name} agora está na unidade e no setor do RH."
+
+msgid "Ninguém aqui ainda."
+msgstr "Ninguém aqui ainda."
+
+msgid "Todo mundo da empresa já está numa unidade."
+msgstr "Todo mundo da empresa já está numa unidade."
+
+msgid "Todo mundo que está numa unidade tem time."
+msgstr "Todo mundo que está numa unidade tem time."
+
+msgid "Nenhuma diferença com o RH."
+msgstr "Nenhuma diferença com o RH."
+
+msgid "Ninguém escolheu as próprias unidades ainda."
+msgstr "Ninguém escolheu as próprias unidades ainda."
+
+msgid "Nenhum papel para revisar."
+msgstr "Nenhum papel para revisar."
+
+msgid "Em que unidade e time cada pessoa está, com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. Tudo num \"Editar\" só."
+msgstr "Em que unidade e time cada pessoa está, com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. Tudo num \"Editar\" só."
+
+msgid "Ainda não há unidades. Crie as unidades e os times primeiro, em"
+msgstr "Ainda não há unidades. Crie as unidades e os times primeiro, em"
+
+msgid "A base do RH não respondeu agora: as diferenças com o RH ficam de fora até ela voltar. O resto funciona."
+msgstr "A base do RH não respondeu agora: as diferenças com o RH ficam de fora até ela voltar. O resto funciona."
+
+msgid "Unidade"
+msgstr "Unidade"
+
+msgid "Todas as unidades"
+msgstr "Todas as unidades"
+
+msgid "Filtro"
+msgstr "Filtro"
+
+msgid "Nome / e-mail"
+msgstr "Nome / e-mail"
+
+msgid "Ninguém encontrado com “{query}”."
+msgstr "Ninguém encontrado com “{query}”."
+
+msgid "Confira o nome ou o e-mail. A pessoa precisa ter criado a conta."
+msgstr "Confira o nome ou o e-mail. A pessoa precisa ter criado a conta."
+
+msgid "{from}–{to} de {total}"
+msgstr "{from}–{to} de {total}"
+
+msgid "Os perfis Financeiro e Contabilidade, e as unidades das notas que cada pessoa acompanha, agora ficam em Pessoas, junto com a unidade, o time e o papel. Abra \"Editar\" na pessoa."
+msgstr "Os perfis Financeiro e Contabilidade, e as unidades das notas que cada pessoa acompanha, agora ficam em Pessoas, junto com a unidade, o time e o papel. Abra \"Editar\" na pessoa."
+
+msgid "Abrir Pessoas"
+msgstr "Abrir Pessoas"
+
+msgid "Quem está em cada unidade e time, o papel (Membro ou Gerente) e os perfis Financeiro e Contabilidade ficam em Pessoas. Aqui ficam só as unidades e os times."
+msgstr "Quem está em cada unidade e time, o papel (Membro ou Gerente) e os perfis Financeiro e Contabilidade ficam em Pessoas. Aqui ficam só as unidades e os times."
+
+msgid "Para pôr ou tirar alguém de {unitName}, mudar o time ou o papel (Membro ou Gerente), use a página Pessoas."
+msgstr "Para pôr ou tirar alguém de {unitName}, mudar o time ou o papel (Membro ou Gerente), use a página Pessoas."
+
+msgid "Ver as pessoas de {unitName}"
+msgstr "Ver as pessoas de {unitName}"

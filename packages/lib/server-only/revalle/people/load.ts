@@ -1,0 +1,331 @@
+import { prisma } from '@documenso/prisma';
+import { OrganisationGroupType, type Prisma, Role, type TeamMemberRole } from '@prisma/client';
+
+import { getAllowedSignupDomains } from '../../../constants/auth';
+import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
+import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
+import { foldName, REVALLE_DEFAULT_UNITS } from '../units/names';
+import { loadPeopleHr, type PersonHr } from './hr';
+import {
+  differsFromHr,
+  effectivePrimaryUnit,
+  type PersonFacts,
+  type PersonFlags,
+  type PersonTeamRole,
+  personFlags,
+  sortUnitsByFirstTeam,
+} from './status';
+
+/**
+ * REVALLE (v.27, Task 5): leitura da página Pessoas. Uma pessoa por conta, com as unidades e os times (e o papel em
+ * cada um), a unidade principal, os perfis Financeiro e Contabilidade, as unidades que cobre, a origem da escolha, o RH
+ * e as tentativas de setor sem time. Nada disso vai para log.
+ */
+
+export type PeopleUnit = {
+  organisationId: string;
+  name: string;
+  hrUnitName: string;
+  ownerUserId: number;
+  /** Times da unidade (sem o "Contratos para colaboradores"), por nome. */
+  teams: { id: number; name: string; url: string }[];
+};
+
+const V27_MIGRATION = '20261130100000_revalle_unidade_colaborador';
+
+// Quando a v.27 entrou neste banco. Lido uma vez; sem a linha (banco sem o histórico do Prisma), nulo e lido de novo.
+let v27MigrationAt: Date | null = null;
+
+const findV27At = async (): Promise<Date | null> => {
+  if (v27MigrationAt) {
+    return v27MigrationAt;
+  }
+
+  const rows = await prisma.$queryRaw<Array<{ finishedAt: Date | null }>>`
+    SELECT "finished_at" AS "finishedAt" FROM "_prisma_migrations"
+    WHERE "migration_name" = ${V27_MIGRATION} AND "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL
+    ORDER BY "finished_at" ASC LIMIT 1`;
+
+  v27MigrationAt = rows[0]?.finishedAt ?? null;
+
+  return v27MigrationAt;
+};
+
+/** As unidades, na ordem das 7 e depois por nome, com os times. */
+export const loadPeopleUnits = async (): Promise<PeopleUnit[]> => {
+  const rows = await prisma.revalleUnit.findMany({
+    select: {
+      organisationId: true,
+      hrUnitName: true,
+      organisation: {
+        select: { name: true, ownerUserId: true, teams: { select: { id: true, name: true, url: true } } },
+      },
+    },
+  });
+
+  const order = (hrUnitName: string) => {
+    const index = REVALLE_DEFAULT_UNITS.findIndex((name) => foldName(name) === foldName(hrUnitName));
+
+    return index === -1 ? REVALLE_DEFAULT_UNITS.length : index;
+  };
+
+  return rows
+    .map((row) => ({
+      organisationId: row.organisationId,
+      name: row.organisation.name,
+      hrUnitName: row.hrUnitName,
+      ownerUserId: row.organisation.ownerUserId,
+      teams: row.organisation.teams
+        .filter((team) => !isCollaboratorContractTeamUrl(team.url))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    }))
+    .sort((a, b) => order(a.hrUnitName) - order(b.hrUnitName) || a.name.localeCompare(b.name, 'pt-BR'));
+};
+
+const personSelect = {
+  id: true,
+  name: true,
+  email: true,
+  disabled: true,
+  roles: true,
+  organisationMember: {
+    where: { organisation: { revalleUnit: { isNot: null } } },
+    select: {
+      organisationId: true,
+      createdAt: true,
+      organisationGroupMembers: {
+        select: {
+          group: {
+            select: {
+              type: true,
+              organisationRole: true,
+              teamGroups: { select: { teamId: true, teamRole: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  revalleUnitChoice: {
+    select: {
+      primaryOrganisationId: true,
+      setor: true,
+      noTeam: true,
+      source: true,
+      confirmedAt: true,
+      updatedAt: true,
+    },
+  },
+  revalleFinanceMember: { select: { userId: true } },
+  revalleAccountingMember: { select: { userId: true } },
+  revalleUnitScopes: { select: { organisationId: true } },
+  revalleVisibility: { select: { ownOnly: true } },
+} satisfies Prisma.UserSelect;
+
+type PersonRecord = Prisma.UserGetPayload<{ select: typeof personSelect }>;
+
+const TEAM_ROLE_RANK: Record<TeamMemberRole, number> = { MEMBER: 1, MANAGER: 2, ADMIN: 3 };
+
+export type PersonUnitView = {
+  organisationId: string;
+  name: string;
+  isPrimary: boolean;
+  /** Administra a unidade inteira (papel ADMIN ou MANAGER na organização). */
+  administersUnit: boolean;
+  /** Criou a unidade (não sai dela). */
+  isOwner: boolean;
+  teams: { teamId: number; name: string; role: PersonTeamRole }[];
+};
+
+export type PersonView = {
+  userId: number;
+  name: string | null;
+  email: string;
+  disabled: boolean;
+  isCompany: boolean;
+  isSystemAdmin: boolean;
+  primaryOrganisationId: string | null;
+  units: PersonUnitView[];
+  isFinanceMember: boolean;
+  isAccountingMember: boolean;
+  scopeOrganisationIds: string[];
+  origin: {
+    source: 'SELF' | 'ADMIN' | 'HR_SYNC' | null;
+    confirmedAt: Date | null;
+  };
+  hr: (PersonHr & { canApply: boolean }) | null;
+  hasCpfLink: boolean;
+  attempts: { organisationId: string; setor: string; createdAt: Date }[];
+  flags: PersonFlags;
+};
+
+export type PeopleSnapshot = {
+  units: PeopleUnit[];
+  people: PersonView[];
+  hrAvailable: boolean;
+};
+
+const buildPerson = ({
+  record,
+  units,
+  domains,
+  hr,
+  hasCpfLink,
+  attempts,
+  v27At,
+}: {
+  record: PersonRecord;
+  units: PeopleUnit[];
+  domains: string[];
+  hr: PersonHr | null;
+  hasCpfLink: boolean;
+  attempts: { organisationId: string; setor: string; createdAt: Date }[];
+  v27At: Date | null;
+}): PersonView => {
+  const unitById = new Map(units.map((unit) => [unit.organisationId, unit]));
+  const teamName = new Map(units.flatMap((unit) => unit.teams.map((team) => [team.id, team.name] as const)));
+
+  const memberships = record.organisationMember.flatMap((member) => {
+    const unit = unitById.get(member.organisationId);
+
+    if (!unit) {
+      return [];
+    }
+
+    const groups = member.organisationGroupMembers.map((row) => row.group);
+    const organisationRole = getHighestOrganisationRoleInGroup(
+      groups.filter((group) => group.type === OrganisationGroupType.INTERNAL_ORGANISATION),
+    );
+    const roles = new Map<number, TeamMemberRole>();
+
+    for (const group of groups) {
+      if (group.type !== OrganisationGroupType.INTERNAL_TEAM) {
+        continue;
+      }
+
+      for (const teamGroup of group.teamGroups) {
+        const current = roles.get(teamGroup.teamId);
+
+        if (!current || TEAM_ROLE_RANK[teamGroup.teamRole] > TEAM_ROLE_RANK[current]) {
+          roles.set(teamGroup.teamId, teamGroup.teamRole);
+        }
+      }
+    }
+
+    const teams = [...roles]
+      .filter(([teamId]) => teamName.has(teamId))
+      .map(([teamId, role]) => ({ teamId, name: teamName.get(teamId) ?? '', role }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+    return [
+      {
+        organisationId: member.organisationId,
+        organisationRole,
+        joinedAt: member.createdAt,
+        teams,
+      },
+    ];
+  });
+
+  const ordered = sortUnitsByFirstTeam(memberships);
+  const choice = record.revalleUnitChoice;
+  const isCompany = isRevalleCompanyEmail(record.email, domains);
+
+  const facts: PersonFacts = {
+    isCompany,
+    units: ordered,
+    choice: choice
+      ? {
+          primaryOrganisationId: choice.primaryOrganisationId,
+          noTeam: choice.noTeam,
+          source: choice.source,
+          confirmedAt: choice.confirmedAt,
+        }
+      : null,
+    hr: hr ? { organisationId: hr.organisationId, setor: hr.setor } : null,
+    attemptCount: attempts.length,
+    ownOnly: record.revalleVisibility?.ownOnly ?? false,
+    v27At,
+  };
+
+  const primary = effectivePrimaryUnit(facts);
+  const flags = personFlags(facts);
+
+  const unitsView = ordered.map((unit) => ({
+    organisationId: unit.organisationId,
+    name: unitById.get(unit.organisationId)?.name ?? '',
+    isPrimary: unit.organisationId === primary,
+    administersUnit: unit.organisationRole !== 'MEMBER',
+    isOwner: unitById.get(unit.organisationId)?.ownerUserId === record.id,
+    teams: unit.teams,
+  }));
+
+  return {
+    userId: record.id,
+    name: record.name,
+    email: record.email,
+    disabled: record.disabled,
+    isCompany,
+    isSystemAdmin: record.roles.includes(Role.ADMIN),
+    primaryOrganisationId: primary,
+    units: unitsView,
+    isFinanceMember: record.revalleFinanceMember !== null,
+    isAccountingMember: record.revalleAccountingMember !== null,
+    scopeOrganisationIds: record.revalleUnitScopes
+      .map((scope) => scope.organisationId)
+      .filter((organisationId) => unitById.has(organisationId)),
+    origin: { source: choice?.source ?? null, confirmedAt: choice?.confirmedAt ?? null },
+    // "Usar o do RH" só quando a unidade e o time do setor existem e ainda há diferença.
+    hr: hr ? { ...hr, canApply: hr.teamId !== null && differsFromHr(facts) } : null,
+    hasCpfLink,
+    attempts,
+    flags,
+  };
+};
+
+/**
+ * Todas as contas (ou só uma, com `userId`), com as marcas. A lista filtra, busca e pagina em memória: são algumas
+ * centenas de contas, e as marcas dependem do RH, que não está no banco do RevSign.
+ */
+export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): Promise<PeopleSnapshot> => {
+  const [units, records, attemptRows, v27At] = await Promise.all([
+    loadPeopleUnits(),
+    prisma.user.findMany({ where: { id: userId }, select: personSelect }),
+    prisma.revalleUnitTeamAttempt.findMany({
+      where: { userId },
+      select: { userId: true, organisationId: true, setor: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    findV27At(),
+  ]);
+
+  const hr = await loadPeopleHr(
+    records.map((record) => ({ id: record.id, email: record.email })),
+    units,
+  );
+  const domains = getAllowedSignupDomains();
+
+  const attemptsByUser = new Map<number, { organisationId: string; setor: string; createdAt: Date }[]>();
+
+  for (const attempt of attemptRows) {
+    const list = attemptsByUser.get(attempt.userId) ?? [];
+
+    list.push({ organisationId: attempt.organisationId, setor: attempt.setor, createdAt: attempt.createdAt });
+    attemptsByUser.set(attempt.userId, list);
+  }
+
+  const people = records.map((record) =>
+    buildPerson({
+      record,
+      units,
+      domains,
+      hr: hr.byUser.get(record.id) ?? null,
+      hasCpfLink: hr.linkedUserIds.has(record.id),
+      attempts: attemptsByUser.get(record.id) ?? [],
+      v27At,
+    }),
+  );
+
+  return { units, people, hrAvailable: hr.hrAvailable };
+};

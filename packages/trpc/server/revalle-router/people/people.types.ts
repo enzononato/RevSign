@@ -1,0 +1,146 @@
+import { PEOPLE_FILTERS } from '@documenso/lib/server-only/revalle/people/status';
+import { TeamMemberRole } from '@prisma/client';
+import { z } from 'zod';
+
+/** REVALLE (v.27, Task 5): página Pessoas (`revalle.people.{list,get,save,useHr}`). Só o admin do sistema. */
+
+const ZOrganisationId = z.string().min(1).max(64);
+const ZUserId = z.number().int().positive();
+const ZTeamRole = z.enum(['ADMIN', 'MANAGER', 'MEMBER']);
+
+export const ZPeopleFilterSchema = z.enum(PEOPLE_FILTERS);
+
+export const ZPeopleListRequestSchema = z.object({
+  query: z.string().max(200).optional(),
+  filter: ZPeopleFilterSchema.default('ALL'),
+  organisationId: ZOrganisationId.optional(),
+  page: z.number().int().min(1).max(10_000).default(1),
+  perPage: z.number().int().min(5).max(100).default(25),
+});
+
+const ZPersonSchema = z.object({
+  userId: z.number(),
+  name: z.string().nullable(),
+  email: z.string(),
+  disabled: z.boolean(),
+  isCompany: z.boolean(),
+  isSystemAdmin: z.boolean(),
+  primaryOrganisationId: z.string().nullable(),
+  units: z.array(
+    z.object({
+      organisationId: z.string(),
+      name: z.string(),
+      isPrimary: z.boolean(),
+      administersUnit: z.boolean(),
+      isOwner: z.boolean(),
+      teams: z.array(z.object({ teamId: z.number(), name: z.string(), role: ZTeamRole })),
+    }),
+  ),
+  isFinanceMember: z.boolean(),
+  isAccountingMember: z.boolean(),
+  scopeOrganisationIds: z.array(z.string()),
+  origin: z.object({
+    source: z.enum(['SELF', 'ADMIN', 'HR_SYNC']).nullable(),
+    confirmedAt: z.date().nullable(),
+  }),
+  hr: z
+    .object({
+      unidade: z.string().nullable(),
+      setor: z.string().nullable(),
+      organisationId: z.string().nullable(),
+      teamId: z.number().nullable(),
+      canApply: z.boolean(),
+    })
+    .nullable(),
+  hasCpfLink: z.boolean(),
+  attempts: z.array(z.object({ organisationId: z.string(), setor: z.string(), createdAt: z.date() })),
+  flags: z.object({
+    noUnit: z.boolean(),
+    noTeam: z.boolean(),
+    noTeamInPrimary: z.boolean(),
+    hrDiff: z.boolean(),
+    self: z.boolean(),
+    reviewRole: z.boolean(),
+  }),
+});
+
+export const ZPeopleListResponseSchema = z.object({
+  units: z.array(z.object({ organisationId: z.string(), name: z.string() })),
+  rows: z.array(ZPersonSchema),
+  total: z.number(),
+  page: z.number(),
+  perPage: z.number(),
+  pageCount: z.number(),
+  counts: z.object({
+    ALL: z.number(),
+    NO_UNIT: z.number(),
+    NO_TEAM: z.number(),
+    HR_DIFF: z.number(),
+    SELF: z.number(),
+    REVIEW_ROLE: z.number(),
+  }),
+  hrAvailable: z.boolean(),
+  /** Os avisos que eram da tela Perfis: ninguém no perfil e notas esperando. */
+  alerts: z.object({
+    financeMemberCount: z.number(),
+    accountingMemberCount: z.number(),
+    awaitingApprovalCount: z.number(),
+    accountingPendingCount: z.number(),
+  }),
+});
+
+export const ZPeopleGetRequestSchema = z.object({ userId: ZUserId });
+
+export const ZPeopleGetResponseSchema = z.object({
+  person: ZPersonSchema,
+  units: z.array(
+    z.object({
+      organisationId: z.string(),
+      name: z.string(),
+      teams: z.array(z.object({ id: z.number(), name: z.string() })),
+    }),
+  ),
+  hrAvailable: z.boolean(),
+  personalDocumentCount: z.number(),
+});
+
+export const ZPeopleSaveRequestSchema = z.object({
+  userId: ZUserId,
+  primaryOrganisationId: ZOrganisationId.nullable(),
+  units: z
+    .array(
+      z.object({
+        organisationId: ZOrganisationId,
+        teams: z
+          .array(
+            z.object({
+              teamId: z.number().int().positive(),
+              /** Ausente: mantém o papel atual (Administrador do time nunca muda aqui; quem entra é Membro). */
+              role: z.enum([TeamMemberRole.MEMBER, TeamMemberRole.MANAGER]).optional(),
+            }),
+          )
+          .max(200),
+      }),
+    )
+    .max(100),
+  isFinanceMember: z.boolean(),
+  isAccountingMember: z.boolean(),
+  scopeOrganisationIds: z.array(ZOrganisationId).max(100),
+});
+
+export const ZPeopleMoveResponseSchema = z.object({ moved: z.number(), failed: z.number() });
+
+export const ZPeopleUseHrRequestSchema = z.object({ userId: ZUserId });
+
+export const ZPeopleUseHrResponseSchema = z.object({
+  organisationId: z.string(),
+  teamId: z.number(),
+  moved: z.number(),
+  failed: z.number(),
+});
+
+export type TPeopleListResponse = z.infer<typeof ZPeopleListResponseSchema>;
+export type TPeopleGetResponse = z.infer<typeof ZPeopleGetResponseSchema>;
+export type TPeopleSaveRequest = z.infer<typeof ZPeopleSaveRequestSchema>;
+export type TPeopleFilter = z.infer<typeof ZPeopleFilterSchema>;
+export type TPerson = z.infer<typeof ZPersonSchema>;

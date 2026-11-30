@@ -48,7 +48,7 @@ export const setUserUnitScope = async ({
   });
 };
 
-/** Quem é do Financeiro ou da Contabilidade, com as unidades que cobre e a marca "ver só o seu". */
+/** Quem é do Financeiro ou da Contabilidade, com as unidades que cobre. */
 export const listProfileScopes = async () => {
   const users = await prisma.user.findMany({
     where: {
@@ -61,7 +61,6 @@ export const listProfileScopes = async () => {
       disabled: true,
       revalleFinanceMember: { select: { userId: true } },
       revalleAccountingMember: { select: { userId: true } },
-      revalleVisibility: { select: { ownOnly: true } },
       revalleUnitScopes: { select: { organisationId: true } },
     },
     orderBy: [{ name: 'asc' }, { email: 'asc' }],
@@ -75,7 +74,6 @@ export const listProfileScopes = async () => {
     disabled: user.disabled,
     isFinanceMember: user.revalleFinanceMember !== null,
     isAccountingMember: user.revalleAccountingMember !== null,
-    ownOnly: user.revalleVisibility?.ownOnly ?? false,
     scopeOrganisationIds: user.revalleUnitScopes.map((scope) => scope.organisationId),
   }));
 };
