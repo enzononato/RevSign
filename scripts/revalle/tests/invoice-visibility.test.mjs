@@ -140,10 +140,18 @@ const newAccount = async (label) => {
 
   assert.equal(verified.status, 200, await verified.text());
 
+  const id = Number(db(`select id from "User" where email = '${email}'`));
+
+  // v.27: conta da empresa sem "Suas unidades" confirmada vai para a tela em toda página logada (a lista, a planilha e o
+  // PDF da NF respondiam 302). A tela não é o assunto aqui: a escolha entra confirmada, como em `createConfirmedAccount`.
+  db(
+    `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") values (${id}, 'SELF', now(), now()) on conflict ("userId") do nothing`,
+  );
+
   return {
     email,
     name: `Visibilidade Teste ${label}`,
-    id: Number(db(`select id from "User" where email = '${email}'`)),
+    id,
     cookie: await signIn(email, PASSWORD),
   };
 };
