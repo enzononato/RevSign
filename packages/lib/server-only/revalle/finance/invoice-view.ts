@@ -262,7 +262,7 @@ export type InvoiceViewDocument = {
 export type InvoiceViewCheck = {
   mark: InvoiceCheckMark | null;
   /** Nulo = a conferência ainda não foi pedida; PENDING = em andamento. */
-  status: 'PENDING' | 'OK' | 'ATTENTION' | null;
+  status: 'PENDING' | 'OK' | 'ATTENTION' | 'INCOMPLETE' | null;
   isFull: boolean;
   items: Array<{ code: string; result: 'OK' | 'WARN' | 'NONE'; message: string }>;
   receita: {

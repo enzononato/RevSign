@@ -24,17 +24,23 @@ import { Textarea } from '@documenso/ui/primitives/textarea';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon, ExternalLinkIcon, MinusIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
 import { InvoiceCard, type InvoiceTone } from './invoice-ui';
 
 /**
- * REVALLE (v.29): a marca curta da conferência (lista e página): "Conferência: ok", "Conferência: atenção", "Conferida na
- * Receita" ou "Conferida: problema" (vermelho).
+ * REVALLE (v.29): a marca curta da conferência (lista e página): "Conferência: ok", "Conferência: incompleta",
+ * "Conferência: atenção", "Conferida na Receita" ou "Conferida: problema" (vermelho).
  */
 export const InvoiceCheckMarkTag = ({ mark, className }: { mark: InvoiceCheckMark; className?: string }) => {
   const tone: InvoiceTone =
-    mark === 'RECEITA_PROBLEM' ? 'danger' : mark === 'ATTENTION' ? 'warning' : mark === 'OK' ? 'neutral' : 'success';
+    mark === 'RECEITA_PROBLEM'
+      ? 'danger'
+      : mark === 'ATTENTION'
+        ? 'warning'
+        : mark === 'OK' || mark === 'INCOMPLETE'
+          ? 'neutral'
+          : 'success';
 
   return (
     <span
@@ -51,6 +57,8 @@ export const InvoiceCheckMarkTag = ({ mark, className }: { mark: InvoiceCheckMar
     >
       {mark === 'RECEITA_PROBLEM' || mark === 'ATTENTION' ? (
         <TriangleAlertIcon className="h-3.5 w-3.5" aria-hidden />
+      ) : mark === 'INCOMPLETE' ? (
+        <MinusIcon className="h-3.5 w-3.5" aria-hidden />
       ) : (
         <CheckIcon className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
       )}
@@ -63,6 +71,8 @@ const InvoiceCheckMarkLabel = ({ mark }: { mark: InvoiceCheckMark }) => {
   switch (mark) {
     case 'OK':
       return <Trans>Conferência: ok</Trans>;
+    case 'INCOMPLETE':
+      return <Trans>Conferência: incompleta</Trans>;
     case 'ATTENTION':
       return <Trans>Conferência: atenção</Trans>;
     case 'RECEITA_VALID':
@@ -84,9 +94,6 @@ const ItemIcon = ({ result }: { result: 'OK' | 'WARN' | 'NONE' }) => {
   return <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="—" />;
 };
 
-/** Quantas vezes a página se atualiza sozinha enquanto a conferência está em andamento (a cada 5 s). */
-const MAX_PENDING_REFRESHES = 12;
-
 export type InvoiceCheckBlockProps = {
   check: InvoiceViewCheck;
   envelopeId: string;
@@ -104,6 +111,7 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
   const { t } = useLingui();
   const { toast } = useToast();
   const noteId = useId();
+  const utils = trpc.useUtils();
 
   const recheck = trpc.revalle.invoice.recheck.useMutation();
   const mark = trpc.revalle.invoice.markReceita.useMutation();
@@ -113,22 +121,6 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
   const [reason, setReason] = useState<ReceitaProblemReason | null>(null);
   const [note, setNote] = useState('');
 
-  // A conferência roda num job: enquanto está em andamento, a página se atualiza sozinha algumas vezes.
-  const refreshes = useRef(0);
-
-  useEffect(() => {
-    if (check.status !== 'PENDING' || refreshes.current >= MAX_PENDING_REFRESHES) {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      refreshes.current += 1;
-      onChanged();
-    }, 5000);
-
-    return () => clearTimeout(timer);
-  }, [check.status, onChanged]);
-
   if (!check.isFull) {
     // Quem só assina: só o resultado resumido.
     return check.mark ? (
@@ -137,6 +129,13 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
       </InvoiceCard>
     ) : null;
   }
+
+  // O cartão do Financeiro não se atualiza com as mutações (`DO_NOT_INVALIDATE_QUERY_ON_MUTATION`): sem isto, o aviso
+  // "marcada com problema" no diálogo de aprovação ficaria velho até recarregar a página.
+  const refresh = async () => {
+    await utils.revalle.finance.get.invalidate({ envelopeId });
+    onChanged();
+  };
 
   const showError = (err: unknown) => {
     const error = AppError.parseError(err);
@@ -153,7 +152,7 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
     try {
       await recheck.mutateAsync({ envelopeId, envelopeItemId });
       toast({ title: t`Conferência refeita.`, duration: 5000 });
-      onChanged();
+      await refresh();
     } catch (err) {
       showError(err);
     }
@@ -179,7 +178,7 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
       setDialog(null);
       setReason(null);
       setNote('');
-      onChanged();
+      await refresh();
     } catch (err) {
       setDialog(null);
       showError(err);
@@ -239,6 +238,10 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
       {check.status === 'PENDING' || check.status === null ? (
         <p className="text-muted-foreground" data-testid="invoice-check-pending">
           <Trans>Conferindo a nota…</Trans>
+        </p>
+      ) : check.items.length === 0 ? (
+        <p className="text-muted-foreground" data-testid="invoice-check-failed">
+          <Trans>Não foi possível fazer a conferência agora. Use "Conferir de novo".</Trans>
         </p>
       ) : (
         <ul className="flex flex-col gap-2" data-testid="invoice-check-items">

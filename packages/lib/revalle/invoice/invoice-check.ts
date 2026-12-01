@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isValidCpf } from '../cpf';
 import { isValidCnpj } from './detect-invoice';
 
 /**
@@ -32,7 +33,7 @@ const ZCheckItemSchema = z.discriminatedUnion('code', [
   z.object({
     code: z.literal('ISSUER'),
     result: z.enum(['OK', 'WARN', 'NONE']),
-    reason: z.enum(['ACTIVE', 'INACTIVE', 'NOT_FOUND', 'UNAVAILABLE', 'DISABLED', 'NO_KEY']),
+    reason: z.enum(['ACTIVE', 'INACTIVE', 'NOT_FOUND', 'UNAVAILABLE', 'DISABLED', 'NO_KEY', 'PERSON']),
     cnpj: z.string().nullable(),
     legalName: z.string().nullable(),
     situation: z.string().nullable(),
@@ -167,13 +168,21 @@ export const isCnpjLookupEnabled = (raw: string | null | undefined): boolean =>
 
 const CNPJ_IN_TEXT = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g;
 
-/** O primeiro CNPJ da Revalle que aparece no texto da nota (com ou sem pontuação), ou `null`. */
-export const findCompanyCnpjInText = (pages: string[], companyCnpjs: readonly string[]): string | null => {
-  if (companyCnpjs.length === 0) {
+/**
+ * O primeiro CNPJ da Revalle que aparece no texto da nota (com ou sem pontuação), ou `null`. O CNPJ do emitente (`issuer`)
+ * não conta: numa nota que a própria Revalle emitiu (devolução, transferência), ele aparece no texto sem ela ser a
+ * destinatária.
+ */
+export const findCompanyCnpjInText = (
+  pages: string[],
+  companyCnpjs: readonly string[],
+  issuer: string | null = null,
+): string | null => {
+  const wanted = new Set(companyCnpjs.filter((cnpj) => cnpj !== issuer));
+
+  if (wanted.size === 0) {
     return null;
   }
-
-  const wanted = new Set(companyCnpjs);
 
   for (const page of pages) {
     for (const match of page.matchAll(CNPJ_IN_TEXT)) {
@@ -188,12 +197,19 @@ export const findCompanyCnpjInText = (pages: string[], companyCnpjs: readonly st
   return null;
 };
 
-/** O que a consulta do CNPJ do emitente respondeu. */
+/**
+ * A chave de nota emitida por pessoa física (produtor rural) leva "000" + CPF no lugar do CNPJ. Quando isso também passa
+ * pelo dígito do CNPJ, não dá para saber: na dúvida, não consulta (a consulta é só de empresa, nunca de CPF).
+ */
+export const isPersonIssuer = (cnpj: string): boolean => /^000\d{11}$/.test(cnpj) && isValidCpf(cnpj.slice(3));
+
+/** O que a consulta do CNPJ do emitente respondeu (`PERSON`: não consultado, pode ser um CPF). */
 export type CnpjLookup =
   | { status: 'FOUND'; legalName: string | null; tradeName: string | null; situation: string | null }
   | { status: 'NOT_FOUND' }
   | { status: 'UNAVAILABLE' }
-  | { status: 'DISABLED' };
+  | { status: 'DISABLED' }
+  | { status: 'PERSON' };
 
 const ZBrasilApiCnpjSchema = z.object({
   razao_social: z.string().nullish(),
@@ -210,6 +226,10 @@ const cleanText = (value: string | null | undefined, max = 200) => {
   return text ? text.slice(0, max) : null;
 };
 
+// A razão social do MEI termina com o CPF do dono ("JOÃO DA SILVA 12345678900"): sai antes de gravar ou mostrar.
+const withoutTrailingCpf = (name: string | null) =>
+  name ? name.replace(/\s*\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/, '').trim() || null : null;
+
 /** A resposta 200 da BrasilAPI (`/api/cnpj/v1/{cnpj}`): razão social, nome fantasia e situação. Fora do formato, `null`. */
 export const parseCnpjLookupResponse = (
   json: unknown,
@@ -221,8 +241,8 @@ export const parseCnpjLookupResponse = (
   }
 
   return {
-    legalName: cleanText(parsed.data.razao_social),
-    tradeName: cleanText(parsed.data.nome_fantasia),
+    legalName: withoutTrailingCpf(cleanText(parsed.data.razao_social)),
+    tradeName: withoutTrailingCpf(cleanText(parsed.data.nome_fantasia)),
     situation: cleanText(parsed.data.descricao_situacao_cadastral, 40)?.toUpperCase() ?? null,
   };
 };
@@ -263,29 +283,65 @@ export const companyNameTokens = (name: string | null | undefined): string[] =>
     .split(' ')
     .filter((token) => token.length > 1 && !NAME_NOISE.has(token));
 
+// Palavras comuns a muitas empresas: sozinhas não dizem que dois nomes são da mesma ("Comercial Silva" × "Comercial
+// Souza"). Só contam quando um dos nomes não tem outra palavra.
+const WEAK_NAME_WORDS = new Set([
+  'comercial',
+  'comercio',
+  'servico',
+  'servicos',
+  'transporte',
+  'transportes',
+  'transportadora',
+  'distribuidora',
+  'distribuicao',
+  'auto',
+  'industria',
+  'industrial',
+  'brasil',
+  'brasileira',
+  'nordeste',
+  'posto',
+  'mercado',
+  'supermercado',
+  'materiais',
+  'construcao',
+  'alimentos',
+  'representacoes',
+  'empreendimentos',
+  'solucoes',
+  'tecnologia',
+  'grupo',
+  'atacado',
+  'varejo',
+  'atacadista',
+  'loja',
+  'center',
+  'centro',
+  'importacao',
+  'exportacao',
+  'holding',
+]);
+
 /**
- * O fornecedor lido parece ser a empresa? Bate quando, depois de tirar acento, caixa e os sufixos, um nome contém o outro
- * ou pelo menos metade das palavras do nome mais curto está no outro. `null` quando falta um dos dois.
+ * O fornecedor lido parece ser a empresa? Depois de tirar acento, caixa e os sufixos, e sem as palavras comuns
+ * (`WEAK_NAME_WORDS`), bate quando pelo menos metade das palavras do nome mais curto está no outro (palavra inteira).
+ * `null` quando falta um dos dois.
  */
 export const companyNamesMatch = (read: string | null | undefined, official: string | null | undefined) => {
-  const a = companyNameTokens(read);
-  const b = companyNameTokens(official);
+  const allA = new Set(companyNameTokens(read));
+  const allB = new Set(companyNameTokens(official));
 
-  if (a.length === 0 || b.length === 0) {
+  if (allA.size === 0 || allB.size === 0) {
     return null;
   }
 
-  const joinedA = a.join(' ');
-  const joinedB = b.join(' ');
+  const strongA = new Set([...allA].filter((token) => !WEAK_NAME_WORDS.has(token)));
+  const strongB = new Set([...allB].filter((token) => !WEAK_NAME_WORDS.has(token)));
+  const [a, b] = strongA.size > 0 && strongB.size > 0 ? [strongA, strongB] : [allA, allB];
+  const shared = [...a].filter((token) => b.has(token)).length;
 
-  if (joinedA.includes(joinedB) || joinedB.includes(joinedA)) {
-    return true;
-  }
-
-  const setB = new Set(b);
-  const shared = new Set(a.filter((token) => setB.has(token))).size;
-
-  return shared / Math.min(new Set(a).size, setB.size) >= 0.5;
+  return shared > 0 && shared / Math.min(a.size, b.size) >= 0.5;
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -337,6 +393,8 @@ export const buildInvoiceCheckItems = (input: InvoiceCheckInput): InvoiceCheckIt
 
   if (!cnpj) {
     items.push({ code: 'ISSUER', result: 'NONE', reason: 'NO_KEY', cnpj: null, legalName: null, situation: null });
+  } else if (issuer.status === 'PERSON') {
+    items.push({ code: 'ISSUER', result: 'NONE', reason: 'PERSON', cnpj: null, legalName: null, situation: null });
   } else if (issuer.status === 'FOUND') {
     const isActive = issuer.situation === ACTIVE_SITUATION;
 
@@ -380,7 +438,7 @@ export const buildInvoiceCheckItems = (input: InvoiceCheckInput): InvoiceCheckIt
   } else if (input.isSparse) {
     items.push({ code: 'RECIPIENT', result: 'NONE', reason: 'NO_TEXT', cnpj: null });
   } else {
-    const found = findCompanyCnpjInText(input.pages, input.companyCnpjs);
+    const found = findCompanyCnpjInText(input.pages, input.companyCnpjs, cnpj);
 
     items.push(
       found
@@ -392,9 +450,18 @@ export const buildInvoiceCheckItems = (input: InvoiceCheckInput): InvoiceCheckIt
   return items;
 };
 
-/** Atenção quando alguma conferência deu ⚠. */
-export const invoiceCheckStatus = (items: readonly InvoiceCheckItem[]): 'OK' | 'ATTENTION' =>
-  items.some((item) => item.result === 'WARN') ? 'ATTENTION' : 'OK';
+/**
+ * Atenção quando alguma conferência deu ⚠; incompleta quando nenhuma deu ⚠ mas alguma não pôde ser feita (—: sem chave,
+ * sem número ou fornecedor lido, consulta sem resposta ou desligada, lista de CNPJs vazia, nota sem texto); ok só com as
+ * cinco ✓.
+ */
+export const invoiceCheckStatus = (items: readonly InvoiceCheckItem[]): 'OK' | 'ATTENTION' | 'INCOMPLETE' => {
+  if (items.some((item) => item.result === 'WARN')) {
+    return 'ATTENTION';
+  }
+
+  return items.length === 0 || items.some((item) => item.result === 'NONE') ? 'INCOMPLETE' : 'OK';
+};
 
 /** A frase de cada conferência (pt-BR, como os avisos do boleto). */
 export const invoiceCheckMessage = (item: InvoiceCheckItem): string => {
@@ -423,11 +490,13 @@ export const invoiceCheckMessage = (item: InvoiceCheckItem): string => {
         case 'INACTIVE':
           return `CNPJ ${(item.situation ?? 'irregular').toLowerCase()} na Receita`;
         case 'NOT_FOUND':
-          return `CNPJ ${formatCnpj(item.cnpj ?? '')} não encontrado na Receita`;
+          return `CNPJ ${formatCnpj(item.cnpj ?? '')} não encontrado na consulta pública da Receita`;
         case 'DISABLED':
           return 'Consulta do CNPJ na Receita desligada';
         case 'NO_KEY':
           return 'Sem chave de acesso: o CNPJ do emitente não foi consultado';
+        case 'PERSON':
+          return 'Emitente pessoa física: sem consulta na Receita';
         default:
           return 'Não foi possível consultar agora';
       }
@@ -518,10 +587,13 @@ export const receitaProblemLabel = (reason: ReceitaProblemReason | null, note: s
 // A marca curta da lista e da planilha
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type InvoiceCheckMark = 'OK' | 'ATTENTION' | 'RECEITA_VALID' | 'RECEITA_PROBLEM';
+export type InvoiceCheckMark = 'OK' | 'INCOMPLETE' | 'ATTENTION' | 'RECEITA_VALID' | 'RECEITA_PROBLEM';
+
+export const INVOICE_CHECK_MARKS = ['OK', 'INCOMPLETE', 'ATTENTION', 'RECEITA_VALID', 'RECEITA_PROBLEM'] as const;
 
 export const INVOICE_CHECK_MARK_LABELS: Record<InvoiceCheckMark, string> = {
   OK: 'Conferência: ok',
+  INCOMPLETE: 'Conferência: incompleta',
   ATTENTION: 'Conferência: atenção',
   RECEITA_VALID: 'Conferida na Receita',
   RECEITA_PROBLEM: 'Conferida: problema',
@@ -535,7 +607,7 @@ export const invoiceCheckMark = ({
   status,
   receitaResult,
 }: {
-  status: 'PENDING' | 'OK' | 'ATTENTION' | null;
+  status: 'PENDING' | 'OK' | 'ATTENTION' | 'INCOMPLETE' | null;
   receitaResult: 'VALID' | 'PROBLEM' | null;
 }): InvoiceCheckMark | null => {
   if (receitaResult === 'PROBLEM') {
@@ -546,8 +618,8 @@ export const invoiceCheckMark = ({
     return 'RECEITA_VALID';
   }
 
-  if (status === 'ATTENTION') {
-    return 'ATTENTION';
+  if (status === 'ATTENTION' || status === 'INCOMPLETE') {
+    return status;
   }
 
   return status === 'OK' ? 'OK' : null;

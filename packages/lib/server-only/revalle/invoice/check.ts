@@ -18,6 +18,7 @@ import {
   type InvoiceCheckItem,
   invoiceCheckStatus,
   isCnpjLookupEnabled,
+  isPersonIssuer,
   parseCnpjLookupResponse,
   parseCompanyCnpjs,
   readStoredCheckItems,
@@ -39,8 +40,9 @@ import { loadInvoiceFiles, resolveInvoiceFile } from './invoice-files';
  * A automática roda num job (`internal.revalle-invoice-check`), uma por nota, quando a nota é classificada ou lida pela IA
  * (`ensureInvoiceChecks`, sem Gemini novo), e fica gravada em `RevalleInvoiceCheck` com a chave do que entrou nela
  * (`inputKey`): mudou o arquivo, o que a IA leu ou a lista de CNPJs da Revalle, ela é refeita. A consulta do CNPJ do
- * emitente (BrasilAPI, pública e gratuita) é só de CNPJ de empresa (o da chave), com 5 s de limite, cache de 7 dias e
- * falha silenciosa. Os logs só levam códigos.
+ * emitente (BrasilAPI, pública e gratuita) é só de CNPJ de empresa (o da chave), com 5 s de limite, no máximo 2 ao mesmo
+ * tempo, cache de 7 dias (1 dia para "não encontrado"). Sem resposta, a conferência fica incompleta e a consulta é tentada
+ * de novo depois de 1 hora, até o teto de disparos. Os logs só levam códigos.
  */
 
 const DEFAULT_CNPJ_LOOKUP_URL = 'https://brasilapi.com.br/api/cnpj/v1';
@@ -48,8 +50,46 @@ const DEFAULT_CNPJ_LOOKUP_URL = 'https://brasilapi.com.br/api/cnpj/v1';
 export const CNPJ_LOOKUP_TIMEOUT_MS = 5_000;
 export const CNPJ_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+// A base aberta da Receita demora a trazer empresa recém-aberta: o "não encontrado" vale menos tempo.
+export const CNPJ_NOT_FOUND_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** Conferência PENDING há mais que isso (job perdido) é disparada de novo. */
 const CHECK_STALE_MS = 2 * 60 * 1000;
+
+/** Consulta do CNPJ sem resposta: nova tentativa automática depois disso. */
+export const LOOKUP_RETRY_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * Teto de disparos automáticos para o mesmo `inputKey` (o primeiro + os de PENDING esquecido + as novas tentativas da
+ * consulta). Depois dele, só o "Conferir de novo"; um PENDING que chega ao teto vira incompleta.
+ */
+export const MAX_CHECK_ATTEMPTS = 6;
+
+// Um envio com 20 notas de 20 fornecedores dispararia 20 consultas juntas e levaria 429.
+const MAX_PARALLEL_LOOKUPS = 2;
+let activeLookups = 0;
+const lookupQueue: Array<() => void> = [];
+
+const withLookupSlot = async <T>(fn: () => Promise<T>): Promise<T> => {
+  if (activeLookups >= MAX_PARALLEL_LOOKUPS) {
+    // A vaga é passada direto por quem termina (o contador não cai no meio).
+    await new Promise<void>((resolve) => lookupQueue.push(resolve));
+  } else {
+    activeLookups += 1;
+  }
+
+  try {
+    return await fn();
+  } finally {
+    const next = lookupQueue.shift();
+
+    if (next) {
+      next();
+    } else {
+      activeLookups -= 1;
+    }
+  }
+};
 
 /** Muda quando as regras mudam: toda conferência gravada é refeita na próxima vez que a nota é vista. */
 const CHECK_RULES_VERSION = 'v1';
@@ -122,7 +162,9 @@ export const lookupIssuerCnpj = async (cnpj: string, { bypassCache = false } = {
   if (!bypassCache) {
     const cached = await prisma.revalleCnpjCache.findUnique({ where: { cnpj } }).catch(() => null);
 
-    if (cached && Date.now() - cached.fetchedAt.getTime() < CNPJ_CACHE_TTL_MS) {
+    const ttl = cached?.found ? CNPJ_CACHE_TTL_MS : CNPJ_NOT_FOUND_TTL_MS;
+
+    if (cached && Date.now() - cached.fetchedAt.getTime() < ttl) {
       return toLookup(cached);
     }
   }
@@ -130,10 +172,14 @@ export const lookupIssuerCnpj = async (cnpj: string, { bypassCache = false } = {
   let row: { found: boolean; legalName: string | null; tradeName: string | null; situation: string | null };
 
   try {
-    const response = await fetch(`${baseUrl}/${cnpj}`, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(CNPJ_LOOKUP_TIMEOUT_MS),
-    });
+    const response = await withLookupSlot(
+      async () =>
+        await fetch(`${baseUrl}/${cnpj}`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(CNPJ_LOOKUP_TIMEOUT_MS),
+          redirect: 'error',
+        }),
+    );
 
     if (response.status === 404) {
       logLookup('NOT_FOUND', 404);
@@ -195,7 +241,11 @@ export const runInvoiceCheck = async ({
     const [content] = await readFilesContent([current]);
     const key = file.accessKeys.find((candidate) => /^\d{44}$/.test(candidate));
     const cnpj = key ? accessKeyCnpj(key) : null;
-    const issuer: CnpjLookup = cnpj ? await lookupIssuerCnpj(cnpj, { bypassCache }) : { status: 'UNAVAILABLE' };
+    const issuer: CnpjLookup = !cnpj
+      ? { status: 'UNAVAILABLE' }
+      : isPersonIssuer(cnpj)
+        ? { status: 'PERSON' }
+        : await lookupIssuerCnpj(cnpj, { bypassCache });
 
     const items = buildInvoiceCheckItems({
       accessKeys: file.accessKeys,
@@ -213,6 +263,7 @@ export const runInvoiceCheck = async ({
         status: invoiceCheckStatus(items),
         items: items as unknown as Prisma.InputJsonValue,
         checkedAt: new Date(),
+        lookupFailed: Boolean(cnpj) && issuer.status === 'UNAVAILABLE',
       },
     });
 
@@ -227,10 +278,98 @@ export const runInvoiceCheck = async ({
   }
 };
 
+type CheckRow = {
+  inputKey: string;
+  status: RevalleInvoiceCheckStatus;
+  updatedAt: Date;
+  checkedAt: Date | null;
+  attempts: number;
+  lookupFailed: boolean;
+};
+
 /**
- * Prepara a conferência de cada nota do envio que ainda não tem uma em dia e dispara o job dela. A nota com a leitura da
- * IA em andamento espera (a leitura chama de novo ao terminar). Conferência presa em PENDING (job perdido) é disparada de
- * novo depois de 2 minutos. Nunca lança.
+ * O que fazer com a conferência de uma nota: nova (sem linha ou outro `inputKey`), de novo (PENDING esquecido, ou a
+ * consulta do CNPJ sem resposta há mais de 1 hora, até o teto), encerrar (PENDING esquecido no teto) ou nada. Cada ação
+ * grava condicionada ao que foi lido: de vários pedidos ao mesmo tempo, só um dispara o job.
+ */
+const claimCheck = async ({
+  invoiceFileId,
+  envelopeId,
+  inputKey,
+  check,
+}: {
+  invoiceFileId: string;
+  envelopeId: string;
+  inputKey: string;
+  check: CheckRow | null;
+}): Promise<boolean> => {
+  const now = Date.now();
+
+  if (!check) {
+    return (
+      (
+        await prisma.revalleInvoiceCheck.createMany({
+          data: [{ invoiceFileId, envelopeId, inputKey, attempts: 1 }],
+          skipDuplicates: true,
+        })
+      ).count > 0
+    );
+  }
+
+  const fresh = {
+    status: RevalleInvoiceCheckStatus.PENDING,
+    items: Prisma.DbNull,
+    checkedAt: null,
+    lookupFailed: false,
+  };
+
+  if (check.inputKey !== inputKey) {
+    const { count } = await prisma.revalleInvoiceCheck.updateMany({
+      where: { invoiceFileId, inputKey: check.inputKey, updatedAt: check.updatedAt },
+      data: { ...fresh, inputKey, attempts: 1 },
+    });
+
+    return count > 0;
+  }
+
+  const isStalePending =
+    check.status === RevalleInvoiceCheckStatus.PENDING && now - check.updatedAt.getTime() >= CHECK_STALE_MS;
+  const isLookupRetry =
+    check.status !== RevalleInvoiceCheckStatus.PENDING &&
+    check.lookupFailed &&
+    check.checkedAt !== null &&
+    now - check.checkedAt.getTime() >= LOOKUP_RETRY_AFTER_MS;
+
+  if (!isStalePending && !isLookupRetry) {
+    return false;
+  }
+
+  const where = { invoiceFileId, inputKey, updatedAt: check.updatedAt, attempts: check.attempts };
+
+  if (check.attempts >= MAX_CHECK_ATTEMPTS) {
+    // O job não termina (arquivo ilegível, fila fora do ar): a nota sai de "Conferindo…" como incompleta.
+    if (isStalePending) {
+      await prisma.revalleInvoiceCheck.updateMany({
+        where,
+        data: { status: RevalleInvoiceCheckStatus.INCOMPLETE, checkedAt: new Date() },
+      });
+    }
+
+    return false;
+  }
+
+  // A nova tentativa da consulta mantém o resultado de agora na tela até o job gravar o novo.
+  const { count } = await prisma.revalleInvoiceCheck.updateMany({
+    where,
+    data: { attempts: check.attempts + 1, ...(isStalePending ? {} : { checkedAt: new Date() }) },
+  });
+
+  return count > 0;
+};
+
+/**
+ * Prepara a conferência de cada nota do envio que ainda não tem uma em dia e dispara o job dela (`claimCheck`). A nota
+ * com a leitura da IA em andamento espera (a leitura chama de novo ao terminar). Nunca lança.
  */
 export const ensureInvoiceChecks = async (envelopeId: string): Promise<void> => {
   try {
@@ -246,51 +385,24 @@ export const ensureInvoiceChecks = async (envelopeId: string): Promise<void> => 
         accessKeys: true,
         invoiceNumber: true,
         supplierName: true,
-        check: { select: { inputKey: true, status: true, updatedAt: true } },
+        check: {
+          select: {
+            inputKey: true,
+            status: true,
+            updatedAt: true,
+            checkedAt: true,
+            attempts: true,
+            lookupFailed: true,
+          },
+        },
       },
     });
 
-    const staleBefore = new Date(Date.now() - CHECK_STALE_MS);
-
     for (const file of files) {
       const inputKey = invoiceCheckInputKey(file);
-      const { check } = file;
+      const claimed = await claimCheck({ invoiceFileId: file.id, envelopeId, inputKey, check: file.check });
 
-      if (
-        check &&
-        check.inputKey === inputKey &&
-        !(check.status === RevalleInvoiceCheckStatus.PENDING && check.updatedAt < staleBefore)
-      ) {
-        continue;
-      }
-
-      // De vários pedidos ao mesmo tempo, só quem gravou dispara o job.
-      const count = check
-        ? (
-            await prisma.revalleInvoiceCheck.updateMany({
-              where: {
-                invoiceFileId: file.id,
-                OR: [
-                  { inputKey: { not: inputKey } },
-                  { status: RevalleInvoiceCheckStatus.PENDING, updatedAt: { lt: staleBefore } },
-                ],
-              },
-              data: {
-                inputKey,
-                status: RevalleInvoiceCheckStatus.PENDING,
-                items: Prisma.DbNull,
-                checkedAt: null,
-              },
-            })
-          ).count
-        : (
-            await prisma.revalleInvoiceCheck.createMany({
-              data: [{ invoiceFileId: file.id, envelopeId, inputKey }],
-              skipDuplicates: true,
-            })
-          ).count;
-
-      if (count > 0) {
+      if (claimed) {
         // Sem o job (fila fora do ar), a linha fica PENDING e é disparada de novo depois de 2 minutos.
         await jobs
           .triggerJob({ name: 'internal.revalle-invoice-check', payload: { invoiceFileId: file.id, inputKey } })
@@ -338,7 +450,15 @@ export const recheckInvoice = async ({
   await prisma.revalleInvoiceCheck.upsert({
     where: { invoiceFileId: file.id },
     create: { invoiceFileId: file.id, envelopeId, inputKey },
-    update: { inputKey, status: RevalleInvoiceCheckStatus.PENDING, items: Prisma.DbNull, checkedAt: null },
+    // O "Conferir de novo" recomeça a contagem das tentativas automáticas.
+    update: {
+      inputKey,
+      status: RevalleInvoiceCheckStatus.PENDING,
+      items: Prisma.DbNull,
+      checkedAt: null,
+      attempts: 0,
+      lookupFailed: false,
+    },
   });
 
   const done = await runInvoiceCheck({ invoiceFileId: file.id, inputKey, bypassCache: true });

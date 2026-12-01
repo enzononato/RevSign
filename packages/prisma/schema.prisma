@@ -1629,11 +1629,13 @@ model RevalleInvoiceFile {
   @@index([fileSha256])
 }
 
-/// REVALLE (v.29): resultado da conferência automática da nota. PENDING = esperando o job (ou a leitura da IA).
+/// REVALLE (v.29): resultado da conferência automática da nota. PENDING = esperando o job (ou a leitura da IA);
+/// INCOMPLETE = nenhuma deu atenção, mas alguma não pôde ser feita (sem chave, consulta sem resposta...).
 enum RevalleInvoiceCheckStatus {
   PENDING
   OK
   ATTENTION
+  INCOMPLETE
 }
 
 /// REVALLE (v.29): o que quem conferiu no portal oficial marcou.
@@ -1662,6 +1664,11 @@ model RevalleInvoiceCheck {
   status               RevalleInvoiceCheckStatus    @default(PENDING)
   items                Json?
   checkedAt            DateTime?
+  /// Quantas vezes o job foi disparado para o `inputKey` atual (o primeiro, o de um PENDING esquecido e as novas
+  /// tentativas da consulta sem resposta). Tem teto: depois dele, só o "Conferir de novo".
+  attempts             Int                          @default(0)
+  /// A consulta do CNPJ não respondeu na última conferência: ela é tentada de novo depois de 1 hora (até o teto).
+  lookupFailed         Boolean                      @default(false)
   receitaResult        RevalleReceitaCheckResult?
   receitaReason        RevalleReceitaProblemReason?
   receitaNote          String?

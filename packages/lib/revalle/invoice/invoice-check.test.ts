@@ -14,6 +14,7 @@ import {
   invoiceCheckStatus,
   invoiceNumberFromAccessKey,
   isCnpjLookupEnabled,
+  isPersonIssuer,
   normalizeReadInvoiceNumber,
   parseCnpjLookupResponse,
   parseCompanyCnpjs,
@@ -119,6 +120,13 @@ describe('nome do fornecedor × razão social', () => {
     expect(companyNamesMatch('Posto Ipiranga', 'COMPANHIA BRASILEIRA DE PETROLEO IPIRANGA')).toBe(true);
   });
 
+  it('uma palavra comum sozinha não basta, e a comparação é por palavra inteira', () => {
+    expect(companyNamesMatch('Comercial Silva', 'COMERCIAL SOUZA LTDA')).toBe(false);
+    expect(companyNamesMatch('Posto Central', 'POSTO PARQUE LTDA')).toBe(false);
+    expect(companyNamesMatch('Acme', 'ACMEX COMERCIO LTDA')).toBe(false);
+    expect(companyNamesMatch('Distribuidora Nordeste', 'DISTRIBUIDORA NORDESTE LTDA')).toBe(true);
+  });
+
   it('diferença forte não bate; sem um dos nomes, não compara', () => {
     expect(companyNamesMatch('Padaria Pão Quente', 'TRANSPORTADORA RAPIDA LTDA')).toBe(false);
     expect(companyNamesMatch(null, 'ACME')).toBeNull();
@@ -152,6 +160,8 @@ describe('CNPJs da Revalle (variável)', () => {
     expect(findCompanyCnpjInText([`CNPJ ${REVALLE_A}`], [REVALLE_A])).toBe(REVALLE_A);
     expect(findCompanyCnpjInText([`9${REVALLE_A}9`], [REVALLE_A])).toBeNull();
     expect(findCompanyCnpjInText(['nada aqui'], [REVALLE_A])).toBeNull();
+    // Nota emitida pela própria Revalle: o CNPJ do emitente não conta como destinatária.
+    expect(findCompanyCnpjInText([`Emitente CNPJ ${REVALLE_A}`], [REVALLE_A], REVALLE_A)).toBeNull();
   });
 
   it('destinatária: achou, não achou, sem lista ou nota sem texto', () => {
@@ -213,13 +223,30 @@ describe('CNPJ do emitente na Receita', () => {
       }),
     ).toEqual({ legalName: 'ACME LTDA', tradeName: null, situation: 'ATIVA' });
     expect(parseCnpjLookupResponse('x')).toBeNull();
+    // MEI: o CPF do dono no fim da razão social sai.
+    expect(
+      parseCnpjLookupResponse({ razao_social: 'JOAO DA SILVA 12345678909', nome_fantasia: 'JOAO 123.456.789-09' }),
+    ).toEqual({ legalName: 'JOAO DA SILVA', tradeName: 'JOAO', situation: null });
     expect(isCnpjLookupEnabled(undefined)).toBe(true);
     expect(isCnpjLookupEnabled(' Disabled ')).toBe(false);
   });
 });
 
+describe('emitente pessoa física', () => {
+  it('"000" + CPF válido não é consultado e fica "—"', () => {
+    expect(isPersonIssuer('00012345678909')).toBe(true);
+    expect(isPersonIssuer(ISSUER_CNPJ)).toBe(false);
+
+    const item = byCode(buildInvoiceCheckItems(input({ issuer: { status: 'PERSON' } }))).ISSUER;
+
+    expect(item.result).toBe('NONE');
+    expect(item.cnpj).toBeNull();
+    expect(invoiceCheckMessage(item)).toBe('Emitente pessoa física: sem consulta na Receita');
+  });
+});
+
 describe('nota sem chave e situação geral', () => {
-  it('sem chave: só "—", nunca atenção pela falta da chave', () => {
+  it('sem chave: "—", e a conferência fica incompleta (nunca "ok" nem atenção pela falta da chave)', () => {
     const items = buildInvoiceCheckItems(input({ accessKeys: [], companyCnpjs: [] }));
     const codes = byCode(items);
 
@@ -228,7 +255,16 @@ describe('nota sem chave e situação geral', () => {
       'Nota sem chave de acesso no PDF (NFS-e municipal ou imagem): confira na prefeitura',
     );
     expect(codes.ISSUER.result).toBe('NONE');
-    expect(invoiceCheckStatus(items)).toBe('OK');
+    expect(invoiceCheckStatus(items)).toBe('INCOMPLETE');
+  });
+
+  it('consulta sem resposta ou lista de CNPJs vazia: incompleta; um ⚠ vence', () => {
+    expect(invoiceCheckStatus(buildInvoiceCheckItems(input({ issuer: { status: 'UNAVAILABLE' } })))).toBe('INCOMPLETE');
+    expect(invoiceCheckStatus(buildInvoiceCheckItems(input({ companyCnpjs: [] })))).toBe('INCOMPLETE');
+    expect(
+      invoiceCheckStatus(buildInvoiceCheckItems(input({ issuer: { status: 'UNAVAILABLE' }, invoiceNumber: '9' }))),
+    ).toBe('ATTENTION');
+    expect(invoiceCheckStatus([])).toBe('INCOMPLETE');
   });
 
   it('chave válida: frase com o modelo; atenção com qualquer ⚠', () => {
@@ -279,6 +315,8 @@ describe('marca da lista e motivo', () => {
     expect(invoiceCheckMark({ status: 'OK', receitaResult: 'PROBLEM' })).toBe('RECEITA_PROBLEM');
     expect(invoiceCheckMark({ status: 'ATTENTION', receitaResult: null })).toBe('ATTENTION');
     expect(invoiceCheckMark({ status: 'OK', receitaResult: null })).toBe('OK');
+    expect(invoiceCheckMark({ status: 'INCOMPLETE', receitaResult: null })).toBe('INCOMPLETE');
+    expect(invoiceCheckMark({ status: 'INCOMPLETE', receitaResult: 'VALID' })).toBe('RECEITA_VALID');
     expect(invoiceCheckMark({ status: 'PENDING', receitaResult: null })).toBeNull();
     expect(invoiceCheckMark({ status: null, receitaResult: null })).toBeNull();
   });

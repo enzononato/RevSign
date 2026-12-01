@@ -292,7 +292,20 @@ checkTest(
     } else {
       assert.equal(items.RECIPIENT.result, 'NONE');
       assert.equal(items.RECIPIENT.reason, 'NOT_CONFIGURED');
+      assert.equal(status, 'INCOMPLETE');
     }
+
+    // Um job só por conferência, por mais que a tela peça o estado (as consultas repetidas não disparam outro).
+    for (let i = 0; i < 3; i += 1) {
+      await trpcAs(userCookie, 'query', 'revalle.invoice.get', { envelopeId: fixtures.ok.id });
+    }
+
+    assert.equal(
+      db(
+        `select count(*) from "BackgroundJob" j join "RevalleInvoiceFile" f on f.id = j.payload->>'invoiceFileId' where j."jobId" = 'internal.revalle-invoice-check' and f."envelopeId" = '${fixtures.ok.id}'`,
+      ),
+      '1',
+    );
 
     // A consulta foi ao servidor falso, com o CNPJ da chave, e ficou no cache (7 dias).
     const consulted = (await fake('/__cnpj-calls')).map((call) => call.cnpj);
@@ -332,19 +345,53 @@ checkTest('Revalle ausente no texto da nota gera atenção', async (t) => {
   assert.equal(status, 'ATTENTION');
 });
 
-checkTest('consulta sem resposta fica "—" (não atenção) e não entra no cache', async () => {
-  const cnpj = newIssuerCnpj();
+checkTest(
+  'consulta sem resposta: "—", conferência incompleta, fora do cache e tentada de novo depois de 1 hora',
+  async () => {
+    const cnpj = newIssuerCnpj();
 
-  await fake('/__cnpj', { cnpj, status: 500 });
+    await fake('/__cnpj', { cnpj, status: 500 });
 
-  const doc = await draftNf('sem-resposta', { cnpj });
-  const { items } = await settledCheck(doc.id);
+    const doc = await draftNf('sem-resposta', { cnpj });
+    const { status, items } = await settledCheck(doc.id);
+    const checkRow = () =>
+      db(
+        `select c.status::text || '|' || c."lookupFailed" || '|' || c.attempts || '|' || coalesce(c.items::text, '') from "RevalleInvoiceCheck" c join "RevalleInvoiceFile" f on f.id = c."invoiceFileId" where f."envelopeId" = '${doc.id}'`,
+      );
 
-  assert.equal(items.ISSUER.result, 'NONE');
-  assert.equal(items.ISSUER.reason, 'UNAVAILABLE');
-  assert.equal(items.SUPPLIER_NAME.result, 'NONE');
-  assert.equal(db(`select count(*) from "RevalleCnpjCache" where cnpj = '${cnpj}'`), '0');
-});
+    assert.equal(status, 'INCOMPLETE');
+    assert.equal(items.ISSUER.result, 'NONE');
+    assert.equal(items.ISSUER.reason, 'UNAVAILABLE');
+    assert.equal(items.SUPPLIER_NAME.result, 'NONE');
+    assert.equal(db(`select count(*) from "RevalleCnpjCache" where cnpj = '${cnpj}'`), '0');
+    assert.match(checkRow(), /^INCOMPLETE\|t\|1\|/);
+
+    // Antes de 1 hora, nada de nova consulta.
+    const consultedBefore = (await fake('/__cnpj-calls')).filter((call) => call.cnpj === cnpj).length;
+
+    await trpcAs(userCookie, 'query', 'revalle.invoice.get', { envelopeId: doc.id });
+    await sleep(1500);
+    assert.equal((await fake('/__cnpj-calls')).filter((call) => call.cnpj === cnpj).length, consultedBefore);
+
+    // Passou 1 hora (data recuada no banco) e a consulta voltou: a próxima vista refaz e grava o resultado.
+    await fake('/__cnpj', { cnpj });
+    db(
+      `update "RevalleInvoiceCheck" set "checkedAt" = now() - interval '2 hours' where "invoiceFileId" in (select id from "RevalleInvoiceFile" where "envelopeId" = '${doc.id}')`,
+    );
+
+    const deadline = performance.now() + 30_000;
+    let row = checkRow();
+
+    while (!row.includes('"reason": "ACTIVE"') && performance.now() < deadline) {
+      await trpcAs(userCookie, 'query', 'revalle.invoice.get', { envelopeId: doc.id });
+      await sleep(700);
+      row = checkRow();
+    }
+
+    assert.match(row, /"reason": "ACTIVE"/, row);
+    assert.match(row, /\|f\|2\|/, 'a nova tentativa não foi contada');
+  },
+);
 
 checkTest('marcar "Conferir na Receita": Financeiro sim, quem assina 403, fora do escopo 404', async () => {
   const doc = await sendNf(fixtures.closed ?? (await draftNf('marca')));
@@ -426,8 +473,8 @@ checkTest('marca na lista e na planilha, e o filtro "Com atenção na conferênc
   const markOf = (id) => rows.find((row) => row.id === id)?.checkMark;
 
   assert.equal(markOf(marked.id), 'RECEITA_PROBLEM');
-  // Sem a lista de CNPJs da Revalle, a destinatária fica "—" (não é atenção): a nota limpa é "ok" nos dois casos.
-  assert.equal(markOf(clean.id), 'OK');
+  // Sem a lista de CNPJs da Revalle, a destinatária fica "—": a nota limpa é "incompleta" (nunca "atenção").
+  assert.equal(markOf(clean.id), revalleCnpj ? 'OK' : 'INCOMPLETE');
 
   const attention = new Set((await findRows(finance.cookie, { check: 'atencao' })).map((row) => row.id));
 

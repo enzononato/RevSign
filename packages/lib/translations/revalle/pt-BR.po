@@ -7107,3 +7107,9 @@ msgstr "Nota {index} de {total} ({title}) conferida na Receita: nota válida"
 
 msgid "Nota {index} de {total} ({title}) conferida na Receita: problema ({reason})"
 msgstr "Nota {index} de {total} ({title}) conferida na Receita: problema ({reason})"
+
+msgid "Conferência: incompleta"
+msgstr "Conferência: incompleta"
+
+msgid "Não foi possível fazer a conferência agora. Use \"Conferir de novo\"."
+msgstr "Não foi possível fazer a conferência agora. Use \"Conferir de novo\"."

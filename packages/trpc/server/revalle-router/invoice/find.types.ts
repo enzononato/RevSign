@@ -1,4 +1,5 @@
 import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
+import { INVOICE_CHECK_MARKS } from '@documenso/lib/revalle/invoice/invoice-check';
 import { INVOICE_ROW_STATUSES, ZInvoiceFiltersSchema } from '@documenso/lib/revalle/invoice/invoice-filters';
 import { ReadStatus, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
 import { z } from 'zod';
@@ -44,7 +45,7 @@ export const ZInvoiceListRowSchema = z.object({
   costCenterValidatedBy: z.string().nullable(),
   link: z.string().nullable(),
   /** v.29: a marca da conferência da nota; nula sem conferência pronta. */
-  checkMark: z.enum(['OK', 'ATTENTION', 'RECEITA_VALID', 'RECEITA_PROBLEM']).nullable(),
+  checkMark: z.enum(INVOICE_CHECK_MARKS).nullable(),
   /** REVALLE (redesign v3): quem assina, na ordem de assinatura; sem cópia nem visualizador. */
   recipients: z.array(
     z.object({

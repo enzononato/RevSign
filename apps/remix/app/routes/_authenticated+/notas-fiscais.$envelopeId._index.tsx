@@ -12,6 +12,7 @@ import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro'; // REVALLE: useLingui, Fase 9
 import { RecipientRole, SigningStatus } from '@prisma/client';
 import { ChevronLeft, DownloadIcon, ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react'; // REVALLE: DownloadIcon, Fase 8
+import { useEffect, useRef } from 'react'; // REVALLE: v.29
 import { isRouteErrorResponse, Link, useRevalidator } from 'react-router';
 
 import { DocumentStatus } from '~/components/general/document/document-status';
@@ -310,6 +311,9 @@ const InvoiceBoletos = ({ boletos }: { boletos: ViewBoleto[] }) => (
   </InvoiceCard>
 );
 
+/** REVALLE (v.29): quantas vezes a página se atualiza sozinha enquanto a conferência está em andamento. */
+const MAX_CHECK_REFRESHES = 12;
+
 export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   const { view, sendSteps } = loaderData;
   const { finance, invoiceData } = view;
@@ -324,6 +328,23 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   // REVALLE (v.29): quem age na conferência da nota (o servidor confere de novo).
   const canActOnCheck = view.viewer.isAdmin || view.viewer.isFinance || view.viewer.isAccounting;
   const singleNote = view.documents.length === 1 ? view.documents[0] : null;
+  // REVALLE (v.29): a conferência roda num job; enquanto alguma nota está "Conferindo…", a página se atualiza (uma vez
+  // para todas as notas, a cada 5 s, no máximo 12 vezes).
+  const isCheckPending = view.documents.some((note) => note.check.status === 'PENDING');
+  const checkRefreshes = useRef(0);
+
+  useEffect(() => {
+    if (!isCheckPending || checkRefreshes.current >= MAX_CHECK_REFRESHES) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      checkRefreshes.current += 1;
+      void revalidator.revalidate();
+    }, 5000);
+
+    return () => clearTimeout(timer);
+  }, [isCheckPending, view]);
 
   // REVALLE v3: cabeçalho (título 28/900, uma linha de situação, ações à direita); no computador, a prévia do PDF à
   // esquerda e a coluna de cartões de 360px à direita; no celular, os cartões (com as ações do Financeiro e da
