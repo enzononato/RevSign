@@ -197,7 +197,7 @@ before(async () => {
 test('sem unidade principal: Documentos e a página inicial vão ao time de unidade de menor id', async () => {
   setChoice(member.id);
 
-  const html = await serverHtml('/notas-fiscais', member.cookie);
+  const html = await serverHtml('/inbox', member.cookie);
 
   assert.deepEqual(documentsHrefs(html), [href(teams.A.url)]);
   assert.equal(await homeTarget(member.cookie), href(teams.A.url));
@@ -206,13 +206,13 @@ test('sem unidade principal: Documentos e a página inicial vão ao time de unid
 test('unidade principal com o setor: Documentos e a página inicial vão ao time do setor; sem setor, ao de menor id da unidade', async () => {
   setChoice(member.id, { organisationId: units.one, setor: TEAM_B_NAME });
 
-  assert.deepEqual(documentsHrefs(await serverHtml('/notas-fiscais', member.cookie)), [href(teams.B.url)]);
+  assert.deepEqual(documentsHrefs(await serverHtml('/inbox', member.cookie)), [href(teams.B.url)]);
   assert.equal(await homeTarget(member.cookie), href(teams.B.url));
 
   // Sem setor, o time de menor id da unidade principal (o C, mesmo com A e B de id menor em outra unidade).
   setChoice(member.id, { organisationId: units.two });
 
-  assert.deepEqual(documentsHrefs(await serverHtml('/notas-fiscais', member.cookie)), [href(teams.C.url)]);
+  assert.deepEqual(documentsHrefs(await serverHtml('/inbox', member.cookie)), [href(teams.C.url)]);
   assert.equal(await homeTarget(member.cookie), href(teams.C.url));
 });
 
@@ -221,14 +221,14 @@ test('o último time aberto vale quando é outro time de unidade; o do espaço p
 
   // Outro time de unidade (de outra unidade e da mesma): o menu vai a ele.
   for (const team of [teams.C, teams.A]) {
-    const html = await serverHtml('/notas-fiscais', member.cookie, `${LAST_TEAM_COOKIE}=${team.url}`);
+    const html = await serverHtml('/inbox', member.cookie, `${LAST_TEAM_COOKIE}=${team.url}`);
 
     assert.deepEqual(documentsHrefs(html), [href(team.url)]);
   }
 
   // O time pessoal da própria conta e o de outra conta não viram link: volta ao time da unidade principal.
   for (const teamUrl of [member.personalTeamUrl, personalOnly.personalTeamUrl]) {
-    const html = await serverHtml('/notas-fiscais', member.cookie, `${LAST_TEAM_COOKIE}=${teamUrl}`);
+    const html = await serverHtml('/inbox', member.cookie, `${LAST_TEAM_COOKIE}=${teamUrl}`);
 
     assert.deepEqual(documentsHrefs(html), [href(teams.B.url)], `cookie ${teamUrl}`);
   }
