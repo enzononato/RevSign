@@ -6914,3 +6914,19 @@ msgstr "Usar o do RH para {confirmName}?"
 
 msgid "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."
 msgstr "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."
+
+# v.27 — unidade do colaborador
+msgid "Enviando pela unidade {unidade} · {time}"
+msgstr "Enviando pela unidade {unidade} · {time}"
+
+msgid "Espaço pessoal desativado"
+msgstr "Espaço pessoal desativado"
+
+msgid "O espaço pessoal foi desativado. Use o time da sua unidade."
+msgstr "O espaço pessoal foi desativado. Use o time da sua unidade."
+
+msgid "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
+msgstr "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
+
+msgid "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
+msgstr "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
