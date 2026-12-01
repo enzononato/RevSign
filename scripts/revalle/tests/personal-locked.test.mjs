@@ -91,6 +91,7 @@ const newAccount = async (tag, name) => {
     email: `pessoal-${tag}-${RUN}@revalle.com.br`,
     name,
     password: PASSWORD,
+    unitChoice: false,
   });
 
   fx.accounts.push(account.id);
@@ -134,7 +135,7 @@ before(async () => {
   // "Meu setor não aparece": confirmou sem time de unidade.
   fx.noTeam = await newAccount('sem-time', 'Teste Pessoal Sem Time');
   db(
-    `insert into "RevalleUnitChoice" ("userId", "noTeam", source, "confirmedAt", "updatedAt") values (${fx.noTeam.id}, true, 'SELF', now(), now())`,
+    `insert into "RevalleUnitChoice" ("userId", "noTeam", source, "confirmedAt", "updatedAt") values (${fx.noTeam.id}, true, 'SELF', now(), now()) on conflict ("userId") do update set "noTeam" = true, "primaryOrganisationId" = null, "confirmedAt" = now()`,
   );
 
   // Token do time pessoal da conta nova (só ADMIN cria token: promoção só durante a criação).

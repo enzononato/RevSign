@@ -164,12 +164,14 @@ before(async () => {
     email: `pessoas-editar-${RUN}@revalle.com.br`,
     name: 'Pessoas Editar',
     password: PASSWORD,
+    unitChoice: false,
   });
   // A última conta criada fica com o vínculo do CPF "Teste Cadastro" (Juazeiro, Recursos Humanos).
   hrPerson = await createConfirmedAccount({
     email: `pessoas-rh-${RUN}@revalle.com.br`,
     name: 'Pessoas Pelo RH',
     password: PASSWORD,
+    unitChoice: false,
   });
 
   db(`delete from "RevalleEmailLink" where email = '${edited.email}'`);

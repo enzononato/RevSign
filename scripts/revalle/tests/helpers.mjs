@@ -323,11 +323,19 @@ export const signIn = async (email, password) => {
   });
   const cookie = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
 
-  const res = await fetch(`${BASE_URL}/api/auth/email-password/authorize`, {
-    method: 'POST',
-    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie() },
-    body: JSON.stringify({ email, password, csrfToken }),
-  });
+  const authorize = () =>
+    fetch(`${BASE_URL}/api/auth/email-password/authorize`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie() },
+      body: JSON.stringify({ email, password, csrfToken }),
+    });
+  let res = await authorize();
+
+  // Uma rodada longa de suítes bate no limite de login. Só no banco de teste: zera o contador e tenta de novo.
+  if (res.status === 429) {
+    db(`delete from "RateLimit" where action = 'auth.login'`);
+    res = await authorize();
+  }
 
   collect(res);
 
