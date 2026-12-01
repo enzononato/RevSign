@@ -9,7 +9,7 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Skeleton } from '@documenso/ui/primitives/skeleton';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { redirect } from 'react-router';
+import { redirect, redirectDocument } from 'react-router';
 
 import { UnitChoiceForm } from '~/components/revalle/unit-choice/unit-choice-form';
 import { appMetaTags } from '~/utils/meta';
@@ -39,7 +39,10 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (!(await mustConfirmUnitChoice({ userId: user.id, email: user.email }))) {
     const teamUrl = await getPrimaryUnitTeamUrl(user.id).catch(() => null);
 
-    throw redirect(teamUrl ? `/t/${teamUrl}/documents` : UNIT_CHOICE_EXTERNAL_PATH);
+    // Carga inteira, não `redirect`: uma aba antiga (salvou em outra) ainda tem no layout `mustChoose: true`, que não
+    // se revalida; numa navegação pelo navegador o `<Navigate>` do layout a traria de volta para cá, sem fim. A carga
+    // inteira relê o portão.
+    throw redirectDocument(teamUrl ? `/t/${teamUrl}/documents` : UNIT_CHOICE_EXTERNAL_PATH);
   }
 
   return null;
