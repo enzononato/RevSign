@@ -27,7 +27,17 @@
 // chave → accessKey, modo → o modo só desta chamada (error, garbage...). Ordem: marca > /__program > padrão.
 // Boleto (Task 3; o pedido de boleto é o que tem `dueDate` no `responseSchema`): beneficiario → beneficiaryName,
 // cnpj → beneficiaryCnpj, valor → amount (número), vencimento → dueDate, linha → digitableLine.
-//   POST /__reset                                    apaga as chamadas e volta ao modo ok
+//   POST /__reset                                    apaga as chamadas e volta ao modo ok (não mexe no CNPJ, abaixo)
+//
+// v.29: também faz o papel da consulta pública de CNPJ (BrasilAPI) da conferência da nota. O app só muda
+// `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL` para `http://fake-gemini:8787/cnpj/v1`; nos testes nunca vai à BrasilAPI.
+//   GET  /cnpj/v1/{cnpj}                             resposta no formato da BrasilAPI. Padrão: 200, razao_social
+//                                                    'FORNECEDOR FALSO LTDA', situação 'ATIVA'
+//   POST /__cnpj { cnpj, status?, razaoSocial?, nomeFantasia?, situacao? }
+//        programa um CNPJ: `status` 404 (não encontrado), 500 (erro) ou 'slow' (não responde: o app desiste em 5 s);
+//        sem `status`, 200 com os campos dados (o resto, o padrão)
+//   GET  /__cnpj-calls                               os CNPJs consultados (na ordem), sem mais nada
+//   POST /__cnpj-reset                               apaga o que foi programado e as consultas
 //
 // Uso: node scripts/revalle/tests/fake-gemini.mjs   (porta: FAKE_GEMINI_PORT, padrão 8787)
 // Chave esperada no cabeçalho x-goog-api-key: FAKE_GEMINI_API_KEY (padrão test-key); outra chave recebe 403.
@@ -71,6 +81,11 @@ const publicProgram = () => ({ ...program, apiKey: program.apiKey ? '(definida)'
 
 let program = initialProgram();
 let calls = [];
+
+// v.29: a consulta de CNPJ falsa (BrasilAPI).
+const CNPJ_PATH = /^\/cnpj\/v1\/(\d{14})$/;
+let cnpjPrograms = new Map();
+let cnpjCalls = [];
 
 const sendJson = (res, status, body) => {
   if (res.writableEnded || res.destroyed) {
@@ -351,6 +366,75 @@ const server = createServer(async (req, res) => {
         responseDelayMs: input.mode === 'ok' ? Number(input.responseDelayMs ?? 0) : 0,
       };
       sendJson(res, 200, publicProgram());
+
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/__cnpj') {
+      const input = JSON.parse((await readBody(req)) || '{}');
+
+      if (!/^\d{14}$/.test(String(input.cnpj ?? ''))) {
+        sendJson(res, 400, { error: 'cnpj inválido' });
+
+        return;
+      }
+
+      cnpjPrograms.set(input.cnpj, input);
+      sendJson(res, 200, { ok: true });
+
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/__cnpj-reset') {
+      await readBody(req);
+      cnpjPrograms = new Map();
+      cnpjCalls = [];
+      sendJson(res, 200, { ok: true });
+
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/__cnpj-calls') {
+      sendJson(res, 200, cnpjCalls);
+
+      return;
+    }
+
+    const cnpjMatch = req.method === 'GET' ? CNPJ_PATH.exec(url.pathname) : null;
+
+    if (cnpjMatch) {
+      const cnpj = cnpjMatch[1];
+      const programmed = cnpjPrograms.get(cnpj) ?? {};
+
+      cnpjCalls.push({ cnpj, at: new Date().toISOString() });
+
+      if (programmed.status === 'slow') {
+        const timer = setTimeout(() => sendJson(res, 200, {}), 30_000);
+
+        res.on('close', () => clearTimeout(timer));
+
+        return;
+      }
+
+      if (programmed.status === 404) {
+        sendJson(res, 404, { message: `CNPJ ${cnpj} não encontrado.`, type: 'service_error', name: 'CNPJ_NOT_FOUND' });
+
+        return;
+      }
+
+      if (typeof programmed.status === 'number' && programmed.status !== 200) {
+        sendJson(res, programmed.status, { message: 'erro programado' });
+
+        return;
+      }
+
+      sendJson(res, 200, {
+        cnpj,
+        razao_social: programmed.razaoSocial ?? 'FORNECEDOR FALSO LTDA',
+        nome_fantasia: programmed.nomeFantasia ?? '',
+        descricao_situacao_cadastral: programmed.situacao ?? 'ATIVA',
+        situacao_cadastral: (programmed.situacao ?? 'ATIVA') === 'ATIVA' ? 2 : 8,
+      });
 
       return;
     }

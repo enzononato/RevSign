@@ -87,7 +87,7 @@ const ACCOUNTS_CSV = [
 // Fase 6: `financeiro;aprovado_por` no fim do cabeçalho; Fase 7: depois deles, as quatro colunas do centro de custo;
 // Fase 8: depois delas, `fornecedor;numero_nf;valor` (lidos pela IA) e, por último, `chave_acesso;possivel_duplicada`.
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
 
 const tmp = mkdtempSync(path.join(tmpdir(), 'revsign-aceite-f5-'));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -503,11 +503,12 @@ aiTest(
     const line = lines.find((candidate) => candidate.startsWith(`${fx.main.id};`));
 
     assert.ok(line, 'a planilha não tem a NF');
-    // Os três dados vêm depois de validado_por; a chave e a marca da duplicada (Fase 8, alerta) vêm por último.
-    assert.deepEqual(header.slice(-5, -2), ['fornecedor', 'numero_nf', 'valor']);
+    // Os três dados vêm depois de validado_por; a chave e a marca da duplicada (Fase 8, alerta) e a conferência (v.29)
+    // vêm por último.
+    assert.deepEqual(header.slice(-6, -3), ['fornecedor', 'numero_nf', 'valor']);
     assert.equal(
       header.indexOf('validado_por'),
-      header.length - 6,
+      header.length - 7,
       'as colunas novas têm de vir depois de validado_por',
     );
     assert.ok(line.includes(';Fornecedor Falso LTDA;12345;1234,56;'), line);

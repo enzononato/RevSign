@@ -508,8 +508,13 @@ const csvRow = async (cookie, envelopeId) => {
 
   const [header, ...lines] = res.text.slice(1).split('\r\n').filter(Boolean);
   const line = lines.find((candidate) => candidate.startsWith(`${envelopeId};`));
+  const names = header.split(';');
 
-  return { header: header.split(';'), cells: line?.split(';') };
+  // v.29: `conferencia` (a conferência da nota) passou a ser a última coluna: as contas "do fim" daqui seguem a partir
+  // de `possivel_duplicada`.
+  assert.equal(names.at(-1), 'conferencia');
+
+  return { header: names.slice(0, -1), cells: line?.split(';').slice(0, -1) };
 };
 
 // Os links `href` que levam ao `data-testid` dado.

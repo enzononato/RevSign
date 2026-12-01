@@ -3,7 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FAKE_GEMINI_BASE_URL, paidGeminiGuardMessage } from './helpers.mjs';
+import {
+  FAKE_CNPJ_LOOKUP_URL,
+  FAKE_GEMINI_BASE_URL,
+  paidGeminiGuardMessage,
+  realCnpjLookupGuardMessage,
+} from './helpers.mjs';
 
 test('sem chave no app: segue', () => {
   assert.equal(paidGeminiGuardMessage({ apiKey: '', baseUrl: '' }), null);
@@ -31,4 +36,18 @@ test('a guarda não tem exceção: chave + endereço do Google sempre para', () 
   assert.ok(
     paidGeminiGuardMessage({ apiKey: 'chave-real', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' }),
   );
+});
+
+test('v.29: a consulta de CNPJ só segue desligada ou apontando para o servidor falso', () => {
+  assert.equal(realCnpjLookupGuardMessage({ lookup: 'disabled', url: '' }), null);
+  assert.equal(realCnpjLookupGuardMessage({ lookup: '', url: FAKE_CNPJ_LOOKUP_URL }), null);
+  assert.equal(realCnpjLookupGuardMessage({ lookup: 'enabled', url: `${FAKE_CNPJ_LOOKUP_URL}/` }), null);
+
+  for (const url of ['', 'https://brasilapi.com.br/api/cnpj/v1']) {
+    const message = realCnpjLookupGuardMessage({ lookup: '', url });
+
+    assert.ok(message, url);
+    assert.match(message, /BrasilAPI/);
+    assert.match(message, /NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL/);
+  }
 });

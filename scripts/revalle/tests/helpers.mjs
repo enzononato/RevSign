@@ -753,7 +753,38 @@ export const paidGeminiGuardMessage = ({ apiKey, baseUrl }) => {
   ].join(' ');
 };
 
-// Chamada no topo de cada suíte que cria NFs: lança (e a suíte inteira para) antes de qualquer documento.
+// v.29: a conferência da nota consulta o CNPJ do emitente (BrasilAPI) ao classificar qualquer NF. Nos testes, só o
+// servidor falso (a mesma imagem do fake-gemini) ou a consulta desligada.
+export const FAKE_CNPJ_LOOKUP_URL = 'http://fake-gemini:8787/cnpj/v1';
+
+// Puro: a mensagem de parada, ou null quando pode seguir.
+export const realCnpjLookupGuardMessage = ({ lookup, url }) => {
+  if (lookup?.trim().toLowerCase() === 'disabled' || url?.trim().replace(/\/+$/, '') === FAKE_CNPJ_LOOKUP_URL) {
+    return null;
+  }
+
+  return [
+    'Parado: a conferência da nota (v.29) consultaria a BrasilAPI de verdade',
+    `(NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL = "${url?.trim() ?? ''}", esperado "${FAKE_CNPJ_LOOKUP_URL}";`,
+    `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP = "${lookup?.trim() ?? ''}").`,
+    'No compose.test.yml, ponha NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL apontando para o servidor falso (ou',
+    'NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP=disabled). Ver revalle/docs/notas-fiscais.md ("Conferência da nota").',
+  ].join(' ');
+};
+
+export const assertNoRealCnpjLookup = () => {
+  const message = realCnpjLookupGuardMessage({
+    lookup: appContainerEnv('NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP'),
+    url: appContainerEnv('NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL'),
+  });
+
+  if (message) {
+    throw new Error(message);
+  }
+};
+
+// Chamada no topo de cada suíte que cria NFs: lança (e a suíte inteira para) antes de qualquer documento. v.29: também
+// para se a conferência da nota consultaria a BrasilAPI de verdade.
 export const assertNoPaidGeminiCalls = () => {
   const message = paidGeminiGuardMessage({
     apiKey: appContainerEnv('GEMINI_API_KEY'),
@@ -763,6 +794,8 @@ export const assertNoPaidGeminiCalls = () => {
   if (message) {
     throw new Error(message);
   }
+
+  assertNoRealCnpjLookup();
 };
 
 // PDF mínimo (uma página A4, Helvetica, texto em WinAnsi) com as linhas dadas. Sem dependências.
