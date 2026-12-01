@@ -39,7 +39,7 @@ const useLayoutTeamData = () =>
     | { lastTeamUrl?: string | null; unitTeamUrl?: string | null }
     | undefined;
 
-const useLastTeamUrl = () => {
+export const useLastTeamUrl = () => {
   const layoutData = useLayoutTeamData();
 
   return useSyncExternalStore(

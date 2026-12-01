@@ -37,6 +37,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { Link, useNavigate, useRouteLoaderData } from 'react-router'; // REVALLE: useRouteLoaderData
 import { Theme, useTheme } from 'remix-themes';
 import { match } from 'ts-pattern';
+import { useLastTeamUrl } from '~/components/revalle/shell/shell-nav'; // REVALLE:
 
 import { useOptionalCurrentTeam } from '~/providers/team';
 
@@ -197,9 +198,11 @@ export const AppCommandMenu = ({ open, onOpenChange }: AppCommandMenuProps) => {
   const unitTeamUrl =
     (useRouteLoaderData('routes/_authenticated+/_layout') as { unitTeamUrl?: string | null } | undefined)
       ?.unitTeamUrl ?? null;
+  // REVALLE (v.27): mesma regra do menu lateral, com o último time aberto (senão os dois links divergem).
+  const lastTeamUrl = useLastTeamUrl();
   const teamUrl = useMemo(
-    () => pickDocumentsTeamUrl({ organisations, currentTeamUrl: currentTeam?.url, unitTeamUrl }),
-    [currentTeam, organisations, unitTeamUrl],
+    () => pickDocumentsTeamUrl({ organisations, currentTeamUrl: currentTeam?.url, lastTeamUrl, unitTeamUrl }),
+    [currentTeam, organisations, lastTeamUrl, unitTeamUrl],
   );
 
   // Fuzzy match and rank the hardcoded items using the same scorer cmdk uses
