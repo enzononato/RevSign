@@ -224,26 +224,31 @@ before(async () => {
     email: `unidades-sem-time-${RUN}@revalle.com.br`,
     name: 'Unidades Sem Time',
     password: PASSWORD,
+    unitChoice: false,
   });
   fx.twin = await createConfirmedAccount({
     email: `unidades-abas-${RUN}@revalle.com.br`,
     name: 'Unidades Duas Abas',
     password: PASSWORD,
+    unitChoice: false,
   });
   fx.finance = await createConfirmedAccount({
     email: `unidades-fin-${RUN}@revalle.com.br`,
     name: 'Unidades Financeiro',
     password: PASSWORD,
+    unitChoice: false,
   });
   fx.itPlaced = await createConfirmedAccount({
     email: `unidades-ti-${RUN}@revalle.com.br`,
     name: 'Unidades Pelo TI',
     password: PASSWORD,
+    unitChoice: false,
   });
   fx.hr = await createConfirmedAccount({
     email: `unidades-rh-${RUN}@revalle.com.br`,
     name: 'Unidades Pelo RH',
     password: PASSWORD,
+    unitChoice: false,
   });
 
   const financeMember = await trpcAs(fx.adminCookie, 'mutation', 'revalle.finance.adminSetMember', {
@@ -330,11 +335,11 @@ sessionTest(
         db(`update "RevalleUnitChoice" set "confirmedAt" = null where "userId" = ${fx.adminId}`);
       }
 
-      assert.equal((await page(fx.adminCookie, '/admin')).status, 200, 'admin: /admin');
+      assert.equal((await page(fx.adminCookie, '/admin/stats')).status, 200, 'admin: /admin/stats');
 
-      const adminData = await dataRequest(fx.adminCookie, '/admin');
+      const adminData = await dataRequest(fx.adminCookie, '/admin/stats');
 
-      assert.equal(adminData.status, 200, `admin: /admin.data ${adminData.status}`);
+      assert.equal(adminData.status, 200, `admin: /admin/stats.data ${adminData.status}`);
       assert.ok(!adminData.text.includes('/suas-unidades'), 'admin: /admin.data não leva à tela');
       assertRedirect(await page(fx.adminCookie, '/settings/profile'), '/suas-unidades', 'admin: perfil');
     } finally {

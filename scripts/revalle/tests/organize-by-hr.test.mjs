@@ -284,7 +284,8 @@ const holdOrganizeLock = async (seconds) => {
     );
 
     if (held === '1') {
-      return done;
+      // Num objeto: devolver a promessa direto faria o `await` esperar a trava soltar.
+      return { done };
     }
 
     await sleep(100);
@@ -358,26 +359,31 @@ before(async () => {
     email: `organizar-desativada-${RUN}@revalle.com.br`,
     name: 'Organizar Desativada',
     password: PASSWORD,
+    unitChoice: false,
   });
   noTeamChoice = await createConfirmedAccount({
     email: `organizar-sem-time-${RUN}@revalle.com.br`,
     name: 'Organizar Sem Time',
     password: PASSWORD,
+    unitChoice: false,
   });
   noLink = await createConfirmedAccount({
     email: `organizar-sem-cpf-${RUN}@revalle.com.br`,
     name: 'Organizar Sem CPF',
     password: PASSWORD,
+    unitChoice: false,
   });
   finance = await createConfirmedAccount({
     email: `organizar-fin-${RUN}@revalle.com.br`,
     name: 'Organizar Financeiro',
     password: PASSWORD,
+    unitChoice: false,
   });
   placed = await createConfirmedAccount({
     email: `organizar-rh-${RUN}@revalle.com.br`,
     name: 'Organizar Pelo RH',
     password: PASSWORD,
+    unitChoice: false,
   });
 
   for (const account of [disabled, noLink, finance, noTeamChoice]) {
@@ -494,7 +500,7 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
   takeSnapshot();
 
   // Outra execução em andamento (a trava presa no banco): esta volta na hora com `busy` e não faz nada.
-  const lockReleased = await holdOrganizeLock(4);
+  const { done: lockReleased } = await holdOrganizeLock(15);
   const blocked = await run();
 
   assert.equal(blocked.busy, true, JSON.stringify(blocked));

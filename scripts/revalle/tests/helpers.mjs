@@ -383,7 +383,9 @@ export const signupColaborador = ({ name, email, password, headers }) => {
 
 // Conta nova e pronta: cadastro como colaboradora "Teste Cadastro" (ver `signupColaborador`), confirmação pelo link do
 // Mailpit e login. Devolve { email, name, id, cookie }.
-export const createConfirmedAccount = async ({ email, name, password }) => {
+// v.27: a conta da empresa precisa confirmar "Suas unidades" antes de abrir as páginas. As suítes que não testam essa tela
+// recebem a confirmação pronta (só no teste); `unitChoice: false` deixa a conta sem escolha (unit-choice, organize-by-hr).
+export const createConfirmedAccount = async ({ email, name, password, unitChoice = true }) => {
   const seen = await mailIdsTo(email);
   const created = await signupColaborador({ name, email, password });
 
@@ -398,22 +400,34 @@ export const createConfirmedAccount = async ({ email, name, password }) => {
     throw new Error(`e-mail de confirmação de ${email} sem o link`);
   }
 
-  const verified = await fetch(`${BASE_URL}/api/auth/email-password/verify-email`, {
-    method: 'POST',
-    headers: { Origin: new URL(BASE_URL).origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
-  });
+  const verify = () =>
+    fetch(`${BASE_URL}/api/auth/email-password/verify-email`, {
+      method: 'POST',
+      headers: { Origin: new URL(BASE_URL).origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+  let verified = await verify();
+
+  // As suítes criam muitas contas seguidas e batem no limite global de confirmação (20 a cada 15 min). Só no banco de
+  // teste: zera esse contador e tenta de novo, como outras suítes já fazem com os limites delas.
+  if (verified.status === 429) {
+    db(`delete from "RateLimit" where action = 'auth.verify-email'`);
+    verified = await verify();
+  }
 
   if (verified.status !== 200) {
     throw new Error(`confirmação de ${email} falhou (${verified.status}): ${await verified.text()}`);
   }
 
-  return {
-    email,
-    name,
-    id: Number(db(`select id from "User" where email = '${email}'`)),
-    cookie: await signIn(email, password),
-  };
+  const id = Number(db(`select id from "User" where email = '${email}'`));
+
+  if (unitChoice) {
+    db(
+      `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") values (${id}, 'SELF', now(), now()) on conflict ("userId") do nothing`,
+    );
+  }
+
+  return { email, name, id, cookie: await signIn(email, password) };
 };
 
 // tRPC autenticado por sessão. `kind`: 'query' (GET com input na URL) ou 'mutation' (POST). `extraHeaders` (ex.: x-team-id).
