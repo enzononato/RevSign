@@ -114,7 +114,20 @@ after(() => {
     // A unidade de teste sai inteira (times, membros e a marca de unidade vão junto). Se a organização não puder sair,
     // pelo menos o código fica livre para a próxima execução.
     try {
+      // As linhas de configuração, claim e portal que `createOrganisation` cria junto saem também (como no desfazer de
+      // `createUnit`).
+      const [settingsId, claimId, portalId] = db(
+        `select "organisationGlobalSettingsId" || '|' || "organisationClaimId" || '|' || "organisationAuthenticationPortalId"
+         from "Organisation" where id = ${sql(organisationId)}`,
+      ).split('|');
+
       db(`delete from "Organisation" where id = ${sql(organisationId)}`);
+
+      if (settingsId) {
+        db(`delete from "OrganisationGlobalSettings" where id = ${sql(settingsId)}`);
+        db(`delete from "OrganisationClaim" where id = ${sql(claimId)}`);
+        db(`delete from "OrganisationAuthenticationPortal" where id = ${sql(portalId)}`);
+      }
     } catch {
       db(
         `update "RevalleUnit" set "hrUnitName" = 'TESTE CODIGO ANTIGO ' || "organisationId" where "organisationId" = ${sql(organisationId)}`,
@@ -173,7 +186,8 @@ test('admin troca a Unidade no RH e os times saem com o nome ajustado, sem repet
   const names = teamNamesOf(organisationId);
   assert.ok(names.includes('ESTAGIO'), names.join(', '));
   assert.ok(names.includes('Armazém'), names.join(', '));
-  assert.ok(!names.some((name) => /estágio/i.test(name) && name !== 'ESTAGIO'), names.join(', '));
+  const fold = (name) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  assert.ok(!names.some((name) => fold(name) === 'estagio' && name !== 'ESTAGIO'), names.join(', '));
   assert.ok(!names.some((name) => /- TS$/i.test(name)), names.join(', '));
   assert.ok(!names.some((name) => /comercial/i.test(name)), names.join(', '));
 
