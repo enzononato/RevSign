@@ -230,10 +230,13 @@ const targetTeamOf = (
     teams: [...(state.unitTeamsByUser.get(userId) ?? []), ...(extraTeam ? [extraTeam] : [])],
   });
 
-/** O destino do passo 2 de cada pessoa com unidade principal (null: tem unidade principal, mas nenhum time). */
+/**
+ * O destino do passo 2 de cada pessoa com unidade principal (null: tem unidade principal, mas nenhum time). O admin do
+ * sistema nunca entra, mesmo com unidade principal: os documentos pessoais dele ficam onde estão (`NO_PRIMARY_UNIT`).
+ */
 const loadTargetTeams = async (state: UnitState): Promise<Map<number, number | null>> => {
   const choices = await prisma.revalleUnitChoice.findMany({
-    where: { primaryOrganisationId: { not: null } },
+    where: { primaryOrganisationId: { not: null }, user: { NOT: { roles: { has: Role.ADMIN } } } },
     select: { userId: true, primaryOrganisationId: true, setor: true },
   });
 
@@ -509,7 +512,8 @@ const formatCodes = (codes: Map<string, number>) =>
 
 /**
  * Leva os documentos e modelos do espaço pessoal da pessoa para o primeiro time dela na unidade principal. Sem unidade
- * principal, ou sem time nela, e para a conta de uso do sistema (Patrimônio): não faz nada. O time "Contratos para
+ * principal, ou sem time nela, para o admin do sistema (como no "Organizar pelo RH": o espaço pessoal dele não vai para
+ * uma unidade qualquer) e para a conta de uso do sistema (Patrimônio): não faz nada. O time "Contratos para
  * colaboradores" nunca sai do lugar. Idempotente e seguro com duas chamadas ao mesmo tempo (cada cadeia só sai
  * do pessoal uma vez). `actorId`: quem fez a ação (a própria pessoa ao salvar a tela, ou o TI), vai para o histórico.
  */
@@ -528,6 +532,12 @@ export const moveUserPersonalDocuments = async ({
   });
 
   if (!choice?.primaryOrganisationId) {
+    return { moved: 0, failed: 0 };
+  }
+
+  const owner = await prisma.user.findUnique({ where: { id: userId }, select: { roles: true } });
+
+  if (!owner || owner.roles.includes(Role.ADMIN)) {
     return { moved: 0, failed: 0 };
   }
 
@@ -769,19 +779,36 @@ const runOrganizeByHrLocked = async ({
     placeCodes.set(code, (placeCodes.get(code) ?? 0) + 1);
   };
 
-  // Passo 1 (vazio quando o RH está fora do ar: todos ficam com HR_UNAVAILABLE). Primeiro a unidade, depois a linha:
-  // se a linha falhar, a pessoa já está só nessa unidade, e a próxima execução dá a ela essa unidade principal.
+  // Passo 1 (vazio quando o RH está fora do ar: todos ficam com HR_UNAVAILABLE). Primeiro a linha, depois a unidade: a
+  // decisão foi tomada no começo, e a pessoa pode ter salvo "Suas unidades" desde então. Só entra no time do RH quem
+  // ainda não tinha linha nenhuma (a gravação pula a que já existe). Se entrar no time falhar, a linha recém-gravada sai
+  // (se a pessoa não a tiver confirmado no meio), e a próxima execução tenta de novo.
   for (const placement of decisions.placements) {
+    let claimed = false;
+
     try {
+      claimed = await writeHrSyncChoice({ ...placement, actorId });
+
+      if (!claimed) {
+        continue;
+      }
+
       await joinUnitTeams({
         organisationId: placement.organisationId,
         userId: placement.userId,
         teamIds: [placement.teamId],
         allowDisabled: true,
       });
-      await writeHrSyncChoice({ ...placement, actorId });
       placed += 1;
     } catch (error) {
+      if (claimed) {
+        await prisma.revalleUnitChoice
+          .deleteMany({
+            where: { userId: placement.userId, source: RevalleUnitChoiceSource.HR_SYNC, confirmedAt: null },
+          })
+          .catch(() => undefined);
+      }
+
       placeFailed += 1;
       noteFailure(error);
     }

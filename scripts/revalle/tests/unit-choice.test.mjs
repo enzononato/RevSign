@@ -16,6 +16,8 @@
 //   - a escolha do TI (ADMIN) vence o RH no preenchimento; salvar só soma (o Gerente continua Gerente); outra unidade
 //     em que a pessoa já é da organização sem time não trava o salvar;
 //   - `recordAttempt`: a tentativa mostrada na tela é gravada uma vez por unidade e setor por dia.
+//   - I3 (revisão final): o admin do sistema confirma as unidades e os documentos do espaço pessoal dele ficam lá (como
+//     no "Organizar pelo RH").
 //
 // Base do RH de teste (`revalle/colaboradores/dev-seed.sql`, só leitura): "Teste Cadastro" (11144477735) é de Juazeiro,
 // Recursos Humanos. Cada cadastro (`createConfirmedAccount`) solta o vínculo desse CPF da conta anterior: a conta do RH
@@ -247,6 +249,12 @@ before(async () => {
     password: PASSWORD,
     unitChoice: false,
   });
+  fx.sysAdmin = await createConfirmedAccount({
+    email: `unidades-admin-${RUN}@revalle.com.br`,
+    name: 'Unidades Admin do Sistema',
+    password: PASSWORD,
+    unitChoice: false,
+  });
   fx.hr = await createConfirmedAccount({
     email: `unidades-rh-${RUN}@revalle.com.br`,
     name: 'Unidades Pelo RH',
@@ -280,6 +288,7 @@ before(async () => {
 
   fx.personalDoc = await personalDoc(fx.hr, 'rh');
   fx.twinDoc = await personalDoc(fx.twin, 'abas');
+  fx.sysAdminDoc = await personalDoc(fx.sysAdmin, 'admin');
 });
 
 sessionTest(
@@ -602,4 +611,32 @@ sessionTest('Financeiro: as unidades cujas notas acompanha ficam à parte, sem e
   assert.equal(teamRoleOf(fx.finance.id, fx.juazeiro.teamId), 'MEMBER');
   assert.equal(teamEntriesIn(fx.finance.id, fx.missing.organisationId), 0, 'cobrir não põe em time');
   assert.equal(isOrgMember(fx.finance.id, fx.missing.organisationId), false, 'cobrir não põe na unidade');
+});
+
+sessionTest('I3: o admin do sistema confirma as unidades e o documento do espaço pessoal fica lá', async () => {
+  const account = fx.sysAdmin;
+  const personalTeamId = personalTeamOf(account.id).id;
+
+  db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where id = ${account.id}`);
+
+  try {
+    const saved = await saveChoice(account.cookie, {
+      primaryOrganisationId: fx.juazeiro.organisationId,
+      setor: SETOR,
+      noTeam: false,
+      organisationIds: [fx.juazeiro.organisationId],
+    });
+
+    assert.equal(saved.status, 200, saved.text);
+    assert.ok(choiceOf(account.id).confirmedAt, 'escolha confirmada');
+    assert.equal(teamRoleOf(account.id, fx.juazeiro.teamId), 'MEMBER');
+    assert.equal(
+      Number(db(`select "teamId" from "Envelope" where id = '${fx.sysAdminDoc}'`)),
+      Number(personalTeamId),
+      'o documento do espaço pessoal do admin foi levado',
+    );
+    assert.equal(movedEvents(fx.sysAdminDoc), 0, 'nenhum evento de mudança');
+  } finally {
+    db(`update "User" set roles = array['USER']::"Role"[] where id = ${account.id}`);
+  }
 });

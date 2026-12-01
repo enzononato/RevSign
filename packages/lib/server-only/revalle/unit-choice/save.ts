@@ -19,6 +19,7 @@ import { moveUserPersonalDocuments } from '../units/organize-by-hr';
 import { getPrimaryUnitTeamUrl } from '../visibility/unit-team';
 import { recordUnitTeamAttempts } from './attempts';
 import { loadUnitChoiceContext, type UnitChoiceContextUnit } from './form';
+import { isPatrimonioServiceEmail } from './gate';
 
 /**
  * REVALLE (v.27, Task 3): salvar a tela "Suas unidades". Só soma (regra 1 da passagem): entra como Membro no time do
@@ -26,8 +27,8 @@ import { loadUnitChoiceContext, type UnitChoiceContextUnit } from './form';
  * escolha (origem SELF, confirmada agora). Nunca tira time, papel nem unidade acompanhada. Depois de confirmada, só o TI
  * muda (403 `UNIT_CHOICE_LOCKED`). Os documentos e modelos do espaço pessoal vão para a unidade principal em seguida.
  *
- * Duas abas salvando ao mesmo tempo: a linha da escolha fica travada (`FOR UPDATE`) durante a gravação; a segunda espera
- * a primeira terminar e recebe o 403. Os documentos andam uma vez só.
+ * Duas abas salvando ao mesmo tempo: a linha da escolha fica travada (`FOR UPDATE`) enquanto a confirmação é gravada; a
+ * segunda espera a primeira confirmar e recebe o 403. Os documentos andam uma vez só.
  */
 
 export type SaveUnitChoiceInput = {
@@ -71,7 +72,7 @@ export const saveUnitChoice = async ({
 }): Promise<SaveUnitChoiceResult> => {
   const context = await loadUnitChoiceContext(userId);
 
-  if (!context.isCompanyAccount) {
+  if (!context.isCompanyAccount || isPatrimonioServiceEmail(context.user.email)) {
     throw new AppError(AppErrorCode.FORBIDDEN, {
       message: 'Só contas de e-mail da empresa escolhem unidade.',
       statusCode: 403,
@@ -140,34 +141,33 @@ export const saveUnitChoice = async ({
     return { organisationId, teamIds: teamId === null ? [] : [teamId] };
   });
 
-  await prisma.$transaction(
+  // 1) Confirma numa transação curta, com a linha da escolha travada (`FOR UPDATE`; ela nasce aqui se ainda não
+  // existe). A segunda aba espera e vê a escolha já confirmada (403). A transação não segura a conexão enquanto a
+  // pessoa entra nos times: o ajudante de unidades usa outras conexões do pool, e várias gravações ao mesmo tempo
+  // (primeira manhã depois do deploy) esgotariam o pool esperando umas pelas outras.
+  const confirmedAt = new Date();
+
+  const claim = await prisma.$transaction(
     async (tx) => {
-      // Trava a escolha da pessoa até o fim (a linha nasce aqui se ainda não existe). A segunda aba espera e vê a
-      // escolha já confirmada.
-      await tx.$executeRaw`
+      const inserted = await tx.$executeRaw`
         INSERT INTO "RevalleUnitChoice" ("userId", "source", "updatedAt")
         VALUES (${userId}, 'SELF'::"RevalleUnitChoiceSource", now())
         ON CONFLICT ("userId") DO NOTHING`;
 
-      const [row] = await tx.$queryRaw<{ confirmedAt: Date | null }[]>`
-        SELECT "confirmedAt" FROM "RevalleUnitChoice" WHERE "userId" = ${userId} FOR UPDATE`;
+      const [row] = await tx.$queryRaw<
+        {
+          confirmedAt: Date | null;
+          primaryOrganisationId: string | null;
+          setor: string | null;
+          noTeam: boolean;
+          source: RevalleUnitChoiceSource;
+        }[]
+      >`
+        SELECT "confirmedAt", "primaryOrganisationId", "setor", "noTeam", "source"::text AS "source"
+        FROM "RevalleUnitChoice" WHERE "userId" = ${userId} FOR UPDATE`;
 
       if (row?.confirmedAt) {
         throw lockedError();
-      }
-
-      // O ajudante de unidades só soma e já aguenta duas chamadas ao mesmo tempo. Ele grava fora desta transação: se
-      // algo falhar depois, a pessoa fica nos times (nada é tirado) e a escolha continua sem confirmar, para tentar de
-      // novo.
-      for (const join of joins) {
-        await joinUnitTeams({ organisationId: join.organisationId, userId, teamIds: join.teamIds });
-      }
-
-      if (financeOrganisationIds.length > 0) {
-        await tx.revalleUnitScope.createMany({
-          data: financeOrganisationIds.map((organisationId) => ({ userId, organisationId, createdById: userId })),
-          skipDuplicates: true,
-        });
       }
 
       await tx.revalleUnitChoice.update({
@@ -177,16 +177,54 @@ export const saveUnitChoice = async ({
           setor,
           noTeam: input.noTeam,
           source: RevalleUnitChoiceSource.SELF,
-          confirmedAt: new Date(),
+          confirmedAt,
           // updatedById fica com o TI: é o que tira a pessoa de "Revisar papel" na página Pessoas.
         },
       });
+
+      return { created: inserted > 0, previous: row ?? null };
     },
     { maxWait: 10_000, timeout: 30_000 },
   );
 
-  // Os documentos e modelos do espaço pessoal vão para a unidade principal. Falhou: a escolha já está salva e o
-  // "Organizar pelo RH" leva depois.
+  // 2) Os times e as notas acompanhadas. O ajudante de unidades só soma e já aguenta duas chamadas ao mesmo tempo. Se
+  // algo falhar, a pessoa fica nos times em que já entrou (nada é tirado) e a confirmação desta gravação é desfeita,
+  // para tentar de novo (só se ninguém mexeu na linha desde então).
+  try {
+    for (const join of joins) {
+      await joinUnitTeams({ organisationId: join.organisationId, userId, teamIds: join.teamIds });
+    }
+
+    if (financeOrganisationIds.length > 0) {
+      await prisma.revalleUnitScope.createMany({
+        data: financeOrganisationIds.map((organisationId) => ({ userId, organisationId, createdById: userId })),
+        skipDuplicates: true,
+      });
+    }
+  } catch (error) {
+    const undo =
+      claim.created || !claim.previous
+        ? prisma.revalleUnitChoice.deleteMany({ where: { userId, confirmedAt } })
+        : prisma.revalleUnitChoice.updateMany({
+            where: { userId, confirmedAt },
+            data: {
+              primaryOrganisationId: claim.previous.primaryOrganisationId,
+              setor: claim.previous.setor,
+              noTeam: claim.previous.noTeam,
+              source: claim.previous.source,
+              confirmedAt: null,
+            },
+          });
+
+    await undo.catch((undoError: unknown) => {
+      console.error(`[revalle] Suas unidades: confirmação não desfeita (${revalleErrorCode(undoError)}).`);
+    });
+
+    throw error;
+  }
+
+  // Os documentos e modelos do espaço pessoal vão para a unidade principal (o do admin do sistema fica onde está, ver
+  // `moveUserPersonalDocuments`). Falhou: a escolha já está salva e o "Organizar pelo RH" leva depois.
   const result = await moveUserPersonalDocuments({ userId, actorId: userId, requestMetadata }).catch(
     (error: unknown) => {
       console.error(`[revalle] Suas unidades: documentos do espaço pessoal não levados (${revalleErrorCode(error)}).`);
