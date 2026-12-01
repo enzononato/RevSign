@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.27`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.27`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.28`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.28`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.27`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.28`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.27` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.28` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -788,6 +788,36 @@ reúne tudo de cada pessoa.
     ver o time todo (a regra da v.26, com a chave "Ver só o que enviou ou recebeu" como estava), o espaço pessoal volta
     a aparecer e a aceitar envio, e os documentos já levados ficam nos times de unidade. Quem o Organizar pelo RH pôs
     numa unidade continua nela.
+
+## Antes de atualizar (unidade ligada ao código do RH, v.28)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.28` (e `revsign-backup` com a mesma tag). Funcionamento:
+`unidades-e-acesso.md`.
+
+O que muda: a base do RH traz a unidade como código (ex.: "RV-JZ") e o setor com o código no fim (ex.: "ESTAGIO -
+JZ"). As unidades criadas com o nome ("Juazeiro") não achavam ninguém no RH: "Criar times a partir dos setores do RH"
+criava 0 times e o preenchimento de "Suas unidades", o **Organizar pelo RH**, o **Usar o do RH** e as **Diferenças com
+o RH** não achavam a unidade. Agora cada unidade tem o campo **Unidade no RH** (escolhido numa lista da base do RH) e o
+nome do time sai do setor ajustado: sem o código no fim, com maiúsculas e acentos ("ESTAGIO - JZ" → "Estágio").
+
+1. **Backup antes** (seção "Backup antes de atualizar"). O Organizar pelo RH (passo 4.4) leva documentos de lugar.
+2. **Migração e variáveis.** Nenhuma migração e nenhuma variável nova. A base do RH continua só leitura.
+3. **Times que já existem** não mudam de nome. Criar os times pelo RH não repete um time que já existe com o mesmo nome
+   sem acento nem maiúsculas ("ESTAGIO" ou "Estagio" já contam como "Estágio").
+4. **Logo depois do deploy**, como admin, nesta ordem:
+   1. Abra **Admin → Unidades e times** e abra cada uma das 7 unidades.
+   2. Em **Unidade no RH**, clique em **Trocar**, escolha o código da unidade na lista (ex.: "RV-JZ · 364 pessoas") e
+      salve. Um código que outra unidade já usa aparece como "Usada por …" e não dá para escolher. Se a base do RH não
+      responder, a tela mostra um campo de texto: digite o código exatamente como está na base.
+   3. Na mesma unidade, clique em **Criar times a partir dos setores do RH**. Confira os times criados.
+   4. Depois de fazer as 7: **Admin → Pessoas** → **Organizar pelo RH**. Leia a prévia, clique em **Organizar** e
+      confira os filtros **Sem unidade** e **Diferenças com o RH** (como no passo 7 da v.27).
+5. **Conferência de primeiro uso.** Numa unidade, a lista **Unidade no RH** mostra a contagem de pessoas ativas. Com
+   uma conta de teste ainda sem escolha e com CPF vinculado, abra **Suas unidades** e confira que a unidade e o setor
+   vêm preenchidos pelo RH.
+6. **Voltar à imagem anterior.** A imagem v.27 continua lendo `RevalleUnit.hrUnitName` (agora com o código): a
+   unidade passa a bater com o RH, mas os setores voltam a ser comparados com o nome cru ("ESTAGIO - JZ"), então os
+   times novos ("Estágio") não batem com o setor. Os times criados ficam.
 
 ## Atualizar a versão depois
 

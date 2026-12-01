@@ -1,8 +1,13 @@
-# Unidades, pessoas e acesso (v.27)
+# Unidades, pessoas e acesso (v.28)
 
 Para quem: TI e administradores do RevSign. Explica como as pessoas ficam nas unidades e nos setores, quem vê o quê,
 a tela "Suas unidades", a página Pessoas, a inativação pela folha e o app autenticador na assinatura. O deploy da
-versão está em `deploy.md`, seção "Antes de atualizar (unidade do colaborador, v.27)".
+versão está em `deploy.md`, seções "Antes de atualizar (unidade do colaborador, v.27)" e "Antes de atualizar (unidade
+ligada ao código do RH, v.28)".
+
+Na v.28: cada unidade fica ligada ao valor de unidade da base do RH, o código (ex.: "RV-JZ"), no campo **Unidade no
+RH**; e o nome do time sai do setor do RH ajustado ("ESTAGIO - JZ" → "Estágio"). Ver "Unidade no RH" e "Nome do time a
+partir do setor do RH".
 
 O que mudou da v.26 para a v.27, em resumo:
 
@@ -18,6 +23,10 @@ O que mudou da v.26 para a v.27, em resumo:
 
 Faça logo depois do deploy, como admin, de preferência fora do horário de trabalho. A ordem importa.
 
+0. **Ligue cada unidade ao código do RH** (v.28). Em **Admin → Unidades e times**, abra cada unidade, em **Unidade no
+   RH** clique em **Trocar**, escolha o código na lista (ex.: "RV-JZ · 364 pessoas") e salve. Depois clique em **Criar
+   times a partir dos setores do RH**. Sem isso, o RevSign não acha ninguém do RH na unidade. Detalhes em "Unidade no
+   RH".
 1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado ainda). Depois clique em
    **Organizar**. Detalhes em "Organizar pelo RH".
 2. Na mesma página, abra os filtros **Sem unidade** e **Diferenças com o RH**. Corrija cada pessoa com **Usar o do RH**
@@ -299,21 +308,53 @@ unidade, **Ver as pessoas de {unidade}** abre a página Pessoas já filtrada.
 
 ### Outra unidade
 
-Clique em **Nova unidade**. Use o mesmo nome da unidade na base do RH, para os times virem dos setores dela.
+Clique em **Nova unidade**, dê o nome e escolha a **Unidade no RH** na lista, para os times virem dos setores dela.
+Sem escolha, vale o nome da unidade.
 
-O nome na base do RH fica gravado na criação e aparece na unidade ("Nome na base do RH: …"). **Renomear** muda só o
-nome que aparece; o nome na base do RH continua o mesmo. Se a unidade foi criada com o nome errado, ela não acha os
-setores: enquanto a unidade ainda não tem documentos, apague a organização em **Admin → Organizações** e crie de
-novo. Se já tem documentos, não apague (as notas dela sairiam da vista do Financeiro): chame o desenvolvimento.
+**Renomear** muda só o nome que aparece; a Unidade no RH continua a mesma.
 
-### Como o nome da unidade do RH bate
+### Unidade no RH
+
+Cada unidade fica ligada a um valor da coluna `unidade` da base do RH. Na base real é o código, ex.: "RV-JZ". Aparece
+na página da unidade ("Unidade no RH: …"). Para trocar:
+
+1. Abra a unidade e, em **Unidade no RH**, clique em **Trocar**.
+2. A lista mostra os valores de unidade da base do RH, cada um com quantas pessoas ativas tem (afastado conta), ex.:
+   "RV-JZ · 364 pessoas". Digite para filtrar.
+3. Escolha e clique em **Salvar**. Depois clique em **Criar times a partir dos setores do RH**.
+
+- Duas unidades não podem usar o mesmo valor (sem acento nem maiúsculas). O que outra unidade já usa aparece como
+  "Usada por …" e não dá para escolher; se alguém tentar mesmo assim, a tela recusa e diz qual unidade usa.
+- Se a base do RH não responder, a tela mostra um campo de texto com um aviso: digite o valor exatamente como está na
+  base.
+- Os times que já existem não mudam de nome.
+- "Criar as 7 unidades" e "Criar as que faltam" também reconhecem a unidade pelo nome: depois de trocar "Juazeiro"
+  para "RV-JZ", não criam outra "Juazeiro". Se você renomear a unidade **e** trocar a Unidade no RH, o botão volta a
+  achar que ela falta: não clique.
+
+### Como a unidade do RH bate
 
 A coluna `unidade` da base do RH bate com a unidade do RevSign quando, sem acento e sem maiúsculas:
 
-- o nome é igual, ou
-- termina com o nome da unidade, como palavra inteira.
+- é igual à Unidade no RH (o código, ex.: "RV-JZ", bate assim), ou
+- termina com ela, como palavra inteira (para as unidades ligadas por nome).
 
 Exemplos: "Senhor do Bonfim" é a unidade **Bonfim**. "Juazeiro do Norte" **não** é **Juazeiro**.
+
+### Nome do time a partir do setor do RH
+
+O setor do RH vira o nome do time por uma regra só, usada em todo lugar que liga setor a time (criar os times, "Suas
+unidades", Organizar pelo RH, Usar o do RH, Diferenças com o RH e o time onde o envio abre):
+
+- sai o código da unidade no fim: " - JZ", "-JZ" ou " – JZ" quando é o código inteiro ou a última parte dele
+  ("RV-JZ" → "JZ" e "RV-JZ"). Outro sufixo fica ("ESTAGIO - PE" numa unidade "RV-JZ" continua com o "Pe");
+- maiúsculas de título ("ESTAGIO" → "Estágio"), com de, da, do, das, dos, e, em, a, o em minúsculas no meio, as siglas
+  TI, RH, DP, ADM, CD, SAC, PCP, SESMT e CIPA em maiúsculas e a barra preservada ("ADM/JOVEM APRENDIZ" →
+  "ADM/Jovem Aprendiz");
+- acento nas palavras comuns de setor (estágio, armazém, logística, administração, manutenção, operação, segurança,
+  serviços, crédito, cobrança e outras).
+
+A comparação entre setor e time continua sem acento e sem maiúsculas: um time feito à mão "ESTAGIO" já é o "Estágio".
 
 ### Criar times a partir dos setores do RH
 
@@ -323,12 +364,13 @@ setores distintos dessa unidade e cria um time por setor.
 - Time que já existe (mesmo nome, sem acento nem maiúsculas) não se repete. Pode clicar de novo depois que o RH criar
   um setor.
 - Setor que só tem pessoas desligadas não vira time.
-- Se a tela disser que a base do RH não tem setores para a unidade, confira o nome da unidade no RH.
+- O nome do time segue "Nome do time a partir do setor do RH" ("ESTAGIO - JZ" → "Estágio").
+- Se a tela disser que a base do RH não tem setores para a unidade, confira a Unidade no RH.
 
 Também dá para criar um time à mão (**Novo time**), **Renomear** e **Remover**.
 
-- O nome do time é o nome do setor. A tela "Suas unidades" e o Organizar pelo RH procuram o time por esse nome (sem
-  acento nem maiúsculas).
+- O nome do time é o nome do setor (ajustado). A tela "Suas unidades" e o Organizar pelo RH procuram o time por esse
+  nome (sem acento, sem maiúsculas e sem o código da unidade no fim).
 - Renomear muda só o nome. O endereço do time continua o mesmo.
 - Só dá para remover time **sem documentos**. As pessoas saem do time, continuam na unidade e recebem um e-mail
   avisando. Não dá para desfazer.
