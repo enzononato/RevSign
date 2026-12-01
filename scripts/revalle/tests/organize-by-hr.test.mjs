@@ -51,6 +51,7 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  disableAutoUnitChoice,
   disableLegacyUnitScope,
   distribute,
   ensureInvoiceAccounts,
@@ -58,6 +59,8 @@ import {
   signIn,
   trpcAs,
 } from './helpers.mjs';
+
+disableAutoUnitChoice();
 
 disableLegacyUnitScope();
 

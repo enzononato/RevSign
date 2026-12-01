@@ -30,10 +30,13 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  disableAutoUnitChoice,
   retryCreateOnStaleSocket,
   signIn,
   trpcAs,
 } from './helpers.mjs';
+
+disableAutoUnitChoice();
 
 assertNoPaidGeminiCalls();
 

@@ -35,11 +35,14 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  disableAutoUnitChoice,
   disableLegacyUnitScope,
   retryCreateOnStaleSocket,
   signIn,
   trpcAs,
 } from './helpers.mjs';
+
+disableAutoUnitChoice();
 
 disableLegacyUnitScope();
 

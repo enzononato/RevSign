@@ -7,7 +7,7 @@
 // As contas de teste criadas aqui entram direto no banco (e-mail já confirmado, senha conhecida): o cadastro de verdade,
 // com CPF e confirmação, é testado em `account-required.test.mjs` e `signup-identity.test.mjs`.
 
-import { appContainerEnv, BASE_URL, db, fetchIdempotent } from './helpers.mjs';
+import { appContainerEnv, BASE_URL, confirmUnitChoiceForTest, db, fetchIdempotent } from './helpers.mjs';
 
 // Senha só das contas de teste da stack local (sem valor fora dela), montada por partes como as outras senhas de teste
 // (que vêm do RUN); o hash abaixo é o bcrypt (custo 12) dela.
@@ -69,6 +69,7 @@ export const ensureTestAccount = (email, name = 'Conta de Teste') => {
 
 /** Login por e-mail e senha como a tela faz (CSRF + authorize), com IP de teste sorteado. Devolve o header Cookie. */
 export const signInAs = async (email, password = TEST_ACCOUNT_PASSWORD) => {
+  confirmUnitChoiceForTest(email);
   const origin = new URL(BASE_URL).origin;
   const ip = randomTestIp();
   const jar = new Map();

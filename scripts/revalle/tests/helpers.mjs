@@ -303,7 +303,26 @@ export const db = (sql) =>
   ).trim();
 
 // Cookie de sessão por e-mail e senha (fluxo da tela de login: CSRF + authorize). Devolve o valor para o header Cookie.
+// v.27: toda sessão de teste de conta da empresa entra com "Suas unidades" já confirmada (só no banco de teste), para as
+// suítes que não testam essa tela. As que testam (unit-choice, organize-by-hr, people-admin, personal-locked) chamam
+// `disableAutoUnitChoice()`.
+let autoUnitChoice = true;
+
+export const disableAutoUnitChoice = () => {
+  autoUnitChoice = false;
+};
+
+export const confirmUnitChoiceForTest = (email) => {
+  if (autoUnitChoice) {
+    db(
+      `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") select id, 'SELF', now(), now() from "User" where lower(email) = lower('${String(email).replaceAll("'", "''")}') on conflict ("userId") do nothing`,
+    );
+  }
+};
+
 export const signIn = async (email, password) => {
+  confirmUnitChoiceForTest(email);
+
   const origin = new URL(BASE_URL).origin;
   const jar = new Map();
 
