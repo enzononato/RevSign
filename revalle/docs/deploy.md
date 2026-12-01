@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.28`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.28`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.29`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.29`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.28`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.29`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.28` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.29` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -422,6 +422,9 @@ Legenda de "segredo?": **sim** = nunca no repositório, só no EasyPanel e no co
 | `NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL` | E-mail da conta do RevSign dona dos termos (remetente dos e-mails); precisa existir e estar ativa | `patrimonio@revalle.com.br` | não |
 | `NEXT_PRIVATE_REVALLE_PATRIMONIO_WEBHOOK_URL` | Endereço que recebe os avisos (`termo.sent`, `termo.signed`…). Sem ela, nenhum aviso. `https://`, ou `http://` só para a rede interna (nome do serviço sem ponto ou IP privado). Não precisa de `NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS`, e essa variável **não** deve ser definida para isso | URL do webhook do Patrimônio | não |
 | `NEXT_PRIVATE_REVALLE_PATRIMONIO_WEBHOOK_SECRET` | Segredo do HMAC dos avisos (o mesmo do lado do Patrimônio). Sem ele, nenhum aviso | `openssl rand -hex 32` | sim |
+| `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS` | (v.29) CNPJs da Revalle (destinatária/tomadora das notas), separados por vírgula, com ou sem pontuação. A "Conferência da nota" procura um deles no texto de cada nota. Vazio: a conferência mostra "Configure os CNPJs da Revalle" | **o Enzo preenche** com os CNPJs de todas as empresas da Revalle | não |
+| `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP` | (v.29) `disabled` desliga a consulta pública do CNPJ do emitente (BrasilAPI) na conferência da nota | não definir (vale ligada) | não |
+| `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL` | (v.29) Endereço da consulta de CNPJ. Só os testes usam (servidor falso, `compose.test.yml`) | **não definir** (vale `https://brasilapi.com.br/api/cnpj/v1`) | não |
 | `NEXT_PRIVATE_REVALLE_HR_INACTIVATION_MAX` | (Opcional, v.26) máximo de contas que a inativação pela folha pode desativar numa noite. Acima disso, ninguém é desativado e o log mostra `REVALLE_HR_SWEEP_CAP_EXCEEDED`. Número inteiro, `0` ou mais | não definir (vale o maior entre 10 e 5% das contas ativas com CPF vinculado) | não |
 
 ### Serviço Postgres (`revsign-db`)
@@ -824,6 +827,34 @@ nome do time sai do setor ajustado: sem o código no fim, com maiúsculas e acen
    times novos ("Estágio") não batem com o setor. Os times criados ficam.
    **Atenção:** na v.27 o botão **Criar as que faltam (7)** volta a aparecer em **Unidades e times**, porque ela não
    reconhece as unidades pelo código. **Não clique**: criaria 7 unidades novas e vazias ("Juazeiro"… "Serrinha").
+
+## Antes de atualizar (conferência da nota, v.29)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.29` (e `revsign-backup` com a mesma tag). Funcionamento:
+`notas-fiscais.md`, seção 11.
+
+O que muda: cada nota fiscal ganha o bloco **"Conferência da nota"** (chave de acesso, número × chave, situação do CNPJ
+do emitente na Receita, fornecedor × razão social e Revalle como destinatária) e o botão **Conferir na Receita**, com
+que o Financeiro ou a Contabilidade registram "Conferida: nota válida" ou "Conferida: problema". Na lista, a marca da
+conferência e o filtro "Com atenção na conferência"; na planilha, a coluna `conferencia` no fim.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Migração.** `20261201100000_revalle_conferir_nota`, só acrescenta (as tabelas `RevalleInvoiceCheck`,
+   `RevalleInvoiceReceitaCheck` e `RevalleCnpjCache`). Roda sozinha na subida.
+3. **Variáveis novas no serviço App** (tabela "Serviço App"):
+   - `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS`: **preencha com os CNPJs da Revalle** (todas as empresas que recebem nota),
+     separados por vírgula, com ou sem pontuação. Sem ela, a conferência "Revalle como destinatária" fica "Configure os
+     CNPJs da Revalle" em todas as notas.
+   - `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP`: não defina (a consulta do CNPJ do emitente fica ligada). `disabled` desliga.
+   - `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL`: **não defina** (só os testes usam).
+4. **Rede.** O servidor passa a chamar `https://brasilapi.com.br` (só o CNPJ da chave da nota, de empresa). Se a VPS
+   bloquear a saída, a conferência fica "Não foi possível consultar agora", sem travar nada.
+5. **Conferência de primeiro uso.** Abra uma nota fiscal enviada como Financeiro: o bloco mostra "Conferindo a nota…" e,
+   em alguns segundos, as cinco conferências. Confira "Destinatária: Revalle (…)" numa nota da Revalle. Clique em
+   **Conferir na Receita** (abre o portal e copia a chave), marque "Conferida: nota válida" e confira a marca na lista.
+   As notas de antes da v.29 são conferidas na primeira vez que alguém abre a página delas.
+6. **Voltar à imagem anterior.** A v.28 ignora as tabelas novas. A planilha volta a terminar em `possivel_duplicada`.
+   As marcações ficam guardadas e voltam a aparecer na v.29.
 
 ## Atualizar a versão depois
 

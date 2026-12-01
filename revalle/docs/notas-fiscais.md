@@ -26,6 +26,8 @@ para a contabilidade nem para o Financeiro: tudo o que precisa de ação fica na
 - Sem a chave do Gemini, tudo funciona do mesmo jeito, só que sem sugestão: o remetente escolhe na lista.
 - Desde a Fase 9, um envio pode ter **várias notas fiscais e boletos**: cada nota tem a sua conta, o seu centro, a sua
   aprovação do Financeiro e a sua linha na lista, e o boleto é conferido com as notas (seção 10).
+- Desde a v.29, cada nota é **conferida** (chave de acesso, número, CNPJ do emitente na Receita, fornecedor e Revalle como
+  destinatária), e o Financeiro ou a Contabilidade registram a conferência no portal oficial (seção 11).
 
 ## 1. Importar a lista de contas
 
@@ -799,3 +801,93 @@ centro mantém a aprovação.
   de cima que são de uma nota (conta, sugestão, dados lidos) vêm vazios.
 - Envios de nota de antes da Fase 9 com vários arquivos são refeitos sozinhos (na subida do app e na primeira leitura),
   com a nota no primeiro arquivo que o texto reconhece como NF (`deploy.md`, "Antes de atualizar (Fase 9)").
+
+## 11. Conferência da nota (v.29)
+
+Pedido do Enzo (01/12/2026): "tem alguma forma de eu conferir se cada nota fiscal é válida?". São dois níveis: as
+conferências automáticas (sem custo) e o botão **Conferir na Receita**, com o registro de quem conferiu. A consulta
+automática na SEFAZ (precisa do e-CNPJ A1) fica para quando a Revalle tiver o certificado.
+
+### Nível 1: conferências automáticas
+
+Cada nota (cada arquivo de nota do envio) ganha o bloco **"Conferência da nota"** na página da nota, com ✓ (confere),
+⚠ (atenção) ou — (não deu para conferir) e uma frase:
+
+| Conferência | ✓ | ⚠ | — |
+|---|---|---|---|
+| Chave de acesso | "Chave de acesso válida (NF-e, modelo 55)" (ou CT-e 57, NFC-e 65, CT-e OS 67) | — | "Nota sem chave de acesso no PDF (NFS-e municipal ou imagem): confira na prefeitura" |
+| Número × chave | "Número confere com a chave" | "O número lido (123) não é o da chave (456)" | sem número lido pela IA, ou sem chave |
+| CNPJ do emitente na Receita | "Fornecedor ativo na Receita: {razão social}" | "CNPJ {situação} na Receita" (baixada, suspensa, inapta, nula) ou "CNPJ … não encontrado na Receita" | "Não foi possível consultar agora" (sem resposta em 5 s, erro), consulta desligada, ou sem chave |
+| Fornecedor × razão social | o fornecedor lido confere com a razão social ou com o nome fantasia | "O fornecedor lido não parece ser o dono do CNPJ da chave" | sem fornecedor lido ou sem resposta da Receita |
+| Revalle como destinatária | "Destinatária: Revalle ({cnpj})" | "Nenhum CNPJ da Revalle aparece na nota" | "Configure os CNPJs da Revalle" (lista vazia), ou nota sem texto (escaneada) |
+
+- **Chave de acesso**: a que o RevSign já lê do texto do PDF (a primeira chave válida de cada página, Fase 8) ou, na nota
+  escaneada, a que a IA leu. O número da nota fica nas posições 26 a 34 da chave (sem os zeros à esquerda).
+- **CNPJ do emitente**: o da chave (posições 7 a 20), sempre de empresa. A consulta é a pública e gratuita da BrasilAPI
+  (`https://brasilapi.com.br/api/cnpj/v1/{cnpj}`), feita pelo servidor, com 5 segundos de limite, guardada por **7 dias**
+  por CNPJ (tabela `RevalleCnpjCache`). Falha não trava nada: a conferência fica "—". Nunca é consultado CPF nem dado de
+  pessoa. O log só registra o resultado e o código HTTP (nunca o CNPJ).
+- **Fornecedor × razão social**: compara sem acento, sem maiúsculas e sem LTDA/ME/EPP/EIRELI/S.A.; bate quando um nome
+  contém o outro ou quando metade das palavras do nome mais curto está no outro. Só a diferença forte vira ⚠.
+- **Revalle como destinatária**: procura no texto da nota qualquer CNPJ da lista `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS`
+  (com ou sem pontuação). Não lê a posição do tomador no DANFE: qualquer CNPJ da Revalle no texto conta.
+- **Quando roda**: quando a nota é classificada e quando a leitura da IA termina (num job, `internal.revalle-invoice-check`,
+  sem chamada nova ao Gemini). Fica gravada (tabela `RevalleInvoiceCheck`) e é refeita sozinha quando muda o arquivo, o
+  que a IA leu ou a lista de CNPJs da Revalle. As notas de antes da v.29 são conferidas na primeira vez que alguém abre a
+  página delas. Enquanto roda, o bloco mostra "Conferindo a nota…" e a página se atualiza sozinha.
+- **"Conferir de novo"** (Financeiro, Contabilidade ou admin): refaz agora, consultando o CNPJ de novo (sem o cache).
+  Limite de 60 por pessoa por hora.
+
+### Nível 2: "Conferir na Receita"
+
+- O botão **Conferir na Receita** abre o portal oficial numa nova aba e copia a chave (é só colar):
+  - NF-e (55): Portal da NF-e, consulta resumo;
+  - CT-e (57) e CT-e OS (67): Portal do CT-e;
+  - NFC-e (65): a página mostra a chave e "Consulte no site da SEFAZ do estado {UF}";
+  - sem chave (NFS-e): Portal Nacional da NFS-e, consulta pública, e "NFS-e municipal: confira no site da prefeitura do
+    emitente".
+  Os endereços ficam numa constante só (`RECEITA_PORTAL_LINKS`, em `packages/lib/revalle/invoice/invoice-check.ts`).
+- Depois de consultar, quem é do **Financeiro** ou da **Contabilidade** (das unidades da nota) ou o **admin** marca
+  **"Conferida: nota válida"** ou **"Conferida: problema"**, com o motivo obrigatório: cancelada, não encontrada, dados
+  diferentes ou outro (com "outro", o detalhe é obrigatório; até 200 caracteres). Fica gravado quem, quando e o
+  resultado. Pode refazer: a última vale, e o histórico guarda todas (tabela `RevalleInvoiceReceitaCheck`, "Histórico
+  da conferência na Receita" no bloco).
+- **"Conferida: problema"** mostra um alerta vermelho na página e na lista e **não bloqueia** a aprovação: ao aprovar, o
+  Financeiro vê "Esta nota foi marcada com problema na conferência: {motivo}. Aprovar mesmo assim?".
+- Cada marcação vira o evento **REVALLE_INVOICE_RECEITA_CHECKED** no histórico do documento ("Nota conferida na Receita:
+  nota válida" / "… problema (cancelada)"), **fora** do PDF do histórico e do PDF assinado.
+
+### Quem vê o quê
+
+- Financeiro, Contabilidade (das unidades da nota), admin: tudo, com os botões.
+- Dono (quem enviou): as conferências, a marcação, o histórico e "Conferir na Receita", sem marcar nem refazer.
+- Quem só assina: só a marca resumida ("Conferência: ok", "Conferência: atenção", "Conferida na Receita" ou "Conferida:
+  problema"), sem botões.
+- Marcar ou refazer sem ser do Financeiro, da Contabilidade nem admin: **403**. Nota fora das unidades da pessoa: **404**
+  (a mesma regra das outras ações da nota).
+
+### Na lista e na planilha
+
+- Cada nota ganha uma marca curta: "Conferência: ok", "Conferência: atenção" (âmbar), "Conferida na Receita" (verde) ou
+  "Conferida: problema" (vermelho). A marcação na Receita vence a conferência automática.
+- Filtro **Conferência → Com atenção na conferência** (`?conferencia=atencao`): notas marcadas com problema, ou com ⚠ na
+  conferência automática sem a marcação "nota válida". A planilha segue o filtro.
+- Planilha: coluna nova `conferencia`, **a última** (as anteriores não mudam de lugar), com o mesmo texto da marca.
+
+### Configuração
+
+| Variável | O que faz |
+|---|---|
+| `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS` | Os CNPJs da Revalle, separados por vírgula, com ou sem pontuação. **O Enzo preenche** com os CNPJs de todas as empresas da Revalle. Vazio: "Configure os CNPJs da Revalle" |
+| `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP` | `disabled` desliga a consulta do CNPJ do emitente (a conferência fica "—"). Padrão: ligada |
+| `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL` | Endereço da consulta. **Não defina** em produção (vale a BrasilAPI). Só os testes apontam para o servidor falso |
+
+### Testes
+
+A consulta de CNPJ nunca vai à BrasilAPI nos testes: o servidor falso do Gemini (`scripts/revalle/tests/fake-gemini.mjs`)
+também responde `GET /cnpj/v1/{cnpj}` no formato da BrasilAPI (programável por `POST /__cnpj`). O app da stack de teste
+precisa de `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL=http://fake-gemini:8787/cnpj/v1` (no `compose.test.yml`, junto do
+`NEXT_PRIVATE_REVALLE_GEMINI_BASE_URL`) ou de `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP=disabled`. Sem isso, a guarda de
+`helpers.mjs` (`assertNoPaidGeminiCalls`) para toda suíte que cria nota fiscal antes do primeiro documento. Para o caso
+"Revalle ausente", defina também `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS` com um CNPJ válido de teste (ex.:
+`11.222.333/0001-81`). Suíte: `scripts/revalle/tests/invoice-check.test.mjs`.
