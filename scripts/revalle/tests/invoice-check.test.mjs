@@ -352,7 +352,9 @@ checkTest(
 
     await fake('/__cnpj', { cnpj, status: 500 });
 
-    const doc = await draftNf('sem-resposta', { cnpj });
+    // Com a Revalle no texto (quando configurada), o único item sem resposta é o da consulta: a nota fica incompleta.
+    const extraLines = revalleCnpj ? [`Destinatario: REVALLE   CNPJ ${formatCnpj(revalleCnpj)}`] : [];
+    const doc = await draftNf('sem-resposta', { cnpj, extraLines });
     const { status, items } = await settledCheck(doc.id);
     const checkRow = () =>
       db(
@@ -364,7 +366,7 @@ checkTest(
     assert.equal(items.ISSUER.reason, 'UNAVAILABLE');
     assert.equal(items.SUPPLIER_NAME.result, 'NONE');
     assert.equal(db(`select count(*) from "RevalleCnpjCache" where cnpj = '${cnpj}'`), '0');
-    assert.match(checkRow(), /^INCOMPLETE\|t\|1\|/);
+    assert.match(checkRow(), /^INCOMPLETE\|(?:t|true)\|1\|/);
 
     // Antes de 1 hora, nada de nova consulta.
     const consultedBefore = (await fake('/__cnpj-calls')).filter((call) => call.cnpj === cnpj).length;
@@ -389,7 +391,7 @@ checkTest(
     }
 
     assert.match(row, /"reason": "ACTIVE"/, row);
-    assert.match(row, /\|f\|2\|/, 'a nova tentativa não foi contada');
+    assert.match(row, /\|(?:f|false)\|2\|/, 'a nova tentativa não foi contada');
   },
 );
 
