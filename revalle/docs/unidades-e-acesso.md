@@ -320,13 +320,14 @@ na página da unidade ("Unidade no RH: …"). Para trocar:
 
 1. Abra a unidade e, em **Unidade no RH**, clique em **Trocar**.
 2. A lista mostra os valores de unidade da base do RH, cada um com quantas pessoas ativas tem (afastado conta), ex.:
-   "RV-JZ · 364 pessoas". Digite para filtrar.
+   "RV-JZ · 364 pessoas". Digite para filtrar. Acima da lista aparece a escolhida; se ela não estiver na base do RH
+   (ex.: a unidade ainda com o nome "Juazeiro"), a tela avisa. Na **Nova unidade**, **Limpar** volta a valer o nome.
 3. Escolha e clique em **Salvar**. Depois clique em **Criar times a partir dos setores do RH**.
 
 - Duas unidades não podem usar o mesmo valor (sem acento nem maiúsculas). O que outra unidade já usa aparece como
   "Usada por …" e não dá para escolher; se alguém tentar mesmo assim, a tela recusa e diz qual unidade usa.
-- Se a base do RH não responder, a tela mostra um campo de texto com um aviso: digite o valor exatamente como está na
-  base.
+- Se a base do RH não responder (ou não tiver nenhuma unidade), a tela mostra um campo de texto com um aviso: digite o
+  valor exatamente como está na base.
 - Os times que já existem não mudam de nome.
 - "Criar as 7 unidades" e "Criar as que faltam" também reconhecem a unidade pelo nome: depois de trocar "Juazeiro"
   para "RV-JZ", não criam outra "Juazeiro". Se você renomear a unidade **e** trocar a Unidade no RH, o botão volta a
@@ -346,11 +347,13 @@ Exemplos: "Senhor do Bonfim" é a unidade **Bonfim**. "Juazeiro do Norte" **não
 O setor do RH vira o nome do time por uma regra só, usada em todo lugar que liga setor a time (criar os times, "Suas
 unidades", Organizar pelo RH, Usar o do RH, Diferenças com o RH e o time onde o envio abre):
 
-- sai o código da unidade no fim: " - JZ", "-JZ" ou " – JZ" quando é o código inteiro ou a última parte dele
-  ("RV-JZ" → "JZ" e "RV-JZ"). Outro sufixo fica ("ESTAGIO - PE" numa unidade "RV-JZ" continua com o "Pe");
-- maiúsculas de título ("ESTAGIO" → "Estágio"), com de, da, do, das, dos, e, em, a, o em minúsculas no meio, as siglas
-  TI, RH, DP, ADM, CD, SAC, PCP, SESMT e CIPA em maiúsculas e a barra preservada ("ADM/JOVEM APRENDIZ" →
-  "ADM/Jovem Aprendiz");
+- sai o código da unidade no fim: " - JZ", "-JZ" ou " – JZ" quando é o código inteiro (também "RV - JZ") ou a
+  última parte dele ("RV-JZ" → "JZ" e "RV-JZ"). Outro sufixo fica ("ESTAGIO - PE" numa unidade "RV-JZ" continua com o
+  "PE");
+- maiúsculas de título ("ESTAGIO" → "Estágio"), com as palavras de ligação de duas letras ou mais (de, da, do, das,
+  dos, em, ao, na, no, com, para, por, sem...) em minúsculas no meio. Letra solta fica maiúscula ("Equipe A", "DP E
+  RH"). As siglas TI, RH, DP, ADM, CD, SAC, PCP, SESMT e CIPA ficam em maiúsculas, e também qualquer palavra do RH toda
+  em maiúsculas com até 3 letras ("PDV", "MKT", "II"). A barra fica ("ADM/JOVEM APRENDIZ" → "ADM/Jovem Aprendiz");
 - acento nas palavras comuns de setor (estágio, armazém, logística, administração, manutenção, operação, segurança,
   serviços, crédito, cobrança e outras).
 
@@ -361,7 +364,7 @@ A comparação entre setor e time continua sem acento e sem maiúsculas: um time
 Abra a unidade e clique em **Criar times a partir dos setores do RH**. O RevSign lê na base do RH (só leitura) os
 setores distintos dessa unidade e cria um time por setor.
 
-- Time que já existe (mesmo nome, sem acento nem maiúsculas) não se repete. Pode clicar de novo depois que o RH criar
+- Time que já existe (mesmo nome, sem acento, sem maiúsculas e sem o código da unidade no fim) não se repete. Pode clicar de novo depois que o RH criar
   um setor.
 - Setor que só tem pessoas desligadas não vira time.
 - O nome do time segue "Nome do time a partir do setor do RH" ("ESTAGIO - JZ" → "Estágio").

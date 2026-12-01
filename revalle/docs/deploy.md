@@ -807,9 +807,13 @@ nome do time sai do setor ajustado: sem o código no fim, com maiúsculas e acen
 4. **Logo depois do deploy**, como admin, nesta ordem:
    1. Abra **Admin → Unidades e times** e abra cada uma das 7 unidades.
    2. Em **Unidade no RH**, clique em **Trocar**, escolha o código da unidade na lista (ex.: "RV-JZ · 364 pessoas") e
-      salve. Um código que outra unidade já usa aparece como "Usada por …" e não dá para escolher. Se a base do RH não
-      responder, a tela mostra um campo de texto: digite o código exatamente como está na base.
-   3. Na mesma unidade, clique em **Criar times a partir dos setores do RH**. Confira os times criados.
+      salve. Confira a contagem de pessoas antes de salvar: com o código errado, "Criar times" cria times errados, que
+      precisam ser removidos à mão. Um código que outra unidade já usa aparece como "Usada por …" e não dá para
+      escolher. Se a base do RH não responder, a tela mostra um campo de texto: digite o código exatamente como está na
+      base.
+   3. Na mesma unidade, clique em **Criar times a partir dos setores do RH**. Confira os times criados. Se o código da
+      unidade terminar numa palavra comum (ex.: "-A") ou só em números, confira antes os setores do RH desse código: o
+      fim " - A" ou " - 01" de um setor seria tirado do nome do time.
    4. Depois de fazer as 7: **Admin → Pessoas** → **Organizar pelo RH**. Leia a prévia, clique em **Organizar** e
       confira os filtros **Sem unidade** e **Diferenças com o RH** (como no passo 7 da v.27).
 5. **Conferência de primeiro uso.** Numa unidade, a lista **Unidade no RH** mostra a contagem de pessoas ativas. Com
@@ -818,6 +822,8 @@ nome do time sai do setor ajustado: sem o código no fim, com maiúsculas e acen
 6. **Voltar à imagem anterior.** A imagem v.27 continua lendo `RevalleUnit.hrUnitName` (agora com o código): a
    unidade passa a bater com o RH, mas os setores voltam a ser comparados com o nome cru ("ESTAGIO - JZ"), então os
    times novos ("Estágio") não batem com o setor. Os times criados ficam.
+   **Atenção:** na v.27 o botão **Criar as que faltam (7)** volta a aparecer em **Unidades e times**, porque ela não
+   reconhece as unidades pelo código. **Não clique**: criaria 7 unidades novas e vazias ("Juazeiro"… "Serrinha").
 
 ## Atualizar a versão depois
 
