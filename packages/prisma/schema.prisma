@@ -1620,10 +1620,88 @@ model RevalleInvoiceFile {
   approvedByName            String?
   createdAt                 DateTime                 @default(now())
   updatedAt                 DateTime                 @updatedAt
+  /// v.29: a conferência automática da nota e o que o Financeiro ou a Contabilidade marcou depois de conferir na Receita.
+  check                     RevalleInvoiceCheck?
+  receitaChecks             RevalleInvoiceReceitaCheck[]
 
   @@index([envelopeId])
   @@index([accessKeys], type: Gin)
   @@index([fileSha256])
+}
+
+/// REVALLE (v.29): resultado da conferência automática da nota. PENDING = esperando o job (ou a leitura da IA).
+enum RevalleInvoiceCheckStatus {
+  PENDING
+  OK
+  ATTENTION
+}
+
+/// REVALLE (v.29): o que quem conferiu no portal oficial marcou.
+enum RevalleReceitaCheckResult {
+  VALID
+  PROBLEM
+}
+
+/// REVALLE (v.29): o motivo de "Conferida: problema".
+enum RevalleReceitaProblemReason {
+  CANCELLED
+  NOT_FOUND
+  DATA_MISMATCH
+  OTHER
+}
+
+/// REVALLE (v.29): a conferência da nota (uma linha por arquivo de nota). `items`: as cinco conferências (código,
+/// resultado e os dados da frase), refeitas quando `inputKey` muda (arquivo, chaves, número e fornecedor lidos, CNPJs da
+/// Revalle). As colunas `receita*` são a última marcação de "Conferir na Receita" (o histórico fica em
+/// `RevalleInvoiceReceitaCheck`).
+model RevalleInvoiceCheck {
+  invoiceFileId        String                       @id
+  invoiceFile          RevalleInvoiceFile           @relation(fields: [invoiceFileId], references: [id], onDelete: Cascade)
+  envelopeId           String
+  inputKey             String
+  status               RevalleInvoiceCheckStatus    @default(PENDING)
+  items                Json?
+  checkedAt            DateTime?
+  receitaResult        RevalleReceitaCheckResult?
+  receitaReason        RevalleReceitaProblemReason?
+  receitaNote          String?
+  /// Quem marcou (sem FK, como choiceById) e o nome congelado.
+  receitaCheckedById   Int?
+  receitaCheckedByName String?
+  receitaCheckedAt     DateTime?
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+
+  @@index([envelopeId])
+}
+
+/// REVALLE (v.29): histórico de "Conferir na Receita": cada marcação fica (refazer não apaga a anterior).
+model RevalleInvoiceReceitaCheck {
+  id            String                       @id @default(cuid())
+  invoiceFileId String
+  invoiceFile   RevalleInvoiceFile           @relation(fields: [invoiceFileId], references: [id], onDelete: Cascade)
+  envelopeId    String
+  result        RevalleReceitaCheckResult
+  reason        RevalleReceitaProblemReason?
+  note          String?
+  /// Sem FK, como choiceById; o nome fica congelado.
+  checkedById   Int?
+  checkedByName String
+  createdAt     DateTime                     @default(now())
+
+  @@index([invoiceFileId, createdAt])
+  @@index([envelopeId])
+}
+
+/// REVALLE (v.29): situação do CNPJ do emitente na Receita (consulta pública), guardada por 7 dias. Só CNPJ de empresa.
+/// `found` falso = a consulta respondeu que o CNPJ não existe.
+model RevalleCnpjCache {
+  cnpj      String   @id
+  found     Boolean
+  legalName String?
+  tradeName String?
+  situation String?
+  fetchedAt DateTime @default(now())
 }
 
 /// REVALLE (Fase 9): dados do boleto lidos pela IA, por SHA-256 do arquivo (o mesmo boleto nunca vai ao Gemini duas vezes).

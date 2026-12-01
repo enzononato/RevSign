@@ -7,6 +7,7 @@ import { match } from 'ts-pattern';
 
 import { formatInvoiceAccount } from '../revalle/finance/account-change'; // REVALLE:
 import { costCenterLabel } from '../revalle/invoice/cost-centers'; // REVALLE:
+import { receitaProblemLabel } from '../revalle/invoice/invoice-check'; // REVALLE: v.29
 import type {
   TDocumentAuditLog,
   TDocumentAuditLogDocumentMetaDiffSchema,
@@ -850,6 +851,21 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       const team = data.toTeamName;
       const unit = data.toUnitName;
       const text = msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}`;
+
+      return { anonymous: text, you: text, user: text };
+    })
+    // REVALLE: (v.29) nota conferida na Receita (fica só no histórico da tela, fora do PDF).
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_RECEITA_CHECKED }, ({ data }) => {
+      const reason = receitaProblemLabel(data.reason, data.note);
+      const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' };
+      const text =
+        data.result === 'VALID'
+          ? data.document
+            ? msg`Nota ${index} de ${total} (${title}) conferida na Receita: nota válida`
+            : msg`Nota conferida na Receita: nota válida`
+          : data.document
+            ? msg`Nota ${index} de ${total} (${title}) conferida na Receita: problema (${reason})`
+            : msg`Nota conferida na Receita: problema (${reason})`;
 
       return { anonymous: text, you: text, user: text };
     })

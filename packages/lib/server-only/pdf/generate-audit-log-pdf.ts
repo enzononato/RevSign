@@ -64,7 +64,8 @@ const getAuditLogs = async (envelopeId: string) => {
     where: {
       envelopeId,
       // REVALLE: a conta contábil, o centro de custo e a validação da NF ficam fora do PDF (selado ou baixado); aparecem
-      // só no histórico da tela. v.26: a nota antiga levada para o time da unidade também (v.27: e todo envelope levado).
+      // só no histórico da tela. v.26: a nota antiga levada para o time da unidade também (v.27: e todo envelope levado;
+      // v.29: e a conferência da nota na Receita).
       type: {
         notIn: [
           'REVALLE_INVOICE_ACCOUNT_SET',
@@ -72,6 +73,7 @@ const getAuditLogs = async (envelopeId: string) => {
           'REVALLE_COST_CENTER_VALIDATED',
           'REVALLE_INVOICE_MOVED_TO_UNIT',
           'REVALLE_MOVED_TO_UNIT',
+          'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: v.29, "Conferir na Receita"
         ],
       },
     },

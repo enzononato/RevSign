@@ -32,7 +32,7 @@ const normalizeText = (text: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-const isValidCnpj = (digits14: string): boolean => {
+export const isValidCnpj = (digits14: string): boolean => {
   if (!/^\d{14}$/.test(digits14) || /^(\d)\1{13}$/.test(digits14)) {
     return false;
   }

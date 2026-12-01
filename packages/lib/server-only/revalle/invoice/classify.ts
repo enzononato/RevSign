@@ -38,6 +38,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { findNewVersionKind, findVisibleSuccessor } from '../finance/successor';
 import { findInvoiceAnnotationBoxes } from './annotation-box';
+import { ensureInvoiceChecks } from './check';
 import type { InvoiceDuplicate } from './duplicates';
 import { findEnvelopeNoteDuplicatesOrEmpty, findInvoiceDuplicatesOrEmpty } from './duplicates';
 import type { InvoiceEnvelopeFile, InvoiceFileContent } from './envelope-files';
@@ -817,7 +818,14 @@ export const getInvoiceState = async (envelopeId: string, requester: InvoiceRequ
     await refreshLegacyInvoiceFiles(envelopeId);
   }
 
-  return await toInvoiceState(await expireStalePending(row));
+  const state = await toInvoiceState(await expireStalePending(row));
+
+  // v.29: a conferência de cada nota (num job, sem Gemini novo); nunca lança.
+  if (row.isInvoice === RevalleInvoiceStatus.YES) {
+    await ensureInvoiceChecks(envelopeId);
+  }
+
+  return state;
 };
 
 const alreadySentError = () => new AppError(AppErrorCode.INVALID_REQUEST, { message: 'O documento já foi enviado.' });

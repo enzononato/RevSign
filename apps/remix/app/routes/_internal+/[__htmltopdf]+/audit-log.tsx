@@ -68,14 +68,16 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   return {
     // REVALLE: a conta contábil, o centro de custo e a validação da NF ficam fora do PDF (selado ou baixado). v.26: a
-    // nota antiga levada para o time da unidade também (como em generate-audit-log-pdf.ts); v.27: todo envelope levado.
+    // nota antiga levada para o time da unidade também (como em generate-audit-log-pdf.ts); v.27: todo envelope levado;
+    // v.29: a conferência da nota na Receita.
     auditLogs: auditLogs.filter(
       (auditLog) =>
         auditLog.type !== 'REVALLE_INVOICE_ACCOUNT_SET' &&
         auditLog.type !== 'REVALLE_INVOICE_COST_CENTER_SET' &&
         auditLog.type !== 'REVALLE_COST_CENTER_VALIDATED' &&
         auditLog.type !== 'REVALLE_INVOICE_MOVED_TO_UNIT' &&
-        auditLog.type !== 'REVALLE_MOVED_TO_UNIT',
+        auditLog.type !== 'REVALLE_MOVED_TO_UNIT' &&
+        auditLog.type !== 'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: v.29, "Conferir na Receita"
     ),
     document: {
       id: mapSecondaryIdToDocumentId(envelope.secondaryId),

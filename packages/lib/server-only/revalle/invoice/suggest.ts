@@ -19,6 +19,7 @@ import { validateSuggestion, ZInvoiceAccountSuggestionSchema } from '../../../re
 import { logger } from '../../../utils/logger';
 import { createRateLimit } from '../../rate-limit/rate-limit';
 import { assertRateLimit } from '../../rate-limit/rate-limit-middleware';
+import { ensureInvoiceChecks } from './check';
 import type { InvoiceFileContent } from './envelope-files';
 import { loadEnvelopeFile, readFilesContent } from './envelope-files';
 import { requestGeminiBoletoData, requestGeminiSuggestion } from './gemini';
@@ -713,5 +714,10 @@ export const runInvoiceFileRead = async ({
     }
 
     logResult('FAILED', 'PROVIDER_ERROR');
+  } finally {
+    // v.29: a conferência da nota usa o número e o fornecedor lidos: roda (num job) quando a leitura termina.
+    if (envelopeId && kind === 'NF') {
+      await ensureInvoiceChecks(envelopeId);
+    }
   }
 };

@@ -83,6 +83,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_RECIPIENT_NAME_FROM_HR', // REVALLE: nome do destinatário trocado pelo nome do RH no portão (sem CPF)
   'REVALLE_INVOICE_MOVED_TO_UNIT', // REVALLE: nota antiga levada do espaço pessoal para o time da unidade (v.26)
   'REVALLE_MOVED_TO_UNIT', // REVALLE: documento ou modelo levado do espaço pessoal para o time da unidade (v.27)
+  'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: nota conferida na Receita pelo Financeiro ou pela Contabilidade (v.29, fora do PDF)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1042,6 +1043,18 @@ export const ZDocumentAuditLogEventRevalleMovedToUnitSchema = z.object({
   data: ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema.shape.data,
 });
 
+// REVALLE: (v.29) quem é do Financeiro ou da Contabilidade (ou o admin) conferiu a nota no portal oficial e marcou o
+// resultado. Fica fora do PDF (pode acontecer depois da selagem). Quem marcou fica no `userId` do evento.
+export const ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_RECEITA_CHECKED),
+  data: z.object({
+    result: z.enum(['VALID', 'PROBLEM']),
+    reason: z.enum(['CANCELLED', 'NOT_FOUND', 'DATA_MISMATCH', 'OTHER']).nullable(),
+    note: z.string().nullable(),
+    document: ZRevalleInvoiceAuditDocumentSchema.optional(),
+  }),
+});
+
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
@@ -1104,6 +1117,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleRecipientNameFromHrSchema, // REVALLE:
     ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema, // REVALLE: v.26
     ZDocumentAuditLogEventRevalleMovedToUnitSchema, // REVALLE: v.27
+    ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema, // REVALLE: v.29
   ]),
 );
 
