@@ -6991,3 +6991,119 @@ msgstr "{current} não está na base do RH: escolha a unidade certa na lista."
 
 msgid "Digite para encontrar as outras unidades."
 msgstr "Digite para encontrar as outras unidades."
+
+# v.29 — conferência da nota fiscal
+
+msgid "Esta nota foi marcada com problema na conferência: {receitaReason}. Aprovar mesmo assim?"
+msgstr "Esta nota foi marcada com problema na conferência: {receitaReason}. Aprovar mesmo assim?"
+
+msgid "Cancelada"
+msgstr "Cancelada"
+
+msgid "Chave de acesso copiada: cole no portal."
+msgstr "Chave de acesso copiada: cole no portal."
+
+msgid "Conferida na Receita"
+msgstr "Conferida na Receita"
+
+msgid "Conferida: nota válida"
+msgstr "Conferida: nota válida"
+
+msgid "Conferida: problema"
+msgstr "Conferida: problema"
+
+msgid "Conferida: problema ({0})"
+msgstr "Conferida: problema ({0})"
+
+msgid "Conferindo a nota…"
+msgstr "Conferindo a nota…"
+
+msgid "Conferir de novo"
+msgstr "Conferir de novo"
+
+msgid "Conferir na Receita"
+msgstr "Conferir na Receita"
+
+msgid "Conferência da nota"
+msgstr "Conferência da nota"
+
+msgid "Conferência refeita."
+msgstr "Conferência refeita."
+
+msgid "Conferência registrada."
+msgstr "Conferência registrada."
+
+msgid "Conferência: atenção"
+msgstr "Conferência: atenção"
+
+msgid "Conferência: ok"
+msgstr "Conferência: ok"
+
+msgid "Consulte no site da SEFAZ do estado do emitente"
+msgstr "Consulte no site da SEFAZ do estado do emitente"
+
+msgid "Consulte no site da SEFAZ do estado {0}"
+msgstr "Consulte no site da SEFAZ do estado {0}"
+
+msgid "Dados diferentes"
+msgstr "Dados diferentes"
+
+msgid "Detalhe (opcional)"
+msgstr "Detalhe (opcional)"
+
+msgid "Fica registrado quem marcou e quando. O alerta aparece na página, na lista e ao aprovar; a aprovação não é bloqueada."
+msgstr "Fica registrado quem marcou e quando. O alerta aparece na página, na lista e ao aprovar; a aprovação não é bloqueada."
+
+msgid "Histórico da conferência na Receita"
+msgstr "Histórico da conferência na Receita"
+
+msgid "Marcar a nota como válida?"
+msgstr "Marcar a nota como válida?"
+
+msgid "Marcar como válida"
+msgstr "Marcar como válida"
+
+msgid "Marcar problema"
+msgstr "Marcar problema"
+
+msgid "Marcar problema na nota?"
+msgstr "Marcar problema na nota?"
+
+msgid "Motivo"
+msgstr "Motivo"
+
+msgid "Motivo (obrigatório)"
+msgstr "Motivo (obrigatório)"
+
+msgid "NFS-e municipal: confira no site da prefeitura do emitente."
+msgstr "NFS-e municipal: confira no site da prefeitura do emitente."
+
+msgid "Não encontrada"
+msgstr "Não encontrada"
+
+msgid "Outro"
+msgstr "Outro"
+
+msgid "Você conferiu a nota no portal oficial. Fica registrado quem marcou e quando."
+msgstr "Você conferiu a nota no portal oficial. Fica registrado quem marcou e quando."
+
+msgid "Com atenção"
+msgstr "Com atenção"
+
+msgid "Com atenção na conferência"
+msgstr "Com atenção na conferência"
+
+msgid "Conferência"
+msgstr "Conferência"
+
+msgid "Nota conferida na Receita: nota válida"
+msgstr "Nota conferida na Receita: nota válida"
+
+msgid "Nota conferida na Receita: problema ({reason})"
+msgstr "Nota conferida na Receita: problema ({reason})"
+
+msgid "Nota {index} de {total} ({title}) conferida na Receita: nota válida"
+msgstr "Nota {index} de {total} ({title}) conferida na Receita: nota válida"
+
+msgid "Nota {index} de {total} ({title}) conferida na Receita: problema ({reason})"
+msgstr "Nota {index} de {total} ({title}) conferida na Receita: problema ({reason})"

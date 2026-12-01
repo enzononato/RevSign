@@ -31,6 +31,8 @@ export const ZGetFinanceCardResponseSchema = z.object({
   supersedeKind: z.enum(['ACCOUNT', 'COST_CENTER']).nullable(),
   canRetakeChange: z.boolean(),
   rejected: z.boolean(),
+  /** v.29: a última marcação de "Conferir na Receita" foi "problema": o motivo (o alerta ao aprovar). */
+  receitaProblem: z.object({ reason: z.string() }).nullable(),
 });
 
 export type TGetFinanceCardResponse = z.infer<typeof ZGetFinanceCardResponseSchema>;

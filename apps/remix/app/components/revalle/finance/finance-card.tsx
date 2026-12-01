@@ -240,6 +240,17 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   };
 
   const account = formatAccount(card.account);
+  // REVALLE (v.29): marcada "Conferida: problema" em "Conferir na Receita": avisa ao aprovar, sem bloquear.
+  const receitaReason = card.receitaProblem?.reason ?? null;
+  const receitaAlert = receitaReason ? (
+    <span
+      className="mt-3 block rounded-lg bg-danger-bg px-3 py-2 font-semibold text-destructive"
+      role="alert"
+      data-testid="finance-approve-receita-problem"
+    >
+      <Trans>Esta nota foi marcada com problema na conferência: {receitaReason}. Aprovar mesmo assim?</Trans>
+    </span>
+  ) : null;
   const situation = financeStatusLabel(card.financeStatus, card.envelopeStatus);
   const reasonLength = reason.trim().length;
   const isReasonValid = isValidChangeReason(reason);
@@ -434,6 +445,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                   todos já assinaram, na hora).
                 </Trans>
               )}
+              {receitaAlert}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -472,6 +484,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             </Trans>
           )
         }
+        alert={receitaAlert}
         confirmLabel={<Trans>Definir e aprovar</Trans>}
         onCancel={() => setDialog(null)}
         onConfirm={() => definedCode && void onApprove(definedCode)}
@@ -620,6 +633,8 @@ type ConfirmDialogProps = {
   confirmLabel: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
+  /** REVALLE (v.29): aviso extra embaixo da descrição (a nota marcada com problema na conferência). */
+  alert?: ReactNode;
 };
 
 export const ConfirmDialog = ({
@@ -632,12 +647,16 @@ export const ConfirmDialog = ({
   confirmLabel,
   onCancel,
   onConfirm,
+  alert,
 }: ConfirmDialogProps) => (
   <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !isBusy && onCancel()}>
     <DialogContent position="center" data-testid={testId}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription className="break-words">{description}</DialogDescription>
+        <DialogDescription className="break-words">
+          {description}
+          {alert}
+        </DialogDescription>
       </DialogHeader>
       <DialogFooter className="gap-2">
         <Button type="button" variant="secondary" className="h-11" disabled={isBusy} onClick={onCancel}>

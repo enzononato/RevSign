@@ -19,6 +19,7 @@ import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
 import { AccountingCard } from '~/components/revalle/accounting/accounting-card';
 import { FinanceCard } from '~/components/revalle/finance/finance-card';
+import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
 import { InvoiceDuplicateSentence } from '~/components/revalle/invoice/invoice-duplicate-notice'; // REVALLE: Fase 8
 import {
   financeTone,
@@ -196,6 +197,7 @@ const InvoiceNoteSection = ({
   envelopeStatus,
   isFinance,
   isAccounting,
+  canActOnCheck,
   onChanged,
 }: {
   note: ViewDocument;
@@ -203,6 +205,8 @@ const InvoiceNoteSection = ({
   envelopeStatus: Route.ComponentProps['loaderData']['view']['status'];
   isFinance: boolean;
   isAccounting: boolean;
+  /** REVALLE (v.29): Financeiro, Contabilidade ou admin: "Conferir de novo" e a marcação da Receita. */
+  canActOnCheck: boolean;
   onChanged: () => void;
 }) => {
   const { t } = useLingui();
@@ -232,6 +236,15 @@ const InvoiceNoteSection = ({
       </InvoiceCard>
 
       {note.duplicates.length > 0 && <InvoiceDuplicates duplicates={note.duplicates} />}
+
+      {/* REVALLE (v.29): conferência da nota */}
+      <InvoiceCheckBlock
+        check={note.check}
+        envelopeId={envelopeId}
+        envelopeItemId={note.envelopeItemId}
+        canAct={canActOnCheck}
+        onChanged={onChanged}
+      />
 
       {isFinance && (
         <FinanceCard
@@ -308,6 +321,9 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   // REVALLE (Fase 9): com 2+ notas, uma seção por nota no lugar de "O que foi assinado" e dos cartões do envio.
   const isMulti = view.documents.length > 1;
   const onChanged = () => void revalidator.revalidate();
+  // REVALLE (v.29): quem age na conferência da nota (o servidor confere de novo).
+  const canActOnCheck = view.viewer.isAdmin || view.viewer.isFinance || view.viewer.isAccounting;
+  const singleNote = view.documents.length === 1 ? view.documents[0] : null;
 
   // REVALLE v3: cabeçalho (título 28/900, uma linha de situação, ações à direita); no computador, a prévia do PDF à
   // esquerda e a coluna de cartões de 360px à direita; no celular, os cartões (com as ações do Financeiro e da
@@ -431,6 +447,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 envelopeStatus={view.status}
                 isFinance={view.viewer.isFinance}
                 isAccounting={view.viewer.isAccounting}
+                canActOnCheck={canActOnCheck}
                 onChanged={onChanged}
               />
             ))
@@ -453,6 +470,17 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
 
               {/* REVALLE v3: o aviso de duplicada fica logo antes das decisões do Financeiro e da Contabilidade */}
               {view.duplicates.length > 0 && <InvoiceDuplicates duplicates={view.duplicates} />}
+
+              {/* REVALLE (v.29): conferência da nota, antes das decisões do Financeiro e da Contabilidade */}
+              {singleNote && (
+                <InvoiceCheckBlock
+                  check={singleNote.check}
+                  envelopeId={view.id}
+                  envelopeItemId={singleNote.envelopeItemId}
+                  canAct={canActOnCheck}
+                  onChanged={onChanged}
+                />
+              )}
 
               {view.viewer.isFinance && (
                 <FinanceCard envelopeId={view.id} showSignedValues={false} onChanged={onChanged} />

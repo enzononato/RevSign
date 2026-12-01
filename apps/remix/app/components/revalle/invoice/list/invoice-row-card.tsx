@@ -22,6 +22,8 @@ import { Link } from 'react-router';
 
 import { type SignerSlot, SignerSlots } from '~/components/revalle/shell/signer-slots';
 
+import { InvoiceCheckMarkTag } from '../invoice-check-block'; // REVALLE: v.29
+
 export type InvoiceRow = TFindInvoicesResponse['data'][number];
 
 export type InvoiceRowCardProps = {
@@ -109,6 +111,9 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
                   <Trans>Possível duplicada</Trans>
                 </span>
               )}
+
+              {/* REVALLE (v.29): a conferência da nota ("Conferida: problema" em vermelho). */}
+              {row.checkMark && <InvoiceCheckMarkTag mark={row.checkMark} />}
 
               {row.deleted && (
                 <span className="inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full bg-danger-bg px-2.5 font-semibold text-[13px] text-destructive">

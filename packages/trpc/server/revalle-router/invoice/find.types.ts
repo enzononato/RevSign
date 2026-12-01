@@ -43,6 +43,8 @@ export const ZInvoiceListRowSchema = z.object({
   costCenterValidatedAt: z.date().nullable(),
   costCenterValidatedBy: z.string().nullable(),
   link: z.string().nullable(),
+  /** v.29: a marca da conferência da nota; nula sem conferência pronta. */
+  checkMark: z.enum(['OK', 'ATTENTION', 'RECEITA_VALID', 'RECEITA_PROBLEM']).nullable(),
   /** REVALLE (redesign v3): quem assina, na ordem de assinatura; sem cópia nem visualizador. */
   recipients: z.array(
     z.object({

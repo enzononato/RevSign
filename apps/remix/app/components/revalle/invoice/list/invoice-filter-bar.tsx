@@ -8,6 +8,7 @@ import {
   FINANCE_FILTERS,
   type FinanceFilter,
 } from '@documenso/lib/revalle/finance/finance-status';
+import type { InvoiceCheckFilter } from '@documenso/lib/revalle/invoice/invoice-check'; // REVALLE: v.29
 import {
   INVOICE_LIST_STATUSES,
   type InvoiceListStatus,
@@ -130,6 +131,20 @@ export const InvoiceFilterBar = ({
           onChange={(value) =>
             setFilter('accounting', (value || (isAccounting ? 'todas' : undefined)) as AccountingFilter)
           }
+        />
+
+        {/* REVALLE (v.29): notas com atenção na conferência (ou marcadas com problema na Receita) */}
+        <FilterSelectBox
+          id="invoices-check"
+          label={<Trans>Conferência</Trans>}
+          ariaLabel={t`Conferência da nota`}
+          value={filters.check ?? ''}
+          options={[
+            { value: '', label: t`Todas` },
+            { value: 'atencao', label: t`Com atenção na conferência`, short: t`Com atenção` },
+          ]}
+          isSet={Boolean(filters.check)}
+          onChange={(value) => setFilter('check', (value || undefined) as InvoiceCheckFilter)}
         />
 
         <SentDateBox filters={filters} setFilter={setFilter} />

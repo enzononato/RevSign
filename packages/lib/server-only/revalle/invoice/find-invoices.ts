@@ -6,8 +6,10 @@ import {
   type ReadStatus,
   RecipientRole,
   RevalleFinanceStatus,
+  RevalleInvoiceCheckStatus,
   RevalleInvoiceFileKind,
   RevalleInvoiceStatus,
+  RevalleReceitaCheckResult,
   RevalleSuggestionStatus,
   type SendStatus,
   SigningStatus,
@@ -23,6 +25,12 @@ import {
 } from '../../../revalle/finance/finance-status';
 import { costCenterLabel, costCenterName } from '../../../revalle/invoice/cost-centers';
 import { buildInvoiceExportCsv, type InvoiceExportRow } from '../../../revalle/invoice/export-csv';
+import {
+  INVOICE_CHECK_MARK_LABELS,
+  type InvoiceCheckFilter,
+  type InvoiceCheckMark,
+  invoiceCheckMark,
+} from '../../../revalle/invoice/invoice-check';
 import { type InvoiceDataSummary, toInvoiceDataSummary } from '../../../revalle/invoice/invoice-data';
 import {
   fileFinanceStatus,
@@ -109,6 +117,11 @@ export type InvoiceListRow = {
   link: string | null;
   /** REVALLE (redesign v3): na ordem de assinatura (depois pelo id). */
   recipients: InvoiceListRecipient[];
+  /**
+   * v.29: a marca curta da conferência da nota ("Conferência: ok", "Conferência: atenção", "Conferida na Receita" ou
+   * "Conferida: problema"); nula sem conferência pronta.
+   */
+  checkMark: InvoiceCheckMark | null;
 };
 
 export type FindInvoicesOptions = InvoiceViewer & {
@@ -207,6 +220,22 @@ export const accountingPendingFileWhere = {
     { envelope: newVersionDraftWhere },
   ],
 } satisfies Prisma.RevalleInvoiceFileWhereInput;
+
+/**
+ * v.29: "Com atenção na conferência": a mesma regra da marca (`invoiceCheckMark`): marcada com problema na Receita, ou a
+ * conferência automática com atenção sem a marcação de nota válida.
+ */
+const checkFilterWhere = (filter: InvoiceCheckFilter | undefined): Prisma.RevalleInvoiceFileWhereInput | null =>
+  filter === 'atencao'
+    ? {
+        check: {
+          OR: [
+            { receitaResult: RevalleReceitaCheckResult.PROBLEM },
+            { status: RevalleInvoiceCheckStatus.ATTENTION, receitaResult: null },
+          ],
+        },
+      }
+    : null;
 
 const accountingFilterWhere = (filter: AccountingFilter | undefined): Prisma.RevalleInvoiceFileWhereInput | null => {
   switch (filter) {
@@ -318,9 +347,11 @@ const buildInvoiceFileWhere = async ({
     });
   }
 
-  const fileConditions = [financeFilterWhere(filters.finance), accountingFilterWhere(filters.accounting)].filter(
-    (condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null,
-  );
+  const fileConditions = [
+    financeFilterWhere(filters.finance),
+    accountingFilterWhere(filters.accounting),
+    checkFilterWhere(filters.check),
+  ].filter((condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null);
 
   return {
     ...nfFile,
@@ -381,6 +412,7 @@ const fileSelect = {
   costCenterValidatedAt: true,
   costCenterValidatedById: true,
   costCenterValidatedByName: true,
+  check: { select: { status: true, receitaResult: true } }, // v.29
 } satisfies Prisma.RevalleInvoiceFileSelect;
 
 type SelectedEnvelope = Prisma.EnvelopeGetPayload<{ select: typeof envelopeSelect }>;
@@ -527,6 +559,10 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
         : null,
       link,
       recipients: envelope.recipients, // REVALLE (redesign v3)
+      checkMark: invoiceCheckMark({
+        status: file.check?.status ?? null,
+        receitaResult: file.check?.receitaResult ?? null,
+      }),
     };
   });
 };
@@ -666,6 +702,7 @@ export const exportInvoicesCsv = async ({
       totalAmountCents: row.invoiceData?.totalAmountCents ?? null,
       accessKeys: row.accessKeys,
       isPossibleDuplicate: row.isPossibleDuplicate,
+      checkMark: row.checkMark ? INVOICE_CHECK_MARK_LABELS[row.checkMark] : null,
     }),
   );
 

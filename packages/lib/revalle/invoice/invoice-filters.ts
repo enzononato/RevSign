@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ACCOUNTING_FILTERS } from '../accounting/accounting-status';
 import { REVALLE_TIME_ZONE } from '../date-format';
 import { FINANCE_FILTERS } from '../finance/finance-status';
+import { INVOICE_CHECK_FILTERS } from './invoice-check';
 
 export const INVOICE_EXPORT_LIMIT = 10_000;
 
@@ -51,6 +52,8 @@ export const ZInvoiceFiltersSchema = z.object({
   finance: z.enum(FINANCE_FILTERS).optional(),
   /** Validação da Contabilidade (Fase 7). */
   accounting: z.enum(ACCOUNTING_FILTERS).optional(),
+  /** v.29: "Com atenção na conferência". */
+  check: z.enum(INVOICE_CHECK_FILTERS).optional(),
 });
 
 export type TInvoiceFilters = z.infer<typeof ZInvoiceFiltersSchema>;
@@ -63,6 +66,7 @@ export const INVOICE_FILTER_PARAMS = {
   accountCode: 'conta',
   finance: 'financeiro',
   accounting: 'contabilidade',
+  check: 'conferencia',
 } as const;
 
 const readParams = (params: URLSearchParams) => {
@@ -79,6 +83,7 @@ const readParams = (params: URLSearchParams) => {
     accountCode: value(INVOICE_FILTER_PARAMS.accountCode),
     finance: value(INVOICE_FILTER_PARAMS.finance),
     accounting: value(INVOICE_FILTER_PARAMS.accounting),
+    check: value(INVOICE_FILTER_PARAMS.check),
   };
 };
 
@@ -131,6 +136,10 @@ export const invoiceFiltersToParams = (filters: TInvoiceFilters) => {
 
   if (filters.accounting) {
     params.set(INVOICE_FILTER_PARAMS.accounting, filters.accounting);
+  }
+
+  if (filters.check) {
+    params.set(INVOICE_FILTER_PARAMS.check, filters.check);
   }
 
   return params;

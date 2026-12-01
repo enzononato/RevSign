@@ -13,6 +13,7 @@ import {
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
+import { receitaProblemLabel } from '../../../revalle/invoice/invoice-check';
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { loadInvoiceFiles, refreshLegacyInvoiceFiles, resolveInvoiceFile } from '../invoice/invoice-files';
 import { findVisibleSuccessor, isStaleChangeClaim } from './successor';
@@ -46,6 +47,11 @@ export type FinanceCard = {
   canRetakeChange: boolean;
   /** Alguém recusou: a NF não aguarda mais nada do Financeiro. */
   rejected: boolean;
+  /**
+   * v.29: a nota foi marcada "Conferida: problema" em "Conferir na Receita" (a última marcação): o motivo, para o alerta no
+   * momento de aprovar. Não bloqueia a aprovação.
+   */
+  receitaProblem: { reason: string } | null;
 };
 
 export const userLabel = async (userId: number | null) => {
@@ -182,11 +188,15 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
   );
 
   const isSuperseded = row.financeStatus === 'SUPERSEDED';
-  const [choiceBy, approvedBy, successor, canRetakeChange] = await Promise.all([
+  const [choiceBy, approvedBy, successor, canRetakeChange, receita] = await Promise.all([
     userLabel(note.choiceById),
     note.approvedByName && note.approvedAt ? note.approvedByName : userLabel(note.approvedById),
     isSuperseded ? findVisibleSuccessor(row.supersededByEnvelopeId) : null,
     isStaleChangeClaim(row, new Date()),
+    prisma.revalleInvoiceCheck.findFirst({
+      where: { invoiceFile: { envelopeItemId: document.envelopeItemId } },
+      select: { receitaResult: true, receitaReason: true, receitaNote: true },
+    }),
   ]);
 
   return {
@@ -208,5 +218,9 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
     supersedeKind: row.supersedeKind,
     canRetakeChange,
     rejected: envelope.recipients.length > 0,
+    receitaProblem:
+      receita?.receitaResult === 'PROBLEM'
+        ? { reason: receitaProblemLabel(receita.receitaReason, receita.receitaNote) }
+        : null,
   };
 };

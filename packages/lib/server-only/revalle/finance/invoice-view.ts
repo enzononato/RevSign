@@ -16,10 +16,25 @@ import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
 import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
+import {
+  type InvoiceCheckMark,
+  invoiceCheckMark,
+  invoiceCheckMessage,
+  type ReceitaPortal,
+  receitaPortalFor,
+  receitaProblemLabel,
+} from '../../../revalle/invoice/invoice-check';
 import { type InvoiceDataSummary, toInvoiceDataSummary } from '../../../revalle/invoice/invoice-data';
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
 import { isAccountingMember } from '../accounting/members';
+import {
+  ensureInvoiceChecks,
+  loadInvoiceChecks,
+  loadReceitaHistory,
+  type ReceitaHistoryEntry,
+  type StoredInvoiceCheck,
+} from '../invoice/check';
 import { boletoStates } from '../invoice/classify';
 import {
   findEnvelopeNoteDuplicatesOrEmpty,
@@ -161,6 +176,19 @@ const resolveViewer = async (envelope: LoadedEnvelope, userId: number): Promise<
   return isRecipient && (envelope.status !== DocumentStatus.DRAFT || isNewVersionDraft) ? viewer : null;
 };
 
+/**
+ * v.29: as ações da "Conferência da nota" ("Conferir de novo" e a marcação de "Conferir na Receita") seguem o acesso da
+ * página: só quem abre a nota como Financeiro, Contabilidade (das unidades dela) ou admin. Qualquer outro caso = 404.
+ */
+export const assertInvoiceCheckActor = async ({ envelopeId, userId }: { envelopeId: string; userId: number }) => {
+  const envelope = await loadEnvelope(envelopeId);
+  const viewer = envelope ? await resolveViewer(envelope, userId) : null;
+
+  if (!viewer || !(viewer.isAdmin || viewer.isFinance || viewer.isAccounting)) {
+    throw notFound();
+  }
+};
+
 export type InvoiceView = {
   id: string;
   title: string;
@@ -223,6 +251,28 @@ export type InvoiceViewDocument = {
   financeStatus: RevalleFinanceStatus | null;
   invoiceData: InvoiceDataSummary | null;
   duplicates: InvoiceViewDuplicate[];
+  /** v.29: a conferência da nota. */
+  check: InvoiceViewCheck;
+};
+
+/**
+ * v.29: "Conferência da nota". O Financeiro, a Contabilidade, o admin e o dono veem as conferências, a marcação de quem
+ * conferiu na Receita, o histórico e onde conferir (`isFull`); quem só assina recebe só a marca resumida.
+ */
+export type InvoiceViewCheck = {
+  mark: InvoiceCheckMark | null;
+  /** Nulo = a conferência ainda não foi pedida; PENDING = em andamento. */
+  status: 'PENDING' | 'OK' | 'ATTENTION' | null;
+  isFull: boolean;
+  items: Array<{ code: string; result: 'OK' | 'WARN' | 'NONE'; message: string }>;
+  receita: {
+    result: 'VALID' | 'PROBLEM';
+    reason: string | null;
+    checkedBy: string | null;
+    checkedAt: Date | null;
+  } | null;
+  history: Array<{ result: 'VALID' | 'PROBLEM'; reason: string | null; checkedBy: string; checkedAt: Date }>;
+  portal: ReceitaPortal | null;
 };
 
 export type InvoiceViewBoleto = {
@@ -330,11 +380,18 @@ export const getInvoiceView = async ({
       : null;
   const openable = (otherId: string) => canOpenOthers && (openableIds === null || openableIds.has(otherId));
   const duplicates = noteDuplicates.union.map(toViewDuplicate);
+  // v.29: a conferência de cada nota (a que falta ou ficou velha vai para o job; a tela mostra "em andamento").
+  if (nfs.length > 0) {
+    await ensureInvoiceChecks(envelope.id);
+  }
+
+  const showFullCheck = canOpenOthers || viewer.isOwner;
   const documents = await toViewDocuments({
     nfs,
     positions: invoicePositions(files),
     envelopeFinanceStatus: invoice.financeStatus,
     duplicatesOf: (file) => (noteDuplicates.byFile.get(file.id) ?? []).map(toViewDuplicate),
+    showFullCheck,
   });
   const boletos = toViewBoletos(files, { showWarnings: canOpenOthers || viewer.isOwner });
 
@@ -395,12 +452,19 @@ const toViewDocuments = async ({
   positions,
   envelopeFinanceStatus,
   duplicatesOf,
+  showFullCheck,
 }: {
   nfs: LoadedInvoiceFile[];
   positions: Map<string, InvoicePosition>;
   envelopeFinanceStatus: RevalleFinanceStatus | null;
   duplicatesOf: (file: LoadedInvoiceFile) => InvoiceViewDuplicate[];
+  showFullCheck: boolean;
 }): Promise<InvoiceViewDocument[]> => {
+  const ids = nfs.map((file) => file.id);
+  const [checks, history] = await Promise.all([
+    loadInvoiceChecks(ids),
+    showFullCheck ? loadReceitaHistory(ids) : new Map<string, ReceitaHistoryEntry[]>(),
+  ]);
   const codes = [...new Set(nfs.map((file) => file.choiceCode).filter((code): code is string => Boolean(code)))];
   const names = new Map(
     codes.length > 0
@@ -422,7 +486,59 @@ const toViewDocuments = async ({
     financeStatus: fileFinanceStatus(envelopeFinanceStatus, file.approvedAt),
     invoiceData: toInvoiceDataSummary(file),
     duplicates: duplicatesOf(file),
+    check: toViewCheck({
+      file,
+      stored: checks.get(file.id),
+      history: history.get(file.id) ?? [],
+      isFull: showFullCheck,
+    }),
   }));
+};
+
+const toViewCheck = ({
+  file,
+  stored,
+  history,
+  isFull,
+}: {
+  file: LoadedInvoiceFile;
+  stored: StoredInvoiceCheck | undefined;
+  history: ReceitaHistoryEntry[];
+  isFull: boolean;
+}): InvoiceViewCheck => {
+  const status = stored?.status ?? null;
+  const receita = stored?.receita ?? null;
+  const mark = invoiceCheckMark({ status, receitaResult: receita?.result ?? null });
+
+  if (!isFull) {
+    return { mark, status, isFull, items: [], receita: null, history: [], portal: null };
+  }
+
+  return {
+    mark,
+    status,
+    isFull,
+    items: (status === 'PENDING' ? [] : (stored?.items ?? [])).map((item) => ({
+      code: item.code,
+      result: item.result,
+      message: invoiceCheckMessage(item),
+    })),
+    receita: receita
+      ? {
+          result: receita.result,
+          reason: receita.result === 'PROBLEM' ? receitaProblemLabel(receita.reason, receita.note) : null,
+          checkedBy: receita.checkedByName,
+          checkedAt: receita.checkedAt,
+        }
+      : null,
+    history: history.map((entry) => ({
+      result: entry.result,
+      reason: entry.result === 'PROBLEM' ? receitaProblemLabel(entry.reason, entry.note) : null,
+      checkedBy: entry.checkedByName,
+      checkedAt: entry.createdAt,
+    })),
+    portal: receitaPortalFor(file.accessKeys),
+  };
 };
 
 /**

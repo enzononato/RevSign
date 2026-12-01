@@ -11,7 +11,9 @@ import { findInvoicesRoute } from './find';
 import { findInvoiceAccountsRoute } from './find-accounts';
 import { getInvoiceRoute } from './get';
 import { markAsInvoiceRoute } from './mark-as-invoice';
+import { markReceitaCheckRoute } from './mark-receita';
 import { invoicePendingCountsRoute } from './pending-counts';
+import { recheckInvoiceRoute } from './recheck';
 import { resuggestInvoiceRoute } from './resuggest';
 import { setInvoiceChoiceRoute } from './set-choice';
 import { setInvoiceCostCenterRoute } from './set-cost-center';
@@ -37,4 +39,6 @@ export const invoiceRouter = router({
   pendingCounts: invoicePendingCountsRoute,
   documentTags: invoiceDocumentTagsRoute,
   annotationBox: annotationBoxRouter,
+  recheck: recheckInvoiceRoute, // v.29: "Conferir de novo"
+  markReceita: markReceitaCheckRoute, // v.29: "Conferir na Receita"
 });

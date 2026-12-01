@@ -51,6 +51,15 @@ describe('filtros da página de notas fiscais', () => {
     });
   });
 
+  it('v.29: lê e escreve o filtro "Com atenção na conferência" (`conferencia=atencao`)', () => {
+    const parsed = parseInvoiceFilterParams(new URLSearchParams('conferencia=atencao'));
+
+    expect(parsed.success && parsed.data).toEqual({ check: 'atencao' });
+    expect(invoiceFiltersToParams({ check: 'atencao' }).toString()).toBe('conferencia=atencao');
+    expect(parseInvoiceFilterParams(new URLSearchParams('conferencia=ok')).success).toBe(false);
+    expect(readInvoiceFilterParams(new URLSearchParams('conferencia=ok'))).toEqual({});
+  });
+
   it('recusa data, status ou conta inválidos para a planilha e os ignora na tela', () => {
     for (const query of ['de=ontem', 'ate=2026-02-30', 'status=DRAFT', `conta=${'9'.repeat(65)}`]) {
       const params = new URLSearchParams(query);

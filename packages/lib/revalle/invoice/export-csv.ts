@@ -30,6 +30,8 @@ export type InvoiceExportRow = {
   /** Fase 8: chaves de acesso guardadas da NF (saem como no DANFE, em grupos de 4 dígitos, separadas por " / ") e se parece já ter sido enviada. */
   accessKeys: readonly string[];
   isPossibleDuplicate: boolean;
+  /** v.29: a marca da conferência da nota ("Conferência: ok", "Conferência: atenção", "Conferida na Receita"...). */
+  checkMark?: string | null;
 };
 
 const HEADER = [
@@ -61,6 +63,8 @@ const HEADER = [
   // Fase 8: a chave e a marca da duplicada, por último.
   'chave_acesso',
   'possivel_duplicada',
+  // v.29: a conferência da nota, por último.
+  'conferencia',
 ];
 
 const BOM = '﻿';
@@ -125,6 +129,7 @@ export const buildInvoiceExportCsv = (rows: InvoiceExportRow[]): string => {
       row.totalAmountCents === null ? '' : formatInvoiceAmountCsv(row.totalAmountCents),
       row.accessKeys.map(formatAccessKey).join(' / '),
       row.isPossibleDuplicate ? 'sim' : '',
+      row.checkMark ?? '',
     ]
       .map(escapeCsvCell)
       .join(';');
