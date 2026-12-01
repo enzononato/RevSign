@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.26`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.26`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.27`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.27`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.26`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.27`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.26` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.27` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -728,6 +728,61 @@ Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.26` (e `revsign-backup` com a
 11. **Voltar à imagem anterior.** A imagem antiga ignora as tabelas novas (só acrescentadas). O Financeiro e a
     Contabilidade voltam a ver todas as notas, e a rotina da noite para. Contas já desativadas pela folha continuam
     desativadas: reative à mão em **Admin → Usuários**.
+
+## Antes de atualizar (unidade do colaborador, v.27)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.27` (e `revsign-backup` com a mesma tag). Funcionamento das telas:
+`unidades-e-acesso.md`.
+
+O que muda: o espaço pessoal some e fica travado; cada pessoa confirma as próprias unidades na tela "Suas unidades";
+quem vê o quê passa a vir do papel no time (Membro vê só o seu, Gerente vê o time); a página **Admin → Pessoas**
+reúne tudo de cada pessoa.
+
+1. **Backup antes** (seção "Backup antes de atualizar"). Desta vez é obrigatório: o **Organizar pelo RH** (passo 7)
+   leva documentos de lugar em massa.
+2. **Migração.** `20261130100000_revalle_unidade_colaborador` roda sozinha na subida e só ACRESCENTA (2 tabelas e 1
+   tipo novos: a escolha de unidade e as tentativas de setor sem time). Nada existente é alterado. A data em que ela
+   rodou marca quem entra em "Revisar papel": não rode de novo à mão.
+3. **Variáveis.** Nenhuma nova. Confira que `NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL` está preenchida: é por ela
+   que o Organizar pelo RH deixa os termos do Patrimônio onde estão. `COLABORADORES_DATABASE_URL` precisa responder
+   para o Organizar pelo RH pôr as pessoas nas unidades.
+4. **Atenção: a visibilidade muda na hora do deploy.** A partir da v.27, **todo Membro de time vê só o que enviou ou
+   recebeu para assinar**. Na v.26, quem estava no time via o time todo (a não ser que o TI ligasse "Ver só o que
+   enviou ou recebeu"). Chefes e coordenadores deixam de ver os documentos do setor até o TI marcar cada um como
+   **Gerente** (passo 7.3). Faça o deploy fora do horário de trabalho e o passo 7 logo em seguida.
+5. **Espaço pessoal travado.** Ninguém cria nem envia mais pelo espaço pessoal (nem o admin, nem pela API). O servidor
+   recusa com "O espaço pessoal foi desativado. Use o time da sua unidade." A Caixa de entrada, os links de assinatura,
+   o Patrimônio e os contratos para colaboradores seguem como antes.
+6. **Integrações pela API.** Um token de API do espaço pessoal não cria nem envia mais nada. Antes do deploy, confira
+   se alguma integração usa token ou webhook do espaço pessoal e recrie no time da unidade.
+7. **Logo depois do deploy**, como admin, nesta ordem:
+   1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado). Confira quantas
+      pessoas entram em unidade, quantos documentos vão e quem fica de fora, com o motivo. Se a prévia avisar "A conta
+      do Patrimônio não foi encontrada", corrija a variável antes. Depois clique em **Organizar**. Pode rodar de novo
+      quando quiser: só faz o que falta.
+   2. Abra os filtros **Sem unidade** e **Diferenças com o RH**. Corrija cada pessoa com **Usar o do RH** ou em
+      **Editar**. Quem apareceu na prévia como "setor sem time" precisa do time criado em **Unidades e times**; depois
+      rode o Organizar pelo RH de novo.
+   3. Abra o filtro **Revisar papel**. Ali estão os Membros que já estavam nas unidades antes da v.27 e que agora veem
+      só o seu. **Quem precisa ver o setor inteiro** (chefe, coordenador, quem confere os documentos do time) tem de
+      virar **Gerente**: **Editar**, marque Gerente no time e salve. Salvar tira a pessoa da lista, mesmo sem mudar
+      nada.
+   4. Abra o filtro **Financeiro e Contabilidade**. Em **Editar**, confira as unidades das notas que cada pessoa
+      acompanha (**Notas fiscais que acompanha**). Ninguém pode ficar com "sem unidades: não vê nota nenhuma".
+   5. Avise as pessoas: no próximo acesso, todas veem a tela **Suas unidades**, já preenchida (com o que o TI fez,
+      senão com o RH). Basta conferir e salvar. Depois de salvo, só o TI muda. Quem tem dúvida fala com o TI.
+   6. Detalhes em `unidades-e-acesso.md`, "Primeiros passos depois de atualizar".
+8. **Muda o painel.** "Perfis" sai do menu do admin e vira um atalho para **Pessoas**. **Unidades e times** fica só
+   para criar unidades e times. O botão "Levar as notas antigas" da v.26 foi substituído pelo **Organizar pelo RH**.
+   Só o admin cria organizações.
+9. **Conferência de primeiro uso.** Com uma conta de teste da empresa ainda sem escolha: abra o site e confira a tela
+   **Suas unidades**; salve e confira que o envio abre no time do setor. Envie uma nota e confira a linha "Enviando
+   pela unidade …" e a nota na fila do Financeiro da unidade. Com outra conta Membro do mesmo time, confira que ela não
+   vê o documento. Abra um endereço antigo do espaço pessoal e confira que leva ao time da unidade.
+10. **Voltar à imagem anterior.** A imagem v.26 ignora as tabelas novas (só acrescentadas). Mas: os Membros voltam a
+    ver o time todo (a regra da v.26, com a chave "Ver só o que enviou ou recebeu" como estava), o espaço pessoal volta
+    a aparecer e a aceitar envio, e os documentos já levados ficam nos times de unidade. Quem o Organizar pelo RH pôs
+    numa unidade continua nela.
 
 ## Atualizar a versão depois
 

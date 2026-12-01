@@ -1,50 +1,295 @@
-# Unidades, times e acesso (v.26)
+# Unidades, pessoas e acesso (v.27)
 
-Para quem: TI e administradores do RevSign. Explica como organizar as pessoas por unidade e por setor, quem vê o quê,
-a inativação pela folha e o app autenticador na assinatura. O deploy da versão está em `deploy.md`, seção "Antes de
-atualizar (unidades, times e acesso, v.26)".
+Para quem: TI e administradores do RevSign. Explica como as pessoas ficam nas unidades e nos setores, quem vê o quê,
+a tela "Suas unidades", a página Pessoas, a inativação pela folha e o app autenticador na assinatura. O deploy da
+versão está em `deploy.md`, seção "Antes de atualizar (unidade do colaborador, v.27)".
+
+O que mudou da v.26 para a v.27, em resumo:
+
+- **Não há mais espaço pessoal.** Fica escondido e travado. O que estava nele vai para a unidade da pessoa.
+- **A pessoa diz a unidade dela** na tela "Suas unidades", já preenchida. Depois de salvo, só o TI muda.
+- **Quem vê o quê vem do papel no time.** Membro vê só o seu. Gerente vê o time. Sai a chave "Ver só o que enviou ou
+  recebeu para assinar" da v.26.
+- **Admin → Pessoas** reúne unidades, times, papel e perfis de cada pessoa, com um "Editar" só. "Unidades e times"
+  fica só para unidades e times. "Perfis" vira um link para Pessoas.
+- **Organizar pelo RH** substitui o botão "Levar as notas antigas" da v.26.
 
 ## Primeiros passos depois de atualizar
 
-Faça logo depois do deploy, como admin. Até o passo 5, o Financeiro e a Contabilidade não veem nota nenhuma nas filas.
+Faça logo depois do deploy, como admin, de preferência fora do horário de trabalho. A ordem importa.
 
-1. Abra **Admin → Unidades e times** e clique em **Criar as 7 unidades**.
-2. Abra cada unidade e confira os times. Se a base do RH não respondeu, clique em **Criar times a partir dos setores
-   do RH**.
-3. Em cada unidade, clique em **Adicionar pessoa** e marque os times de cada pessoa. Comece por quem envia notas.
-4. Na lista de unidades, clique em **Levar as notas antigas para a unidade de quem enviou** (cartão **Notas antigas
-   do espaço pessoal**). Confira a prévia, ponha numa unidade quem aparece em "ficam" e clique de novo. Detalhes em
-   "Notas antigas do espaço pessoal".
-5. Na lista de unidades, seção **Financeiro e Contabilidade**, clique em **Escolher unidades** para cada pessoa.
-   Ninguém pode ficar com "Sem unidades: escolha as unidades desta pessoa".
-6. Ligue **Ver só o que enviou ou recebeu para assinar** para quem não deve ver os documentos dos colegas do time.
-7. Avise quem envia notas: a nota agora sai pelo time da unidade, escolhido no topo da tela.
-8. No dia seguinte, abra **Admin → Usuários → Inativados pela folha** e confira quem a rotina da noite desativou.
+1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado ainda). Depois clique em
+   **Organizar**. Detalhes em "Organizar pelo RH".
+2. Na mesma página, abra os filtros **Sem unidade** e **Diferenças com o RH**. Corrija cada pessoa com **Usar o do RH**
+   ou em **Editar**.
+3. Abra o filtro **Revisar papel**. A partir da v.27, **todo Membro vê só o que enviou ou recebeu para assinar**. Quem
+   precisa ver o setor inteiro (chefe, coordenador) tem de virar **Gerente** do time. Abra **Editar**, marque Gerente
+   e salve. Salvar tira a pessoa da lista, mesmo sem mudar nada.
+4. Abra o filtro **Financeiro e Contabilidade**. Confira em **Editar** as unidades das notas que cada pessoa acompanha.
+   Ninguém pode ficar com "Sem unidades: não vê nota nenhuma".
+5. Confirme as suas próprias unidades. O admin também passa pela tela "Suas unidades" ao abrir uma página fora do
+   **Admin** (precisa de unidade para enviar).
+6. Avise as pessoas: no próximo acesso, todas veem a tela "Suas unidades". Basta conferir e salvar. Depois de salvo,
+   só o TI muda.
+7. No dia seguinte, abra **Admin → Usuários → Inativados pela folha** e confira quem a rotina da noite desativou.
 
 ## O que são unidades e times
 
 - **Unidade** é uma organização marcada como unidade da Revalle. Começam 7: Juazeiro, Bonfim, Petrolina, Ribeira do
   Pombal, Paulo Afonso, Alagoinhas e Serrinha. O admin pode criar outras.
 - **Time** é um setor da unidade (Administrativo, Logística…). Os documentos ficam no time pelo qual foram enviados.
-- Cada pessoa vê os documentos dos times dela. Quem não está em nenhum time da unidade não vê documento da unidade.
-- O **espaço pessoal** continua existindo. Os documentos antigos ficam onde estão, menos as notas fiscais, que o admin
-  leva para a unidade de quem enviou (veja "Notas antigas do espaço pessoal").
+  O documento é da unidade, não de quem enviou.
+- Cada pessoa tem uma **unidade principal**. É por ela que o envio abre. Ela pode estar em outras unidades também.
+- O **setor** da pessoa é um só. Ela entra no time com o nome do setor em cada unidade marcada.
 - O admin do sistema vê tudo.
 
-O painel fica em **Admin → Unidades e times**. Só o admin abre.
+O painel de unidades fica em **Admin → Unidades e times**. O painel de pessoas fica em **Admin → Pessoas**. Só o admin
+abre os dois.
 
-## Criar as unidades
+## Sem espaço pessoal
+
+O Documenso cria um espaço pessoal para cada conta. Ele não pode ser apagado. Na v.27 ele fica escondido e travado.
+
+- Some do seletor de times e do menu. Para o admin, a organização pessoal aparece só com o time "Contratos para
+  colaboradores".
+- Abrir um endereço antigo do espaço pessoal (favorito, link) leva ao mesmo caminho no time da unidade principal. Um
+  documento que já foi para a unidade abre direto. Quem ainda não tem unidade vai para a tela "Suas unidades" (ou
+  para a **Caixa de entrada**, se for conta de fora ou estiver sem time).
+- O admin do sistema continua abrindo o espaço pessoal pelo endereço, para suporte.
+- Não dá para criar documento, modelo ou pasta, usar modelo, criar link direto nem enviar pelo espaço pessoal. Nem o
+  admin. O servidor recusa (tela, API v1 e API v2) com:
+
+  > O espaço pessoal foi desativado. Use o time da sua unidade.
+
+- Continuam funcionando:
+  - a **Caixa de entrada** (o que a pessoa recebeu para assinar);
+  - os links de assinatura;
+  - o lembrete (reenviar) de documento já enviado pelo pessoal;
+  - editar ou excluir um rascunho antigo (mas ele não é enviado: envie de novo pelo time);
+  - a nova versão da nota feita pelo Financeiro ou pela Contabilidade;
+  - o **Patrimônio**, que envia pela conta de serviço dele;
+  - o time **Contratos para colaboradores** do admin.
+- Os documentos e modelos do espaço pessoal vão para o time da unidade principal da pessoa. Isso acontece no
+  **Organizar pelo RH**, quando a pessoa salva "Suas unidades" e quando o TI salva a pessoa em **Pessoas**.
+
+### Só o admin cria organizações
+
+Uma organização nova seria outro espaço fora da unidade. Por isso, só o administrador do sistema cria organização. O
+botão sumiu para os outros, e o servidor recusa com:
+
+> Só o administrador do sistema cria organizações. Para um novo time ou unidade, fale com o TI.
+
+## Quem vê o quê
+
+O papel vem do papel da pessoa no time.
+
+| Papel | Vê |
+|---|---|
+| Colaborador (**Membro** do time, o padrão) | Só o que enviou ou recebeu para assinar |
+| **Gerente** do time (ou Administrador do time) | Todos os documentos do time |
+| **Financeiro** / **Contabilidade** | As **notas fiscais** das unidades que acompanha. Nos documentos comuns, como Membro: só o seu |
+| **Admin** do sistema | Tudo |
+
+- Quem administra a unidade inteira (quem criou a unidade) vê todos os times dela.
+- Quem não está no time não vê documento do time.
+- A regra vale no servidor:
+  - lista, contadores, busca e contagem das pastas;
+  - abrir o documento e baixar os arquivos;
+  - sugestões de destinatário;
+  - API v1 e v2 (documento de colega dá 404).
+- O que não muda:
+  - os modelos do time continuam visíveis para todos do time;
+  - os números do painel do time (só gerente e administrador do time veem) continuam contando o time todo.
+- A chave "Ver só o que enviou ou recebeu para assinar" da v.26 saiu do painel. A marca gravada não vale mais.
+
+## Tela "Suas unidades"
+
+### Quem vê
+
+- Toda conta **de e-mail da empresa** que ainda não confirmou as unidades. Aparece antes de qualquer outra página
+  logada, mesmo para quem já estava logado (na próxima página que abrir).
+- Quem se cadastra cai nela logo depois de confirmar o e-mail.
+- O admin também. Ele continua abrindo o **Admin** sem confirmar.
+- Só aparece depois que existe pelo menos uma unidade.
+
+Não são bloqueados pela tela:
+
+- os links de assinatura (quem chega por um link assina normalmente);
+- a **Caixa de entrada**;
+- as páginas do **Admin**, para o admin.
+
+**Contas de e-mail de fora da empresa** não passam pela tela. Vão para a **Caixa de entrada**: só assinam e não
+enviam.
+
+### Como vem preenchida
+
+A tela já vem marcada, nesta ordem:
+
+1. **O que o TI já fez.** Se a pessoa já está em unidades e times (posta pelo TI ou pelo Organizar pelo RH), a tela
+   mostra isso: "Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar."
+2. **O RH.** Senão, a unidade e o setor do RH, pelo CPF vinculado: "Preenchemos com a sua unidade e o seu setor no RH.
+   Confira antes de salvar."
+3. **Vazio.** Sem CPF vinculado ou com a base do RH fora do ar, a pessoa escolhe: "Não conseguimos consultar o RH
+   agora. Escolha a sua unidade e o seu setor."
+
+### Regras
+
+- **Unidade principal** é obrigatória. **Outras unidades** são opcionais. No mínimo uma no total.
+- **Setor (time)** é um só e vale para todas as unidades marcadas. A lista mostra os times que existem.
+- "Todas" marca todas as unidades.
+- Cada unidade marcada precisa ter um time com o nome do setor. Se não tiver, aparece ao lado dela:
+
+  > Não existe o time {setor} na unidade {unidade}. Se notar algum erro, fale com o TI.
+
+  O **Salvar** fica bloqueado até a pessoa desmarcar a unidade ou trocar o setor. A tentativa fica registrada para o
+  TI (sem CPF) e aparece em **Diferenças com o RH**.
+- **Meu setor não aparece na lista:** a pessoa escolhe só as unidades e fica sem time. Até o TI pôr no time certo, ela
+  só assina (não envia). Ela aparece no filtro **Sem time**.
+- Quem é do **Financeiro** ou da **Contabilidade** vê um bloco à parte: **Notas fiscais que você acompanha**. Ali marca
+  as unidades das notas que confere. Não precisa ter time nessas unidades.
+- **Salvar só soma.** A pessoa entra como Membro no time do setor de cada unidade marcada. Times, papéis (Gerente) e
+  unidades do Financeiro que ela já tinha continuam. O que ela já tem aparece marcado e travado.
+- Ao salvar, os documentos do espaço pessoal dela vão para o time da unidade principal. Fica registrado "escolhido
+  pela pessoa em {data}".
+- **Depois de salvo, só o TI muda.** A tela não volta. As unidades aparecem só para leitura no perfil da pessoa
+  (**Configurações → Perfil**), com "Para mudar, fale com o TI".
+
+## Onde o envio abre
+
+- O menu **Documentos**, a busca e a tela depois do login abrem no último time de unidade que a pessoa usou. Sem ele,
+  abrem no time do setor na unidade principal (ou no primeiro time da unidade principal). Nunca no espaço pessoal.
+- Quem não tem time de unidade não vê **Documentos** no menu. Vai para "Suas unidades" ou para a **Caixa de entrada**.
+- No envio de **nota fiscal**, uma linha em destaque mostra a unidade:
+
+  > Enviando pela unidade **Juazeiro** · Compras
+
+  Quem está em dois ou mais times de unidade vê **Trocar**. Ele lista os times da pessoa. O rascunho fica no time em
+  que foi criado: "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
+
+## Página Pessoas
+
+Em **Admin → Pessoas**. Mostra cada pessoa com as unidades e os times, o papel em cada time, os perfis Financeiro e
+Contabilidade e a origem ("escolhido pela pessoa em {data}", "ainda não escolheu", "ajustado pelo TI", "posto pelo
+RH"). Tem busca (nome ou e-mail, sem acento), seletor de unidade e 25 pessoas por página. A conta de serviço do
+Patrimônio não aparece.
+
+No topo ficam o botão **Organizar pelo RH** e os avisos de Financeiro ou Contabilidade sem ninguém marcado.
+
+### Filtros
+
+| Filtro | Quem aparece | O que fazer |
+|---|---|---|
+| **Sem unidade** | Conta da empresa que não está em nenhuma unidade. Não envia até entrar numa | **Usar o do RH** ou **Editar** |
+| **Sem time** | Está numa unidade, mas em nenhum time (inclui "Meu setor não aparece na lista"). Só assina | Ponha no time do setor em **Editar**. Se o time não existe, crie em **Unidades e times** |
+| **Diferenças com o RH** | Unidade principal ou setor diferente do RH; tem unidade principal mas nenhum time; ou tentou um setor que não tem time (com a unidade, o setor e a data) | **Usar o do RH** ou **Editar** |
+| **Escolhido pela pessoa** | Quem salvou a tela "Suas unidades" | Confira se está certo |
+| **Revisar papel** | Membro de algum time numa unidade em que já estava antes da v.27, sem a chave "ver só o seu" da v.26, com a conta ativa, que o TI ainda não salvou. Antes via o time todo; agora vê só o seu | Marque Gerente quem precisa ver o time. Salvar em **Editar** tira da lista |
+| **Financeiro e Contabilidade** | Quem tem um desses perfis, com as unidades das notas que acompanha | Confira as unidades |
+
+### Editar
+
+**Editar** abre um diálogo só (no celular, uma folha de baixo para cima):
+
+- o que o RH diz da pessoa ("No RH: Juazeiro · Compras") e as tentativas de setor sem time;
+- **Unidade principal**, entre as unidades marcadas;
+- **Setor (time)**, entre os times marcados da unidade principal. É por ele que a pessoa envia e para ele vão os
+  documentos do espaço pessoal;
+- todas as unidades, com caixa de marcar. A unidade marcada mostra os times, com o papel **Membro** ou **Gerente**.
+  O papel **Administrador** do time aparece só para leitura. Quem criou a unidade não pode ser desmarcado;
+- **Financeiro** e **Contabilidade** (interruptores) e **Notas fiscais que acompanha**, com "Todas";
+- quantos documentos do espaço pessoal vão ao salvar, e para onde.
+
+Ao salvar:
+
+- vale na hora. A pessoa precisa recarregar a página para o menu e os avisos mudarem;
+- a origem vira "ajustado pelo TI". A pessoa sai de **Revisar papel**, e as tentativas antigas ficam como "(já visto
+  pelo TI)";
+- desligar Financeiro e Contabilidade apaga as unidades das notas da pessoa;
+- com algum time marcado, a unidade principal precisa ter time. Senão o Salvar fica bloqueado;
+- os documentos do espaço pessoal vão para a unidade principal;
+- tirar a pessoa de uma unidade tira de todos os times de lá: "Sai de {unidade}: perde o acesso pelos times de lá. O
+  que enviou ou recebeu para assinar continua com a pessoa." Os documentos que ela enviou pelo time ficam no time. O
+  Gerente do time e o admin continuam vendo.
+
+Se a pessoa ainda não confirmou "Suas unidades", ela vê a tela no próximo acesso, já preenchida com o que o TI fez.
+
+### Usar o do RH
+
+Na linha da pessoa, **Usar o do RH** põe a pessoa no time do setor do RH, na unidade do RH, que vira a unidade
+principal. Pede confirmação. **Só soma:** os outros times continuam (tire em **Editar**, se precisar). Os documentos do
+espaço pessoal vão junto.
+
+Dentro do **Editar**, o mesmo botão só preenche o formulário. Nada é gravado até **Salvar**.
+
+Não funciona quando a base do RH está fora do ar, quando a pessoa não tem CPF vinculado, ou quando a unidade e o setor
+do RH não existem no RevSign.
+
+## Organizar pelo RH
+
+Botão no topo de **Admin → Pessoas**. Primeiro mostra a prévia, sem gravar nada. Depois **Organizar** faz o trabalho.
+
+O que faz:
+
+1. **Põe na unidade quem ainda não está.** Para cada conta de e-mail da empresa, com CPF vinculado, que não está em
+   nenhuma unidade e nunca escolheu: procura no RH a unidade e o setor. Se a unidade existe no RevSign e tem um time
+   com o nome do setor, a pessoa entra nele como Membro. Essa unidade vira a principal. Contas desativadas também
+   entram, para os documentos delas irem para a unidade.
+2. **Dá a unidade principal a quem já está em unidades.** Uma unidade só: essa. Várias: a do RH, se estiver entre elas;
+   senão, a primeira.
+3. **Leva o espaço pessoal para a unidade.** Todos os documentos e modelos do espaço pessoal (não só notas) vão para o
+   time do setor na unidade principal de cada pessoa.
+
+Na prévia aparecem quantas pessoas entram em unidade, quantas ganham a unidade principal, quantos documentos vão e
+quantos ficam. Quem fica de fora aparece pelo nome, com o motivo:
+
+| Motivo na tela | O que é | Como resolver |
+|---|---|---|
+| sem CPF vinculado | O RH não diz a unidade da pessoa | Ponha a pessoa numa unidade em **Editar** |
+| unidade do RH não existe | A unidade do RH não bate com nenhuma do RevSign | Confira o nome da unidade (veja "Como o nome da unidade do RH bate") |
+| setor sem time | A unidade existe, mas não tem time com o nome do setor | Crie o time em **Unidades e times** e rode de novo |
+| RH fora do ar | A base do RH não respondeu | Rode de novo mais tarde |
+| sem time na unidade principal | Tem unidade principal, mas nenhum time (código `NO_TEAM_IN_PRIMARY`). Os documentos não têm para onde ir | Ponha a pessoa num time em **Editar** |
+| sem unidade principal | Conta de fora, escolha sem unidade, admin do sistema | Admin: confirme a tela "Suas unidades". Os outros: **Editar** |
+| versões em times diferentes | As versões de uma nota já estão em times de unidade diferentes | Resolva à mão |
+
+Também aparece "{n} documentos ficam: uso do sistema (contratos para colaboradores e Patrimônio)". Esses ficam onde
+estão de propósito: o time **Contratos para colaboradores** e a conta de serviço do **Patrimônio** nunca são mexidos.
+
+Se a variável do Patrimônio está configurada mas a conta não existe, a prévia avisa: "A conta do Patrimônio não foi
+encontrada. Confira a configuração antes de organizar."
+
+Como funciona:
+
+- Nunca muda uma escolha já salva (pela pessoa ou pelo TI). Nunca tira ninguém de unidade nem de time.
+- O admin do sistema não ganha unidade principal pelo botão. Ele escolhe na própria tela.
+- Base do RH fora do ar: ninguém entra em unidade. Os documentos de quem já tem unidade principal vão mesmo assim.
+- O documento e as versões dele vão sempre juntos para o mesmo time. Se uma versão já está num time de unidade, as
+  outras vão para lá.
+- O documento sai da pasta em que estava (a pasta é do espaço pessoal) e fica na lista do time.
+- O histórico do documento ganha a linha "Levado do espaço pessoal para o time … da unidade …", com o admin. Essa
+  linha não entra no PDF assinado.
+- Uma execução por vez: se outro admin (ou outra aba) já está organizando, aparece "Organizar pelo RH já está em
+  andamento. Espere terminar e atualize a página."
+- Pode rodar de novo quando quiser. Só faz o que ainda falta. Se algo falhar, o aviso diz quantos; clique de novo.
+- Quem assina não percebe nada: o link de assinatura continua o mesmo. Um link antigo do painel de quem enviou (com o
+  endereço do espaço pessoal) leva ao documento na unidade.
+- Os próximos e-mails e webhooks do documento seguem as configurações do time da unidade.
+
+## Criar as unidades e os times
 
 ### Criar as 7 unidades
 
-Na primeira vez a lista está vazia e mostra o botão **Criar as 7 unidades**. Ele cria as 7 de uma vez, cada uma com os
-times dos setores do RH. Pode clicar de novo: o que já existe não se repete. Se faltar alguma, o botão vira **Criar as
-que faltam (N)**.
+Em **Admin → Unidades e times**, na primeira vez a lista está vazia e mostra o botão **Criar as 7 unidades**. Ele cria
+as 7 de uma vez, cada uma com os times dos setores do RH. Pode clicar de novo: o que já existe não se repete. Se faltar
+alguma, o botão vira **Criar as que faltam (N)**.
 
 Se a base do RH não responder, as unidades são criadas sem times. A tela avisa. Depois use **Criar times a partir dos
 setores do RH** em cada unidade.
 
 Quem cria a unidade vira dono dela e administra todos os times. Essa pessoa não pode sair da unidade.
+
+A página **Unidades e times** agora cuida só de unidades e times. Para pôr ou tirar pessoas, use **Pessoas**. Na
+unidade, **Ver as pessoas de {unidade}** abre a página Pessoas já filtrada.
 
 ### Outra unidade
 
@@ -64,7 +309,7 @@ A coluna `unidade` da base do RH bate com a unidade do RevSign quando, sem acent
 
 Exemplos: "Senhor do Bonfim" é a unidade **Bonfim**. "Juazeiro do Norte" **não** é **Juazeiro**.
 
-## Criar times a partir dos setores do RH
+### Criar times a partir dos setores do RH
 
 Abra a unidade e clique em **Criar times a partir dos setores do RH**. O RevSign lê na base do RH (só leitura) os
 setores distintos dessa unidade e cria um time por setor.
@@ -76,134 +321,58 @@ setores distintos dessa unidade e cria um time por setor.
 
 Também dá para criar um time à mão (**Novo time**), **Renomear** e **Remover**.
 
+- O nome do time é o nome do setor. A tela "Suas unidades" e o Organizar pelo RH procuram o time por esse nome (sem
+  acento nem maiúsculas).
 - Renomear muda só o nome. O endereço do time continua o mesmo.
 - Só dá para remover time **sem documentos**. As pessoas saem do time, continuam na unidade e recebem um e-mail
   avisando. Não dá para desfazer.
 
-## Pôr pessoas e escolher os papéis
+### Papéis no time
 
-1. Na unidade, clique em **Adicionar pessoa**.
-2. Busque pelo nome ou e-mail. Só aparece quem já tem conta. Quem não tem precisa criar a conta antes.
-3. Marque os times da pessoa (um ou mais) e o papel em cada um.
-4. Clique em **Adicionar**.
-
-A pessoa não recebe e-mail. Conta desativada não pode entrar: reative antes.
-
-Papéis no time:
-
-- **Membro** (padrão): envia e assina. Vê os documentos do time.
-- **Gerente**: também gerencia o time. Token de API continua só com o administrador do sistema, e ele precisa ser
-  gerente (ou administrador) do time para criar o token daquele time.
+- **Membro** (padrão): envia e assina. Vê só o que enviou ou recebeu para assinar.
+- **Gerente**: vê todos os documentos do time e gerencia o time. Token de API continua só com o administrador do
+  sistema, e ele precisa ser gerente (ou administrador) do time para criar o token daquele time.
 - **Administrador**: aparece só para leitura. O painel não muda esse papel.
-
-Para mudar os times de alguém, clique na pessoa e salve os times. Quem fica no mesmo time mantém o papel. Desmarcar um
-time tira a pessoa dele.
-
-**Tirar da unidade** tira a pessoa da unidade e de todos os times dela. Ela continua com o que recebeu para assinar
-(Caixa de entrada) e com as notas fiscais que enviou. Os outros documentos que ela enviou pelo time ficam no time: os
-colegas e o admin continuam vendo; ela, não. Desmarcar um time tem o mesmo efeito naquele time.
-
-Depois que o TI muda a unidade de alguém, a pessoa precisa recarregar a página para o menu e os avisos mudarem.
-
-### Onde o envio abre
-
-O menu **Documentos** e a tela depois do login abrem no último time que a pessoa usou. Se esse time for o espaço
-pessoal, ou se não houver nenhum, abrem no primeiro time da unidade dela.
-
-## Ver só o que enviou ou recebeu para assinar
-
-Por pessoa, o TI liga **Ver só o que enviou ou recebeu para assinar**. O botão fica na pessoa dentro da unidade. Vale
-para a pessoa em todos os times, não só naquela unidade.
-
-Com a marca ligada, em qualquer time, a pessoa só vê os documentos que ela enviou ou em que é destinatária. A regra
-vale no servidor:
-
-- lista, contadores, busca e contagem das pastas;
-- abrir o documento e baixar os arquivos;
-- sugestões de destinatário;
-- API v1 e v2 (documento de colega dá 404).
-
-O que não muda:
-
-- os modelos do time continuam visíveis para todos do time;
-- os números do painel do time (só gerente e administrador do time veem) continuam contando o time todo;
-- o admin do sistema nunca é limitado, mesmo com a marca;
-- para quem é do Financeiro ou da Contabilidade, as notas das unidades escolhidas continuam na página **Notas fiscais**
-  (a marca vale nos documentos dos times).
 
 ## Financeiro e Contabilidade: as unidades de cada pessoa
 
-Quem é do Financeiro ou da Contabilidade (marcado em **Admin → Perfis**) só vê e age nas notas fiscais das unidades
-escolhidas para ela. A unidade da nota é a unidade do time pelo qual a nota foi enviada.
+Quem é do Financeiro ou da Contabilidade só vê e age nas notas fiscais das unidades que acompanha. A unidade da nota é
+a unidade do time pelo qual a nota foi enviada.
 
-Onde escolher: **Admin → Unidades e times**, seção **Financeiro e Contabilidade** (ou na pessoa, dentro da unidade).
-Clique em **Escolher unidades**, marque as unidades e **Salvar unidades**.
+Onde marcar: **Admin → Pessoas → Editar**. Ligue **Financeiro** ou **Contabilidade** e marque as unidades em **Notas
+fiscais que acompanha** (não precisa ter time nelas). A própria pessoa também marca no bloco "Notas fiscais que você
+acompanha" da tela "Suas unidades". O TI confere no filtro **Financeiro e Contabilidade**.
 
 A regra vale em:
 
 - a página **Notas fiscais**, as filas e os contadores do menu;
 - a planilha;
-- a página da nota e o PDF;
+- a página da nota e o PDF, também quando abertos pela lista do time;
 - aprovar, trocar a conta, validar e corrigir o centro de custo.
 
-Nota de outra unidade dá 404.
+Nota de outra unidade dá 404. Nos documentos comuns dos times, Financeiro e Contabilidade são como qualquer Membro: só
+o seu.
 
-**Sem unidades:** quem é do Financeiro ou da Contabilidade e não tem unidade escolhida não vê nota nenhuma nas filas.
-O painel avisa "Sem unidades: escolha as unidades desta pessoa". A pessoa continua vendo as notas que ela mesma enviou
-ou assina, como qualquer remetente, mas fora das filas.
+**Sem unidades:** quem é do Financeiro ou da Contabilidade e não acompanha unidade nenhuma não vê nota nas filas. A
+página Pessoas mostra "sem unidades: não vê nota nenhuma". A pessoa continua vendo as notas que ela mesma enviou ou
+assina, como qualquer remetente, mas fora das filas.
 
 O alerta de nota duplicada continua comparando todas as unidades. Se a outra nota for de unidade que a pessoa não
 cobre, ela vê só a data, quem enviou e a situação, sem o título e sem o link.
 
 ## Nota fiscal só pelo time da unidade
 
-Nota fiscal só sai de um time de unidade. No espaço pessoal, o envio é recusado com:
+Nota fiscal só sai de um time de unidade. Como o espaço pessoal está travado, todo envio já sai de um time. Se o time
+não for de unidade, o envio de nota é recusado com:
 
 > Nota fiscal deve ser enviada pelo time da sua unidade. Troque para o time no topo da tela.
 
 - O diálogo de envio mostra o mesmo aviso quando a pessoa escolhe "Nota fiscal" fora de um time de unidade.
 - Marcar como nota depois do envio também é recusado fora do time da unidade.
-- **Apenas assinar** continua liberado no espaço pessoal.
 - A nova versão enviada pelo Financeiro segue a nota original e não é recusada.
-- Pela API vale o mesmo: o token precisa ser do time da unidade.
+- Pela API vale o mesmo: o token precisa ser do time da unidade. Token do espaço pessoal não cria nem envia mais nada.
 
-Quem ainda não está em nenhuma unidade não consegue enviar nota. Ponha a pessoa numa unidade antes.
-
-### Notas antigas do espaço pessoal
-
-Antes da v.26 não havia unidades: toda nota fiscal saiu pelo espaço pessoal de quem enviou. O Financeiro e a
-Contabilidade só veem notas de times de unidade, então essas notas somem das filas e do histórico deles. Enquanto
-estão no espaço pessoal, aparecem **só para o admin e para quem enviou** (e para quem assina).
-
-Para trazer as notas de volta, use o cartão **Notas antigas do espaço pessoal**, na lista de **Admin → Unidades e
-times**. Use **depois de pôr as pessoas nas unidades**: a nota vai para o time da unidade de quem enviou.
-
-1. Clique em **Levar as notas antigas para a unidade de quem enviou**. Abre a prévia (nada é gravado ainda): "{n}
-   notas de {p} pessoas vão para a unidade de quem enviou. {k} ficam no espaço pessoal porque quem enviou não está em
-   nenhuma unidade." Logo abaixo, a lista de quem fica.
-2. Se alguém ficou, clique em **Cancelar**, ponha essa pessoa numa unidade e volte ao passo 1.
-3. Clique em **Levar {n} notas**. Ao terminar: "{n} notas levadas para as unidades." Se alguma falhar, o aviso diz
-   quantas; clique de novo para tentar só as que faltam.
-
-Como funciona:
-
-- Vão todas as notas fiscais do espaço pessoal: rascunhos, pendentes, concluídas, recusadas, substituídas e as que
-  quem enviou excluiu. Documento comum ("Apenas assinar") não é tocado.
-- O destino é o **primeiro time de unidade** de quem enviou (o mesmo time que abre por padrão no envio). A nota e as
-  versões dela (nova versão do Financeiro ou da Contabilidade) vão sempre juntas para o mesmo time. Se uma versão já
-  está num time de unidade, as outras vão para esse time. Se as versões já estão em times de unidade diferentes, a
-  prévia avisa e a nota fica (o TI resolve à mão).
-- Uma vez só: se outro admin (ou outra aba) já está levando as notas, o botão avisa "A mudança das notas antigas já
-  está em andamento. Espere terminar e atualize a página." e não faz nada.
-- Só o espaço pessoal: uma nota enviada antes da v.26 por uma organização que não é unidade nem pessoal não entra na
-  conta nem é levada. "Nenhuma nota antiga no espaço pessoal." não quer dizer que o Financeiro vê todas as notas.
-- A nota sai da pasta em que estava (a pasta é do espaço pessoal) e fica na lista do time.
-- O histórico do documento ganha a linha "Nota fiscal antiga levada do espaço pessoal para o time … da unidade …",
-  com o admin que levou. Essa linha não entra no PDF assinado.
-- Pode rodar de novo quando quiser: só leva o que ainda está no espaço pessoal.
-- Quem assina não percebe nada: o link de assinatura continua o mesmo. Um link antigo do painel de quem enviou (com o
-  endereço do espaço pessoal) pode deixar de abrir; use a lista do time da unidade.
-- Os próximos e-mails e webhooks da nota seguem as configurações do time da unidade.
+Quem ainda não está em nenhum time de unidade não consegue enviar. Ponha a pessoa num time antes.
 
 ## Inativação pela folha (toda noite)
 
@@ -221,8 +390,8 @@ Toda noite, às **03:00**, o RevSign confere na base do RH quem está desligado 
 - **Base do RH fora do ar** (ou sem `COLABORADORES_DATABASE_URL`): não faz nada naquela noite.
 - **Documentos que a pessoa enviou e ainda esperam assinatura ficam parados**: quem assina vê que o remetente foi
   desativado, e o Financeiro não manda nova versão das notas dela. Para destravar: **Reativar** a conta (liga "Mantido
-  ativo pelo TI"), concluir ou cancelar os documentos, e depois desativar à mão. Isso já acontecia quando o TI
-  desativava alguém à mão; agora pode acontecer toda noite.
+  ativo pelo TI"), concluir ou cancelar os documentos, e depois desativar à mão.
+- Os documentos da pessoa desativada ficam no time da unidade. O Gerente do time e o admin continuam vendo.
 
 ### Trava de segurança
 

@@ -100,6 +100,8 @@ o mesmo PDF for enviado de novo, a sugestão vem do cache, sem nova chamada. Por
 ## 4. O que o remetente vê
 
 1. Ele sobe o PDF e clica em **Enviar documento**. Se for NF, o diálogo mostra o bloco **Nota fiscal · Conta contábil**.
+   Desde a v.27, uma linha em destaque mostra por qual unidade a nota sai ("Enviando pela unidade **Juazeiro** ·
+   Compras"), com **Trocar** para quem está em mais de um time de unidade (`unidades-e-acesso.md`).
 2. Enquanto a IA pensa, aparece "Buscando sugestão…" (até uns 20 segundos). Depois, a sugestão com o motivo e o
    botão **Usar sugestão**. Ele também pode buscar outra conta na lista (por número ou nome). Sem a sugestão (IA fora do
    ar, por exemplo), ele escolhe na lista do mesmo jeito. Se a lista de contas estiver vazia, o bloco diz "Nenhuma
@@ -361,7 +363,8 @@ aprovada)" e "CC: (centro de custo)"). Dá para mover, redimensionar (o tamanho 
 ## 5. Página "Notas fiscais" e planilha
 
 No menu do site, **Notas fiscais**. Cada pessoa vê as NFs já enviadas em que está envolvida: as que enviou e as que
-chegaram para ela assinar. O **administrador**, quem é do **Financeiro** e quem é da **Contabilidade** veem todas.
+chegaram para ela assinar. O **administrador** vê todas. Quem é do **Financeiro** ou da **Contabilidade** vê as das
+unidades que acompanha (v.26/v.27; veja `unidades-e-acesso.md`).
 
 Desde a Fase 6 também aparecem:
 
@@ -542,16 +545,18 @@ Toda nota fiscal passa pelo **Financeiro** antes de ser concluída: alguém do F
 
 ### Quem é do Financeiro
 
-O administrador marca em **Admin → Perfis** (na Fase 6 a tela se chamava Admin → Financeiro; o endereço antigo leva
-para a nova): busque a pessoa pelo nome ou e-mail e ligue **Financeiro** (vale na hora; desligar tira o acesso na
-hora). Não há e-mail para o Financeiro: as notas aguardando aprovação ficam em **Notas fiscais**, no filtro
+O administrador marca em **Admin → Pessoas** (v.27; antes, Admin → Perfis e, na Fase 6, Admin → Financeiro; os
+endereços antigos levam para lá): busque a pessoa pelo nome ou e-mail, abra **Editar**, ligue **Financeiro** e marque
+as unidades em **Notas fiscais que acompanha** (vale ao salvar; desligar tira o acesso na hora). Não há e-mail para o Financeiro: as notas aguardando aprovação ficam em **Notas fiscais**, no filtro
 **Aguardando o Financeiro**, e o menu mostra o contador delas (seção 5). Se não houver ninguém marcado e houver NF
 esperando, a tela do admin mostra um alerta.
 
 ### O que o Financeiro vê
 
-- Em **Notas fiscais**, as NFs **das unidades escolhidas para a pessoa** em Admin → Unidades e times (v.26; veja
-  `unidades-e-acesso.md`), começando pelo filtro **Aguardando o Financeiro**.
+- Em **Notas fiscais**, as NFs **das unidades que a pessoa acompanha**, marcadas em Admin → Pessoas ou pela própria
+  pessoa na tela "Suas unidades" (v.26/v.27; veja `unidades-e-acesso.md`), começando pelo filtro **Aguardando o
+  Financeiro**.
+- Nos documentos comuns dos times, o Financeiro é como qualquer Membro: vê só o que enviou ou recebeu para assinar.
 - Clicando no título, a **página da NF**, só de leitura: o PDF (com o botão **Baixar PDF**, que baixa o arquivo; depois
   de concluída, com `_signed` no nome), o título, o remetente, quem assina e a situação de cada um, as versões (link
   para a anterior e a nova, quando houver) e o cartão **Financeiro**, com:
@@ -567,13 +572,13 @@ esperando, a tela do admin mostra um alerta.
 ### Contabilidade (Fase 7)
 
 Terceiro perfil, ao lado do Financeiro. Todo mundo é **colaborador** (envia e assina); **Financeiro** e
-**Contabilidade** são colaborador mais as funções próprias. O administrador liga **Contabilidade** na mesma tela, **Admin
-→ Perfis**: uma linha por pessoa e um interruptor por perfil. A mesma pessoa pode ter os dois, e cada interruptor vale na
-hora. Se ninguém estiver na Contabilidade **e houver nota esperando a validação**, a tela do admin mostra um aviso com
+**Contabilidade** são colaborador mais as funções próprias. O administrador liga **Contabilidade** no mesmo lugar, **Admin
+→ Pessoas → Editar**, com um interruptor por perfil. A mesma pessoa pode ter os dois, e cada interruptor vale ao
+salvar. Se ninguém estiver na Contabilidade **e houver nota esperando a validação**, a tela do admin mostra um aviso com
 o número delas (o mesmo do contador da Contabilidade no menu).
 
-- A Contabilidade vê **todas** as NFs, como o Financeiro: na lista **Notas fiscais**, na **página da NF**, no PDF e na
-  planilha. Desligada, perde tudo na hora (a página da NF volta a dar "Nota fiscal não encontrada"). Ela não vê o
+- A Contabilidade vê as NFs **das unidades que acompanha**, como o Financeiro: na lista **Notas fiscais**, na **página
+  da NF**, no PDF e na planilha. Desligada, perde tudo na hora (a página da NF volta a dar "Nota fiscal não encontrada"). Ela não vê o
   rascunho comum de outra pessoa, como o Financeiro.
 - Ela **não aprova nem troca a conta**: essas ações (`revalle.finance.approve`, `changeAccount`) são só do Financeiro e
   respondem **403** à Contabilidade. Na página da NF ela vê a conta como quem não é do Financeiro, mais o cartão
@@ -637,7 +642,7 @@ já saiu).
   pessoa não é do perfil; é o que o contador do menu lê.
 
 **Botão View.** Depois que a pessoa assina, o botão **View** das listas deixa de ficar inativo (a nota fiscal pode esperar
-dias o Financeiro). Em **Documentos**, quem tem o documento no próprio time abre a página do documento; quem só recebeu
+dias o Financeiro). Em **Documentos**, quem enviou (ou o Gerente do time) abre a página do documento; quem só recebeu
 abre a página de conclusão. Na **Caixa de entrada**, abre sempre a página de conclusão. Enquanto o documento não
 conclui, essa página tem o botão **Ver documento**, que abre o PDF de cada arquivo em nova aba (com o link do próprio
 destinatário). Numa versão substituída, o PDF não abre e a página mostra o aviso da nova versão. Quem é só copiado (CC)
