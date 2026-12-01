@@ -754,7 +754,10 @@ reúne tudo de cada pessoa.
    recusa com "O espaço pessoal foi desativado. Use o time da sua unidade." A Caixa de entrada, os links de assinatura,
    o Patrimônio e os contratos para colaboradores seguem como antes.
 6. **Integrações pela API.** Um token de API do espaço pessoal não cria nem envia mais nada. Antes do deploy, confira
-   se alguma integração usa token ou webhook do espaço pessoal e recrie no time da unidade.
+   se alguma integração usa token ou webhook do espaço pessoal e recrie no time da unidade. Confira também se há
+   organização que não é pessoal nem unidade (criada antes da v.27). Ela não fica travada e nela o dono não é limitado
+   pelo papel. No SQL: `SELECT id, name FROM "Organisation" o WHERE type = 'ORGANISATION' AND NOT EXISTS (SELECT 1 FROM
+   "RevalleUnit" u WHERE u."organisationId" = o.id);`. Se aparecer alguma, decida antes do deploy o que fazer com ela.
 7. **Logo depois do deploy**, como admin, nesta ordem:
    1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado). Confira quantas
       pessoas entram em unidade, quantos documentos vão e quem fica de fora, com o motivo. Se a prévia avisar "A conta
@@ -771,7 +774,9 @@ reúne tudo de cada pessoa.
       acompanha (**Notas fiscais que acompanha**). Ninguém pode ficar com "sem unidades: não vê nota nenhuma".
    5. Avise as pessoas: no próximo acesso, todas veem a tela **Suas unidades**, já preenchida (com o que o TI fez,
       senão com o RH). Basta conferir e salvar. Depois de salvo, só o TI muda. Quem tem dúvida fala com o TI.
-   6. Detalhes em `unidades-e-acesso.md`, "Primeiros passos depois de atualizar".
+   6. Os documentos do espaço pessoal do **admin do sistema** não vão para unidade nenhuma, nem quando ele confirma
+      "Suas unidades". Ele continua abrindo o espaço pessoal pelo endereço.
+   7. Detalhes em `unidades-e-acesso.md`, "Primeiros passos depois de atualizar".
 8. **Muda o painel.** "Perfis" sai do menu do admin e vira um atalho para **Pessoas**. **Unidades e times** fica só
    para criar unidades e times. O botão "Levar as notas antigas" da v.26 foi substituído pelo **Organizar pelo RH**.
    Só o admin cria organizações.

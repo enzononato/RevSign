@@ -71,6 +71,7 @@ O Documenso cria um espaço pessoal para cada conta. Ele não pode ser apagado. 
   - o time **Contratos para colaboradores** do admin.
 - Os documentos e modelos do espaço pessoal vão para o time da unidade principal da pessoa. Isso acontece no
   **Organizar pelo RH**, quando a pessoa salva "Suas unidades" e quando o TI salva a pessoa em **Pessoas**.
+- Os do **admin do sistema** nunca vão sozinhos, nem depois de ele confirmar "Suas unidades": ficam no espaço pessoal dele.
 
 ### Só o admin cria organizações
 
@@ -91,6 +92,10 @@ O papel vem do papel da pessoa no time.
 | **Admin** do sistema | Tudo |
 
 - Quem administra a unidade inteira (quem criou a unidade) vê todos os times dela.
+- Nas unidades, só o admin do sistema põe gente no time, tira, muda o papel ou mexe nos grupos (em **Pessoas**). Para os
+  outros, Membros e Grupos somem das configurações do time e da organização, e o servidor recusa com:
+
+  > Nas unidades, só o administrador do sistema muda membros, papéis e grupos. Fale com o TI.
 - Quem não está no time não vê documento do time.
 - A regra vale no servidor:
   - lista, contadores, busca e contagem das pastas;
@@ -144,7 +149,8 @@ A tela já vem marcada, nesta ordem:
   O **Salvar** fica bloqueado até a pessoa desmarcar a unidade ou trocar o setor. A tentativa fica registrada para o
   TI (sem CPF) e aparece em **Diferenças com o RH**.
 - **Meu setor não aparece na lista:** a pessoa escolhe só as unidades e fica sem time. Até o TI pôr no time certo, ela
-  só assina (não envia). Ela aparece no filtro **Sem time**.
+  só assina (não envia). Ela aparece no filtro **Sem time**. Os documentos do espaço pessoal dela ficam onde estão, e
+  ela não os vê até o TI pôr num time (salvar em **Pessoas** leva os documentos).
 - Quem é do **Financeiro** ou da **Contabilidade** vê um bloco à parte: **Notas fiscais que você acompanha**. Ali marca
   as unidades das notas que confere. Não precisa ter time nessas unidades.
 - **Salvar só soma.** A pessoa entra como Membro no time do setor de cada unidade marcada. Times, papéis (Gerente) e
