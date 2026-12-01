@@ -839,8 +839,9 @@ que o Financeiro ou a Contabilidade registram "Conferida: nota válida" ou "Conf
 conferência e o filtro "Com atenção na conferência"; na planilha, a coluna `conferencia` no fim.
 
 1. **Backup antes** (seção "Backup antes de atualizar").
-2. **Migração.** `20261201100000_revalle_conferir_nota`, só acrescenta (as tabelas `RevalleInvoiceCheck`,
-   `RevalleInvoiceReceitaCheck` e `RevalleCnpjCache`). Roda sozinha na subida.
+2. **Migração.** `20261201100000_revalle_conferir_nota` e `20261201110000_revalle_conferir_nota_incompleta`, só
+   acrescentam (as tabelas `RevalleInvoiceCheck`, `RevalleInvoiceReceitaCheck` e `RevalleCnpjCache`, e a situação
+   "incompleta"). Rodam sozinhas na subida.
 3. **Variáveis novas no serviço App** (tabela "Serviço App"):
    - `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS`: **preencha com os CNPJs da Revalle** (todas as empresas que recebem nota),
      separados por vírgula, com ou sem pontuação. Sem ela, a conferência "Revalle como destinatária" fica "Configure os
@@ -848,7 +849,8 @@ conferência e o filtro "Com atenção na conferência"; na planilha, a coluna `
    - `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP`: não defina (a consulta do CNPJ do emitente fica ligada). `disabled` desliga.
    - `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL`: **não defina** (só os testes usam).
 4. **Rede.** O servidor passa a chamar `https://brasilapi.com.br` (só o CNPJ da chave da nota, de empresa). Se a VPS
-   bloquear a saída, a conferência fica "Não foi possível consultar agora", sem travar nada.
+   bloquear a saída, a conferência fica "Não foi possível consultar agora" e a nota aparece como **"Conferência:
+   incompleta"**, sem travar nada; a consulta é tentada de novo sozinha depois de 1 hora (até 5 vezes).
 5. **Conferência de primeiro uso.** Abra uma nota fiscal enviada como Financeiro: o bloco mostra "Conferindo a nota…" e,
    em alguns segundos, as cinco conferências. Confira "Destinatária: Revalle (…)" numa nota da Revalle. Clique em
    **Conferir na Receita** (abre o portal e copia a chave), marque "Conferida: nota válida" e confira a marca na lista.

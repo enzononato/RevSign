@@ -817,24 +817,35 @@ Cada nota (cada arquivo de nota do envio) ganha o bloco **"Conferência da nota"
 |---|---|---|---|
 | Chave de acesso | "Chave de acesso válida (NF-e, modelo 55)" (ou CT-e 57, NFC-e 65, CT-e OS 67) | — | "Nota sem chave de acesso no PDF (NFS-e municipal ou imagem): confira na prefeitura" |
 | Número × chave | "Número confere com a chave" | "O número lido (123) não é o da chave (456)" | sem número lido pela IA, ou sem chave |
-| CNPJ do emitente na Receita | "Fornecedor ativo na Receita: {razão social}" | "CNPJ {situação} na Receita" (baixada, suspensa, inapta, nula) ou "CNPJ … não encontrado na Receita" | "Não foi possível consultar agora" (sem resposta em 5 s, erro), consulta desligada, ou sem chave |
+| CNPJ do emitente na Receita | "Fornecedor ativo na Receita: {razão social}" | "CNPJ {situação} na Receita" (baixada, suspensa, inapta, nula) ou "CNPJ … não encontrado na consulta pública da Receita" | "Não foi possível consultar agora" (sem resposta em 5 s, erro), consulta desligada, sem chave, ou "Emitente pessoa física: sem consulta na Receita" |
 | Fornecedor × razão social | o fornecedor lido confere com a razão social ou com o nome fantasia | "O fornecedor lido não parece ser o dono do CNPJ da chave" | sem fornecedor lido ou sem resposta da Receita |
 | Revalle como destinatária | "Destinatária: Revalle ({cnpj})" | "Nenhum CNPJ da Revalle aparece na nota" | "Configure os CNPJs da Revalle" (lista vazia), ou nota sem texto (escaneada) |
 
 - **Chave de acesso**: a que o RevSign já lê do texto do PDF (a primeira chave válida de cada página, Fase 8) ou, na nota
   escaneada, a que a IA leu. O número da nota fica nas posições 26 a 34 da chave (sem os zeros à esquerda).
 - **CNPJ do emitente**: o da chave (posições 7 a 20), sempre de empresa. A consulta é a pública e gratuita da BrasilAPI
-  (`https://brasilapi.com.br/api/cnpj/v1/{cnpj}`), feita pelo servidor, com 5 segundos de limite, guardada por **7 dias**
-  por CNPJ (tabela `RevalleCnpjCache`). Falha não trava nada: a conferência fica "—". Nunca é consultado CPF nem dado de
-  pessoa. O log só registra o resultado e o código HTTP (nunca o CNPJ).
-- **Fornecedor × razão social**: compara sem acento, sem maiúsculas e sem LTDA/ME/EPP/EIRELI/S.A.; bate quando um nome
-  contém o outro ou quando metade das palavras do nome mais curto está no outro. Só a diferença forte vira ⚠.
+  (`https://brasilapi.com.br/api/cnpj/v1/{cnpj}`), feita pelo servidor, com 5 segundos de limite, no máximo 2 consultas
+  ao mesmo tempo, guardada por **7 dias** por CNPJ (o "não encontrado", por 1 dia: a base aberta demora a trazer empresa
+  recém-aberta; tabela `RevalleCnpjCache`). Falha não trava nada: a conferência fica "—" (incompleta) e a consulta é
+  **tentada de novo sozinha** na primeira vez que a nota é vista depois de 1 hora, até 5 vezes (depois, só o "Conferir de
+  novo"). Nunca é consultado CPF nem dado de pessoa: a chave de nota de produtor rural traz "000" + CPF no lugar do CNPJ,
+  e essa não é consultada ("Emitente pessoa física: sem consulta na Receita"); o CPF que a Receita põe no fim da razão
+  social do MEI é tirado antes de gravar e mostrar. O log só registra o resultado e o código HTTP (nunca o CNPJ).
+- **Fornecedor × razão social**: compara sem acento, sem maiúsculas e sem LTDA/ME/EPP/EIRELI/S.A., palavra inteira; bate
+  quando metade das palavras do nome mais curto está no outro. Palavras comuns a muitas empresas (comercial, serviços,
+  transportes, distribuidora, posto, auto, indústria, brasil…) só contam quando o nome não tem outra: "Comercial Silva" ×
+  "Comercial Souza" não bate. Só a diferença forte vira ⚠.
 - **Revalle como destinatária**: procura no texto da nota qualquer CNPJ da lista `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS`
-  (com ou sem pontuação). Não lê a posição do tomador no DANFE: qualquer CNPJ da Revalle no texto conta.
+  (com ou sem pontuação). Não lê a posição do tomador no DANFE: qualquer CNPJ da Revalle no texto conta, menos o do
+  emitente (numa nota que a própria Revalle emitiu, o CNPJ dela no texto não a faz destinatária).
 - **Quando roda**: quando a nota é classificada e quando a leitura da IA termina (num job, `internal.revalle-invoice-check`,
   sem chamada nova ao Gemini). Fica gravada (tabela `RevalleInvoiceCheck`) e é refeita sozinha quando muda o arquivo, o
   que a IA leu ou a lista de CNPJs da Revalle. As notas de antes da v.29 são conferidas na primeira vez que alguém abre a
-  página delas. Enquanto roda, o bloco mostra "Conferindo a nota…" e a página se atualiza sozinha.
+  página delas. Enquanto roda, o bloco mostra "Conferindo a nota…" e a página se atualiza sozinha. Se o job não termina
+  (arquivo ilegível, fila fora do ar), ele é disparado de novo a cada 2 minutos em que a nota é vista, até 6 vezes; depois
+  a conferência fica incompleta, com "Não foi possível fazer a conferência agora. Use "Conferir de novo"".
+- **Resultado da nota**: **atenção** quando alguma conferência deu ⚠; **incompleta** quando nenhuma deu ⚠ mas alguma não
+  pôde ser feita (—); **ok** só quando as cinco deram ✓.
 - **"Conferir de novo"** (Financeiro, Contabilidade ou admin): refaz agora, consultando o CNPJ de novo (sem o cache).
   Limite de 60 por pessoa por hora.
 
@@ -861,17 +872,18 @@ Cada nota (cada arquivo de nota do envio) ganha o bloco **"Conferência da nota"
 
 - Financeiro, Contabilidade (das unidades da nota), admin: tudo, com os botões.
 - Dono (quem enviou): as conferências, a marcação, o histórico e "Conferir na Receita", sem marcar nem refazer.
-- Quem só assina: só a marca resumida ("Conferência: ok", "Conferência: atenção", "Conferida na Receita" ou "Conferida:
-  problema"), sem botões.
+- Quem só assina: só a marca resumida ("Conferência: ok", "Conferência: incompleta", "Conferência: atenção", "Conferida
+  na Receita" ou "Conferida: problema"), sem botões.
 - Marcar ou refazer sem ser do Financeiro, da Contabilidade nem admin: **403**. Nota fora das unidades da pessoa: **404**
   (a mesma regra das outras ações da nota).
 
 ### Na lista e na planilha
 
-- Cada nota ganha uma marca curta: "Conferência: ok", "Conferência: atenção" (âmbar), "Conferida na Receita" (verde) ou
-  "Conferida: problema" (vermelho). A marcação na Receita vence a conferência automática.
+- Cada nota ganha uma marca curta: "Conferência: ok", "Conferência: incompleta" (cinza: alguma conferência não pôde ser
+  feita), "Conferência: atenção" (âmbar), "Conferida na Receita" (verde) ou "Conferida: problema" (vermelho). A marcação
+  na Receita vence a conferência automática.
 - Filtro **Conferência → Com atenção na conferência** (`?conferencia=atencao`): notas marcadas com problema, ou com ⚠ na
-  conferência automática sem a marcação "nota válida". A planilha segue o filtro.
+  conferência automática sem a marcação "nota válida" (a incompleta não entra). A planilha segue o filtro.
 - Planilha: coluna nova `conferencia`, **a última** (as anteriores não mudam de lugar), com o mesmo texto da marca.
 
 ### Configuração
