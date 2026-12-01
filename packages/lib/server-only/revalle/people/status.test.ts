@@ -107,6 +107,15 @@ describe('people status', () => {
     expect(personFlags(facts({ ...inJuazeiroCompras, hr: { organisationId: null, setor: 'Entrega' } })).hrDiff).toBe(
       false,
     );
+    // v.28: setor do RH e time comparados sem o sufixo do código da unidade.
+    expect(
+      personFlags(
+        facts({
+          units: [juazeiro([{ teamId: 2, name: 'Estágio - JZ', role: 'MEMBER' }])],
+          hr: { organisationId: 'org_juazeiro', setor: 'Estágio', hrUnitName: 'RV-JZ' },
+        }),
+      ).hrDiff,
+    ).toBe(false);
     expect(personFlags(facts({ ...inJuazeiroCompras, attemptCount: 1 })).hrDiff).toBe(true);
     // Unidade principal gravada e nenhum time de unidade (o NO_TEAM_IN_PRIMARY do "Organizar pelo RH"): os documentos
     // não têm para onde ir. Com time em outra unidade, eles vão para lá: não é esse caso.

@@ -9,7 +9,7 @@ import { deleteTeam } from '../../team/delete-team';
 import { getColaboradoresRepository, type UnidadeSetor } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { getUnitOrThrow } from './get-unit';
-import { foldName, setoresForUnit, slugifyTeamUrl } from './names';
+import { foldName, hrSetorKey, setoresForUnit, slugifyTeamUrl } from './names';
 
 export const TEAM_NAME_MAX = 60;
 
@@ -118,18 +118,22 @@ const createMissingTeams = async (
   unit: { id: string; name: string; ownerUserId: number; hrUnitName: string },
   pairs: UnidadeSetor[],
 ) => {
-  const keys = await existingTeamKeys(unit.id);
+  // REVALLE (v.28): o time que já existe conta pelo nome sem o sufixo do código da unidade, sem acento nem maiúsculas
+  // ("ESTAGIO", "Estagio" ou "Estagio - JZ" já são o "Estágio"). Times feitos à mão não são renomeados.
+  const teams = await prisma.team.findMany({ where: { organisationId: unit.id }, select: { name: true } });
+  const keys = new Set(teams.map((team) => hrSetorKey(team.name, unit.hrUnitName)));
   const created: string[] = [];
 
   for (const setor of setoresForUnit(pairs, unit.hrUnitName)) {
     const teamName = setor.slice(0, TEAM_NAME_MAX);
+    const key = hrSetorKey(teamName, unit.hrUnitName);
 
-    if (keys.has(foldName(teamName))) {
+    if (keys.has(key)) {
       continue;
     }
 
     await createTeamInUnit(unit, teamName);
-    keys.add(foldName(teamName));
+    keys.add(key);
     created.push(teamName);
   }
 
@@ -137,7 +141,8 @@ const createMissingTeams = async (
 };
 
 /**
- * "Criar times a partir dos setores do RH": um time por setor distinto da unidade, sem repetir os que já existem.
+ * "Criar times a partir dos setores do RH": um time por setor distinto da unidade, com o nome ajustado
+ * (`teamNameFromHrSetor`), sem repetir os que já existem.
  * Base do RH fora do ar: não cria nada e avisa (`hrAvailable: false`).
  */
 export const createTeamsFromHr = async ({ organisationId }: { organisationId: string }) => {

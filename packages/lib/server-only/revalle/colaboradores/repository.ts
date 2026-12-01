@@ -20,9 +20,16 @@ export type ColaboradoresRepository = {
   searchByName(query: string, limit?: number): Promise<Colaborador[]>;
   /** REVALLE (v.26): unidade × setor × situação distintos, para criar os times. Só leitura, sem dado pessoal. */
   findDistinctUnidadeSetores(): Promise<UnidadeSetor[]>;
+  /**
+   * REVALLE (v.28): unidade × situação distintas, com quantas pessoas (CPF distinto) há em cada uma. Para a lista
+   * "Unidade no RH" da página da unidade. Só leitura, sem dado pessoal.
+   */
+  countByUnidadeSituacao(): Promise<UnidadeSituacaoCount[]>;
 };
 
 export type UnidadeSetor = { unidade: string; setor: string; situacao: string | null };
+
+export type UnidadeSituacaoCount = { unidade: string; situacao: string | null; pessoas: number };
 
 const COLUMNS = COLABORADOR_FIELDS.join(', ');
 
@@ -167,6 +174,24 @@ const createRepository = (connectionString: string): ColaboradoresRepository => 
         unidade: String(row.unidade),
         setor: String(row.setor),
         situacao: row.situacao === null || row.situacao === undefined ? null : String(row.situacao),
+      }));
+    },
+
+    countByUnidadeSituacao: async () => {
+      const rows = await queryRows(
+        `SELECT btrim(unidade) AS unidade, btrim(situacao) AS situacao, count(DISTINCT cpf) AS pessoas
+         FROM ${await getSource()} AS c
+         WHERE nullif(btrim(unidade), '') IS NOT NULL
+         GROUP BY 1, 2
+         ORDER BY 1, 2
+         LIMIT 5000`,
+        [],
+      );
+
+      return rows.map((row) => ({
+        unidade: String(row.unidade),
+        situacao: row.situacao === null || row.situacao === undefined ? null : String(row.situacao),
+        pessoas: Number(row.pessoas),
       }));
     },
   };

@@ -228,6 +228,8 @@ const targetTeamOf = (
     primaryOrganisationId,
     setor,
     teams: [...(state.unitTeamsByUser.get(userId) ?? []), ...(extraTeam ? [extraTeam] : [])],
+    // REVALLE (v.28): o setor gravado pode ter o sufixo do código da unidade do RH.
+    hrUnitName: state.units.find((unit) => unit.organisationId === primaryOrganisationId)?.hrUnitName ?? null,
   });
 
 /**

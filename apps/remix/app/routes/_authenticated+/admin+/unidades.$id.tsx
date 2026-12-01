@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { UnitsConfirmDialog } from '~/components/revalle/admin-units/confirm-dialog';
+import { HrUnitDialog } from '~/components/revalle/admin-units/hr-unit-dialog';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
@@ -35,6 +36,8 @@ export default function AdminUnidadePage() {
   const showError = useUnitsErrorToast();
 
   const [isRenameUnitOpen, setIsRenameUnitOpen] = useState(false);
+  // REVALLE (v.28): trocar a "Unidade no RH".
+  const [isHrUnitOpen, setIsHrUnitOpen] = useState(false);
   const [isNewTeamOpen, setIsNewTeamOpen] = useState(false);
   const [teamToRename, setTeamToRename] = useState<Team | null>(null);
   const [teamToDelete, setTeamToDelete] = useState<Team | null>(null);
@@ -46,6 +49,7 @@ export default function AdminUnidadePage() {
   const utils = trpc.useUtils();
 
   const renameUnit = trpc.revalle.units.rename.useMutation();
+  const setHrUnitName = trpc.revalle.units.setHrUnitName.useMutation();
   const createTeamsFromHr = trpc.revalle.units.createTeamsFromHr.useMutation();
   const createTeam = trpc.revalle.units.createTeam.useMutation();
   const renameTeam = trpc.revalle.units.renameTeam.useMutation();
@@ -104,6 +108,20 @@ export default function AdminUnidadePage() {
     }
   };
 
+  const onSetHrUnitName = async (value: string) => {
+    try {
+      await setHrUnitName.mutateAsync({ organisationId: unit.organisationId, hrUnitName: value });
+      toast({
+        title: t`Unidade no RH: ${value}.`,
+        description: t`Agora clique em "Criar times a partir dos setores do RH" para criar os times que faltam.`,
+      });
+      setIsHrUnitOpen(false);
+      await Promise.all([refresh(), utils.revalle.units.hrUnits.invalidate()]);
+    } catch (err) {
+      showError(err);
+    }
+  };
+
   const onCreateTeamsFromHr = async () => {
     try {
       const result = await createTeamsFromHr.mutateAsync({ organisationId: unit.organisationId });
@@ -116,7 +134,7 @@ export default function AdminUnidadePage() {
           variant: 'destructive',
         });
       } else if (setorCount === 0) {
-        toast({ title: t`A base do RH não tem setores para ${unitName}. Confira o nome da unidade no RH.` });
+        toast({ title: t`A base do RH não tem setores para ${unitName}. Confira a Unidade no RH.` });
       } else if (createdCount === 0) {
         toast({ title: t`Todos os setores do RH já têm time (${setorCount}).` });
       } else {
@@ -190,9 +208,15 @@ export default function AdminUnidadePage() {
           <PencilIcon className="h-4 w-4" />
         </Button>
       </div>
-      <p className="mt-1 text-muted-foreground text-sm">
-        <Trans>Nome na base do RH: {hrUnitName}</Trans>
-      </p>
+      {/* REVALLE (v.28): a unidade é ligada ao valor de unidade da base do RH (o código, ex.: "RV-JZ"). */}
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+        <span>
+          <Trans>Unidade no RH: {hrUnitName}</Trans>
+        </span>
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setIsHrUnitOpen(true)}>
+          <Trans>Trocar</Trans>
+        </Button>
+      </div>
 
       {/* Times */}
       <section className="mt-8" aria-labelledby="unit-teams-title">
@@ -302,13 +326,23 @@ export default function AdminUnidadePage() {
         open={isRenameUnitOpen}
         onOpenChange={setIsRenameUnitOpen}
         title={<Trans>Renomear unidade</Trans>}
-        description={<Trans>Muda só o nome que aparece. O nome na base do RH continua o mesmo.</Trans>}
+        description={<Trans>Muda só o nome que aparece. A Unidade no RH continua a mesma.</Trans>}
         label={<Trans>Nome da unidade</Trans>}
         initialValue={unitName}
         maxLength={80}
         submitLabel={<Trans>Salvar</Trans>}
         loading={renameUnit.isPending}
         onSubmit={onRenameUnit}
+      />
+
+      <HrUnitDialog
+        open={isHrUnitOpen}
+        onOpenChange={setIsHrUnitOpen}
+        organisationId={unit.organisationId}
+        unitName={unitName}
+        initialValue={hrUnitName}
+        loading={setHrUnitName.isPending}
+        onSubmit={onSetHrUnitName}
       />
 
       <UnitsNameDialog

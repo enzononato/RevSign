@@ -1,7 +1,7 @@
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
 import { foldTeamName } from '../../../revalle/unit-choice';
-import { foldName, matchesHrUnit } from './names';
+import { foldName, hrSetorKey, matchesHrUnit, teamNameFromHrSetor } from './names';
 
 /**
  * REVALLE (v.27, Task 4): o plano de "Organizar pelo RH", sem banco. Generaliza o plano da v.26 ("Levar as notas
@@ -224,9 +224,16 @@ export const matchUnitForHr = <T extends Pick<UnitForMatch, 'hrUnitName'>>(unida
   return suffix[0] ?? null;
 };
 
-/** O time com o nome do setor (sem acento nem maiúsculas). O time "Contratos para colaboradores" nunca conta. */
-export const findSetorTeam = <T extends UnitTeamForMatch>(setor: string, teams: T[]): T | null => {
-  const key = foldName(setor);
+/**
+ * O time com o nome do setor (sem acento nem maiúsculas). O time "Contratos para colaboradores" nunca conta. v.28: com
+ * a unidade do RH (`hrUnitName`), o sufixo do código sai dos dois lados ("ESTAGIO - JZ" é o time "Estágio").
+ */
+export const findSetorTeam = <T extends UnitTeamForMatch>(
+  setor: string,
+  teams: T[],
+  hrUnitName?: string | null,
+): T | null => {
+  const key = hrSetorKey(setor, hrUnitName);
 
   if (!key) {
     return null;
@@ -235,7 +242,7 @@ export const findSetorTeam = <T extends UnitTeamForMatch>(setor: string, teams: 
   return (
     [...teams]
       .sort((a, b) => a.id - b.id)
-      .find((team) => !isCollaboratorContractTeamUrl(team.url) && foldName(team.name) === key) ?? null
+      .find((team) => !isCollaboratorContractTeamUrl(team.url) && hrSetorKey(team.name, hrUnitName) === key) ?? null
   );
 };
 
@@ -274,8 +281,9 @@ export const decidePlacement = ({
     return { status: 'LEFT', reason: 'HR_UNIT_NOT_FOUND' };
   }
 
-  const setor = record.setor?.replace(/\s+/g, ' ').trim() ?? '';
-  const team = setor ? findSetorTeam(setor, unit.teams) : null;
+  // v.28: o setor do RH vira o nome do time ("ESTAGIO - JZ" → "Estágio"); é esse nome que fica gravado na escolha.
+  const setor = record.setor?.trim() ? teamNameFromHrSetor(record.setor, unit.hrUnitName) : '';
+  const team = setor ? findSetorTeam(setor, unit.teams, unit.hrUnitName) : null;
 
   if (!team) {
     return { status: 'LEFT', reason: 'SETOR_TEAM_NOT_FOUND' };
@@ -339,10 +347,13 @@ export const pickPrimaryUnitTeam = ({
   primaryOrganisationId,
   setor,
   teams,
+  hrUnitName,
 }: {
   primaryOrganisationId: string | null;
   setor: string | null;
   teams: PersonUnitTeam[];
+  /** v.28: a "Unidade no RH" da unidade principal (o setor gravado pode ter o sufixo do código). */
+  hrUnitName?: string | null;
 }): number | null => {
   if (!primaryOrganisationId) {
     return null;
@@ -351,7 +362,12 @@ export const pickPrimaryUnitTeam = ({
   const byId = [...teams].sort((a, b) => a.teamId - b.teamId);
   const inPrimary = byId.filter((team) => team.organisationId === primaryOrganisationId);
   const key = setor ? normalizeTeamName(setor) : null;
-  const team = (key && inPrimary.find((item) => normalizeTeamName(item.name) === key)) || inPrimary[0] || byId[0];
+  const hrKey = setor ? hrSetorKey(setor, hrUnitName) : null;
+  const team =
+    (key && inPrimary.find((item) => normalizeTeamName(item.name) === key)) ||
+    (hrKey && inPrimary.find((item) => hrSetorKey(item.name, hrUnitName) === hrKey)) ||
+    inPrimary[0] ||
+    byId[0];
 
   return team?.teamId ?? null;
 };

@@ -31,7 +31,7 @@ export const ZUnitsListResponseSchema = z.object({
 
 export const ZUnitsCreateRequestSchema = z.object({
   name: ZUnitName,
-  /** Nome da unidade na base do RH (padrão: o próprio nome). É a chave única. */
+  /** "Unidade no RH" (padrão: o próprio nome). É a chave única (v.28: o código, ex.: "RV-JZ"). */
   hrUnitName: ZUnitName.optional(),
   /** Já cria os times dos setores do RH. */
   createTeamsFromHr: z.boolean().default(false),
@@ -51,6 +51,21 @@ export const ZUnitsCreateDefaultsResponseSchema = z.object({
 });
 
 export const ZUnitsRenameRequestSchema = z.object({ organisationId: ZOrganisationId, name: ZUnitName });
+
+/** REVALLE (v.28): "Unidade no RH" (o valor de `unidade` na base do RH, ex.: "RV-JZ"). */
+export const ZUnitsSetHrUnitNameRequestSchema = z.object({ organisationId: ZOrganisationId, hrUnitName: ZUnitName });
+
+export const ZUnitsHrUnitsResponseSchema = z.object({
+  /** false: base do RH não configurada ou fora do ar (a tela mostra um campo de texto livre). */
+  hrAvailable: z.boolean(),
+  options: z.array(
+    z.object({
+      unidade: z.string(),
+      activePeople: z.number(),
+      usedBy: z.object({ organisationId: z.string(), name: z.string() }).nullable(),
+    }),
+  ),
+});
 
 export const ZUnitsGetRequestSchema = z.object({ organisationId: ZOrganisationId });
 
@@ -149,6 +164,7 @@ export const ZUnitsListProfilesResponseSchema = z.object({
 });
 
 export type TUnitsListResponse = z.infer<typeof ZUnitsListResponseSchema>;
+export type TUnitsHrUnitsResponse = z.infer<typeof ZUnitsHrUnitsResponseSchema>;
 export type TUnitsGetResponse = z.infer<typeof ZUnitsGetResponseSchema>;
 export type TUnitsListProfilesResponse = z.infer<typeof ZUnitsListProfilesResponseSchema>;
 export type TUnitsSearchUsersResponse = z.infer<typeof ZUnitsSearchUsersResponseSchema>;

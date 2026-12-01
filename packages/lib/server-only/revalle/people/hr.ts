@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
+import { teamNameFromHrSetor } from '../units/names';
 import {
   findSetorTeam,
   type HrUnitRecord,
@@ -19,7 +20,10 @@ import {
 export type PersonHr = {
   /** Como está no RH. */
   unidade: string | null;
+  /** v.28: o setor do RH já como nome de time (`teamNameFromHrSetor`: sem o sufixo do código, caixa e acentos). */
   setor: string | null;
+  /** v.28: a "Unidade no RH" da unidade do RevSign que casou (null: nenhuma). */
+  hrUnitName: string | null;
   /** A unidade do RevSign que casa com a do RH (null: não existe). */
   organisationId: string | null;
   /** O time com o nome do setor nessa unidade (null: não existe). */
@@ -141,12 +145,14 @@ export const loadPeopleHr = async (
     }
 
     const unit = matchUnitForHr(record.unidade, units);
-    const setor = record.setor?.replace(/\s+/g, ' ').trim() || null;
-    const team = unit && setor ? findSetorTeam(setor, unit.teams) : null;
+    // REVALLE (v.28): o nome do time do setor, com o código da unidade casada (ou, sem ela, o da linha do RH).
+    const setor = record.setor?.trim() ? teamNameFromHrSetor(record.setor, unit?.hrUnitName ?? record.unidade) : null;
+    const team = unit && setor ? findSetorTeam(setor, unit.teams, unit.hrUnitName) : null;
 
     result.byUser.set(userId, {
       unidade: record.unidade.trim(),
       setor,
+      hrUnitName: unit?.hrUnitName ?? null,
       organisationId: unit?.organisationId ?? null,
       teamId: team?.id ?? null,
     });

@@ -1,4 +1,4 @@
-import { foldName } from '../units/names';
+import { foldName, hrSetorKey } from '../units/names';
 
 /**
  * REVALLE (v.27, Task 5): as marcas de cada pessoa na página Pessoas, sem banco. Uma regra só para a lista, os filtros e
@@ -38,7 +38,12 @@ export type PersonFacts = {
   units: PersonUnitFacts[];
   choice: PersonChoiceFacts | null;
   /** A unidade (do RevSign) e o setor do RH, quando a base respondeu e a pessoa tem CPF vinculado com unidade. */
-  hr: { organisationId: string | null; setor: string | null } | null;
+  hr: {
+    organisationId: string | null;
+    setor: string | null;
+    /** v.28: a "Unidade no RH" da unidade casada (o setor e o time se comparam sem o sufixo do código). */
+    hrUnitName?: string | null;
+  } | null;
   /** Tentativas de setor sem time depois do último "Editar" do TI (as anteriores ficam como histórico). */
   attemptCount: number;
   /** A marca "ver só o seu" da v.26 (só leitura). */
@@ -100,10 +105,11 @@ export const differsFromHr = (facts: Pick<PersonFacts, 'units' | 'choice' | 'hr'
     return true;
   }
 
-  const setor = facts.hr.setor ? foldName(facts.hr.setor) : '';
+  const hrUnitName = facts.hr.hrUnitName ?? null;
+  const setor = facts.hr.setor ? hrSetorKey(facts.hr.setor, hrUnitName) : '';
   const primaryTeams = facts.units.find((unit) => unit.organisationId === primary)?.teams ?? [];
 
-  return setor !== '' && !primaryTeams.some((team) => foldName(team.name) === setor);
+  return setor !== '' && !primaryTeams.some((team) => hrSetorKey(team.name, hrUnitName) === setor);
 };
 
 /** As tentativas de setor sem time que ainda contam: as feitas depois do último "Editar" do TI. */

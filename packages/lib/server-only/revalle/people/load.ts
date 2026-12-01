@@ -6,7 +6,7 @@ import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
-import { foldName, REVALLE_DEFAULT_UNITS } from '../units/names';
+import { defaultUnitOrder } from '../units/names';
 import { loadPeopleHr, type PersonHr } from './hr';
 import {
   differsFromHr,
@@ -66,12 +66,6 @@ export const loadPeopleUnits = async (): Promise<PeopleUnit[]> => {
     },
   });
 
-  const order = (hrUnitName: string) => {
-    const index = REVALLE_DEFAULT_UNITS.findIndex((name) => foldName(name) === foldName(hrUnitName));
-
-    return index === -1 ? REVALLE_DEFAULT_UNITS.length : index;
-  };
-
   return rows
     .map((row) => ({
       organisationId: row.organisationId,
@@ -82,7 +76,7 @@ export const loadPeopleUnits = async (): Promise<PeopleUnit[]> => {
         .filter((team) => !isCollaboratorContractTeamUrl(team.url))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     }))
-    .sort((a, b) => order(a.hrUnitName) - order(b.hrUnitName) || a.name.localeCompare(b.name, 'pt-BR'));
+    .sort((a, b) => defaultUnitOrder(a) - defaultUnitOrder(b) || a.name.localeCompare(b.name, 'pt-BR'));
 };
 
 const personSelect = {
@@ -262,7 +256,7 @@ const buildPerson = ({
           adminSavedAt,
         }
       : null,
-    hr: hr ? { organisationId: hr.organisationId, setor: hr.setor } : null,
+    hr: hr ? { organisationId: hr.organisationId, setor: hr.setor, hrUnitName: hr.hrUnitName } : null,
     attemptCount: attemptsView.filter((attempt) => !attempt.resolved).length,
     ownOnly: record.revalleVisibility?.ownOnly ?? false,
     v27At,

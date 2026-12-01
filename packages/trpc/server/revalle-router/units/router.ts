@@ -16,8 +16,10 @@ import {
   createDefaultUnits,
   createUnit,
   findMissingDefaultUnits,
+  listHrUnitOptions,
   listUnits,
   renameUnit,
+  setUnitHrName,
 } from '@documenso/lib/server-only/revalle/units/units';
 import { z } from 'zod';
 
@@ -35,6 +37,7 @@ import {
   ZUnitsDeleteTeamRequestSchema,
   ZUnitsGetRequestSchema,
   ZUnitsGetResponseSchema,
+  ZUnitsHrUnitsResponseSchema,
   ZUnitsListProfilesResponseSchema,
   ZUnitsListResponseSchema,
   ZUnitsRemoveMemberRequestSchema,
@@ -42,6 +45,7 @@ import {
   ZUnitsRenameTeamRequestSchema,
   ZUnitsSearchUsersRequestSchema,
   ZUnitsSearchUsersResponseSchema,
+  ZUnitsSetHrUnitNameRequestSchema,
   ZUnitsSetMemberTeamsRequestSchema,
   ZUnitsSetScopeRequestSchema,
 } from './schema';
@@ -88,6 +92,16 @@ export const unitsRouter = router({
     .output(ZVoid)
     .mutation(async ({ input }) => {
       await renameUnit(input);
+    }),
+
+  // REVALLE (v.28): a lista "Unidade no RH" (só leitura na base do RH, sem dado pessoal) e a troca da unidade.
+  hrUnits: procedure.output(ZUnitsHrUnitsResponseSchema).query(async () => await listHrUnitOptions()),
+
+  setHrUnitName: procedure
+    .input(ZUnitsSetHrUnitNameRequestSchema)
+    .output(ZVoid)
+    .mutation(async ({ input }) => {
+      await setUnitHrName(input);
     }),
 
   get: procedure

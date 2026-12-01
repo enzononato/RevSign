@@ -240,6 +240,48 @@ describe('decidePlacement', () => {
   });
 });
 
+describe('decidePlacement pelo código do RH (v.28)', () => {
+  const coded: UnitForMatch[] = [
+    {
+      organisationId: 'org-jz',
+      hrUnitName: 'RV-JZ',
+      teams: [
+        { id: 31, name: 'Estágio', url: 'juazeiro-estagio' },
+        { id: 32, name: 'ARMAZEM', url: 'juazeiro-armazem' },
+      ],
+    },
+  ];
+
+  it('casa a unidade pelo código e o setor com sufixo vira o nome do time (gravado ajustado)', () => {
+    expect(
+      decidePlacement({
+        hasCpfLink: true,
+        hrAvailable: true,
+        records: [{ unidade: 'RV-JZ', setor: 'ESTAGIO - JZ', situacao: 'ativo' }],
+        units: coded,
+      }),
+    ).toEqual({ status: 'PLACE', organisationId: 'org-jz', teamId: 31, setor: 'Estágio' });
+
+    // Time feito à mão em maiúsculas: casa sem renomear; o setor gravado é o nome ajustado.
+    expect(
+      decidePlacement({
+        hasCpfLink: true,
+        hrAvailable: true,
+        records: [{ unidade: 'RV-JZ', setor: 'ARMAZEM - JZ', situacao: 'ativo' }],
+        units: coded,
+      }),
+    ).toEqual({ status: 'PLACE', organisationId: 'org-jz', teamId: 32, setor: 'Armazém' });
+  });
+
+  it('findSetorTeam tira o sufixo do código dos dois lados', () => {
+    const teams = [{ id: 5, name: 'Cobranca - JZ', url: 'jz-cobranca' }];
+
+    expect(findSetorTeam('COBRANÇA', teams, 'RV-JZ')?.id).toBe(5);
+    expect(findSetorTeam('COBRANCA - RV-JZ', teams, 'RV-JZ')?.id).toBe(5);
+    expect(findSetorTeam('COBRANCA - PE', teams, 'RV-JZ')).toBeNull();
+  });
+});
+
 describe('decidePrimaryUnit', () => {
   const base = { hasCpfLink: true, hrAvailable: true, hrOrganisationId: null };
 
@@ -295,6 +337,24 @@ describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
 
   it('sem time na unidade principal: o primeiro time de unidade da pessoa', () => {
     expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-pet', setor: null, teams })).toBe(10);
+  });
+
+  it('setor gravado com o sufixo do código da unidade principal (v.28)', () => {
+    const coded = [
+      { teamId: 40, organisationId: 'org-jz', name: 'Armazém' },
+      { teamId: 41, organisationId: 'org-jz', name: 'Estágio' },
+    ];
+
+    expect(
+      pickPrimaryUnitTeam({
+        primaryOrganisationId: 'org-jz',
+        setor: 'ESTAGIO - JZ',
+        teams: coded,
+        hrUnitName: 'RV-JZ',
+      }),
+    ).toBe(41);
+    // Sem a unidade do RH, o sufixo não sai: o de menor id.
+    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jz', setor: 'ESTAGIO - JZ', teams: coded })).toBe(40);
   });
 
   it('sem unidade principal, ou sem time de unidade nenhum: fica', () => {

@@ -7,7 +7,7 @@ import { setAccountingMember } from '../accounting/members';
 import { setFinanceMember } from '../finance/members';
 import { setUserUnitScope } from '../units/access';
 import { joinUnitTeams, removeUnitMember, setUnitMemberTeams, type UnitTeamChoice } from '../units/members';
-import { foldName } from '../units/names';
+import { foldName, hrSetorKey } from '../units/names';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
 import { loadPeopleSnapshot, loadPeopleUnits } from './load';
 
@@ -152,8 +152,13 @@ export const savePerson = async ({
 
   // O setor só muda quando o TI escolhe outro time da unidade principal; senão fica o gravado (se a pessoa ainda está
   // num time com esse nome lá) ou, na falta dele, o time de menor id. Sem time nenhum, o gravado fica como está.
+  // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ" é o time "Estágio").
+  const primaryHrUnitName = primary ? (unitById.get(primary)?.hrUnitName ?? null) : null;
   const findSetorTeam = (name: string | null | undefined) =>
-    name ? primaryTeams.find((team) => foldName(team.name) === foldName(name)) : undefined;
+    name
+      ? (primaryTeams.find((team) => foldName(team.name) === foldName(name)) ??
+        primaryTeams.find((team) => hrSetorKey(team.name, primaryHrUnitName) === hrSetorKey(name, primaryHrUnitName)))
+      : undefined;
   const currentSetor = user.revalleUnitChoice?.setor ?? null;
   const setor =
     primaryTeams.length === 0

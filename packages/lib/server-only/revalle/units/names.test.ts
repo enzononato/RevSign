@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchesHrUnit, setoresForUnit, slugifyTeamUrl } from './names';
+import {
+  defaultUnitOrder,
+  hrSetorKey,
+  matchesHrUnit,
+  setoresForUnit,
+  slugifyTeamUrl,
+  summarizeHrUnits,
+  teamNameFromHrSetor,
+} from './names';
 
 describe('matchesHrUnit', () => {
   it('bate pelo nome sem acento nem maiúsculas e pelo fim como palavra inteira', () => {
@@ -10,6 +18,122 @@ describe('matchesHrUnit', () => {
     expect(matchesHrUnit('Juazeiro do Norte', 'Juazeiro')).toBe(false);
     expect(matchesHrUnit('Petrolinas', 'Petrolina')).toBe(false);
     expect(matchesHrUnit('', 'Serrinha')).toBe(false);
+  });
+
+  it('bate pelo código exato do RH (v.28)', () => {
+    expect(matchesHrUnit('RV-JZ', 'RV-JZ')).toBe(true);
+    expect(matchesHrUnit(' rv-jz ', 'RV-JZ')).toBe(true);
+    expect(matchesHrUnit('RV-JZ', 'Juazeiro')).toBe(false);
+    expect(matchesHrUnit('RV-JZ', 'JZ')).toBe(false);
+    expect(matchesHrUnit('RV-JZ2', 'RV-JZ')).toBe(false);
+  });
+});
+
+describe('teamNameFromHrSetor', () => {
+  it('tira o sufixo do código da unidade (inteiro ou a última parte)', () => {
+    expect(teamNameFromHrSetor('ESTAGIO - JZ', 'RV-JZ')).toBe('Estágio');
+    expect(teamNameFromHrSetor('ESTAGIO-JZ', 'RV-JZ')).toBe('Estágio');
+    expect(teamNameFromHrSetor('ESTAGIO \u2013 JZ', 'RV-JZ')).toBe('Estágio');
+    expect(teamNameFromHrSetor('ESTAGIO - RV-JZ', 'RV-JZ')).toBe('Estágio');
+    expect(teamNameFromHrSetor('  ARMAZEM   -  jz ', 'RV-JZ')).toBe('Armazém');
+  });
+
+  it('não corta outro sufixo', () => {
+    expect(teamNameFromHrSetor('ESTAGIO - PE', 'RV-JZ')).toBe('Estágio - Pe');
+    expect(teamNameFromHrSetor('COMERCIAL - EXTERNO', 'RV-JZ')).toBe('Comercial - Externo');
+    expect(teamNameFromHrSetor('ESTAGIO JZ', 'RV-JZ')).toBe('Estágio Jz');
+    expect(teamNameFromHrSetor('PRE-VENDA', 'RV-JZ')).toBe('Pre-Venda');
+    // Sem nada antes do sufixo, o nome fica.
+    expect(teamNameFromHrSetor('- JZ', 'RV-JZ')).toBe('- Jz');
+  });
+
+  it('sem a unidade, só ajusta a caixa e os acentos', () => {
+    expect(teamNameFromHrSetor('ESTAGIO - JZ')).toBe('Estágio - Jz');
+    expect(teamNameFromHrSetor('LOGISTICA', null)).toBe('Logística');
+  });
+
+  it('Title Case pt-BR com palavras pequenas, siglas e "/"', () => {
+    expect(teamNameFromHrSetor('RECURSOS HUMANOS', 'RV-JZ')).toBe('Recursos Humanos');
+    expect(teamNameFromHrSetor('ADM/JOVEM APRENDIZ - JZ', 'RV-JZ')).toBe('ADM/Jovem Aprendiz');
+    expect(teamNameFromHrSetor('SEGURANCA DO TRABALHO', 'RV-JZ')).toBe('Segurança do Trabalho');
+    expect(teamNameFromHrSetor('ANALISE DE CREDITO E COBRANCA', 'RV-JZ')).toBe('Análise de Crédito e Cobrança');
+    expect(teamNameFromHrSetor('TI', 'RV-JZ')).toBe('TI');
+    expect(teamNameFromHrSetor('DP E RH', 'RV-JZ')).toBe('DP e RH');
+    expect(teamNameFromHrSetor('CD - SAC - PCP', 'RV-JZ')).toBe('CD - SAC - PCP');
+    expect(teamNameFromHrSetor('SESMT/CIPA', 'RV-JZ')).toBe('SESMT/CIPA');
+    expect(teamNameFromHrSetor('DE OLHO EM ENTREGA', 'RV-JZ')).toBe('De Olho em Entrega');
+    expect(teamNameFromHrSetor('VENDAS A', 'RV-JZ')).toBe('Vendas A');
+    expect(teamNameFromHrSetor('TURNO 2', 'RV-JZ')).toBe('Turno 2');
+  });
+
+  it('põe acento nas palavras comuns de setor', () => {
+    const cases: [string, string][] = [
+      ['ESTAGIO', 'Estágio'],
+      ['ARMAZEM', 'Armazém'],
+      ['LOGISTICA', 'Logística'],
+      ['ADMINISTRACAO', 'Administração'],
+      ['MANUTENCAO', 'Manutenção'],
+      ['OPERACAO', 'Operação'],
+      ['OPERACOES', 'Operações'],
+      ['DISTRIBUICAO', 'Distribuição'],
+      ['EXPEDICAO', 'Expedição'],
+      ['INFORMACAO', 'Informação'],
+      ['CREDITO', 'Crédito'],
+      ['COBRANCA', 'Cobrança'],
+      ['JURIDICO', 'Jurídico'],
+      ['SEGURANCA', 'Segurança'],
+      ['SERVICOS', 'Serviços'],
+      ['GESTAO', 'Gestão'],
+      ['PRODUCAO', 'Produção'],
+      ['PATRIMONIO', 'Patrimônio'],
+      ['TECNICO', 'Técnico'],
+      ['MECANICA', 'Mecânica'],
+      ['ELETRICA', 'Elétrica'],
+      ['TRANSITO', 'Trânsito'],
+      ['SAUDE', 'Saúde'],
+      ['COMERCIO', 'Comércio'],
+      ['ANALISE', 'Análise'],
+      ['CONTABIL', 'Contábil'],
+      ['FISCAL', 'Fiscal'],
+      ['TRAFEGO', 'Tráfego'],
+      ['VEICULOS', 'Veículos'],
+      ['PREVENCAO', 'Prevenção'],
+      ['CONFERENCIA', 'Conferência'],
+      ['RECEPCAO', 'Recepção'],
+      ['VIGILANCIA', 'Vigilância'],
+      ['DIRETORIA', 'Diretoria'],
+    ];
+
+    for (const [setor, name] of cases) {
+      expect(teamNameFromHrSetor(setor, 'RV-JZ')).toBe(name);
+    }
+
+    expect(teamNameFromHrSetor('MANUTENCAO DE VEICULOS - JZ', 'RV-JZ')).toBe('Manutenção de Veículos');
+    expect(teamNameFromHrSetor('LOGÍSTICA', 'RV-JZ')).toBe('Logística');
+  });
+
+  it('nome que já é de time fica igual (idempotente)', () => {
+    for (const name of ['Estágio', 'Recursos Humanos', 'ADM/Jovem Aprendiz', 'Administrativo', 'Logística', 'TI']) {
+      expect(teamNameFromHrSetor(name, 'RV-JZ')).toBe(name);
+      expect(teamNameFromHrSetor(teamNameFromHrSetor(name, 'RV-JZ'), 'RV-JZ')).toBe(name);
+    }
+  });
+});
+
+describe('hrSetorKey', () => {
+  it('compara setor e time sem o sufixo do código, sem acento nem maiúsculas', () => {
+    expect(hrSetorKey('ESTAGIO - JZ', 'RV-JZ')).toBe('estagio');
+    expect(hrSetorKey('Estágio', 'RV-JZ')).toBe('estagio');
+    expect(hrSetorKey('ESTAGIO', 'RV-JZ')).toBe(hrSetorKey('Estagio - RV-JZ', 'RV-JZ'));
+    expect(hrSetorKey('ESTAGIO - PE', 'RV-JZ')).toBe('estagio - pe');
+  });
+});
+
+describe('defaultUnitOrder', () => {
+  it('ordena pelas 7 pela chave do RH ou pelo nome', () => {
+    expect(defaultUnitOrder({ name: 'Juazeiro', hrUnitName: 'RV-JZ' })).toBe(0);
+    expect(defaultUnitOrder({ name: 'Unidade X', hrUnitName: 'Serrinha' })).toBe(6);
+    expect(defaultUnitOrder({ name: 'Outra', hrUnitName: 'RV-XX' })).toBe(7);
   });
 });
 
@@ -37,6 +161,20 @@ describe('setoresForUnit', () => {
 
     expect(setoresForUnit(pairs, 'Bonfim')).toEqual(['Comercial', 'Entrega', 'Vendas']);
   });
+
+  it('pelo código do RH, com o nome do time ajustado e sem repetir (v.28)', () => {
+    const pairs = [
+      { unidade: 'RV-JZ', setor: 'ESTAGIO - JZ', situacao: 'ativo' },
+      { unidade: 'RV-JZ', setor: 'Estagio', situacao: 'ativo' },
+      { unidade: 'RV-JZ', setor: 'ARMAZEM - JZ', situacao: 'ativo' },
+      { unidade: 'RV-JZ', setor: 'ADM/JOVEM APRENDIZ - JZ', situacao: null },
+      { unidade: 'RV-JZ', setor: 'COMERCIAL - JZ', situacao: 'desligado' },
+      { unidade: 'RV-PE', setor: 'VENDAS - PE', situacao: 'ativo' },
+    ];
+
+    expect(setoresForUnit(pairs, 'RV-JZ')).toEqual(['ADM/Jovem Aprendiz', 'Armazém', 'Estágio']);
+    expect(setoresForUnit(pairs, 'Juazeiro')).toEqual([]);
+  });
 });
 
 describe('slugifyTeamUrl', () => {
@@ -44,5 +182,23 @@ describe('slugifyTeamUrl', () => {
     expect(slugifyTeamUrl('Juazeiro Logística')).toBe('juazeiro-logistica');
     expect(slugifyTeamUrl('Ribeira do Pombal Recursos Humanos')).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(slugifyTeamUrl('Ribeira do Pombal Recursos Humanos').length).toBeLessThanOrEqual(24);
+  });
+});
+
+describe('summarizeHrUnits', () => {
+  it('soma só as pessoas ativas por unidade (afastado e sem situação contam), sem repetir a unidade', () => {
+    expect(
+      summarizeHrUnits([
+        { unidade: 'RV-JZ', situacao: 'ativo', pessoas: 300 },
+        { unidade: 'RV-JZ', situacao: 'afastado', pessoas: 4 },
+        { unidade: 'RV-JZ', situacao: 'desligado', pessoas: 50 },
+        { unidade: 'rv-jz ', situacao: null, pessoas: 60 },
+        { unidade: 'RV-BF', situacao: 'Demitido', pessoas: 2 },
+        { unidade: '  ', situacao: 'ativo', pessoas: 9 },
+      ]),
+    ).toEqual([
+      { unidade: 'RV-BF', activePeople: 0 },
+      { unidade: 'RV-JZ', activePeople: 364 },
+    ]);
   });
 });

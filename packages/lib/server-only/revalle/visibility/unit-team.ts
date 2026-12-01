@@ -15,6 +15,7 @@ import { foldTeamName } from '../../../revalle/unit-choice';
 import { mapDocumentIdToSecondaryId, mapTemplateIdToSecondaryId } from '../../../utils/envelope';
 import { buildTeamWhereQuery } from '../../../utils/teams';
 import { mustConfirmUnitChoice } from '../unit-choice/gate';
+import { hrSetorKey } from '../units/names';
 
 /** Texto exato da recusa (e do aviso do diálogo de envio). */
 export const INVOICE_UNIT_TEAM_REQUIRED_MESSAGE =
@@ -118,12 +119,24 @@ export const getPrimaryUnitTeam = async (
           organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
         },
         orderBy: { id: 'asc' },
-        select: { id: true, url: true, name: true },
+        select: {
+          id: true,
+          url: true,
+          name: true,
+          organisation: { select: { revalleUnit: { select: { hrUnitName: true } } } },
+        },
       })
     ).filter((team) => !isCollaboratorContractTeamUrl(team.url));
 
+    // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ" é o time "Estágio").
+    // A mesma regra de `pickPrimaryUnitTeam`: primeiro o nome igual, depois sem o sufixo do código.
+    const hrUnitName = teams[0]?.organisation.revalleUnit?.hrUnitName ?? null;
     const setor = choice.setor ? foldTeamName(choice.setor) : null;
-    const team = (setor && teams.find((item) => foldTeamName(item.name) === setor)) || teams[0];
+    const hrSetor = choice.setor ? hrSetorKey(choice.setor, hrUnitName) : null;
+    const team =
+      (setor && teams.find((item) => foldTeamName(item.name) === setor)) ||
+      (hrSetor && teams.find((item) => hrSetorKey(item.name, hrUnitName) === hrSetor)) ||
+      teams[0];
 
     if (team) {
       return { id: team.id, url: team.url };

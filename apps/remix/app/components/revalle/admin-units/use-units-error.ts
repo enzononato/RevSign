@@ -8,10 +8,12 @@ export const useUnitsErrorToast = () => {
   const { toast } = useToast();
 
   return (error: unknown, fallback?: string) => {
-    const { code } = AppError.parseError(error);
+    const { code, userMessage } = AppError.parseError(error);
 
     const messages: Record<string, string> = {
-      REVALLE_UNIT_EXISTS: t`Já existe uma unidade com esse nome na base do RH.`,
+      REVALLE_UNIT_EXISTS: t`Já existe uma unidade com essa Unidade no RH.`,
+      // REVALLE (v.28): a mensagem do servidor diz qual unidade já usa.
+      REVALLE_HR_UNIT_IN_USE: userMessage ?? t`Outra unidade já usa essa Unidade no RH. Escolha outra.`,
       REVALLE_TEAM_EXISTS: t`Já existe um time com esse nome nesta unidade.`,
       REVALLE_TEAM_HAS_DOCUMENTS: t`Este time tem documentos e não pode ser removido.`,
       REVALLE_UNIT_OWNER: t`Quem criou a unidade não pode sair dela.`,

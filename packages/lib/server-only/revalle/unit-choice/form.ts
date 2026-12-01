@@ -10,7 +10,7 @@ import { distinctSetores, matchSetor, type UnitChoiceUnit, unitHasSetorTeam } fr
 import { buildTeamWhereQuery } from '../../../utils/teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
-import { foldName, REVALLE_DEFAULT_UNITS } from '../units/names';
+import { defaultUnitOrder, teamNameFromHrSetor } from '../units/names';
 import { matchUnitForHr, pickHrRecord } from '../units/organize-by-hr-plan';
 
 /**
@@ -79,12 +79,6 @@ export type UnitChoiceContext = {
   coverageOrganisationIds: string[];
 };
 
-const unitOrder = (hrUnitName: string) => {
-  const index = REVALLE_DEFAULT_UNITS.findIndex((name) => foldName(name) === foldName(hrUnitName));
-
-  return index === -1 ? REVALLE_DEFAULT_UNITS.length : index;
-};
-
 /** Unidades (com times), a escolha atual, os times e as unidades da pessoa, os perfis e o que ela já acompanha. */
 export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceContext> => {
   const user = await prisma.user.findUniqueOrThrow({
@@ -145,7 +139,7 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
         isMember: myOrgIds.has(unit.organisationId),
       };
     })
-    .sort((a, b) => unitOrder(a.hrUnitName) - unitOrder(b.hrUnitName) || a.name.localeCompare(b.name, 'pt-BR'));
+    .sort((a, b) => defaultUnitOrder(a) - defaultUnitOrder(b) || a.name.localeCompare(b.name, 'pt-BR'));
 
   const unitIds = new Set(contextUnits.map((unit) => unit.organisationId));
 
@@ -285,8 +279,12 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
     }
 
     const primaryUnit = units.find((unit) => unit.organisationId === primary);
+    // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ"): vale o nome do time.
     const setor =
       matchSetor(choice?.setor, setores) ??
+      (choice?.setor && primaryUnit
+        ? matchSetor(teamNameFromHrSetor(choice.setor, primaryUnit.hrUnitName), setores)
+        : null) ??
       (primaryUnit?.currentTeams[0] ? matchSetor(primaryUnit.currentTeams[0].name, setores) : null);
 
     return toForm({
@@ -310,7 +308,8 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
       prefillFrom: 'HR',
       hrAvailable: true,
       primaryOrganisationId: hrUnit.organisationId,
-      setor: matchSetor(hr.setor, setores),
+      // REVALLE (v.28): o setor do RH vira o nome do time (sem o sufixo do código, caixa e acentos ajustados).
+      setor: hr.setor ? matchSetor(teamNameFromHrSetor(hr.setor, hrUnit.hrUnitName), setores) : null,
       noTeam: false,
       organisationIds: [hrUnit.organisationId],
     });

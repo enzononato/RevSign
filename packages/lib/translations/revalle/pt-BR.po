@@ -6291,8 +6291,8 @@ msgstr "Criar as 7 unidades"
 msgid "Times: {teamCount} · Pessoas: {memberCount}"
 msgstr "Times: {teamCount} · Pessoas: {memberCount}"
 
-msgid "Use o mesmo nome da unidade na base do RH, para os times virem dos setores dela."
-msgstr "Use o mesmo nome da unidade na base do RH, para os times virem dos setores dela."
+msgid "Escolha a Unidade no RH, para os times virem dos setores dela."
+msgstr "Escolha a Unidade no RH, para os times virem dos setores dela."
 
 msgid "Nome da unidade"
 msgstr "Nome da unidade"
@@ -6327,8 +6327,8 @@ msgstr "Unidade não encontrada"
 msgid "Ela pode ter sido apagada. Volte para a lista de unidades."
 msgstr "Ela pode ter sido apagada. Volte para a lista de unidades."
 
-msgid "Nome na base do RH: {hrUnitName}"
-msgstr "Nome na base do RH: {hrUnitName}"
+msgid "Unidade no RH: {hrUnitName}"
+msgstr "Unidade no RH: {hrUnitName}"
 
 msgid "Times"
 msgstr "Times"
@@ -6357,8 +6357,8 @@ msgstr "Pessoas"
 msgid "Renomear unidade"
 msgstr "Renomear unidade"
 
-msgid "Muda só o nome que aparece. O nome na base do RH continua o mesmo."
-msgstr "Muda só o nome que aparece. O nome na base do RH continua o mesmo."
+msgid "Muda só o nome que aparece. A Unidade no RH continua a mesma."
+msgstr "Muda só o nome que aparece. A Unidade no RH continua a mesma."
 
 msgid "Novo time em {unitName}"
 msgstr "Novo time em {unitName}"
@@ -6387,8 +6387,8 @@ msgstr "Unidade renomeada para {name}."
 msgid "A base do RH não respondeu. Nada foi criado; tente de novo mais tarde."
 msgstr "A base do RH não respondeu. Nada foi criado; tente de novo mais tarde."
 
-msgid "A base do RH não tem setores para {unitName}. Confira o nome da unidade no RH."
-msgstr "A base do RH não tem setores para {unitName}. Confira o nome da unidade no RH."
+msgid "A base do RH não tem setores para {unitName}. Confira a Unidade no RH."
+msgstr "A base do RH não tem setores para {unitName}. Confira a Unidade no RH."
 
 msgid "Todos os setores do RH já têm time ({setorCount})."
 msgstr "Todos os setores do RH já têm time ({setorCount})."
@@ -6423,8 +6423,8 @@ msgstr "{personName} agora vê só o que enviou ou recebeu para assinar."
 msgid "{personName} volta a ver os documentos dos times dela."
 msgstr "{personName} volta a ver os documentos dos times dela."
 
-msgid "Já existe uma unidade com esse nome na base do RH."
-msgstr "Já existe uma unidade com esse nome na base do RH."
+msgid "Já existe uma unidade com essa Unidade no RH."
+msgstr "Já existe uma unidade com essa Unidade no RH."
 
 msgid "Já existe um time com esse nome nesta unidade."
 msgstr "Já existe um time com esse nome nesta unidade."
@@ -6933,3 +6933,43 @@ msgstr "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
 
 msgid "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."
 msgstr "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."
+
+# v.28 — unidade ligada ao código do RH
+msgid "Unidade no RH"
+msgstr "Unidade no RH"
+
+msgid "Buscar unidade no RH"
+msgstr "Buscar unidade no RH"
+
+msgid "A base do RH não respondeu. Digite a Unidade no RH exatamente como está na base (ex.: RV-JZ)."
+msgstr "A base do RH não respondeu. Digite a Unidade no RH exatamente como está na base (ex.: RV-JZ)."
+
+msgid "1 pessoa"
+msgstr "1 pessoa"
+
+msgid "{count} pessoas"
+msgstr "{count} pessoas"
+
+msgid "Usada por {usedByName}"
+msgstr "Usada por {usedByName}"
+
+msgid "Nenhuma unidade encontrada na base do RH."
+msgstr "Nenhuma unidade encontrada na base do RH."
+
+msgid "Unidade no RH de {unitName}"
+msgstr "Unidade no RH de {unitName}"
+
+msgid "É o valor da unidade na base do RH. Os times e o preenchimento de \"Suas unidades\" vêm das pessoas dessa unidade. Os times que já existem não mudam de nome."
+msgstr "É o valor da unidade na base do RH. Os times e o preenchimento de \"Suas unidades\" vêm das pessoas dessa unidade. Os times que já existem não mudam de nome."
+
+msgid "Unidade no RH: {value}."
+msgstr "Unidade no RH: {value}."
+
+msgid "Agora clique em \"Criar times a partir dos setores do RH\" para criar os times que faltam."
+msgstr "Agora clique em \"Criar times a partir dos setores do RH\" para criar os times que faltam."
+
+msgid "Sem escolha, vale o nome da unidade."
+msgstr "Sem escolha, vale o nome da unidade."
+
+msgid "Outra unidade já usa essa Unidade no RH. Escolha outra."
+msgstr "Outra unidade já usa essa Unidade no RH. Escolha outra."

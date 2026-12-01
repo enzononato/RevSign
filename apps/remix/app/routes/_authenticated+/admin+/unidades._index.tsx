@@ -9,6 +9,7 @@ import { ArrowRightIcon, Building2Icon, ChevronRightIcon, PlusIcon, SparklesIcon
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { HrUnitPicker } from '~/components/revalle/admin-units/hr-unit-picker';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
@@ -25,11 +26,14 @@ export default function AdminUnidadesPage() {
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [withHrTeams, setWithHrTeams] = useState(true);
+  // REVALLE (v.28): a "Unidade no RH" da nova unidade (vazia: o próprio nome).
+  const [newHrUnitName, setNewHrUnitName] = useState('');
 
   const { data, isPending, isError, refetch } = trpc.revalle.units.list.useQuery();
   const { mutateAsync: createDefaults, isPending: isCreatingDefaults } =
     trpc.revalle.units.createDefaults.useMutation();
   const { mutateAsync: createUnit, isPending: isCreating } = trpc.revalle.units.create.useMutation();
+  const hrUnits = trpc.revalle.units.hrUnits.useQuery(undefined, { enabled: isCreateOpen, retry: false });
 
   const units = data?.units ?? [];
   const missing = data?.missingDefaultUnits ?? [];
@@ -58,7 +62,12 @@ export default function AdminUnidadesPage() {
 
   const onCreate = async (name: string) => {
     try {
-      const result = await createUnit({ name, createTeamsFromHr: withHrTeams });
+      const hrUnitName = newHrUnitName.trim();
+      const result = await createUnit({
+        name,
+        hrUnitName: hrUnitName || undefined,
+        createTeamsFromHr: withHrTeams,
+      });
       const teamsCount = result.teamsCreated;
 
       toast({
@@ -99,7 +108,12 @@ export default function AdminUnidadesPage() {
               <Trans>Criar as que faltam ({missingCount})</Trans>
             </Button>
           )}
-          <Button onClick={() => setIsCreateOpen(true)}>
+          <Button
+            onClick={() => {
+              setNewHrUnitName('');
+              setIsCreateOpen(true);
+            }}
+          >
             <PlusIcon className="mr-2 h-4 w-4" />
             <Trans>Nova unidade</Trans>
           </Button>
@@ -203,13 +217,29 @@ export default function AdminUnidadesPage() {
         open={isCreateOpen}
         onOpenChange={setIsCreateOpen}
         title={<Trans>Nova unidade</Trans>}
-        description={<Trans>Use o mesmo nome da unidade na base do RH, para os times virem dos setores dela.</Trans>}
+        description={<Trans>Escolha a Unidade no RH, para os times virem dos setores dela.</Trans>}
         label={<Trans>Nome da unidade</Trans>}
         maxLength={80}
         submitLabel={<Trans>Criar unidade</Trans>}
         loading={isCreating}
         onSubmit={onCreate}
       >
+        <div className="mt-4 flex flex-col gap-2">
+          <p className="font-medium text-sm">
+            <Trans>Unidade no RH</Trans>
+          </p>
+          <HrUnitPicker
+            data={hrUnits.data}
+            isError={hrUnits.isError}
+            value={newHrUnitName}
+            onChange={setNewHrUnitName}
+            disabled={isCreating}
+          />
+          <p className="text-muted-foreground text-xs">
+            <Trans>Sem escolha, vale o nome da unidade.</Trans>
+          </p>
+        </div>
+
         <div className="mt-4 flex items-center gap-2">
           <Checkbox
             id="unit-create-hr-teams"

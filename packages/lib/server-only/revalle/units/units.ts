@@ -5,8 +5,10 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { INTERNAL_CLAIM_ID } from '../../../types/subscription';
 import { createOrganisation } from '../../organisation/create-organisation';
 import { getSubscriptionClaim } from '../../subscription/get-subscription-claim';
+import { getColaboradoresRepository, type UnidadeSituacaoCount } from '../colaboradores/repository';
+import { revalleErrorCode } from '../error-code';
 import { getUnitOrThrow } from './get-unit';
-import { foldName, REVALLE_DEFAULT_UNITS } from './names';
+import { defaultUnitOrder, foldName, REVALLE_DEFAULT_UNITS, summarizeHrUnits } from './names';
 import { createTeamsFromHrForUnits, loadHrUnidadeSetores } from './teams';
 
 export const UNIT_NAME_MAX = 80;
@@ -32,12 +34,6 @@ export const listUnits = async (): Promise<UnitListRow[]> => {
     },
   });
 
-  const order = (hrUnitName: string) => {
-    const index = REVALLE_DEFAULT_UNITS.findIndex((name) => foldName(name) === foldName(hrUnitName));
-
-    return index === -1 ? REVALLE_DEFAULT_UNITS.length : index;
-  };
-
   return units
     .map((unit) => ({
       organisationId: unit.organisation.id,
@@ -47,22 +43,42 @@ export const listUnits = async (): Promise<UnitListRow[]> => {
       memberCount: unit.organisation._count.members,
       createdAt: unit.createdAt,
     }))
-    .sort((a, b) => order(a.hrUnitName) - order(b.hrUnitName) || a.name.localeCompare(b.name, 'pt-BR'));
+    .sort((a, b) => defaultUnitOrder(a) - defaultUnitOrder(b) || a.name.localeCompare(b.name, 'pt-BR'));
 };
 
-/** Quais das 7 unidades ainda não existem (pela chave do RH, sem acento nem maiúsculas). */
+/**
+ * Uma das 7 unidades já existe? Pela chave do RH ou (v.28) pelo nome da unidade: depois que o TI liga a unidade ao
+ * código do RH ("Juazeiro" → "RV-JZ"), "Criar as que faltam" não pode criar outra "Juazeiro".
+ */
+const findDefaultUnit = async (name: string) => {
+  const units = await prisma.revalleUnit.findMany({
+    select: { organisationId: true, hrUnitName: true, organisation: { select: { name: true } } },
+  });
+  const key = foldName(name);
+
+  return (
+    units.find((unit) => foldName(unit.hrUnitName) === key) ??
+    units.find((unit) => foldName(unit.organisation.name) === key) ??
+    null
+  );
+};
+
+/** Quais das 7 unidades ainda não existem (pela chave do RH ou pelo nome, sem acento nem maiúsculas). */
 export const findMissingDefaultUnits = async (): Promise<string[]> => {
-  const existing = await prisma.revalleUnit.findMany({ select: { hrUnitName: true } });
-  const keys = new Set(existing.map((unit) => foldName(unit.hrUnitName)));
+  const existing = await prisma.revalleUnit.findMany({
+    select: { hrUnitName: true, organisation: { select: { name: true } } },
+  });
+  const keys = new Set(existing.flatMap((unit) => [foldName(unit.hrUnitName), foldName(unit.organisation.name)]));
 
   return REVALLE_DEFAULT_UNITS.filter((name) => !keys.has(foldName(name)));
 };
 
-const findUnitByHrName = async (hrUnitName: string) =>
-  await prisma.revalleUnit.findFirst({
-    where: { hrUnitName: { equals: hrUnitName.trim(), mode: Prisma.QueryMode.insensitive } },
-    select: { organisationId: true },
-  });
+// REVALLE (v.28): a chave do RH é única sem acento nem maiúsculas (a mesma regra de `setUnitHrName`).
+const findUnitByHrName = async (hrUnitName: string) => {
+  const units = await prisma.revalleUnit.findMany({ select: { organisationId: true, hrUnitName: true } });
+
+  return units.find((unit) => foldName(unit.hrUnitName) === foldName(hrUnitName)) ?? null;
+};
 
 /**
  * Cria a organização pelo helper do upstream (grupos de papéis, configurações e claim iguais aos de qualquer
@@ -134,7 +150,7 @@ export const createDefaultUnits = async ({ actorId }: { actorId: number }) => {
   const organisationIds: string[] = [];
 
   for (const name of REVALLE_DEFAULT_UNITS) {
-    const found = await findUnitByHrName(name);
+    const found = await findDefaultUnit(name);
 
     if (found) {
       existing.push(name);
@@ -149,7 +165,7 @@ export const createDefaultUnits = async ({ actorId }: { actorId: number }) => {
       organisationIds.push(organisationId);
     } catch (error) {
       if (error instanceof AppError && error.code === 'REVALLE_UNIT_EXISTS') {
-        const raced = await findUnitByHrName(name);
+        const raced = await findDefaultUnit(name);
 
         existing.push(name);
 
@@ -181,4 +197,104 @@ export const renameUnit = async ({ organisationId, name }: { organisationId: str
   }
 
   await prisma.organisation.update({ where: { id: organisationId }, data: { name: displayName } });
+};
+
+export const HR_UNIT_IN_USE_CODE = 'REVALLE_HR_UNIT_IN_USE';
+
+export type HrUnitOption = {
+  /** Como está na base do RH (ex.: "RV-JZ"). */
+  unidade: string;
+  /** Pessoas ativas (afastado conta). */
+  activePeople: number;
+  /** A unidade do RevSign que já usa este valor (null: livre). */
+  usedBy: { organisationId: string; name: string } | null;
+};
+
+/**
+ * REVALLE (v.28): a lista "Unidade no RH": as unidades distintas da base do RH (só leitura) com a contagem de pessoas
+ * ativas, e qual unidade do RevSign já usa cada uma. Base não configurada ou fora do ar: `hrAvailable: false` (a tela
+ * mostra um campo de texto livre). Sem dado pessoal; no log, só o código do erro.
+ */
+export const listHrUnitOptions = async (): Promise<{ hrAvailable: boolean; options: HrUnitOption[] }> => {
+  let rows: UnidadeSituacaoCount[];
+
+  try {
+    const repository = getColaboradoresRepository();
+
+    if (!repository) {
+      return { hrAvailable: false, options: [] };
+    }
+
+    rows = await repository.countByUnidadeSituacao();
+  } catch (error) {
+    console.error(`[revalle] Unidades: base do RH indisponível (${revalleErrorCode(error)}).`);
+
+    return { hrAvailable: false, options: [] };
+  }
+
+  const units = await prisma.revalleUnit.findMany({
+    select: { organisationId: true, hrUnitName: true, organisation: { select: { name: true } } },
+  });
+
+  const options = summarizeHrUnits(rows).map((summary) => {
+    const used = units.find((unit) => foldName(unit.hrUnitName) === foldName(summary.unidade));
+
+    return {
+      ...summary,
+      usedBy: used ? { organisationId: used.organisationId, name: used.organisation.name } : null,
+    };
+  });
+
+  return { hrAvailable: true, options };
+};
+
+const hrUnitInUse = (unitName: string) =>
+  new AppError(HR_UNIT_IN_USE_CODE, {
+    message: `A unidade ${unitName} já usa essa Unidade no RH.`,
+    userMessage: `A unidade ${unitName} já usa essa Unidade no RH.`,
+    statusCode: 409,
+  });
+
+/**
+ * REVALLE (v.28): troca a "Unidade no RH" (`RevalleUnit.hrUnitName`) da unidade. Única (sem acento nem maiúsculas):
+ * se outra unidade já usa, recusa (409 `REVALLE_HR_UNIT_IN_USE`). Os times que já existem ficam como estão; os do RH
+ * vêm pelo "Criar times a partir dos setores do RH".
+ */
+export const setUnitHrName = async ({ organisationId, hrUnitName }: { organisationId: string; hrUnitName: string }) => {
+  const unit = await getUnitOrThrow(organisationId);
+  const hrKey = hrUnitName.replace(/\s+/g, ' ').trim();
+
+  if (!hrKey) {
+    throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Unidade no RH vazia.' });
+  }
+
+  const others = await prisma.revalleUnit.findMany({
+    where: { organisationId: { not: organisationId } },
+    select: { hrUnitName: true, organisation: { select: { name: true } } },
+  });
+  const taken = others.find((other) => foldName(other.hrUnitName) === foldName(hrKey));
+
+  if (taken) {
+    throw hrUnitInUse(taken.organisation.name);
+  }
+
+  if (hrKey === unit.hrUnitName) {
+    return;
+  }
+
+  try {
+    await prisma.revalleUnit.update({ where: { organisationId }, data: { hrUnitName: hrKey } });
+  } catch (error) {
+    // Outro pedido gravou o mesmo valor no meio.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const raced = await prisma.revalleUnit.findFirst({
+        where: { hrUnitName: hrKey },
+        select: { organisation: { select: { name: true } } },
+      });
+
+      throw hrUnitInUse(raced?.organisation.name ?? '');
+    }
+
+    throw error;
+  }
 };
