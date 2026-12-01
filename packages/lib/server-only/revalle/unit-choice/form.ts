@@ -10,7 +10,7 @@ import { distinctSetores, matchSetor, type UnitChoiceUnit, unitHasSetorTeam } fr
 import { buildTeamWhereQuery } from '../../../utils/teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
-import { defaultUnitOrder, teamNameFromHrSetor } from '../units/names';
+import { defaultUnitOrder, resolveHrSetorTeamName } from '../units/names';
 import { matchUnitForHr, pickHrRecord } from '../units/organize-by-hr-plan';
 
 /**
@@ -279,11 +279,12 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
     }
 
     const primaryUnit = units.find((unit) => unit.organisationId === primary);
-    // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ"): vale o nome do time.
+    // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ"): vale o time da
+    // unidade principal pela mesma regra do servidor (`resolveHrSetorTeamName`).
     const setor =
       matchSetor(choice?.setor, setores) ??
-      (choice?.setor && primaryUnit
-        ? matchSetor(teamNameFromHrSetor(choice.setor, primaryUnit.hrUnitName), setores)
+      (primaryUnit
+        ? matchSetor(resolveHrSetorTeamName(choice?.setor, primaryUnit.teamNames, primaryUnit.hrUnitName), setores)
         : null) ??
       (primaryUnit?.currentTeams[0] ? matchSetor(primaryUnit.currentTeams[0].name, setores) : null);
 
@@ -308,8 +309,9 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
       prefillFrom: 'HR',
       hrAvailable: true,
       primaryOrganisationId: hrUnit.organisationId,
-      // REVALLE (v.28): o setor do RH vira o nome do time (sem o sufixo do código, caixa e acentos ajustados).
-      setor: hr.setor ? matchSetor(teamNameFromHrSetor(hr.setor, hrUnit.hrUnitName), setores) : null,
+      // REVALLE (v.28): o time da unidade do RH para o setor do RH (sem o sufixo do código dos dois lados; a mesma regra
+      // de "Organizar pelo RH" e Pessoas).
+      setor: matchSetor(resolveHrSetorTeamName(hr.setor, hrUnit.teamNames, hrUnit.hrUnitName), setores),
       noTeam: false,
       organisationIds: [hrUnit.organisationId],
     });

@@ -8,7 +8,7 @@ import { getSubscriptionClaim } from '../../subscription/get-subscription-claim'
 import { getColaboradoresRepository, type UnidadeSituacaoCount } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { getUnitOrThrow } from './get-unit';
-import { defaultUnitOrder, foldName, REVALLE_DEFAULT_UNITS, summarizeHrUnits } from './names';
+import { defaultUnitOrder, foldName, missingDefaultUnitNames, REVALLE_DEFAULT_UNITS, summarizeHrUnits } from './names';
 import { createTeamsFromHrForUnits, loadHrUnidadeSetores } from './teams';
 
 export const UNIT_NAME_MAX = 80;
@@ -68,14 +68,28 @@ export const findMissingDefaultUnits = async (): Promise<string[]> => {
   const existing = await prisma.revalleUnit.findMany({
     select: { hrUnitName: true, organisation: { select: { name: true } } },
   });
-  const keys = new Set(existing.flatMap((unit) => [foldName(unit.hrUnitName), foldName(unit.organisation.name)]));
-
-  return REVALLE_DEFAULT_UNITS.filter((name) => !keys.has(foldName(name)));
+  return missingDefaultUnitNames(
+    existing.map((unit) => ({ name: unit.organisation.name, hrUnitName: unit.hrUnitName })),
+  );
 };
 
-// REVALLE (v.28): a chave do RH é única sem acento nem maiúsculas (a mesma regra de `setUnitHrName`).
-const findUnitByHrName = async (hrUnitName: string) => {
-  const units = await prisma.revalleUnit.findMany({ select: { organisationId: true, hrUnitName: true } });
+type Tx = Prisma.TransactionClient;
+
+// REVALLE (v.28): a chave do RH é única sem acento nem maiúsculas (o índice do banco só pega a grafia exata). Toda
+// gravação da chave pega esta trava antes de conferir, para dois pedidos ao mesmo tempo não gravarem "RV-JZ" e "rv-jz".
+const lockHrUnitNames = async (tx: Tx) => {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('revalle-unit-hr-name'))`;
+};
+
+/** A unidade que já usa a chave do RH (sem acento nem maiúsculas), fora `exceptOrganisationId`. */
+const findUnitByHrName = async (
+  hrUnitName: string,
+  { tx = prisma, exceptOrganisationId }: { tx?: Tx; exceptOrganisationId?: string } = {},
+) => {
+  const units = await tx.revalleUnit.findMany({
+    where: exceptOrganisationId ? { organisationId: { not: exceptOrganisationId } } : undefined,
+    select: { organisationId: true, hrUnitName: true, organisation: { select: { name: true } } },
+  });
 
   return units.find((unit) => foldName(unit.hrUnitName) === foldName(hrUnitName)) ?? null;
 };
@@ -115,7 +129,15 @@ export const createUnit = async ({
   });
 
   try {
-    await prisma.revalleUnit.create({ data: { organisationId: organisation.id, hrUnitName: hrKey } });
+    await prisma.$transaction(async (tx) => {
+      await lockHrUnitNames(tx);
+
+      if (await findUnitByHrName(hrKey, { tx })) {
+        throw new AppError('REVALLE_UNIT_EXISTS', { message: 'Unidade já existe.', statusCode: 409 });
+      }
+
+      await tx.revalleUnit.create({ data: { organisationId: organisation.id, hrUnitName: hrKey } });
+    });
   } catch (error) {
     // Outro pedido marcou a mesma chave do RH no meio: desfaz a organização recém-criada (ainda vazia), com as linhas de
     // configuração, claim e portal que `createOrganisation` criou junto.
@@ -268,29 +290,34 @@ export const setUnitHrName = async ({ organisationId, hrUnitName }: { organisati
     throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Unidade no RH vazia.' });
   }
 
-  const others = await prisma.revalleUnit.findMany({
-    where: { organisationId: { not: organisationId } },
-    select: { hrUnitName: true, organisation: { select: { name: true } } },
-  });
-  const taken = others.find((other) => foldName(other.hrUnitName) === foldName(hrKey));
-
-  if (taken) {
-    throw hrUnitInUse(taken.organisation.name);
-  }
-
   if (hrKey === unit.hrUnitName) {
+    // Mesmo valor: nada a gravar (mas recusa se outra unidade usar a mesma chave com outra grafia).
+    const taken = await findUnitByHrName(hrKey, { exceptOrganisationId: organisationId });
+
+    if (taken) {
+      throw hrUnitInUse(taken.organisation.name);
+    }
+
     return;
   }
 
   try {
-    await prisma.revalleUnit.update({ where: { organisationId }, data: { hrUnitName: hrKey } });
+    // Conferir e gravar dentro da mesma trava (ver `lockHrUnitNames`).
+    await prisma.$transaction(async (tx) => {
+      await lockHrUnitNames(tx);
+
+      const taken = await findUnitByHrName(hrKey, { tx, exceptOrganisationId: organisationId });
+
+      if (taken) {
+        throw hrUnitInUse(taken.organisation.name);
+      }
+
+      await tx.revalleUnit.update({ where: { organisationId }, data: { hrUnitName: hrKey } });
+    });
   } catch (error) {
-    // Outro pedido gravou o mesmo valor no meio.
+    // O índice do banco (grafia exata) pegou outro pedido no meio.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const raced = await prisma.revalleUnit.findFirst({
-        where: { hrUnitName: hrKey },
-        select: { organisation: { select: { name: true } } },
-      });
+      const raced = await findUnitByHrName(hrKey, { exceptOrganisationId: organisationId });
 
       throw hrUnitInUse(raced?.organisation.name ?? '');
     }

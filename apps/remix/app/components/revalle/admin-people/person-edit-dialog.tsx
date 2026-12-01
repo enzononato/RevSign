@@ -1,3 +1,4 @@
+import { resolveHrSetorTeamName } from '@documenso/lib/revalle/hr-setor';
 import { trpc } from '@documenso/trpc/react';
 import type { TPeopleGetResponse, TPeopleSaveRequest } from '@documenso/trpc/server/revalle-router/people/people.types';
 import { cn } from '@documenso/ui/lib/utils';
@@ -125,9 +126,15 @@ export const PersonEditDialog = ({
   const sameName = (a: string | null | undefined, b: string) =>
     !!a && a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
   // O mesmo que o servidor grava: o escolhido aqui; senão o gravado, se ainda marcado; senão o time de menor id.
+  // REVALLE (v.28): o gravado é achado pela regra do servidor (`resolveHrSetorTeamName`: sem o sufixo do código).
+  const savedSetorTeamName = resolveHrSetorTeamName(
+    person?.setor,
+    primaryCheckedTeams.map((team) => team.name),
+    primaryUnit?.hrUnitName,
+  );
   const setorTeam =
     primaryCheckedTeams.find((team) => sameName(setorChoice, team.name)) ??
-    primaryCheckedTeams.find((team) => sameName(person?.setor, team.name)) ??
+    primaryCheckedTeams.find((team) => team.name === savedSetorTeamName) ??
     primaryCheckedTeams[0];
   const needsPrimaryTeam = checkedTeamCount > 0 && primaryCheckedTeams.length === 0;
   const removedUnits = (person?.units ?? []).filter((unit) => !membership.has(unit.organisationId));

@@ -90,6 +90,7 @@ export const getPerson = async ({ userId }: { userId: number }) => {
     units: snapshot.units.map((unit) => ({
       organisationId: unit.organisationId,
       name: unit.name,
+      hrUnitName: unit.hrUnitName,
       teams: unit.teams.map((team) => ({ id: team.id, name: team.name })),
     })),
     hrAvailable: snapshot.hrAvailable,

@@ -225,14 +225,13 @@ export default function AdminUnidadesPage() {
         onSubmit={onCreate}
       >
         <div className="mt-4 flex flex-col gap-2">
-          <p className="font-medium text-sm">
-            <Trans>Unidade no RH</Trans>
-          </p>
           <HrUnitPicker
             data={hrUnits.data}
             isError={hrUnits.isError}
+            label={<Trans>Unidade no RH</Trans>}
             value={newHrUnitName}
             onChange={setNewHrUnitName}
+            onClear={() => setNewHrUnitName('')}
             disabled={isCreating}
           />
           <p className="text-muted-foreground text-xs">

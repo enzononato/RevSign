@@ -104,6 +104,8 @@ export const ZPeopleGetResponseSchema = z.object({
     z.object({
       organisationId: z.string(),
       name: z.string(),
+      /** REVALLE (v.28): a "Unidade no RH" (o diálogo acha o time do setor gravado com a regra do servidor). */
+      hrUnitName: z.string(),
       teams: z.array(z.object({ id: z.number(), name: z.string() })),
     }),
   ),

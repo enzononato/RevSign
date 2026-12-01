@@ -4,6 +4,8 @@ import {
   defaultUnitOrder,
   hrSetorKey,
   matchesHrUnit,
+  missingDefaultUnitNames,
+  resolveHrSetorTeamName,
   setoresForUnit,
   slugifyTeamUrl,
   summarizeHrUnits,
@@ -36,19 +38,23 @@ describe('teamNameFromHrSetor', () => {
     expect(teamNameFromHrSetor('ESTAGIO \u2013 JZ', 'RV-JZ')).toBe('Estágio');
     expect(teamNameFromHrSetor('ESTAGIO - RV-JZ', 'RV-JZ')).toBe('Estágio');
     expect(teamNameFromHrSetor('  ARMAZEM   -  jz ', 'RV-JZ')).toBe('Armazém');
+    // Código escrito com espaços em volta do hífen.
+    expect(teamNameFromHrSetor('ADM - RV - JZ', 'RV-JZ')).toBe('ADM');
+    expect(teamNameFromHrSetor('ADM - RV-JZ', 'RV - JZ')).toBe('ADM');
   });
 
   it('não corta outro sufixo', () => {
-    expect(teamNameFromHrSetor('ESTAGIO - PE', 'RV-JZ')).toBe('Estágio - Pe');
+    expect(teamNameFromHrSetor('ESTAGIO - PE', 'RV-JZ')).toBe('Estágio - PE');
     expect(teamNameFromHrSetor('COMERCIAL - EXTERNO', 'RV-JZ')).toBe('Comercial - Externo');
-    expect(teamNameFromHrSetor('ESTAGIO JZ', 'RV-JZ')).toBe('Estágio Jz');
-    expect(teamNameFromHrSetor('PRE-VENDA', 'RV-JZ')).toBe('Pre-Venda');
+    expect(teamNameFromHrSetor('ESTAGIO JZ', 'RV-JZ')).toBe('Estágio JZ');
+    expect(teamNameFromHrSetor('PRE-VENDA', 'RV-JZ')).toBe('PRE-Venda');
+    expect(teamNameFromHrSetor('Pre-Venda', 'RV-JZ')).toBe('Pre-Venda');
     // Sem nada antes do sufixo, o nome fica.
-    expect(teamNameFromHrSetor('- JZ', 'RV-JZ')).toBe('- Jz');
+    expect(teamNameFromHrSetor('- JZ', 'RV-JZ')).toBe('- JZ');
   });
 
   it('sem a unidade, só ajusta a caixa e os acentos', () => {
-    expect(teamNameFromHrSetor('ESTAGIO - JZ')).toBe('Estágio - Jz');
+    expect(teamNameFromHrSetor('ESTAGIO - JZ')).toBe('Estágio - JZ');
     expect(teamNameFromHrSetor('LOGISTICA', null)).toBe('Logística');
   });
 
@@ -56,14 +62,23 @@ describe('teamNameFromHrSetor', () => {
     expect(teamNameFromHrSetor('RECURSOS HUMANOS', 'RV-JZ')).toBe('Recursos Humanos');
     expect(teamNameFromHrSetor('ADM/JOVEM APRENDIZ - JZ', 'RV-JZ')).toBe('ADM/Jovem Aprendiz');
     expect(teamNameFromHrSetor('SEGURANCA DO TRABALHO', 'RV-JZ')).toBe('Segurança do Trabalho');
-    expect(teamNameFromHrSetor('ANALISE DE CREDITO E COBRANCA', 'RV-JZ')).toBe('Análise de Crédito e Cobrança');
+    expect(teamNameFromHrSetor('ANALISE DE CREDITO E COBRANCA', 'RV-JZ')).toBe('Análise de Crédito E Cobrança');
     expect(teamNameFromHrSetor('TI', 'RV-JZ')).toBe('TI');
-    expect(teamNameFromHrSetor('DP E RH', 'RV-JZ')).toBe('DP e RH');
+    expect(teamNameFromHrSetor('DP E RH', 'RV-JZ')).toBe('DP E RH');
     expect(teamNameFromHrSetor('CD - SAC - PCP', 'RV-JZ')).toBe('CD - SAC - PCP');
     expect(teamNameFromHrSetor('SESMT/CIPA', 'RV-JZ')).toBe('SESMT/CIPA');
     expect(teamNameFromHrSetor('DE OLHO EM ENTREGA', 'RV-JZ')).toBe('De Olho em Entrega');
     expect(teamNameFromHrSetor('VENDAS A', 'RV-JZ')).toBe('Vendas A');
     expect(teamNameFromHrSetor('TURNO 2', 'RV-JZ')).toBe('Turno 2');
+    // Letra solta no meio fica maiúscula (designação de equipe); palavra de ligação com 2 letras ou mais, minúscula.
+    expect(teamNameFromHrSetor('EQUIPE A - TURNO 1', 'RV-JZ')).toBe('Equipe A - Turno 1');
+    expect(teamNameFromHrSetor('ATENDIMENTO AO CLIENTE', 'RV-JZ')).toBe('Atendimento ao Cliente');
+    expect(teamNameFromHrSetor('VENDAS NO VAREJO', 'RV-JZ')).toBe('Vendas no Varejo');
+    // Palavra toda em maiúsculas com até 3 letras fica (sigla ou numeral).
+    expect(teamNameFromHrSetor('PDV - JZ', 'RV-JZ')).toBe('PDV');
+    expect(teamNameFromHrSetor('TRADE MKT', 'RV-JZ')).toBe('Trade MKT');
+    expect(teamNameFromHrSetor('MOTORISTA II', 'RV-JZ')).toBe('Motorista II');
+    expect(teamNameFromHrSetor('Motorista Ii', 'RV-JZ')).toBe('Motorista Ii');
   });
 
   it('põe acento nas palavras comuns de setor', () => {
@@ -200,5 +215,31 @@ describe('summarizeHrUnits', () => {
       { unidade: 'RV-BF', activePeople: 0 },
       { unidade: 'RV-JZ', activePeople: 364 },
     ]);
+  });
+});
+
+describe('resolveHrSetorTeamName', () => {
+  it('acha o time pelo nome igual e, senão, sem o sufixo do código dos dois lados', () => {
+    const teams = ['ESTAGIO - JZ', 'Armazém', 'Comercial'];
+
+    expect(resolveHrSetorTeamName('Estágio', teams, 'RV-JZ')).toBe('ESTAGIO - JZ');
+    expect(resolveHrSetorTeamName('ARMAZEM - JZ', teams, 'RV-JZ')).toBe('Armazém');
+    expect(resolveHrSetorTeamName('comercial', teams, 'RV-JZ')).toBe('Comercial');
+    expect(resolveHrSetorTeamName('Logística', teams, 'RV-JZ')).toBeNull();
+    expect(resolveHrSetorTeamName(null, teams, 'RV-JZ')).toBeNull();
+    // O nome igual vence.
+    expect(resolveHrSetorTeamName('Estagio - JZ', ['Estágio', 'Estagio - JZ'], 'RV-JZ')).toBe('Estagio - JZ');
+  });
+});
+
+describe('missingDefaultUnitNames', () => {
+  it('reconhece a unidade pela chave do RH ou pelo nome (depois de trocar para o código)', () => {
+    expect(
+      missingDefaultUnitNames([
+        { name: 'Juazeiro', hrUnitName: 'RV-JZ' },
+        { name: 'Unidade Bonfim', hrUnitName: 'Bonfim' },
+        { name: 'Petrolina', hrUnitName: 'Petrolina' },
+      ]),
+    ).toEqual(['Ribeira do Pombal', 'Paulo Afonso', 'Alagoinhas', 'Serrinha']);
   });
 });

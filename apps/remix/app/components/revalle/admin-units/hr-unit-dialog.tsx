@@ -74,6 +74,7 @@ export const HrUnitDialog = ({
             <HrUnitPicker
               data={hrUnits.data}
               isError={hrUnits.isError}
+              label={<Trans>Unidade no RH</Trans>}
               value={value}
               onChange={setValue}
               organisationId={organisationId}

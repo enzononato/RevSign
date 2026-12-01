@@ -6953,8 +6953,8 @@ msgstr "{count} pessoas"
 msgid "Usada por {usedByName}"
 msgstr "Usada por {usedByName}"
 
-msgid "Nenhuma unidade encontrada na base do RH."
-msgstr "Nenhuma unidade encontrada na base do RH."
+msgid "Nenhuma unidade encontrada para essa busca."
+msgstr "Nenhuma unidade encontrada para essa busca."
 
 msgid "Unidade no RH de {unitName}"
 msgstr "Unidade no RH de {unitName}"
@@ -6973,3 +6973,21 @@ msgstr "Sem escolha, vale o nome da unidade."
 
 msgid "Outra unidade já usa essa Unidade no RH. Escolha outra."
 msgstr "Outra unidade já usa essa Unidade no RH. Escolha outra."
+
+msgid "Limpar"
+msgstr "Limpar"
+
+msgid "A base do RH não tem nenhuma unidade. Digite a Unidade no RH exatamente como está na base (ex.: RV-JZ)."
+msgstr "A base do RH não tem nenhuma unidade. Digite a Unidade no RH exatamente como está na base (ex.: RV-JZ)."
+
+msgid "Nenhuma escolhida."
+msgstr "Nenhuma escolhida."
+
+msgid "Escolhida: <0>{current}</0>"
+msgstr "Escolhida: <0>{current}</0>"
+
+msgid "{current} não está na base do RH: escolha a unidade certa na lista."
+msgstr "{current} não está na base do RH: escolha a unidade certa na lista."
+
+msgid "Digite para encontrar as outras unidades."
+msgstr "Digite para encontrar as outras unidades."
