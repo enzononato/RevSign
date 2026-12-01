@@ -137,6 +137,7 @@ export default function AuthoringLayout() {
     teams: [team],
     subscription: null,
     currentOrganisationRole: OrganisationMemberRole.MEMBER,
+    revalleIsUnit: false, // REVALLE:
   };
 
   return (

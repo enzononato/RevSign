@@ -5,12 +5,13 @@ import { getSettingsNavGroups } from './settings-nav';
 
 // REVALLE (Fase 7, Task 9): o menu de configurações só mostra o que o RevSign usa. Confere por caminho (o que a pessoa
 // abre), não por chave, para pegar a página escondida mesmo que alguém renomeie a chave.
-const buildNav = (isAdmin: boolean) =>
+const buildNav = (isAdmin: boolean, revalleIsUnit = false) =>
   getSettingsNavGroups({
     organisation: {
       url: 'acme',
       currentOrganisationRole: OrganisationMemberRole.ADMIN,
       organisationClaim: { flags: {} },
+      revalleIsUnit,
     },
     team: { url: 'setor', currentTeamRole: TeamMemberRole.ADMIN },
     hasManageableBillingOrgs: false,
@@ -50,6 +51,22 @@ describe('getSettingsNavGroups (limpeza da tela)', () => {
       expect(sectionsOf(team)).not.toContain(section);
       expect(sectionsOf(organisation)).not.toContain(section);
     }
+  });
+
+  it('v.27: numa unidade, Membros e Grupos só para o admin do sistema', () => {
+    const locked = buildNav(false, true);
+
+    for (const section of ['members', 'groups']) {
+      expect(sectionsOf(locked.team)).not.toContain(section);
+      expect(sectionsOf(locked.organisation)).not.toContain(section);
+    }
+
+    expect(sectionsOf(locked.team)).toEqual(expect.arrayContaining(['general', 'reminders']));
+
+    const admin = buildNav(true, true);
+
+    expect(sectionsOf(admin.team)).toEqual(expect.arrayContaining(['members', 'groups']));
+    expect(sectionsOf(admin.organisation)).toEqual(expect.arrayContaining(['members', 'groups']));
   });
 
   it('sem sub-menu "Preferências": cada item que sobrou é um link direto', () => {

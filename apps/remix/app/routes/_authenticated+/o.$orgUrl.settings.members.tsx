@@ -8,11 +8,13 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 
 import { OrganisationMemberInviteDialog } from '~/components/dialogs/organisation-member-invite-dialog';
 import { SettingsHeader } from '~/components/general/settings-header';
+import { UnitMembershipLockedNotice, useUnitMembershipLocked } from '~/components/revalle/unit-membership-locked'; // REVALLE:
 import { OrganisationMemberInvitesTable } from '~/components/tables/organisation-member-invites-table';
 import { OrganisationMembersDataTable } from '~/components/tables/organisation-members-table';
 
 export default function TeamsSettingsMembersPage() {
   const { _ } = useLingui();
+  const membershipLocked = useUnitMembershipLocked(); // REVALLE:
 
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
@@ -23,6 +25,20 @@ export default function TeamsSettingsMembersPage() {
   );
 
   const currentTab = searchParams?.get('tab') === 'invites' ? 'invites' : 'members';
+
+  // REVALLE (v.27): numa unidade, só o admin do sistema mexe nos membros (em Pessoas).
+  if (membershipLocked) {
+    return (
+      <div>
+        <SettingsHeader
+          hideDivider
+          title={_(msg`Organisation Members`)}
+          subtitle={_(msg`Manage the members or invite new members.`)}
+        />
+        <UnitMembershipLockedNotice />
+      </div>
+    );
+  }
 
   return (
     <div>

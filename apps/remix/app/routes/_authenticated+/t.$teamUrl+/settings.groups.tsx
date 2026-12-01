@@ -8,6 +8,7 @@ import { debounce, parseAsString, useQueryState } from 'nuqs';
 import { TeamGroupCreateDialog } from '~/components/dialogs/team-group-create-dialog';
 import { SettingsHeader } from '~/components/general/settings-header';
 import { TeamInheritMemberAlert } from '~/components/general/teams/team-inherit-member-alert';
+import { UnitMembershipLockedNotice, useUnitMembershipLocked } from '~/components/revalle/unit-membership-locked'; // REVALLE:
 import { TeamGroupsTable } from '~/components/tables/team-groups-table';
 import { useCurrentTeam } from '~/providers/team';
 
@@ -15,6 +16,7 @@ export default function TeamsSettingsGroupsPage() {
   const { t } = useLingui();
 
   const team = useCurrentTeam();
+  const membershipLocked = useUnitMembershipLocked(); // REVALLE:
 
   const [searchQuery, setSearchQuery] = useQueryState(
     'query',
@@ -29,6 +31,16 @@ export default function TeamsSettingsGroupsPage() {
   });
 
   const memberAccessTeamGroup = everyoneGroupQuery.data?.data[0] || null;
+
+  // REVALLE (v.27): numa unidade, só o admin do sistema mexe nos grupos (em Pessoas).
+  if (membershipLocked) {
+    return (
+      <div>
+        <SettingsHeader hideDivider title={t`Team Groups`} subtitle={t`Manage the groups assigned to this team.`} />
+        <UnitMembershipLockedNotice />
+      </div>
+    );
+  }
 
   return (
     <div>

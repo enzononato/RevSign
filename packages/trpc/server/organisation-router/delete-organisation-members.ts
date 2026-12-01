@@ -5,6 +5,7 @@ import {
 
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { jobs } from '@documenso/lib/jobs/client';
+import { assertUnitMembershipByAdmin } from '@documenso/lib/server-only/revalle/units/membership-lock'; // REVALLE:
 import {
   buildOrganisationWhereQuery,
   getHighestOrganisationRoleInGroup,
@@ -51,6 +52,9 @@ export const deleteOrganisationMembers = async ({
   organisationId,
   organisationMemberIds,
 }: DeleteOrganisationMembersProps) => {
+  // REVALLE (v.27): numa unidade, só o admin do sistema tira gente (em Admin → Pessoas).
+  await assertUnitMembershipByAdmin({ userId, target: { organisationId } });
+
   const organisation = await prisma.organisation.findFirst({
     where: buildOrganisationWhereQuery({
       organisationId,

@@ -126,6 +126,7 @@ export const UnifiedSettingsLayout = ({ activeScope, preferredTeamUrl = null }: 
           url: organisation.url,
           currentOrganisationRole: organisation.currentOrganisationRole,
           organisationClaim: organisation.organisationClaim,
+          revalleIsUnit: organisation.revalleIsUnit, // REVALLE:
         }
       : null,
     team: teamForSidebar ? { url: teamForSidebar.url, currentTeamRole: teamForSidebar.currentTeamRole } : null,

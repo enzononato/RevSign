@@ -36,12 +36,14 @@ import {
   OrganisationMembersMultiSelectCombobox,
 } from '~/components/general/organisation-members-multiselect-combobox';
 import { SettingsHeader } from '~/components/general/settings-header';
+import { UnitMembershipLockedNotice, useUnitMembershipLocked } from '~/components/revalle/unit-membership-locked'; // REVALLE:
 import type { Route } from './+types/o.$orgUrl.settings.groups.$id';
 
 export default function OrganisationGroupSettingsPage({ params }: Route.ComponentProps) {
   const { t } = useLingui();
 
   const organisation = useCurrentOrganisation();
+  const membershipLocked = useUnitMembershipLocked(); // REVALLE:
 
   const groupId = params.id;
 
@@ -89,6 +91,20 @@ export default function OrganisationGroupSettingsPage({ params }: Route.Componen
         }
         secondaryButton={null}
       />
+    );
+  }
+
+  // REVALLE (v.27): numa unidade, só o admin do sistema mexe nos grupos (em Pessoas).
+  if (membershipLocked) {
+    return (
+      <div>
+        <SettingsHeader
+          hideDivider
+          title={t`Organisation Group Settings`}
+          subtitle={t`Manage your organisation group settings.`}
+        />
+        <UnitMembershipLockedNotice />
+      </div>
     );
   }
 

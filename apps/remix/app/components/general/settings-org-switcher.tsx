@@ -79,6 +79,7 @@ export const SettingsOrgSwitcher = ({ currentOrgUrl }: SettingsOrgSwitcherProps)
         url: destinationOrg.url,
         currentOrganisationRole: destinationOrg.currentOrganisationRole,
         organisationClaim: destinationOrg.organisationClaim,
+        revalleIsUnit: destinationOrg.revalleIsUnit, // REVALLE:
       },
       team: manageableTeam ? { url: manageableTeam.url, currentTeamRole: manageableTeam.currentTeamRole } : null,
       hasManageableBillingOrgs,

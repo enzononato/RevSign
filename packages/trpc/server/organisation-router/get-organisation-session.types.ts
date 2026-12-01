@@ -24,6 +24,8 @@ export const ZGetOrganisationSessionResponseSchema = ZOrganisationSchema.extend(
   ),
   subscription: SubscriptionSchema.nullable(),
   currentOrganisationRole: z.nativeEnum(OrganisationMemberRole),
+  /** REVALLE (v.27): organização de unidade (`RevalleUnit`); membros, papéis e grupos só o admin do sistema muda. */
+  revalleIsUnit: z.boolean(),
 }).array();
 
 export type TGetOrganisationSessionResponse = z.infer<typeof ZGetOrganisationSessionResponseSchema>;

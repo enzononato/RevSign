@@ -48,6 +48,8 @@ export type GetSettingsNavGroupsArgs = {
     url: string;
     currentOrganisationRole: OrganisationMemberRole;
     organisationClaim: { flags: { emailDomains?: boolean; authenticationPortal?: boolean } };
+    /** REVALLE (v.27): organização de unidade; Membros e Grupos (da organização e dos times dela) só para o admin. */
+    revalleIsUnit?: boolean;
   } | null;
   team: {
     url: string;
@@ -82,6 +84,10 @@ export const getSettingsNavGroups = ({
 
   const canManageTeam = team !== null && canExecuteTeamAction('MANAGE_TEAM', team.currentTeamRole);
 
+  // REVALLE (v.27): numa unidade, o papel no time decide o que a pessoa vê; membros, papéis e grupos só o admin do
+  // sistema muda (em Admin → Pessoas). O time é sempre da organização passada aqui.
+  const canManageMembership = isAdmin || !organisation?.revalleIsUnit;
+
   const orgGroup: SettingsNavGroup | null = canManageOrg
     ? {
         scope: 'organisation',
@@ -115,18 +121,22 @@ export const getSettingsNavGroups = ({
             label: msg`Teams`,
             icon: FaUsers,
           },
-          {
-            key: 'members',
-            path: `/o/${organisation.url}/settings/members`,
-            label: msg`Members`,
-            icon: Users2Icon,
-          },
-          {
-            key: 'groups',
-            path: `/o/${organisation.url}/settings/groups`,
-            label: msg`Groups`,
-            icon: GroupIcon,
-          },
+          ...(canManageMembership // REVALLE:
+            ? [
+                {
+                  key: 'members',
+                  path: `/o/${organisation.url}/settings/members`,
+                  label: msg`Members`,
+                  icon: Users2Icon,
+                },
+                {
+                  key: 'groups',
+                  path: `/o/${organisation.url}/settings/groups`,
+                  label: msg`Groups`,
+                  icon: GroupIcon,
+                },
+              ]
+            : []),
           ...((isBillingEnabled && organisation.organisationClaim.flags.authenticationPortal) || isDocumensoCloud
             ? [
                 {
@@ -169,18 +179,22 @@ export const getSettingsNavGroups = ({
               label: msg`Reminders`,
               icon: BellIcon,
             },
-            {
-              key: 'members',
-              path: `/t/${team.url}/settings/members`,
-              label: msg`Members`,
-              icon: Users2Icon,
-            },
-            {
-              key: 'groups',
-              path: `/t/${team.url}/settings/groups`,
-              label: msg`Groups`,
-              icon: GroupIcon,
-            },
+            ...(canManageMembership // REVALLE:
+              ? [
+                  {
+                    key: 'members',
+                    path: `/t/${team.url}/settings/members`,
+                    label: msg`Members`,
+                    icon: Users2Icon,
+                  },
+                  {
+                    key: 'groups',
+                    path: `/t/${team.url}/settings/groups`,
+                    label: msg`Groups`,
+                    icon: GroupIcon,
+                  },
+                ]
+              : []),
             // REVALLE: Perfil público sai; Tokens de API e Webhooks só para o administrador do sistema.
             ...(isAdmin
               ? [

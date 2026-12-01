@@ -6930,3 +6930,6 @@ msgstr "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, 
 
 msgid "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
 msgstr "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
+
+msgid "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."
+msgstr "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."

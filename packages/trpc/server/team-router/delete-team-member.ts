@@ -1,5 +1,6 @@
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertUnitMembershipByAdmin } from '@documenso/lib/server-only/revalle/units/membership-lock'; // REVALLE:
 import { getMemberRoles } from '@documenso/lib/server-only/team/get-member-roles';
 import { buildTeamWhereQuery, isTeamRoleWithinUserHierarchy } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
@@ -14,6 +15,11 @@ export const deleteTeamMemberRoute = authenticatedProcedure
   .output(ZDeleteTeamMemberResponseSchema)
   .mutation(async ({ ctx, input }) => {
     const { teamId, memberId } = input;
+
+    // REVALLE (v.27): numa unidade, o papel no time decide o que a pessoa vê; membros, papéis e grupos só o admin do
+    // sistema muda (em Admin → Pessoas).
+    await assertUnitMembershipByAdmin({ userId: ctx.user.id, target: { teamId } });
+
     const { user } = ctx;
 
     ctx.logger.info({

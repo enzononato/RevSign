@@ -1,5 +1,6 @@
 import { ALLOWED_TEAM_GROUP_TYPES, TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertUnitMembershipByAdmin } from '@documenso/lib/server-only/revalle/units/membership-lock'; // REVALLE:
 import { getMemberRoles } from '@documenso/lib/server-only/team/get-member-roles';
 import { generateDatabaseId } from '@documenso/lib/universal/id';
 import { buildTeamWhereQuery, isTeamRoleWithinUserHierarchy } from '@documenso/lib/utils/teams';
@@ -15,6 +16,11 @@ export const createTeamGroupsRoute = authenticatedProcedure
   .output(ZCreateTeamGroupsResponseSchema)
   .mutation(async ({ input, ctx }) => {
     const { teamId, groups } = input;
+
+    // REVALLE (v.27): numa unidade, o papel no time decide o que a pessoa vê; membros, papéis e grupos só o admin do
+    // sistema muda (em Admin → Pessoas).
+    await assertUnitMembershipByAdmin({ userId: ctx.user.id, target: { teamId } });
+
     const { user } = ctx;
 
     ctx.logger.info({

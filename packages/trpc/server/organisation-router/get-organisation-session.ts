@@ -37,6 +37,7 @@ export const getOrganisationSession = async ({
       organisationClaim: true,
       organisationGlobalSettings: true,
       subscription: true,
+      revalleUnit: { select: { organisationId: true } }, // REVALLE:
       groups: {
         where: {
           organisationGroupMembers: {
@@ -84,11 +85,14 @@ export const getOrganisationSession = async ({
     organisations.some((organisation) => organisation.teams.some((team) => isCollaboratorContractTeamUrl(team.url))) &&
     !isAdmin(await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { roles: true } }));
 
-  return organisations.map((organisation) => {
+  return organisations.map((organisationWithUnit) => {
+    // REVALLE (v.27): `revalleIsUnit` esconde Membros e Grupos das configurações para quem não é admin do sistema.
+    const { revalleUnit, ...organisation } = organisationWithUnit;
     const { organisationGlobalSettings } = organisation;
 
     return {
       ...organisation,
+      revalleIsUnit: revalleUnit !== null, // REVALLE:
       teams: organisation.teams
         .filter((team) => !revalleHideContractTeams || !isCollaboratorContractTeamUrl(team.url)) // REVALLE:
         .map((team) => {

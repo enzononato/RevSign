@@ -1,5 +1,6 @@
 import { ORGANISATION_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/organisations';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertUnitMembershipByAdmin } from '@documenso/lib/server-only/revalle/units/membership-lock'; // REVALLE:
 import { generateDatabaseId } from '@documenso/lib/universal/id';
 import {
   buildOrganisationWhereQuery,
@@ -22,6 +23,10 @@ export const updateOrganisationMemberRoute = authenticatedProcedure
   .mutation(async ({ ctx, input }) => {
     const { organisationId, organisationMemberId, data } = input;
     const userId = ctx.user.id;
+
+    // REVALLE (v.27): numa unidade, o papel no time decide o que a pessoa vê; membros, papéis e grupos só o admin do
+    // sistema muda (em Admin → Pessoas).
+    await assertUnitMembershipByAdmin({ userId: ctx.user.id, target: { organisationId } });
 
     ctx.logger.info({
       input: {

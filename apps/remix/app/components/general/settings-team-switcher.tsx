@@ -64,6 +64,7 @@ export const SettingsTeamSwitcher = ({ currentOrgUrl, currentTeamUrl }: Settings
         url: currentOrg.url,
         currentOrganisationRole: currentOrg.currentOrganisationRole,
         organisationClaim: currentOrg.organisationClaim,
+        revalleIsUnit: currentOrg.revalleIsUnit, // REVALLE:
       },
       team: { url: destinationTeam.url, currentTeamRole: destinationTeam.currentTeamRole },
       hasManageableBillingOrgs: false,

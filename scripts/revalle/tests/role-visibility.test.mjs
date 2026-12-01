@@ -11,6 +11,8 @@
 //   - R1: quem é do Financeiro, só Membro do A e com a unidade no escopo, abre pelo time a nota fiscal enviada do colega
 //     (estado da nota, bloco de conta, situação de envio, arquivo pela sessão, download pela API); o documento comum do
 //     colega segue 404; sem a unidade no escopo, a nota também dá 404.
+//   - I2 (revisão final): o Gerente do time B não promove o colega a Gerente (nem tira do time) pelas configurações do
+//     time do upstream: numa unidade, membros, papéis e grupos só o admin do sistema muda (em Pessoas).
 //
 // Montagem: o admin cria a organização e os dois times pelas rotas do upstream (`organisation.create`, `team.create`,
 // sem herdar membros); a marca de unidade (`RevalleUnit`) é gravada por SQL; as contas entram pelos times com o papel de
@@ -427,3 +429,36 @@ sessionTest(
     }
   },
 );
+
+sessionTest('I2: o Gerente do time B não promove o colega nem o tira do time; só o admin muda (Pessoas)', async () => {
+  const MESSAGE = 'Nas unidades, só o administrador do sistema muda membros, papéis e grupos. Fale com o TI.';
+  const colleagueMemberId = db(
+    `select id from "OrganisationMember" where "userId" = ${colleague.id} and "organisationId" = '${unitOrganisationId}'`,
+  );
+  const colleagueRolesInB = () =>
+    db(
+      `select coalesce(string_agg(tg."teamRole"::text, ',' order by tg."teamRole"), '') from "OrganisationGroupMember" gm
+         join "TeamGroup" tg on tg."organisationGroupId" = gm."groupId"
+         where gm."organisationMemberId" = '${colleagueMemberId}' and tg."teamId" = ${teams.B}`,
+    );
+
+  assert.ok(colleagueMemberId, 'o colega não está na unidade');
+  assert.equal(colleagueRolesInB(), 'MEMBER', 'o colega devia começar Membro do time B');
+
+  const promote = await trpcAs(person.cookie, 'mutation', 'team.member.update', {
+    teamId: teams.B,
+    memberId: colleagueMemberId,
+    data: { role: 'MANAGER' },
+  });
+
+  assert.equal(promote.status, 403, promote.text);
+  assert.ok(promote.text.includes(MESSAGE), promote.text);
+
+  const remove = await trpcAs(person.cookie, 'mutation', 'team.member.delete', {
+    teamId: teams.B,
+    memberId: colleagueMemberId,
+  });
+
+  assert.equal(remove.status, 403, remove.text);
+  assert.equal(colleagueRolesInB(), 'MEMBER', 'o papel do colega no time B mudou');
+});
