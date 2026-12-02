@@ -9,6 +9,7 @@ export type GetDocumentWithDetailsByIdOptions = {
   id: EnvelopeIdOptions;
   userId: number;
   teamId: number;
+  revalleReadOnly?: boolean; // REVALLE: v.33, só a rota de leitura (os editores não abrem pela permissão)
   revalleRequestMetadata?: RequestMetadata; // REVALLE: v.33, o IP do registro de acesso ao conteúdo
 };
 
@@ -17,12 +18,14 @@ export const getDocumentWithDetailsById = async ({
   userId,
   teamId,
   revalleRequestMetadata, // REVALLE: v.33
+  revalleReadOnly, // REVALLE: v.33
 }: GetDocumentWithDetailsByIdOptions) => {
   const envelope = await getEnvelopeById({
     id,
     type: EnvelopeType.DOCUMENT,
     userId,
     teamId,
+    revalleReadOnly, // REVALLE: v.33
   });
 
   // REVALLE: (v.33) a resposta leva o PDF (guardado no banco): quem só o alcança pela permissão de ver o conteúdo fica

@@ -289,3 +289,29 @@ export const resolvePersonalSpaceRedirect = async ({
 
   return `/t/${destination.url}${subPath}${keepSearch ? search : ''}`;
 };
+
+/**
+ * REVALLE (v.33): a página e as configurações da organização pessoal (`/o/<pessoal>`), abertas pelo endereço, levam aos
+ * documentos do time da unidade principal; sem time de unidade, `getNoUnitTeamPath`. Null quando a organização não é
+ * pessoal (ou não é da pessoa: aí segue o 404 de sempre). Quem chama isenta o administrador do sistema, como no time.
+ */
+export const resolvePersonalOrganisationRedirect = async ({
+  userId,
+  orgUrl,
+}: {
+  userId: number;
+  orgUrl: string;
+}): Promise<string | null> => {
+  const organisation = await prisma.organisation.findFirst({
+    where: { url: orgUrl, type: OrganisationType.PERSONAL, members: { some: { userId } } },
+    select: { id: true },
+  });
+
+  if (!organisation) {
+    return null;
+  }
+
+  const target = await getPrimaryUnitTeam(userId);
+
+  return target ? `/t/${target.url}/documents` : await getNoUnitTeamPath(userId);
+};

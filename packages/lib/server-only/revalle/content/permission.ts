@@ -1,12 +1,15 @@
 import { prisma } from '@documenso/prisma';
-import { type Prisma, RevalleContentAccessKind } from '@prisma/client';
+import { type Prisma, RevalleContentAccessKind, Role } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import {
   CONTENT_FORBIDDEN_MESSAGE,
   CONTENT_OWNER_ONLY_MESSAGE,
+  type ContentOwners,
+  type ContentOwnersProblem,
   type ContentStanding,
   canViewAllContent,
+  contentOwnersProblem,
   contentStanding,
   isProtectedAccountChange,
   parseContentOwners,
@@ -21,9 +24,34 @@ import { recordContentEvent } from './log';
  * `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS` (conta ativa e admin do sistema); só eles dão ou tiram a permissão de outro admin.
  * Sem a variável, ninguém tem a permissão e o acesso é o da v.32. O papel, a conta e a permissão vêm sempre do banco.
  */
-export const getContentOwners = (): string[] => parseContentOwners(env('NEXT_PRIVATE_REVALLE_CONTENT_OWNERS'));
+export const getContentOwners = (): ContentOwners => parseContentOwners(env('NEXT_PRIVATE_REVALLE_CONTENT_OWNERS'));
 
-export const isContentControlled = (): boolean => getContentOwners().length > 0;
+export const isContentControlled = (): boolean => getContentOwners().controlled;
+
+/**
+ * A variável tem um problema que o TI precisa corrigir? Vale para o aviso do painel e o do início do app; nunca leva o
+ * valor. `NO_OWNER`: nenhum dono com conta ativa e de administrador (e-mail errado ou conta que não existe).
+ */
+export const getContentOwnersProblem = async (): Promise<ContentOwnersProblem> => {
+  const owners = getContentOwners();
+
+  if (!owners.controlled) {
+    return null;
+  }
+
+  const activeOwners =
+    owners.emails.length === 0
+      ? 0
+      : await prisma.user.count({
+          where: {
+            disabled: false,
+            roles: { has: Role.ADMIN },
+            email: { in: owners.emails, mode: 'insensitive' },
+          },
+        });
+
+  return contentOwnersProblem(owners, activeOwners);
+};
 
 /** O que carregar da conta para saber a situação dela (`contentStandingOf`). */
 export const contentAccountSelect = {
@@ -63,6 +91,13 @@ export const contentForbiddenError = () =>
     statusCode: 403,
   });
 
+/** Para as rotas de conteúdo, no lugar do "não encontrado": o admin sem a permissão recebe 403, exista ou não o documento. */
+export const assertContentNotRestricted = async (userId: number): Promise<void> => {
+  if (await isContentRestrictedAdmin(userId)) {
+    throw contentForbiddenError();
+  }
+};
+
 export const contentOwnerOnlyError = () =>
   new AppError(AppErrorCode.FORBIDDEN, {
     message: CONTENT_OWNER_ONLY_MESSAGE,
@@ -81,6 +116,17 @@ export const getContentPermission = async (userId: number) => {
   const standing = await getContentStanding(userId);
 
   return { isSystemAdmin: standing !== 'NONE', isOwner: standing === 'OWNER', allowed: canViewAllContent(standing) };
+};
+
+const notActiveAdminError = () => {
+  const message = 'Só um administrador do sistema, com a conta ativa, pode ter esta permissão.';
+
+  return new AppError(AppErrorCode.INVALID_REQUEST, { message, userMessage: message, statusCode: 400 });
+};
+
+/** Prende a linha da conta até o fim da transação. */
+export const lockAccount = async (tx: Prisma.TransactionClient, userId: number): Promise<void> => {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
 };
 
 /**
@@ -110,12 +156,19 @@ export const setContentPermission = async ({
 
   // Tirar vale sempre (também de quem deixou de ser admin); dar, só a um admin ativo.
   if (allowed && standing !== 'RESTRICTED' && standing !== 'GRANTED') {
-    const message = 'Só um administrador do sistema, com a conta ativa, pode ter esta permissão.';
-
-    throw new AppError(AppErrorCode.INVALID_REQUEST, { message, userMessage: message, statusCode: 400 });
+    throw notActiveAdminError();
   }
 
   await prisma.$transaction(async (tx) => {
+    // A linha da conta presa: quem tira o papel de admin (`update-account`) espera, e os dois nunca se cruzam.
+    await lockAccount(tx, userId);
+
+    const current = await tx.user.findUnique({ where: { id: userId }, select: contentAccountSelect });
+
+    if (allowed && (!current || current.disabled || !isAdmin(current))) {
+      throw notActiveAdminError();
+    }
+
     const { count } = allowed
       ? await tx.revalleContentGrant.createMany({ data: [{ userId, grantedById: actorId }], skipDuplicates: true })
       : await tx.revalleContentGrant.deleteMany({ where: { userId } });
@@ -170,3 +223,12 @@ export const assertContentAccountChange = async ({
     throw contentOwnerOnlyError();
   }
 };
+
+/** A conta com a permissão gravada (nome e e-mail, para o registro de quando ela é excluída), ou null. */
+export const findContentGrantAccount = async (userId: number): Promise<{ name: string | null; email: string } | null> =>
+  (
+    await prisma.revalleContentGrant.findUnique({
+      where: { userId },
+      select: { user: { select: { name: true, email: true } } },
+    })
+  )?.user ?? null;

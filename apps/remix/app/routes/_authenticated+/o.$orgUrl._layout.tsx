@@ -1,7 +1,37 @@
+import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session'; // REVALLE: v.33
 import { useChildRouteFlags } from '@documenso/lib/client-only/hooks/use-child-route-flags';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { resolvePersonalOrganisationRedirect } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE: v.33
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE: v.33
 import { cn } from '@documenso/ui/lib/utils';
-import { Outlet } from 'react-router';
+import type { ShouldRevalidateFunctionArgs } from 'react-router'; // REVALLE: v.33
+import { Outlet, redirect } from 'react-router'; // REVALLE: redirect (v.33)
+
+import type { Route } from './+types/o.$orgUrl._layout'; // REVALLE: v.33
+
+/**
+ * REVALLE (v.33): a organização pessoal fica escondida, como o time dela (v.27, `t.$teamUrl+/_layout`): o endereço dela e o
+ * das configurações levam aos documentos do time da unidade. O administrador do sistema continua abrindo. Roda só ao
+ * trocar de organização.
+ */
+export const shouldRevalidate = ({ currentParams, nextParams }: ShouldRevalidateFunctionArgs) =>
+  currentParams.orgUrl !== nextParams.orgUrl;
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const { user } = await getOptionalSession(request);
+
+  if (!user || isAdmin(user)) {
+    return null;
+  }
+
+  const target = await resolvePersonalOrganisationRedirect({ userId: user.id, orgUrl: params.orgUrl });
+
+  if (target) {
+    throw redirect(target);
+  }
+
+  return null;
+}
 
 export default function Layout() {
   const currentOrganisation = useCurrentOrganisation();

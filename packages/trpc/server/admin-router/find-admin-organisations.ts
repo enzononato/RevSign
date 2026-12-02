@@ -1,3 +1,4 @@
+import { insensitiveEquals } from '@documenso/lib/revalle/insensitive-equals'; // REVALLE: v.33
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { prisma } from '@documenso/prisma';
 import { Prisma } from '@prisma/client';
@@ -88,16 +89,10 @@ export const findAdminOrganisations = async ({
     whereClause = {
       OR: [
         {
-          id: {
-            equals: query,
-            mode: Prisma.QueryMode.insensitive,
-          },
+          id: insensitiveEquals(query), // REVALLE: v.33, `_` e `%` literais
         },
         {
-          url: {
-            equals: query,
-            mode: Prisma.QueryMode.insensitive,
-          },
+          url: insensitiveEquals(query), // REVALLE: v.33
         },
       ],
     };

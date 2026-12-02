@@ -5,14 +5,24 @@ import {
 import { prisma } from '@documenso/prisma';
 import type { OrganisationGroup, OrganisationMemberRole } from '@prisma/client';
 import { OrganisationGroupType, OrganisationMemberInviteStatus, SubscriptionStatus } from '@prisma/client';
-
 import { IS_BILLING_ENABLED } from '../../constants/app';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
+import { insensitiveEquals } from '../../revalle/insensitive-equals'; // REVALLE: v.33
 import { generateDatabaseId } from '../../universal/id';
 
 export type AcceptOrganisationInvitationOptions = {
   token: string;
+};
+
+/** REVALLE: (v.33) a conta do convite, para o registro de quem passa a ver um time inteiro. */
+export const findInvitedUserId = async (token: string): Promise<number | null> => {
+  const invite = await prisma.organisationMemberInvite.findFirst({ where: { token }, select: { email: true } });
+  const user = invite
+    ? await prisma.user.findFirst({ where: { email: insensitiveEquals(invite.email) }, select: { id: true } })
+    : null;
+
+  return user?.id ?? null;
 };
 
 export const acceptOrganisationInvitation = async ({ token }: AcceptOrganisationInvitationOptions) => {
@@ -49,10 +59,7 @@ export const acceptOrganisationInvitation = async ({ token }: AcceptOrganisation
 
   const user = await prisma.user.findFirst({
     where: {
-      email: {
-        equals: organisationMemberInvite.email,
-        mode: 'insensitive',
-      },
+      email: insensitiveEquals(organisationMemberInvite.email), // REVALLE: v.33, `_` e `%` literais
     },
     select: {
       id: true,

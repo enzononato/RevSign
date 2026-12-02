@@ -1,7 +1,7 @@
 import { prisma } from '@documenso/prisma';
-
 import { getAllowedSignupDomains } from '../../constants/auth';
 import { isEmailDomainAllowed, normalizeEmail } from '../../revalle/email-domain';
+import { insensitiveContains } from '../../revalle/insensitive-equals';
 import { logger } from '../../utils/logger';
 import { type ColaboradoresRepository, getColaboradoresRepository } from './colaboradores/repository';
 import { revalleErrorCode } from './error-code';
@@ -37,7 +37,7 @@ export const findRevalleRecipientSuggestions = async (query: string): Promise<Su
   const results = new Map<string, Suggestion>();
 
   const byEmail = await prisma.revalleEmailLink.findMany({
-    where: { email: { contains: normalizeEmail(query), mode: 'insensitive' } },
+    where: { email: insensitiveContains(normalizeEmail(query)) },
     orderBy: { createdAt: 'desc' },
     take: REVALLE_SUGGESTIONS_LIMIT,
   });

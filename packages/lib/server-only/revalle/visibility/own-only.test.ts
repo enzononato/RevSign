@@ -13,7 +13,14 @@ vi.mock('@documenso/prisma', () => ({
   sql: {},
 }));
 
-const { getRevalleEnvelopeAccess, getRevalleOwnOnlyScope, revalleOwnOnlyPrismaWhere } = await import('./own-only');
+const {
+  getRevalleEnvelopeAccess,
+  getRevalleOwnOnlyScope,
+  getRevalleOwnOnlyScopeForRole,
+  isPermissionOnlyTeamView,
+  revalleOwnOnlyPrismaWhere,
+} = await import('./own-only');
+const { hidePermissionSecrets } = await import('../content/team-access');
 
 const OWNERS = 'NEXT_PRIVATE_REVALLE_CONTENT_OWNERS';
 
@@ -71,6 +78,65 @@ describe('v.33: a exceção do admin do sistema', () => {
       expect(await getRevalleOwnOnlyScope(7, 3)).toBeNull();
       expect(await getRevalleEnvelopeAccess(target)).toBe('PERMISSION');
     }
+  });
+
+  it('a permissão é só leitura: nas gravações segue o papel no time', async () => {
+    const member = { userId: 7, teamRole: 'MEMBER' as const };
+
+    vi.stubEnv(OWNERS, 'admin@empresa.test');
+
+    expect(await getRevalleOwnOnlyScopeForRole(member)).toBeNull();
+    expect(await getRevalleOwnOnlyScopeForRole({ ...member, ignorePermission: true })).not.toBeNull();
+    expect(await getRevalleOwnOnlyScopeForRole({ ...member, teamRole: 'MANAGER', ignorePermission: true })).toBeNull();
+    expect(await isPermissionOnlyTeamView(member)).toBe(true);
+    expect(await isPermissionOnlyTeamView({ ...member, teamRole: 'MANAGER' })).toBe(false);
+
+    vi.stubEnv(OWNERS, '');
+    expect(await getRevalleOwnOnlyScopeForRole({ ...member, ignorePermission: true })).toBeNull();
+    expect(await isPermissionOnlyTeamView(member)).toBe(false);
+  });
+
+  it('só pela permissão: sem token de ninguém, sem o do QR e sem valor de campo', async () => {
+    const envelope = {
+      id: 'envelope_1',
+      teamId: 3,
+      qrToken: 'qr_1',
+      formValues: { a: 'b' },
+      recipients: [{ token: 'abc' }],
+      fields: [{ customText: 'texto' }],
+    };
+
+    vi.stubEnv(OWNERS, 'admin@empresa.test');
+    expect(await hidePermissionSecrets({ userId: 7, envelope })).toEqual({
+      ...envelope,
+      qrToken: null,
+      formValues: null,
+      recipients: [{ token: '' }],
+      fields: [{ customText: '' }],
+    });
+
+    // Dono, destinatário ou Gerente: como sempre.
+    countEnvelopes.mockResolvedValue(1);
+    expect(await hidePermissionSecrets({ userId: 7, envelope })).toBe(envelope);
+  });
+
+  it('valor inválido na variável: protege e ninguém é dono', async () => {
+    vi.stubEnv(OWNERS, 'admin@empresa.test|outro');
+
+    expect(await getRevalleEnvelopeAccess(target)).toBe('DENIED');
+  });
+
+  it('o e-mail com `_` ou `%` vai literal no filtro (a_b@ não é axb@)', () => {
+    const where = JSON.stringify(
+      revalleOwnOnlyPrismaWhere({
+        userId: 7,
+        email: 'a_b%@empresa.test',
+        hasInvoiceProfile: false,
+        isRestrictedAdmin: false,
+      }),
+    );
+
+    expect(where).toContain(JSON.stringify('a\\_b\\%@empresa.test'));
   });
 
   it('quem não é admin não ganha nada com a permissão gravada', async () => {

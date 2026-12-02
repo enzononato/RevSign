@@ -46,6 +46,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     type: EnvelopeType.DOCUMENT,
     userId: user.id,
     teamId: team.id,
+    revalleReadOnly: true, // REVALLE: v.33
   }).catch(() => null);
 
   if (!envelope) {

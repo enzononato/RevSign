@@ -1,6 +1,6 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { LicenseClient } from '@documenso/lib/server-only/license/license-client';
-import { getContentStanding } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
+import { getContentOwnersProblem, getContentStanding } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { cn } from '@documenso/ui/lib/utils';
 import { msg } from '@lingui/core/macro';
@@ -28,6 +28,7 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, redirect, useLocation } from 'react-router';
 
 import { AdminLicenseStatusBanner } from '~/components/general/admin-license-status-banner';
+import { ContentOwnersWarning } from '~/components/revalle/admin-documents/content-owners-warning'; // REVALLE: v.33
 import { adminMiddleware } from '~/middleware/admin';
 import { appMetaTags } from '~/utils/meta';
 import type { Route } from './+types/_layout';
@@ -49,12 +50,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   return {
     license: license || null,
+    contentOwnersProblem: await getContentOwnersProblem(), // REVALLE: v.33
     isContentOwner: (await getContentStanding(user.id)) === 'OWNER', // REVALLE: v.33
   };
 }
 
 export default function AdminLayout({ loaderData }: Route.ComponentProps) {
-  const { license, isContentOwner } = loaderData; // REVALLE: isContentOwner (v.33)
+  const { license, isContentOwner, contentOwnersProblem } = loaderData; // REVALLE: v.33
   const { pathname } = useLocation();
 
   // REVALLE: v3-7a: display H1, nav pills inside a card, content in a white card
@@ -83,11 +85,10 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
   return (
     <div className="mx-auto w-full max-w-[1260px] px-4 md:px-8">
       <AdminLicenseStatusBanner license={license} />
-
+      <ContentOwnersWarning problem={contentOwnersProblem} /> {/* REVALLE: v.33 */}
       <h1 className="font-black font-display text-[28px] tracking-[-0.03em] md:text-4xl">
         <Trans>Admin Panel</Trans>
       </h1>
-
       <div className="mt-5 grid grid-cols-12 gap-x-6 gap-y-4 md:mt-7">
         <nav
           className={cn(

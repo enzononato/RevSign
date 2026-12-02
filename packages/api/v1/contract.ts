@@ -67,6 +67,7 @@ export const ApiContractV1 = c.router(
       responses: {
         200: ZSuccessfulGetDocumentResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: v.33, admin sem a permissão de ver o conteúdo
         404: ZUnsuccessfulResponseSchema,
       },
       summary: 'Get a single document',

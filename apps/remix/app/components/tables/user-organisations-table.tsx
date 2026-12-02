@@ -2,6 +2,7 @@ import { useSession } from '@documenso/lib/client-only/providers/session';
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { ORGANISATION_MEMBER_ROLE_MAP } from '@documenso/lib/constants/organisations-translations';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE: v.33
 import { canExecuteOrganisationAction } from '@documenso/lib/utils/organisations';
 import { trpc } from '@documenso/trpc/react';
 import { AvatarWithText } from '@documenso/ui/primitives/avatar';
@@ -13,6 +14,7 @@ import { TableCell } from '@documenso/ui/primitives/table';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
+import { OrganisationType } from '@prisma/client'; // REVALLE: v.33
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 
@@ -29,8 +31,13 @@ export const UserOrganisationsTable = () => {
     })),
   });
 
+  // REVALLE: (v.33) a organização pessoal fica escondida (o endereço dela leva ao time da unidade); o admin continua vendo.
+  const visibleData = isAdmin(user)
+    ? data
+    : data?.filter((organisation) => organisation.type !== OrganisationType.PERSONAL);
+
   const results = {
-    data: data || [],
+    data: visibleData || [],
     perPage: 10,
     currentPage: 1,
     totalPages: 1,

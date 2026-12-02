@@ -1,7 +1,7 @@
 import { prisma } from '@documenso/prisma';
-
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { buildTeamWhereQuery } from '../../../utils/teams';
 import { createRateLimit } from '../../rate-limit/rate-limit';
@@ -48,7 +48,7 @@ export const findRevalleRecipientAccountName = async ({
   }
 
   const account = await prisma.user.findFirst({
-    where: { email: { equals: normalized, mode: 'insensitive' } },
+    where: { email: insensitiveEquals(normalized) },
     select: { name: true },
   });
 

@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { assertContentNotRestricted } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { prisma } from '@documenso/prisma';
 
@@ -26,6 +27,7 @@ export const getEnvelopeItemsRoute = authenticatedProcedure
         id: envelopeId,
       },
       type: null,
+      revalleReadOnly: true, // REVALLE: v.33
       userId: user.id,
       teamId,
     });
@@ -42,6 +44,8 @@ export const getEnvelopeItemsRoute = authenticatedProcedure
     });
 
     if (!envelope) {
+      await assertContentNotRestricted(user.id); // REVALLE: v.33, 403 ao admin sem a permissão
+
       throw new AppError(AppErrorCode.NOT_FOUND, {
         message: 'Envelope could not be found',
       });

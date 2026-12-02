@@ -1,7 +1,8 @@
 import { prisma } from '@documenso/prisma';
-
+import { insensitiveEquals } from '../../revalle/insensitive-equals';
 import { env } from '../../utils/env';
 import { mergeRevalleClaimFlags, REVALLE_CLAIM_LIMITS, revalleEnvelopeItemCount } from './claim-defaults';
+import { getContentOwnersProblem } from './content/permission';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
 
@@ -53,13 +54,13 @@ const promoteMainAdmin = async (email: string): Promise<PromoteResult> => {
   // Só contas com e-mail confirmado podem virar ADMIN: evita que alguém registre
   // antes o e-mail do administrador e herde o papel.
   const user = await prisma.user.findFirst({
-    where: { email: { equals: email, mode: 'insensitive' }, emailVerified: { not: null } },
+    where: { email: insensitiveEquals(email), emailVerified: { not: null } },
     select: { id: true },
   });
 
   if (!user) {
     const unverified = await prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' } },
+      where: { email: insensitiveEquals(email) },
       select: { id: true },
     });
 
@@ -98,6 +99,17 @@ export const runRevalleBootstrap = async () => {
     }
   } catch (err) {
     console.error('[RevSign] bootstrap falhou', err);
+  }
+
+  // v.33: donos da permissão de ver o conteúdo mal escritos: a proteção vale, mas ninguém (ou nem todos) é dono. Sem o valor.
+  try {
+    const problem = await getContentOwnersProblem();
+
+    if (problem) {
+      console.warn(`[RevSign] bootstrap: confira NEXT_PRIVATE_REVALLE_CONTENT_OWNERS (${problem})`);
+    }
+  } catch (err) {
+    console.error('[RevSign] bootstrap: falha ao conferir os donos', err instanceof Error ? err.name : 'unknown');
   }
 
   // Fase 9: envio NF já enviado, de antes da Fase 9 e com mais de um arquivo, ganha as linhas por arquivo (a migração só

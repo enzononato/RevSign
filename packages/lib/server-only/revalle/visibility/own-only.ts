@@ -2,9 +2,9 @@ import { prisma, sql } from '@documenso/prisma';
 import type { DB } from '@documenso/prisma/generated/types';
 import { DocumentStatus, EnvelopeType, type Prisma, RevalleInvoiceStatus, TeamMemberRole } from '@prisma/client';
 import type { Expression, ExpressionBuilder, SqlBool } from 'kysely';
-
 import { canViewAllContent } from '../../../revalle/content-access/rules';
 import { NEW_VERSION_DRAFT_STATUSES } from '../../../revalle/finance/finance-status';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { isAdmin } from '../../../utils/is-admin';
 import { contentAccountSelect, contentStandingOf, isContentControlled } from '../content/permission';
 import { invoiceScopeWhere } from '../invoice/unit-scope';
@@ -70,14 +70,18 @@ const toLimitedScope = (user: ScopeUser): RevalleOwnOnlyScope => ({
 
 /**
  * Sem limite (`null`) para conta inexistente e para o admin do sistema com a permissão de ver o conteúdo (v.33; com a
- * variável vazia, todo admin, como na v.27); senão o escopo de quem é limitado.
+ * variável vazia, todo admin, como na v.27); senão o escopo de quem é limitado. `ignorePermission`: a permissão só vale para
+ * ver; nas gravações (e em toda rota que não pediu leitura), quem a tem segue o papel no time.
  */
-const toScope = (user: ScopeUser | null): RevalleOwnOnlyScope | null => {
+const toScope = (
+  user: ScopeUser | null,
+  { ignorePermission = false }: { ignorePermission?: boolean } = {},
+): RevalleOwnOnlyScope | null => {
   if (!user) {
     return null;
   }
 
-  if (isAdmin(user) && (!isContentControlled() || canViewAllContent(contentStandingOf(user)))) {
+  if (isAdmin(user) && (!isContentControlled() || (!ignorePermission && canViewAllContent(contentStandingOf(user))))) {
     return null;
   }
 
@@ -107,15 +111,37 @@ export const getRevalleOwnOnlyScope = async (userId: number, teamId: number): Pr
 export const getRevalleOwnOnlyScopeForRole = async ({
   userId,
   teamRole,
+  ignorePermission,
 }: {
   userId: number;
   teamRole: TeamMemberRole;
+  ignorePermission?: boolean;
 }): Promise<RevalleOwnOnlyScope | null> => {
   if (REVALLE_UNRESTRICTED_TEAM_ROLES.includes(teamRole)) {
     return null;
   }
 
-  return toScope(await findScopeUser(userId));
+  return toScope(await findScopeUser(userId), { ignorePermission });
+};
+
+/**
+ * v.33: a pessoa só vê o time inteiro pela permissão de ver o conteúdo (pelo papel, veria só o dela)? Então as listas não
+ * levam o token de assinatura dos outros.
+ */
+export const isPermissionOnlyTeamView = async ({
+  userId,
+  teamRole,
+}: {
+  userId: number;
+  teamRole: TeamMemberRole;
+}): Promise<boolean> => {
+  if (!isContentControlled() || REVALLE_UNRESTRICTED_TEAM_ROLES.includes(teamRole)) {
+    return false;
+  }
+
+  const user = await findScopeUser(userId);
+
+  return user !== null && canViewAllContent(contentStandingOf(user));
 };
 
 /**
@@ -164,7 +190,7 @@ export const revalleOwnOnlyPrismaWhere = (scope: RevalleOwnOnlyScope): Prisma.En
   OR: [
     { type: EnvelopeType.TEMPLATE },
     { userId: scope.userId },
-    { recipients: { some: { email: { equals: scope.email, mode: 'insensitive' } } } },
+    { recipients: { some: { email: insensitiveEquals(scope.email) } } },
     ...restrictedAdminPrismaWhere(scope),
   ],
 });

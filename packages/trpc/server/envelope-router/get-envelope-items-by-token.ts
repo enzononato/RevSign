@@ -126,6 +126,7 @@ const handleGetEnvelopeItemsByUser = async ({
     type: null,
     userId,
     teamId,
+    revalleReadOnly: true, // REVALLE: v.33, a resposta leva só id e título dos arquivos
   });
 
   // Try the standard team-scoped access path first (owner / current team / team email).

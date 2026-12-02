@@ -1,8 +1,8 @@
 import { prisma } from '@documenso/prisma';
-import { RevalleContentAccessKind } from '@prisma/client';
-
+import { RevalleContentAccessKind, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { canViewAllContent } from '../../../revalle/content-access/rules';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { hasRevalleEmailChanged } from '../email-change';
 import { recordContentEvent } from './log';
@@ -33,15 +33,20 @@ export const assertAndRecordRecipientEmailChange = async ({
 
   const recipient = await prisma.recipient.findUnique({
     where: { id: recipientId },
-    select: { email: true, envelopeId: true },
+    select: { email: true, envelopeId: true, signingStatus: true },
   });
 
-  if (!recipient || !hasRevalleEmailChanged(recipient.email, nextEmail)) {
+  // Quem já assinou não muda (o `updateRecipient` recusa logo depois): nada a registrar.
+  if (
+    !recipient ||
+    recipient.signingStatus === SigningStatus.SIGNED ||
+    !hasRevalleEmailChanged(recipient.email, nextEmail)
+  ) {
     return;
   }
 
   const account = await prisma.user.findFirst({
-    where: { email: { equals: nextEmail.trim(), mode: 'insensitive' } },
+    where: { email: insensitiveEquals(nextEmail.trim()) },
     select: contentAccountSelect,
   });
 

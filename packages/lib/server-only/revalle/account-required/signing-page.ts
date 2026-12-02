@@ -6,6 +6,7 @@ import {
   tokenOfSigningReturnTo,
 } from '../../../revalle/account-required/return-to';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { isRecipientExpired } from '../../../utils/recipients';
 import { isSupersededPendingVersion } from '../gate/superseded-version';
 import { getRevalleAccountCheck, isRevalleAccountRequiredFor } from './account-required';
@@ -38,7 +39,7 @@ const findActingRecipient = async (token: string) => {
 };
 
 const hasAccountFor = async (email: string) =>
-  (await prisma.user.count({ where: { email: { equals: normalizeEmail(email), mode: 'insensitive' } } })) > 0;
+  (await prisma.user.count({ where: { email: insensitiveEquals(normalizeEmail(email)) } })) > 0;
 
 /**
  * Para o loader da página de assinatura: sem sessão, manda entrar (conta existe) ou criar a conta (não existe), com o

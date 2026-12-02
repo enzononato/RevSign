@@ -1,9 +1,9 @@
 import { prisma } from '@documenso/prisma';
 import { FieldType, Prisma } from '@prisma/client';
-
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import type { RevalleProofInvoiceDocument } from '../../../revalle/certificate-rows';
 import { maskCpf } from '../../../revalle/cpf';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { logger } from '../../../utils/logger';
@@ -193,7 +193,7 @@ export const createRevalleSignatureProof = async ({
           type: {
             in: [DOCUMENT_AUDIT_LOG_TYPE.REVALLE_IDENTITY_CONFIRMED, DOCUMENT_AUDIT_LOG_TYPE.REVALLE_IDENTITY_LINKED],
           },
-          email: { equals: recipient.email, mode: 'insensitive' },
+          email: insensitiveEquals(recipient.email),
         },
       ],
     },

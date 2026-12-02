@@ -13,6 +13,8 @@ type ContentEventInput = {
   envelopeId?: string;
   envelopeItemId?: string;
   targetUserId?: number;
+  /** Os dados da conta, quando ela já não existe (excluída na mesma ação). */
+  targetAccount?: { name: string | null; email: string };
   detail?: string;
 };
 
@@ -43,13 +45,14 @@ const insertContentEvent = async ({
   envelopeId,
   envelopeItemId,
   targetUserId,
+  targetAccount,
   detail,
 }: ContentEventInput): Promise<void> => {
   const [actor, envelope, item, target] = await Promise.all([
     tx.user.findUniqueOrThrow({ where: { id: actorId }, select: { name: true, email: true } }),
     envelopeId ? tx.envelope.findUnique({ where: { id: envelopeId }, select: { title: true } }) : null,
     envelopeItemId ? tx.envelopeItem.findUnique({ where: { id: envelopeItemId }, select: { title: true } }) : null,
-    targetUserId
+    targetUserId && !targetAccount
       ? tx.user.findUnique({ where: { id: targetUserId }, select: { name: true, email: true } })
       : Promise.resolve(null),
   ]);
@@ -66,8 +69,8 @@ const insertContentEvent = async ({
       envelopeItemId: envelopeItemId ?? null,
       itemTitle: item?.title ?? null,
       targetUserId: targetUserId ?? null,
-      targetName: target?.name ?? null,
-      targetEmail: target?.email ?? null,
+      targetName: (targetAccount ?? target)?.name ?? null,
+      targetEmail: (targetAccount ?? target)?.email ?? null,
       detail: detail ?? null,
     },
   });

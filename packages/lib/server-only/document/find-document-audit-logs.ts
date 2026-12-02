@@ -6,6 +6,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { FindResultResponse } from '../../types/search-params';
 import { parseDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { hideAuditLogContent } from '../revalle/content/admin-document'; // REVALLE: v.33
 
 export interface FindDocumentAuditLogsOptions {
   userId: number;
@@ -42,6 +43,7 @@ export const findDocumentAuditLogs = async ({
     type: EnvelopeType.DOCUMENT,
     userId,
     teamId,
+    revalleReadOnly: true, // REVALLE: v.33
   });
 
   const envelope = await prisma.envelope.findUnique({
@@ -100,7 +102,12 @@ export const findDocumentAuditLogs = async ({
 
   let nextCursor: string | undefined;
 
-  const parsedData = data.map((auditLog) => parseDocumentAuditLogData(auditLog));
+  // REVALLE: (v.33) sem o que foi escrito ou desenhado nos campos, para quem só tem a permissão
+  const parsedData = await hideAuditLogContent({
+    userId,
+    envelope,
+    auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+  });
 
   if (parsedData.length > perPage) {
     const nextItem = parsedData.pop();

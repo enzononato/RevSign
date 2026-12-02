@@ -186,6 +186,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         },
       };
     } catch (err) {
+      // REVALLE: (v.33) o admin sem a permissão de ver o conteúdo recebe 403, exista ou não o documento.
+      if (await isContentRestrictedAdmin(user.id)) {
+        return { status: 403, body: { message: CONTENT_FORBIDDEN_MESSAGE } };
+      }
+
       return {
         status: 404,
         body: {
@@ -215,6 +220,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         type: EnvelopeType.DOCUMENT,
         userId: user.id,
         teamId: team.id,
+        revalleReadOnly: true, // REVALLE: v.33
       }).catch(() => null);
 
       const firstDocumentData = envelope?.envelopeItems[0]?.documentData;

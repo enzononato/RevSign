@@ -5,7 +5,8 @@ import { type MiddlewareFunction, redirect } from 'react-router';
 export const adminMiddleware: MiddlewareFunction = async ({ request }, next) => {
   const { user } = await getOptionalSession(request);
 
-  if (!user || !isAdmin(user)) {
+  // REVALLE: (v.33) desativar a conta não encerra a sessão: o painel também não abre.
+  if (!user || user.disabled || !isAdmin(user)) {
     throw redirect('/');
   }
 

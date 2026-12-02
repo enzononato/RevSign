@@ -14,9 +14,10 @@ export const findDocumentsRoute = adminProcedure
 
     return {
       ...result,
-      // REVALLE: (v.33) sem o token de quem assina: com ele o admin montaria o link de assinatura.
+      // REVALLE: (v.33) sem o token de quem assina (com ele o admin montaria o link) nem os valores de formulário do PDF.
       data: result.data.map(mapEnvelopesToDocumentMany).map((document) => ({
         ...document,
+        formValues: null,
         recipients: document.recipients.map((recipient) => ({ ...recipient, token: '' })),
       })),
     };

@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { prisma } from '@documenso/prisma';
 import { FieldType } from '@prisma/client';
 
@@ -31,6 +32,7 @@ export const getEnvelopeFieldSignaturesRoute = authenticatedProcedure
       type: null,
       userId: user.id,
       teamId,
+      revalleReadOnly: true, // REVALLE: v.33
     });
 
     const envelope = await prisma.envelope.findFirst({
@@ -53,6 +55,15 @@ export const getEnvelopeFieldSignaturesRoute = authenticatedProcedure
         message: 'Envelope not found',
       });
     }
+
+    // REVALLE: (v.33) as assinaturas são conteúdo: quem só tem a permissão fica registrado antes.
+    await recordPermissionAccess({
+      userId: user.id,
+      envelopeId: envelope.id,
+      teamId: envelope.teamId,
+      kind: 'VIEW',
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
 
     const signatures = envelope.fields.map((field) => ({
       fieldId: field.id,

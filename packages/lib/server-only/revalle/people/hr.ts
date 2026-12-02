@@ -1,6 +1,6 @@
 import { prisma } from '@documenso/prisma';
-
 import { normalizeCpf } from '../../../revalle/cpf';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { splitStandardTeams } from '../../../revalle/standard-teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
@@ -112,7 +112,7 @@ export const loadPeopleHr = async (
   const links =
     users.length === 1
       ? await prisma.revalleEmailLink.findMany({
-          where: { email: { equals: users[0].email.trim(), mode: 'insensitive' } },
+          where: { email: insensitiveEquals(users[0].email.trim()) },
           select: { email: true, cpf: true },
         })
       : await prisma.revalleEmailLink.findMany({ select: { email: true, cpf: true } });

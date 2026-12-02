@@ -1,9 +1,9 @@
 import { prisma } from '@documenso/prisma';
 import { OrganisationGroupType, Prisma, Role, type TeamMemberRole } from '@prisma/client';
-
 import { getAllowedSignupDomains } from '../../../constants/auth';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { defaultUnitOrder } from '../units/names';
@@ -345,7 +345,7 @@ const buildPerson = ({
 const excludeServiceAccounts = (userId: number | undefined): Prisma.UserWhereInput => {
   const email = env('NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL')?.trim();
 
-  return userId === undefined && email ? { NOT: { email: { equals: email, mode: 'insensitive' } } } : {};
+  return userId === undefined && email ? { NOT: { email: insensitiveEquals(email) } } : {};
 };
 
 /**

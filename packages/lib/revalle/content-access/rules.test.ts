@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canViewAllContent,
+  contentOwnersProblem,
   contentStanding,
   gainedTeamRoles,
+  gainedTeamsText,
   isProtectedAccountChange,
   parseContentOwners,
 } from './rules';
 
-const OWNERS = ['dono@empresa.test'];
+const OWNERS = parseContentOwners('dono@empresa.test');
+const OFF = parseContentOwners('');
 
 const account = (overrides: Partial<Parameters<typeof contentStanding>[0]> = {}) => ({
   email: 'admin@empresa.test',
@@ -19,23 +22,48 @@ const account = (overrides: Partial<Parameters<typeof contentStanding>[0]> = {})
 });
 
 describe('parseContentOwners', () => {
-  it('lê vários e-mails, sem caixa, espaços, vazios nem repetidos', () => {
-    expect(parseContentOwners(' Dono@Empresa.test, outro@empresa.test ,,dono@empresa.test')).toEqual([
-      'dono@empresa.test',
-      'outro@empresa.test',
-    ]);
+  const both = ['a@x.br', 'b@x.br'];
+
+  it('aceita vírgula, ponto e vírgula, espaço, quebra de linha e `Nome <e-mail>`', () => {
+    for (const value of [
+      'a@x.br,b@x.br',
+      ' A@x.br ;; b@X.br; a@x.br,',
+      'a@x.br b@x.br',
+      'a@x.br\nb@x.br',
+      'Ana Maria <a@x.br>, <b@x.br>',
+      'Ana <a@x.br>;b@x.br',
+    ]) {
+      expect(parseContentOwners(value), value).toEqual({ controlled: true, emails: both, hasInvalid: false });
+    }
   });
 
-  it('vazio, ausente ou só valores sem e-mail: ninguém', () => {
-    for (const value of [undefined, null, '', '  ', ',', 'true', '@', '*']) {
-      expect(parseContentOwners(value)).toEqual([]);
+  it('só a variável vazia desliga', () => {
+    for (const value of [undefined, null, '', '   ', '\n']) {
+      expect(parseContentOwners(value)).toEqual({ controlled: false, emails: [], hasInvalid: false });
     }
+  });
+
+  it('qualquer outra coisa liga a proteção, e o pedaço inválido não é dono de nada', () => {
+    for (const value of [',', ';', 'true', '@', '*', '%@x.br', 'a@x', 'a@@x.br', '"a@x.br"', 'a@x.br|b@x.br']) {
+      expect(parseContentOwners(value), value).toEqual({ controlled: true, emails: [], hasInvalid: true });
+    }
+
+    expect(parseContentOwners('a@x.br, quebrado')).toEqual({ controlled: true, emails: ['a@x.br'], hasInvalid: true });
+    expect(parseContentOwners('Ana <a@x.br> b@x.br')).toMatchObject({ controlled: true, hasInvalid: true });
+  });
+
+  it('o aviso do painel', () => {
+    expect(contentOwnersProblem(OFF, 0)).toBeNull();
+    expect(contentOwnersProblem(parseContentOwners('quebrado'), 0)).toBe('NO_OWNER');
+    expect(contentOwnersProblem(OWNERS, 0)).toBe('NO_OWNER');
+    expect(contentOwnersProblem(parseContentOwners('a@x.br, quebrado'), 1)).toBe('SOME_INVALID');
+    expect(contentOwnersProblem(OWNERS, 1)).toBeNull();
   });
 });
 
 describe('contentStanding', () => {
   it('sem a variável, nem quem recebeu a permissão antes a tem', () => {
-    const standing = contentStanding(account({ hasGrant: true }), []);
+    const standing = contentStanding(account({ hasGrant: true }), OFF);
 
     expect(standing).toBe('OFF');
     expect(canViewAllContent(standing)).toBe(false);
@@ -56,6 +84,15 @@ describe('contentStanding', () => {
     expect(contentStanding(account({ hasGrant: true, isSystemAdmin: false }), OWNERS)).toBe('NONE');
     expect(canViewAllContent('GRANTED')).toBe(true);
     expect(canViewAllContent('RESTRICTED')).toBe(false);
+  });
+});
+
+describe('variável preenchida sem nenhum e-mail válido', () => {
+  it('falha fechada: o admin fica limitado e ninguém é dono', () => {
+    const broken = parseContentOwners('quebrado');
+
+    expect(contentStanding(account(), broken)).toBe('RESTRICTED');
+    expect(contentStanding(account({ hasGrant: true }), broken)).toBe('GRANTED');
   });
 });
 
@@ -87,11 +124,16 @@ describe('isProtectedAccountChange', () => {
 
     expect(isProtectedAccountChange({ ...base, target, losesAccount: true })).toBe(true);
     expect(isProtectedAccountChange({ ...base, target, losesAccount: true, actorIsOwner: true })).toBe(false);
-    expect(isProtectedAccountChange({ ...base, target, losesAccount: true, owners: [] })).toBe(false);
+    expect(isProtectedAccountChange({ ...base, target, losesAccount: true, owners: OFF })).toBe(false);
   });
 });
 
 describe('gainedTeamRoles', () => {
+  it('os times numa linha, com "e mais N" depois de dez', () => {
+    expect(gainedTeamsText(['B · Vendas', 'A · TI'])).toBe('A · TI; B · Vendas');
+    expect(gainedTeamsText(Array.from({ length: 12 }, (_, index) => `T${10 + index}`))).toMatch(/T19 e mais 2$/);
+  });
+
   it('só os pares conta e time que não existiam antes', () => {
     expect(
       gainedTeamRoles(

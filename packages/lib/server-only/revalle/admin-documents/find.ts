@@ -20,6 +20,7 @@ import {
   COLLABORATOR_CONTRACT_TEAM_URL_PREFIX,
   isCollaboratorContractTeamUrl,
 } from '../../../revalle/collaborator-contract-team';
+import { insensitiveContains, insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { invoiceDayRange } from '../../../revalle/invoice/invoice-filters';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 
@@ -48,10 +49,8 @@ const typeWhere: Record<AdminDocumentType, Prisma.EnvelopeWhereInput> = {
   APENAS_ASSINAR: { AND: [{ NOT: patrimonioWhere }, { NOT: contractWhere }, { NOT: invoiceWhere }] },
 };
 
-const contains = (value: string) => ({ contains: value, mode: Prisma.QueryMode.insensitive });
-
 const recipientText = (value: string): Prisma.EnvelopeWhereInput => ({
-  recipients: { some: { OR: [{ name: contains(value) }, { email: contains(value) }] } },
+  recipients: { some: { OR: [{ name: insensitiveContains(value) }, { email: insensitiveContains(value) }] } },
 });
 
 /** Título, nome ou e-mail de quem enviou ou assina; ou um dos códigos de sempre. `null`: código que não existe. */
@@ -76,8 +75,8 @@ const queryWhere = (query: string): Prisma.EnvelopeWhereInput | null => {
     default:
       return {
         OR: [
-          { title: contains(query) },
-          { user: { OR: [{ name: contains(query) }, { email: contains(query) }] } },
+          { title: insensitiveContains(query) },
+          { user: { OR: [{ name: insensitiveContains(query) }, { email: insensitiveContains(query) }] } },
           recipientText(query),
           // Só números: também o código do documento, como antes.
           ...(/^\d+$/.test(query) ? [{ secondaryId: `document_${query}` }] : []),
@@ -126,7 +125,7 @@ const buildWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput |
   }
 
   if (filters.team) {
-    conditions.push({ team: { name: { equals: filters.team, mode: 'insensitive' } } });
+    conditions.push({ team: { name: insensitiveEquals(filters.team) } });
   }
 
   const range = invoiceDayRange(filters);
@@ -144,25 +143,44 @@ const buildWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput |
   return { type: EnvelopeType.DOCUMENT, AND: conditions };
 };
 
-/** Do mais recente para o mais antigo, pelo primeiro envio (rascunho: pela criação); a ordem de empate é fixa. */
-const findOrderedIds = async (where: Prisma.EnvelopeWhereInput, page: { skip: number; take: number }) => {
+const utc = (date: Date) => Prisma.sql`(${date.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+
+/**
+ * Do mais recente para o mais antigo, pelo primeiro envio (rascunho: pela criação); a ordem de empate é fixa. O período
+ * vale para essa mesma data: o `where` só adianta (aceita qualquer evento de envio) e aqui fica o corte exato.
+ */
+const findOrderedIds = async (
+  where: Prisma.EnvelopeWhereInput,
+  filters: TAdminDocumentFilters,
+  page: { skip: number; take: number },
+) => {
   const matching = (await prisma.envelope.findMany({ where, select: { id: true } })).map((row) => row.id);
 
   if (matching.length === 0) {
     return { rows: [], count: 0 };
   }
 
-  const rows = await prisma.$queryRaw<{ id: string; date: Date }[]>`
-    SELECT e.id, COALESCE(
-      (SELECT MIN(l."createdAt") FROM "DocumentAuditLog" l WHERE l."envelopeId" = e.id AND l.type = ${SENT}),
-      e."createdAt"
-    ) AS date
-    FROM "Envelope" e
-    WHERE e.id = ANY(${matching})
-    ORDER BY date DESC, e.id COLLATE "C" DESC
-    LIMIT ${page.take} OFFSET ${page.skip}`;
+  const range = invoiceDayRange(filters);
+  const from = range?.gte ? Prisma.sql`AND d.date >= ${utc(range.gte)}` : Prisma.empty;
+  const to = range?.lt ? Prisma.sql`AND d.date < ${utc(range.lt)}` : Prisma.empty;
+  const dated = Prisma.sql`
+    FROM (
+      SELECT e.id, COALESCE(
+        (SELECT MIN(l."createdAt") FROM "DocumentAuditLog" l WHERE l."envelopeId" = e.id AND l.type = ${SENT}),
+        e."createdAt"
+      ) AS date
+      FROM "Envelope" e
+      WHERE e.id = ANY(${matching})
+    ) d
+    WHERE TRUE ${from} ${to}`;
 
-  return { rows, count: matching.length };
+  const [rows, counted] = await Promise.all([
+    prisma.$queryRaw<{ id: string; date: Date }[]>`
+      SELECT d.id, d.date ${dated} ORDER BY d.date DESC, d.id COLLATE "C" DESC LIMIT ${page.take} OFFSET ${page.skip}`,
+    range ? prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count ${dated}` : null,
+  ]);
+
+  return { rows, count: counted ? (counted[0]?.count ?? 0) : matching.length };
 };
 
 const rowSelect = {
@@ -227,7 +245,7 @@ const findRows = async (filters: TAdminDocumentFilters, page: { skip: number; ta
     return { rows: [], count: 0 };
   }
 
-  const { rows: ordered, count } = await findOrderedIds(where, page);
+  const { rows: ordered, count } = await findOrderedIds(where, filters, page);
   const envelopes = new Map(
     (await prisma.envelope.findMany({ where: { id: { in: ordered.map((row) => row.id) } }, select: rowSelect })).map(
       (envelope) => [envelope.id, envelope],
@@ -260,9 +278,9 @@ export const findAdminDocuments = async ({
 
 /** A planilha com os filtros da tela. Acima do limite, nada é montado. */
 export const exportAdminDocumentsCsv = async (filters: TAdminDocumentFilters): Promise<string | null> => {
-  const where = buildWhere(filters);
+  const { count } = await findRows(filters, { skip: 0, take: 1 });
 
-  if (where && (await prisma.envelope.count({ where })) > ADMIN_DOCUMENT_EXPORT_LIMIT) {
+  if (count > ADMIN_DOCUMENT_EXPORT_LIMIT) {
     return null;
   }
 

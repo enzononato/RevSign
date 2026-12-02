@@ -15,5 +15,6 @@ export const getUserRoute = adminProcedure
       },
     });
 
-    return await getUserById({ id });
+    // REVALLE: (v.33) sem o desenho da assinatura da pessoa (a tela não usa).
+    return { ...(await getUserById({ id })), signature: null };
   });

@@ -198,6 +198,7 @@ export const downloadRoute = new Hono<HonoEnv>()
           type: EnvelopeType.DOCUMENT,
           userId: apiToken.user.id,
           teamId: apiToken.teamId,
+          revalleReadOnly: true, // REVALLE: v.33
         }).catch(() => null);
 
         if (!envelope) {
@@ -272,6 +273,7 @@ export const downloadRoute = new Hono<HonoEnv>()
           type: EnvelopeType.DOCUMENT,
           userId: apiToken.user.id,
           teamId: apiToken.teamId,
+          revalleReadOnly: true, // REVALLE: v.33
         });
 
         const envelope = await prisma.envelope.findFirst({
@@ -379,6 +381,7 @@ export const downloadRoute = new Hono<HonoEnv>()
         type: EnvelopeType.DOCUMENT,
         userId: apiToken.user.id,
         teamId: apiToken.teamId,
+        revalleReadOnly: true, // REVALLE: v.33
       }).catch(() => null);
 
       if (!envelope) {

@@ -5,6 +5,7 @@ import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
+import { hidePermissionSecrets } from '../revalle/content/team-access'; // REVALLE: v.33
 import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyAccessWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
@@ -27,14 +28,18 @@ export type GetEnvelopeByIdOptions = {
    * Set to null to bypass check.
    */
   type: EnvelopeType | null;
+
+  /** REVALLE: (v.33) ver `GetEnvelopeWhereInputOptions`. Sem tokens nem valores para quem só tem a permissão. */
+  revalleReadOnly?: boolean;
 };
 
-export const getEnvelopeById = async ({ id, userId, teamId, type }: GetEnvelopeByIdOptions) => {
+export const getEnvelopeById = async ({ id, userId, teamId, type, revalleReadOnly }: GetEnvelopeByIdOptions) => {
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,
     userId,
     teamId,
     type,
+    revalleReadOnly, // REVALLE: v.33
   });
 
   const envelope = await prisma.envelope.findFirst({
@@ -86,8 +91,12 @@ export const getEnvelopeById = async ({ id, userId, teamId, type }: GetEnvelopeB
     });
   }
 
+  // REVALLE: (v.33) quem só alcança o documento pela permissão não recebe o link de assinatura de ninguém, o token do QR
+  // nem o que foi escrito nos campos.
+  const visibleEnvelope = revalleReadOnly ? await hidePermissionSecrets({ userId, envelope }) : envelope;
+
   return {
-    ...envelope,
+    ...visibleEnvelope,
     user: {
       id: envelope.user.id,
       name: envelope.user.name || '',
@@ -117,6 +126,13 @@ export type GetEnvelopeWhereInputOptions = {
    * Set to null to bypass check.
    */
   type: EnvelopeType | null;
+
+  /**
+   * REVALLE: (v.33) a rota só lê. Só então vale a permissão "Ver o conteúdo de todos os documentos" (que é só leitura). O
+   * padrão é falso: rota de gravação, ou nova do upstream, segue o papel no time. Quem liga isto precisa registrar a
+   * abertura (`recordPermissionAccess`) se a resposta leva conteúdo, e nunca devolver token de assinatura.
+   */
+  revalleReadOnly?: boolean;
 };
 
 /**
@@ -126,7 +142,13 @@ export type GetEnvelopeWhereInputOptions = {
  *
  * NOTE: Be extremely careful when modifying this function. Needs at minimum two reviewers to approve any changes.
  */
-export const getEnvelopeWhereInput = async ({ id, userId, teamId, type }: GetEnvelopeWhereInputOptions) => {
+export const getEnvelopeWhereInput = async ({
+  id,
+  userId,
+  teamId,
+  type,
+  revalleReadOnly = false, // REVALLE: v.33
+}: GetEnvelopeWhereInputOptions) => {
   // Backup validation incase something goes wrong.
   if (!id.id || !userId || !teamId || type === undefined) {
     console.error(`[CRTICAL ERROR]: MUST NEVER HAPPEN`);
@@ -166,7 +188,11 @@ export const getEnvelopeWhereInput = async ({ id, userId, teamId, type }: GetEnv
   // pelo time passam a exigir dono ou destinatário (o 1º ramo, dono, já é isso). Gerente e Administrador do time e o
   // admin do sistema (v.33: com a permissão de ver o conteúdo) não são limitados; modelos seguem só a regra do time. Financeiro e Contabilidade continuam abrindo
   // as notas fiscais das unidades que cobrem (R1).
-  const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole });
+  const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({
+    userId,
+    teamRole: team.currentTeamRole,
+    ignorePermission: !revalleReadOnly, // v.33: a permissão é só leitura
+  });
 
   if (revalleOwnOnly) {
     for (let index = 1; index < envelopeOrInput.length; index++) {

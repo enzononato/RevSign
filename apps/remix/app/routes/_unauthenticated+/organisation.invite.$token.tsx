@@ -1,6 +1,7 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { insensitiveEquals } from '@documenso/lib/revalle/insensitive-equals'; // REVALLE: v.33
 import { prisma } from '@documenso/prisma';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -61,10 +62,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const user = await prisma.user.findFirst({
     where: {
-      email: {
-        equals: organisationMemberInvite.email,
-        mode: 'insensitive',
-      },
+      email: insensitiveEquals(organisationMemberInvite.email), // REVALLE: v.33, `_` e `%` literais
     },
     select: {
       id: true,

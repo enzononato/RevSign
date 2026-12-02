@@ -9,7 +9,6 @@ import {
   RevalleCollaboratorContractStatus,
   SigningStatus,
 } from '@prisma/client';
-
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import {
   effectiveCollaboratorContractStatus,
@@ -24,6 +23,7 @@ import {
 import type { ParsedRow } from '../../../revalle/collaborator-rows';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { FIELD_SIGNATURE_META_DEFAULT_VALUES } from '../../../types/field-meta';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
@@ -288,7 +288,7 @@ export const createCollaboratorContract = async ({
 
   try {
     const account = await prisma.user.findFirst({
-      where: { email: { equals: repEmail, mode: 'insensitive' } },
+      where: { email: insensitiveEquals(repEmail) },
       select: { name: true },
     });
 

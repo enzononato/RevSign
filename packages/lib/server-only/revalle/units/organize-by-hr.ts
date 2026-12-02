@@ -1,11 +1,11 @@
 import { prisma } from '@documenso/prisma';
 import { OrganisationType, Prisma, RevalleUnitChoiceSource, Role } from '@prisma/client';
-
 import { getAllowedSignupDomains } from '../../../constants/auth';
 import { AppError } from '../../../errors/app-error';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { normalizeCpf } from '../../../revalle/cpf';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
@@ -70,9 +70,7 @@ export const ORGANIZE_LEFT_PEOPLE_LIMIT = 20;
 export const loadSystemAccounts = async (): Promise<SystemAccounts> => {
   const email = env('NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL')?.trim();
   const [user, contracts] = await Promise.all([
-    email
-      ? prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })
-      : null,
+    email ? prisma.user.findFirst({ where: { email: insensitiveEquals(email) }, select: { id: true } }) : null,
     prisma.revalleCollaboratorContract.findMany({
       where: { representativeEnvelopeId: { not: null } },
       select: { representativeEnvelopeId: true },

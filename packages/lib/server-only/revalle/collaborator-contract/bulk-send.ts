@@ -1,7 +1,6 @@
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, FieldType, Prisma } from '@prisma/client';
 import { z } from 'zod';
-
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { jobs } from '../../../jobs/client';
 import {
@@ -10,6 +9,7 @@ import {
   type RevalleCollaboratorRow,
 } from '../../../revalle/collaborator-contract';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { mapSecondaryIdToTemplateId } from '../../../utils/envelope';
 import { logger } from '../../../utils/logger';
@@ -159,7 +159,7 @@ export const uploadCollaboratorBulkSend = async ({
   };
 };
 
-const sameEmail = (email: string) => ({ email: { equals: email, mode: 'insensitive' as const } });
+const sameEmail = (email: string) => ({ email: insensitiveEquals(email) });
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

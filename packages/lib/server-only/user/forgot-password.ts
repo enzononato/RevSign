@@ -1,16 +1,13 @@
 import { prisma } from '@documenso/prisma';
 import crypto from 'crypto';
-
 import { ONE_HOUR } from '../../constants/time';
+import { insensitiveEquals } from '../../revalle/insensitive-equals'; // REVALLE: v.33
 import { sendForgotPassword } from '../auth/send-forgot-password';
 
 export const forgotPassword = async ({ email }: { email: string }) => {
   const user = await prisma.user.findFirst({
     where: {
-      email: {
-        equals: email,
-        mode: 'insensitive',
-      },
+      email: insensitiveEquals(email), // REVALLE: v.33, `_` e `%` literais
     },
   });
 

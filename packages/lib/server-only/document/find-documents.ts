@@ -17,7 +17,11 @@ import { match } from 'ts-pattern';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { hasExpiredRecipient } from '../envelope/query-helpers';
-import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import {
+  getRevalleOwnOnlyScopeForRole,
+  isPermissionOnlyTeamView,
+  revalleOwnOnlyKyselyWhere,
+} from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
 export type PeriodSelectorValue = '' | '7d' | '14d' | '30d';
@@ -571,7 +575,25 @@ export const findDocuments = async ({
   const idOrder = new Map(ids.map((id, index) => [id, index]));
   data.sort((a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0));
 
-  const maskedData = data.map((document) => maskRecipientTokensForDocument({ document, user }));
+  // REVALLE: (v.33) quem só vê o time inteiro pela permissão não recebe o token de assinatura dos outros (as rotas leem
+  // `recipients`, não o `Recipient` mascarado) nem os valores de formulário.
+  const hideTokens = team ? await isPermissionOnlyTeamView({ userId: user.id, teamRole: team.currentTeamRole }) : false;
+
+  const visibleData = hideTokens
+    ? data.map((document) =>
+        document.userId === user.id
+          ? document
+          : {
+              ...document,
+              formValues: null,
+              recipients: document.recipients.map((recipient) =>
+                recipient.email.toLowerCase() === user.email.toLowerCase() ? recipient : { ...recipient, token: '' },
+              ),
+            },
+      )
+    : data;
+
+  const maskedData = visibleData.map((document) => maskRecipientTokensForDocument({ document, user }));
 
   return {
     data: maskedData,

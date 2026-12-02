@@ -12,15 +12,50 @@ export const CONTENT_FORBIDDEN_MESSAGE =
 export const CONTENT_OWNER_ONLY_MESSAGE =
   'Só um dono da permissão Ver o conteúdo de todos os documentos pode fazer isso.';
 
-/** Os e-mails de `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS` (vírgulas), sem caixa, espaços, repetidos nem valores sem "@". */
-export const parseContentOwners = (value: string | null | undefined): string[] => [
-  ...new Set(
-    (value ?? '')
-      .split(',')
-      .map(normalizeEmail)
-      .filter((email) => /^[^\s@]+@[^\s@]+$/.test(email)),
-  ),
-];
+/**
+ * `controlled`: a variável tem qualquer coisa escrita, então a proteção vale, mesmo que nenhum e-mail dela preste (falha
+ * fechada: ninguém é dono). Só a variável vazia (ou só com espaços) deixa o acesso como na v.32. `hasInvalid`: algum pedaço
+ * não é um e-mail; ele não é dono de nada e o painel avisa.
+ */
+export type ContentOwners = { controlled: boolean; emails: string[]; hasInvalid: boolean };
+
+const EMAIL = /^[^\s@<>()[\]"'`,;:\\%*]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+/**
+ * Os e-mails de `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS`, separados por vírgula, ponto e vírgula ou espaço (e quebra de
+ * linha). Aceita também `Nome <e-mail>`, com vírgula ou ponto e vírgula entre um e outro.
+ */
+export const parseContentOwners = (value: string | null | undefined): ContentOwners => {
+  const raw = (value ?? '').trim();
+  const pieces = raw.split(/[,;]/).flatMap((entry) => {
+    const named = /^[^<>@]*<([^<>\s]+)>$/.exec(entry.trim());
+
+    return named ? [named[1]] : entry.split(/\s+/).filter((piece) => piece !== '');
+  });
+  const emails = [...new Set(pieces.map(normalizeEmail).filter((email) => EMAIL.test(email)))];
+
+  return {
+    controlled: raw !== '',
+    emails,
+    hasInvalid: raw !== '' && (pieces.length === 0 || pieces.some((piece) => !EMAIL.test(normalizeEmail(piece)))),
+  };
+};
+
+/** O que o painel diz aos administradores sobre a variável, sem mostrar o que está escrito nela. */
+export type ContentOwnersProblem = 'NO_OWNER' | 'SOME_INVALID' | null;
+
+/** `activeOwners`: quantos donos têm conta ativa e de administrador do sistema. */
+export const contentOwnersProblem = (owners: ContentOwners, activeOwners: number): ContentOwnersProblem => {
+  if (!owners.controlled) {
+    return null;
+  }
+
+  if (activeOwners === 0) {
+    return 'NO_OWNER';
+  }
+
+  return owners.hasInvalid ? 'SOME_INVALID' : null;
+};
 
 /** O que foi lido do banco sobre a conta, no pedido (nunca da sessão, que pode ser anterior à mudança). */
 export type ContentAccount = {
@@ -37,16 +72,16 @@ export type ContentAccount = {
  */
 export type ContentStanding = 'OFF' | 'OWNER' | 'GRANTED' | 'RESTRICTED' | 'NONE';
 
-export const contentStanding = (account: ContentAccount, owners: string[]): ContentStanding => {
+export const contentStanding = (account: ContentAccount, owners: ContentOwners): ContentStanding => {
   if (!account.isSystemAdmin || account.disabled) {
     return 'NONE';
   }
 
-  if (owners.length === 0) {
+  if (!owners.controlled) {
     return 'OFF';
   }
 
-  if (owners.includes(normalizeEmail(account.email))) {
+  if (owners.emails.includes(normalizeEmail(account.email))) {
     return 'OWNER';
   }
 
@@ -67,22 +102,22 @@ export const isProtectedAccountChange = ({
   nextEmail,
   losesAccount = false,
 }: {
-  owners: string[];
+  owners: ContentOwners;
   actorIsOwner: boolean;
   target: { email: string; hasGrant: boolean };
   nextEmail?: string;
   /** Deixa de ser admin, é desativada ou excluída. */
   losesAccount?: boolean;
 }): boolean => {
-  if (owners.length === 0 || actorIsOwner) {
+  if (!owners.controlled || actorIsOwner) {
     return false;
   }
 
   const current = normalizeEmail(target.email);
   const next = nextEmail === undefined ? current : normalizeEmail(nextEmail);
-  const targetIsOwner = owners.includes(current);
+  const targetIsOwner = owners.emails.includes(current);
 
-  if (next !== current && (targetIsOwner || target.hasGrant || owners.includes(next))) {
+  if (next !== current && (targetIsOwner || target.hasGrant || owners.emails.includes(next))) {
     return true;
   }
 
@@ -110,4 +145,14 @@ export const gainedTeamRoles = <T extends TeamRoleRow>(before: TeamRoleRow[], af
   const known = new Set(before.map((row) => `${row.userId}:${row.teamId}`));
 
   return after.filter((row) => !known.has(`${row.userId}:${row.teamId}`));
+};
+
+const GAINED_TEAMS_SHOWN = 10;
+
+/** Os times numa linha só do registro; com muitos, os primeiros e "e mais N". */
+export const gainedTeamsText = (teams: string[]): string => {
+  const sorted = [...teams].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const rest = sorted.length - GAINED_TEAMS_SHOWN;
+
+  return `${sorted.slice(0, GAINED_TEAMS_SHOWN).join('; ')}${rest > 0 ? ` e mais ${rest}` : ''}`;
 };

@@ -4,7 +4,7 @@ import type { RequestMetadata } from '../../../universal/extract-request-metadat
 import { type UpdateUserOptions, updateUser } from '../../admin/update-user';
 import { hasRevalleEmailChanged } from '../email-change';
 import { recordContentEvent } from './log';
-import { assertContentAccountChange, isContentControlled } from './permission';
+import { assertContentAccountChange, isContentControlled, lockAccount } from './permission';
 
 /**
  * REVALLE (v.33): a edição de conta do painel, com as regras da permissão de ver o conteúdo:
@@ -30,6 +30,8 @@ export const updateUserWithContentRules = async ({
   await assertContentAccountChange({ actorId, userId: id, nextEmail: email, losesAccount: losesAdmin });
 
   await prisma.$transaction(async (tx) => {
+    await lockAccount(tx, id);
+
     const current = await tx.user.findUnique({ where: { id }, select: { email: true } });
 
     if (current && email !== undefined && isContentControlled() && hasRevalleEmailChanged(current.email, email)) {

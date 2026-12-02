@@ -2,6 +2,7 @@ import { PDF_SIZE_A4_72PPI } from '@documenso/lib/constants/pdf';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { generateCertificatePdf } from '@documenso/lib/server-only/pdf/generate-certificate-pdf';
+import { assertContentNotRestricted } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
@@ -34,6 +35,7 @@ export const downloadDocumentCertificateRoute = authenticatedProcedure
       type: EnvelopeType.DOCUMENT,
       userId: ctx.user.id,
       teamId,
+      revalleReadOnly: true, // REVALLE: v.33
     });
 
     const envelope = await prisma.envelope.findFirst({
@@ -56,6 +58,8 @@ export const downloadDocumentCertificateRoute = authenticatedProcedure
     });
 
     if (!envelope) {
+      await assertContentNotRestricted(ctx.user.id); // REVALLE: v.33, 403 ao admin sem a permissão
+
       throw new AppError(AppErrorCode.NOT_FOUND, {
         message: 'Envelope not found',
       });

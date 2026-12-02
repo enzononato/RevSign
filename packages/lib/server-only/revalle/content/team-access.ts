@@ -37,3 +37,36 @@ export const recordPermissionAccess = async ({
 
   return true;
 };
+
+type SecretEnvelope = {
+  id: string;
+  teamId: number;
+  qrToken: string | null;
+  formValues: unknown;
+  recipients: { token: string }[];
+  fields: { customText: string }[];
+};
+
+/** O envelope sem tokens (de quem assina e o do QR) e sem valores de campo, só quando o acesso é pela permissão. */
+export const hidePermissionSecrets = async <T extends SecretEnvelope>({
+  userId,
+  envelope,
+}: {
+  userId: number;
+  envelope: T;
+}): Promise<T> => {
+  if (
+    !isContentControlled() ||
+    (await getRevalleEnvelopeAccess({ userId, envelopeId: envelope.id, teamId: envelope.teamId })) !== 'PERMISSION'
+  ) {
+    return envelope;
+  }
+
+  return {
+    ...envelope,
+    qrToken: null,
+    formValues: null,
+    recipients: envelope.recipients.map((recipient) => ({ ...recipient, token: '' })),
+    fields: envelope.fields.map((field) => ({ ...field, customText: '' })),
+  };
+};

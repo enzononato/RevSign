@@ -1,7 +1,7 @@
 import { prisma } from '@documenso/prisma';
 import { RevalleContentAccessKind, Role } from '@prisma/client';
 
-import { gainedTeamRoles } from '../../../revalle/content-access/rules';
+import { gainedTeamRoles, gainedTeamsText } from '../../../revalle/content-access/rules';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { isAdmin } from '../../../utils/is-admin';
 import { recordContentEvent } from './log';
@@ -27,6 +27,9 @@ const loadTeamRoles = async ({ userIds, lastTeamId }: { userIds: number[]; lastT
     WHERE m."userId" = ANY(${userIds}::int[])
   `;
 
+const findAdminIds = async () =>
+  (await prisma.user.findMany({ where: { roles: { has: Role.ADMIN } }, select: { id: true } })).map((user) => user.id);
+
 /** Roda a gravação e registra os admins que, com ela, passaram a ver um time inteiro. */
 export const withAdminTeamRoleWatch = async <T>(
   { actorId, requestMetadata }: { actorId: number | undefined; requestMetadata: RequestMetadata | undefined },
@@ -42,26 +45,34 @@ export const withAdminTeamRoleWatch = async <T>(
     return await run();
   }
 
-  const admins = (await prisma.user.findMany({ where: { roles: { has: Role.ADMIN } }, select: { id: true } })).map(
-    (user) => user.id,
-  );
+  const admins = await findAdminIds();
   const lastTeamId = (await prisma.team.aggregate({ _max: { id: true } }))._max.id ?? 0;
   const before = await loadTeamRoles({ userIds: admins, lastTeamId });
   const result = await run();
 
+  // Quem virou admin agora entra inteiro: já ser Gerente e ganhar o papel dá no mesmo que ganhar o time sendo admin.
+  const gained = new Map<number, string[]>();
+
   try {
-    for (const row of gainedTeamRoles(before, await loadTeamRoles({ userIds: admins, lastTeamId }))) {
-      await recordContentEvent({
-        kind: RevalleContentAccessKind.TEAM_ROLE_GAINED,
-        actorId,
-        targetUserId: row.userId,
-        detail: row.team,
-        requestMetadata,
-      });
+    const userIds = [...new Set([...admins, ...(await findAdminIds())])];
+
+    for (const row of gainedTeamRoles(before, await loadTeamRoles({ userIds, lastTeamId }))) {
+      gained.set(row.userId, [...(gained.get(row.userId) ?? []), row.team]);
     }
   } catch (error) {
-    // A gravação já valeu: não dá para desfazer aqui. Só o código do erro (nada de nome nem e-mail).
+    // A gravação já valeu: não dá para desfazer aqui. Só o nome do erro (nada de nome nem e-mail de pessoa).
     console.error('REVALLE_CONTENT_TEAM_ROLE_LOG_FAILED', error instanceof Error ? error.name : 'unknown');
+  }
+
+  for (const [targetUserId, teams] of gained) {
+    // Uma linha por conta, cada uma por si: a falha de uma não perde as outras (o erro já vai para o log).
+    await recordContentEvent({
+      kind: RevalleContentAccessKind.TEAM_ROLE_GAINED,
+      actorId,
+      targetUserId,
+      detail: gainedTeamsText(teams),
+      requestMetadata,
+    }).catch(() => undefined);
   }
 
   return result;

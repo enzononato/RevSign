@@ -25,5 +25,6 @@ export const getEnvelopeRoute = authenticatedProcedure
         id: envelopeId,
       },
       type: null,
+      revalleReadOnly: true, // REVALLE: v.33
     });
   });

@@ -14,7 +14,6 @@ import {
   type SendStatus,
   SigningStatus,
 } from '@prisma/client';
-
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { type AccountingFilter, accountingStatusLabel } from '../../../revalle/accounting/accounting-status';
 import {
@@ -23,6 +22,7 @@ import {
   invoiceViewPath,
   NEW_VERSION_DRAFT_STATUSES,
 } from '../../../revalle/finance/finance-status';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { costCenterLabel, costCenterName } from '../../../revalle/invoice/cost-centers';
 import { buildInvoiceExportCsv, type InvoiceExportRow } from '../../../revalle/invoice/export-csv';
 import {
@@ -299,7 +299,7 @@ const buildInvoiceFileWhere = async ({
 
   if (!isAdmin) {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
-    const isRecipient = { email: { equals: user.email, mode: Prisma.QueryMode.insensitive } };
+    const isRecipient = { email: insensitiveEquals(user.email) };
     const ownOrReceived: Prisma.EnvelopeWhereInput[] = [
       { userId },
       {

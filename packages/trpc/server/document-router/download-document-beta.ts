@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { assertContentNotRestricted } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { getPresignGetUrl } from '@documenso/lib/universal/upload/server-actions';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
@@ -36,6 +37,11 @@ export const downloadDocumentBetaRoute = authenticatedProcedure
       type: EnvelopeType.DOCUMENT,
       userId: user.id,
       teamId,
+      revalleReadOnly: true, // REVALLE: v.33
+    }).catch(async (error) => {
+      await assertContentNotRestricted(user.id); // REVALLE: v.33, 403 ao admin sem a permissão
+
+      throw error;
     });
 
     // This error is done AFTER the get envelope so we can test access controls without S3.

@@ -31,6 +31,7 @@ export const downloadDocumentAuditLogsRoute = authenticatedProcedure
       type: EnvelopeType.DOCUMENT,
       userId: ctx.user.id,
       teamId,
+      revalleReadOnly: true, // REVALLE: v.33
     }).catch(() => null);
 
     if (!envelope) {

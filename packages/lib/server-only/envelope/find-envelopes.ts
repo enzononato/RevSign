@@ -6,7 +6,11 @@ import type { Expression, ExpressionBuilder, SelectQueryBuilder, SqlBool } from 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
-import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
+import {
+  getRevalleOwnOnlyScopeForRole,
+  isPermissionOnlyTeamView,
+  revalleOwnOnlyKyselyWhere,
+} from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 import { hasExpiredRecipient } from './query-helpers';
 
@@ -288,6 +292,9 @@ export const findEnvelopes = async ({
   const idOrder = new Map(ids.map((id, index) => [id, index]));
   data.sort((a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0));
 
+  // REVALLE: (v.33) sem os valores de formulário para quem só vê o time inteiro pela permissão
+  const hideValues = await isPermissionOnlyTeamView({ userId, teamRole: team.currentTeamRole });
+
   const maskedData = data.map((envelope) =>
     maskRecipientTokensForDocument({
       document: envelope,
@@ -298,6 +305,7 @@ export const findEnvelopes = async ({
   const mappedData = maskedData.map((envelope) => ({
     ...envelope,
     recipients: envelope.Recipient,
+    formValues: hideValues && envelope.userId !== userId ? null : envelope.formValues, // REVALLE: v.33
     user: {
       id: envelope.user.id,
       name: envelope.user.name || '',

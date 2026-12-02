@@ -21,7 +21,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     return text('Entre no RevSign para exportar.', 401);
   }
 
-  if (!isAdmin(user)) {
+  if (user.disabled || !isAdmin(user)) {
     return text('Só o administrador pode fazer isso.', 403);
   }
 

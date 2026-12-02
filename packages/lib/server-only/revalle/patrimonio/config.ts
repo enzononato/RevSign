@@ -6,6 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@documenso/prisma';
 import { OrganisationType } from '@prisma/client';
 
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 
@@ -78,7 +79,7 @@ export const getPatrimonioSender = async (): Promise<PatrimonioSender | null> =>
   }
 
   const user = await prisma.user.findFirst({
-    where: { email: { equals: email, mode: 'insensitive' } },
+    where: { email: insensitiveEquals(email) },
     select: { id: true, name: true, email: true, disabled: true },
   });
 

@@ -45,6 +45,7 @@ export const duplicateEnvelope = async ({
     type: null,
     userId,
     teamId,
+    revalleReadOnly: true, // REVALLE: v.33, o original não muda; a cópia fica registrada abaixo
   });
 
   const envelope = await prisma.envelope.findFirst({

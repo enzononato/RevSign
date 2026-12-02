@@ -7841,3 +7841,9 @@ msgstr "Unidade · time"
 
 msgid "{from}–{to} de {count}"
 msgstr "{from}–{to} de {count}"
+
+msgid "A variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS tem um valor que não é um e-mail, e ele foi ignorado. Corrija no servidor: separe os e-mails por vírgula."
+msgstr "A variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS tem um valor que não é um e-mail, e ele foi ignorado. Corrija no servidor: separe os e-mails por vírgula."
+
+msgid "Ninguém é dono da permissão Ver o conteúdo de todos os documentos: a variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida, mas sem o e-mail de um administrador ativo. O conteúdo continua protegido. Corrija no servidor."
+msgstr "Ninguém é dono da permissão Ver o conteúdo de todos os documentos: a variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida, mas sem o e-mail de um administrador ativo. O conteúdo continua protegido. Corrija no servidor."

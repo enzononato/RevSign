@@ -47,6 +47,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
       type: EnvelopeType.DOCUMENT,
       userId: user.id,
       teamId: team.id,
+      revalleReadOnly: true, // REVALLE: v.33
     }).catch((err) => {
       const error = AppError.parseError(err);
 

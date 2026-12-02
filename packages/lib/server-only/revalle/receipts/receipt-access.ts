@@ -30,6 +30,7 @@ export const getReceiptEnvelopeForUser = async ({
         type: EnvelopeType.DOCUMENT,
         userId: user.id,
         teamId: team.id,
+        revalleReadOnly: true, // v.33: o comprovante não leva conteúdo
       });
 
       return await prisma.envelope.findUnique({ where: envelopeWhereInput, select: envelopeSelect });

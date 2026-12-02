@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { hideAuditLogContent } from '@documenso/lib/server-only/revalle/content/admin-document'; // REVALLE: v.33
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { parseDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
@@ -31,6 +32,7 @@ export const findEnvelopeAuditLogsRoute = authenticatedProcedure
         id: envelopeId,
       },
       type: null,
+      revalleReadOnly: true, // REVALLE: v.33
       userId: ctx.user.id,
       teamId: ctx.teamId,
     });
@@ -64,7 +66,12 @@ export const findEnvelopeAuditLogsRoute = authenticatedProcedure
       }),
     ]);
 
-    const parsedData = data.map((auditLog) => parseDocumentAuditLogData(auditLog));
+    // REVALLE: (v.33) sem o que foi escrito ou desenhado nos campos, para quem só tem a permissão
+    const parsedData = await hideAuditLogContent({
+      userId: ctx.user.id,
+      envelope,
+      auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+    });
 
     return {
       data: parsedData,
