@@ -512,6 +512,10 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
   await lockReleased;
 
   const planned = await preview();
+  // v.30: um envelope pode ter mais de um evento de mudança legítimo ("Mudar de unidade" depois, ou o reparo de 01/12
+  // e um novo Organizar, de outras suítes no mesmo banco). O que esta execução garante: nenhum envelope ganha dois
+  // eventos NELA.
+  const runStartedAt = db(`select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS')`);
 
   // Duas chamadas ao mesmo tempo: juntas levam exatamente o que a prévia contou.
   const results = await Promise.all([run(), run()]);
@@ -536,10 +540,10 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
     assert.equal(result.moved + result.placed + result.primarySet, 0, JSON.stringify(result));
   }
 
-  // Nenhum envelope do banco ganhou dois eventos.
+  // Nenhum envelope ganhou dois eventos nesta execução (as duas chamadas juntas).
   assert.equal(
     db(
-      `select count(*) from (select "envelopeId" from "DocumentAuditLog" where type = 'REVALLE_MOVED_TO_UNIT' group by "envelopeId" having count(*) > 1) d`,
+      `select count(*) from (select "envelopeId" from "DocumentAuditLog" where type = 'REVALLE_MOVED_TO_UNIT' and "createdAt" >= '${runStartedAt}' group by "envelopeId" having count(*) > 1) d`,
     ),
     '0',
   );

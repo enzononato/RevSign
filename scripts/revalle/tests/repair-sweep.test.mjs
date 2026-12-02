@@ -305,7 +305,8 @@ before(async () => {
   units.C = await createUnit('C', 'Estágio');
 
   // C1: outro time na unidade C (a pessoa "com" é de C · Comercial; a varrida foi para C · Estágio).
-  const comercialUrl = `reparo-c-comercial-${RUN}`;
+  // O endereço do time tem no máximo 30 caracteres.
+  const comercialUrl = `reparo-cc-${RUN}`;
   const comercial = await trpcAs(adminCookie, 'mutation', 'team.create', {
     organisationId: units.C.organisationId,
     teamName: 'Comercial',
