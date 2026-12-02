@@ -7,6 +7,12 @@ import {
   setUnitMemberTeams,
 } from '@documenso/lib/server-only/revalle/units/members';
 import {
+  listOldTeamTokens,
+  mergeTeam,
+  previewMergeTeam,
+  revokeOldTeamTokens,
+} from '@documenso/lib/server-only/revalle/units/merge-team';
+import {
   addStandardTeam,
   createStandardTeams,
   deleteOldTeam,
@@ -28,6 +34,12 @@ import { z } from 'zod';
 import { router } from '../../trpc';
 import { financeAdminProcedure } from '../finance/admin-procedure';
 import {
+  ZOldTeamsMergePreviewResponseSchema,
+  ZOldTeamsMergeRequestSchema,
+  ZOldTeamsMergeResponseSchema,
+  ZOldTeamsRevokeTokensRequestSchema,
+  ZOldTeamsRevokeTokensResponseSchema,
+  ZOldTeamsTokensResponseSchema,
   ZStandardTeamsAddRequestSchema,
   ZStandardTeamsAddResponseSchema,
   ZStandardTeamsCreateResponseSchema,
@@ -129,6 +141,31 @@ export const unitsRouter = router({
       .mutation(async ({ input }) => {
         await removeStandardTeam(input);
       }),
+  }),
+
+  // REVALLE (v.32): "Juntar em…" e os tokens de API dos times antigos (fora da lista).
+  oldTeams: router({
+    mergePreview: procedure
+      .input(ZOldTeamsMergeRequestSchema)
+      .output(ZOldTeamsMergePreviewResponseSchema)
+      .query(async ({ input }) => await previewMergeTeam(input)),
+
+    merge: procedure
+      .input(ZOldTeamsMergeRequestSchema)
+      .output(ZOldTeamsMergeResponseSchema)
+      .mutation(
+        async ({ input, ctx }) => await mergeTeam({ ...input, actorId: ctx.user.id, requestMetadata: ctx.metadata }),
+      ),
+
+    tokens: procedure
+      .input(ZUnitsDeleteTeamRequestSchema)
+      .output(ZOldTeamsTokensResponseSchema)
+      .query(async ({ input }) => ({ tokens: await listOldTeamTokens(input) })),
+
+    revokeTokens: procedure
+      .input(ZOldTeamsRevokeTokensRequestSchema)
+      .output(ZOldTeamsRevokeTokensResponseSchema)
+      .mutation(async ({ input }) => await revokeOldTeamTokens(input)),
   }),
 
   // Só time antigo (fora da lista) e vazio.

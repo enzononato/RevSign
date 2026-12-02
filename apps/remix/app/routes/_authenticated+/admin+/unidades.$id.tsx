@@ -2,15 +2,25 @@ import { trpc } from '@documenso/trpc/react';
 import type { TUnitsGetResponse } from '@documenso/trpc/server/revalle-router/units/schema';
 import { Button } from '@documenso/ui/primitives/button';
 import { useToast } from '@documenso/ui/primitives/use-toast';
-import { msg } from '@lingui/core/macro';
+import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowLeftIcon, ArrowRightIcon, PencilIcon, Trash2Icon, UsersRoundIcon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  KeyRoundIcon,
+  MergeIcon,
+  PencilIcon,
+  Trash2Icon,
+  UsersRoundIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { UnitsConfirmDialog } from '~/components/revalle/admin-units/confirm-dialog';
 import { HrUnitDialog } from '~/components/revalle/admin-units/hr-unit-dialog';
+import { MergeTeamDialog } from '~/components/revalle/admin-units/merge-team-dialog';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
+import { OldTeamTokensDialog } from '~/components/revalle/admin-units/old-team-tokens-dialog';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -45,6 +55,9 @@ export default function AdminUnidadePage() {
   // REVALLE (v.28): trocar a "Unidade no RH".
   const [isHrUnitOpen, setIsHrUnitOpen] = useState(false);
   const [teamToDelete, setTeamToDelete] = useState<Team | null>(null);
+  // REVALLE (v.32): "Juntar em…" e os tokens de API de um time antigo.
+  const [teamToMerge, setTeamToMerge] = useState<Team | null>(null);
+  const [teamWithTokens, setTeamWithTokens] = useState<Team | null>(null);
 
   const { data, isPending, isError, error, refetch } = trpc.revalle.units.get.useQuery(
     { organisationId: id },
@@ -207,17 +220,33 @@ export default function AdminUnidadePage() {
             <Trans>Times antigos</Trans>
           </h3>
           <p className="mt-1 max-w-2xl text-muted-foreground text-sm">
-            <Trans>Fora da lista dos times padrão. O time vazio pode ser removido.</Trans>
+            <Trans>
+              Fora da lista dos times padrão. "Juntar em…" leva as pessoas e os documentos que sobraram para um time
+              padrão desta unidade. O time vazio pode ser removido.
+            </Trans>
           </p>
           <ul className="mt-4 divide-y rounded-lg border">
             {oldTeams.map((team) => {
               const isEmpty = team.memberCount === 0 && team.envelopeCount === 0;
+              const tokenCount = team.apiTokenCount;
 
               return (
                 <li key={team.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
                   <TeamSummary team={team} />
                   <div className="flex shrink-0 flex-wrap gap-1">
-                    {isEmpty && (
+                    {!isEmpty && (
+                      <Button variant="outline" size="sm" onClick={() => setTeamToMerge(team)}>
+                        <MergeIcon className="mr-1.5 h-4 w-4" />
+                        <Trans>Juntar em…</Trans>
+                      </Button>
+                    )}
+                    {tokenCount > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => setTeamWithTokens(team)}>
+                        <KeyRoundIcon className="mr-1.5 h-4 w-4" />
+                        {t`${plural(tokenCount, { one: '# token de API', other: '# tokens de API' })}`}
+                      </Button>
+                    )}
+                    {isEmpty && tokenCount === 0 && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -284,6 +313,19 @@ export default function AdminUnidadePage() {
         initialValue={hrUnitName}
         loading={setHrUnitName.isPending}
         onSubmit={onSetHrUnitName}
+      />
+
+      <MergeTeamDialog
+        team={teamToMerge}
+        targets={mainTeams}
+        onOpenChange={(open) => !open && setTeamToMerge(null)}
+        onMerged={refresh}
+      />
+
+      <OldTeamTokensDialog
+        team={teamWithTokens}
+        onOpenChange={(open) => !open && setTeamWithTokens(null)}
+        onRevoked={refresh}
       />
 
       <UnitsConfirmDialog

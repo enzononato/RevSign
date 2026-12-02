@@ -5335,7 +5335,6 @@ msgstr "Centro de custo trocado: {from} → {to} (nota {0} de {1}: {2})"
 msgid "Este envio tem {count} notas fiscais. A conta e o centro de custo de cada uma aparecem no documento dela."
 msgstr "Este envio tem {count} notas fiscais. A conta e o centro de custo de cada uma aparecem no documento dela."
 
-
 # REVALLE: Fase 9, Tasks 5 e 6 (diálogo de envio por arquivo; Financeiro e Contabilidade por nota).
 msgid "Notas fiscais · Conta contábil"
 msgstr "Notas fiscais · Conta contábil"
@@ -5422,7 +5421,6 @@ msgstr "Nova versão criada pela Contabilidade com o centro de custo {to} na not
 msgid "Centro de custo da nota {index} de {total} ({title}) corrigido pela Contabilidade de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
 msgstr "Centro de custo da nota {index} de {total} ({title}) corrigido pela Contabilidade de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
 
-
 # REVALLE: bloco de conta e centro de custo no editor e linha no envio (17/11/2026).
 # Botão da paleta (Trans), sombra ao arrastar e etiqueta do bloco na página (t).
 msgid "Conta e centro de custo"
@@ -5456,7 +5454,6 @@ msgstr "No PDF: conta e centro acima da assinatura (envio de antes da atualizaç
 # Diálogo de envio: aviso em âmbar do bloco num arquivo que não é nota.
 msgid "O bloco de conta e centro em {title} não será impresso: só sai em nota fiscal."
 msgstr "O bloco de conta e centro em {title} não será impresso: só sai em nota fiscal."
-
 
 # REVALLE: destinatário só com e-mail e envio simplificado (17/11/2026).
 msgid "Nome do destinatário atualizado pela base do RH: {from} → {to}"
@@ -5508,7 +5505,6 @@ msgstr "Nenhum e-mail sai. Você recebe os links para mandar a cada pessoa como 
 #: packages/lib/revalle/invite-email.ts
 msgid "Lembrete: {subject}"
 msgstr "Lembrete: {subject}"
-
 
 # REVALLE: contrato para colaboradores (v.21, 23/11/2026).
 msgid "Não foi possível criar o modelo. Tente de novo."
@@ -5598,7 +5594,6 @@ msgstr "Linha {0}: e-mail inválido ou vazio."
 msgid "Os documentos entram numa fila e saem em lotes ao longo do dia."
 msgstr "Os documentos entram numa fila e saem em lotes ao longo do dia."
 
-
 msgid "Posicione a assinatura do colaborador em todos os arquivos do modelo antes de enviar a planilha."
 msgstr "Posicione a assinatura do colaborador em todos os arquivos do modelo antes de enviar a planilha."
 
@@ -5610,7 +5605,6 @@ msgstr "Este documento é de um contrato para colaboradores: só o administrador
 
 msgid "O contrato para colaboradores sai só pelo envio da planilha, sem link direto."
 msgstr "O contrato para colaboradores sai só pelo envio da planilha, sem link direto."
-
 
 # REVALLE: página contratos para colaboradores (v.22).
 msgid "Não foi possível mostrar esta página."
@@ -6096,7 +6090,6 @@ msgstr "Um contrato assinado pelo representante da empresa e enviado para cada c
 msgid "versão anterior"
 msgstr "versão anterior"
 
-
 # Origem: apps/remix/app/components/revalle/collaborator-contract-page/step-review.tsx
 msgid "{readyCount, plural, one {Enviar para o representante e, depois que ele assinar, para # colaborador?} other {Enviar para o representante e, depois que ele assinar, para # colaboradores?}}"
 msgstr "{readyCount, plural, one {Enviar para o representante e, depois que ele assinar, para # colaborador?} other {Enviar para o representante e, depois que ele assinar, para # colaboradores?}}"
@@ -6132,7 +6125,6 @@ msgstr "O rascunho e o PDF dele saem da lista. Nada foi enviado a ninguém."
 # Origem: apps/remix/app/routes/_authenticated+/contratos-colaboradores._index.tsx
 msgid "Rascunho excluído"
 msgstr "Rascunho excluído"
-
 
 # REVALLE: e-mails simples (24/11/2026).
 msgid "Olá,"
@@ -6176,7 +6168,6 @@ msgstr "Lembrete: {sender} enviou o documento \"{documentName}\" para você {ver
 
 msgid "Lembrete: o documento \"{documentName}\" ainda está pendente para você {verb}."
 msgstr "Lembrete: o documento \"{documentName}\" ainda está pendente para você {verb}."
-
 
 # REVALLE: apenas assinar (26/11/2026).
 msgid "Apenas assinar"
@@ -6255,9 +6246,6 @@ msgstr "Nota fiscal fora do time da unidade"
 msgid "Financeiro e Contabilidade"
 msgstr "Financeiro e Contabilidade"
 
-msgid "Visibilidade"
-msgstr "Visibilidade"
-
 msgid "Conta desativada"
 msgstr "Conta desativada"
 
@@ -6266,9 +6254,6 @@ msgstr "Não foi possível carregar. Tente de novo."
 
 msgid "Unidades e times"
 msgstr "Unidades e times"
-
-msgid "Cada unidade é uma organização com os times dos setores. As pessoas entram como membro e só veem os documentos dos times delas."
-msgstr "Cada unidade é uma organização com os times dos setores. As pessoas entram como membro e só veem os documentos dos times delas."
 
 msgid "Criar as que faltam ({missingCount})"
 msgstr "Criar as que faltam ({missingCount})"
@@ -6282,17 +6267,11 @@ msgstr "Não foi possível carregar as unidades."
 msgid "Nenhuma unidade ainda"
 msgstr "Nenhuma unidade ainda"
 
-msgid "Comece pelas 7 unidades: Juazeiro, Bonfim, Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas e Serrinha. Os times nascem dos setores de cada unidade na base do RH."
-msgstr "Comece pelas 7 unidades: Juazeiro, Bonfim, Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas e Serrinha. Os times nascem dos setores de cada unidade na base do RH."
-
 msgid "Criar as 7 unidades"
 msgstr "Criar as 7 unidades"
 
 msgid "Times: {teamCount} · Pessoas: {memberCount}"
 msgstr "Times: {teamCount} · Pessoas: {memberCount}"
-
-msgid "Escolha a Unidade no RH, para os times virem dos setores dela."
-msgstr "Escolha a Unidade no RH, para os times virem dos setores dela."
 
 msgid "Nome da unidade"
 msgstr "Nome da unidade"
@@ -6300,26 +6279,8 @@ msgstr "Nome da unidade"
 msgid "Criar unidade"
 msgstr "Criar unidade"
 
-msgid "Criar times a partir dos setores do RH"
-msgstr "Criar times a partir dos setores do RH"
-
-msgid "Unidades criadas: {createdCount}. Times criados a partir do RH: {teamsCount}."
-msgstr "Unidades criadas: {createdCount}. Times criados a partir do RH: {teamsCount}."
-
-msgid "As 7 unidades já existiam. Times novos a partir do RH: {teamsCount}."
-msgstr "As 7 unidades já existiam. Times novos a partir do RH: {teamsCount}."
-
-msgid "A base do RH não respondeu: as unidades ficaram sem times. Tente \"Criar times a partir dos setores do RH\" depois."
-msgstr "A base do RH não respondeu: as unidades ficaram sem times. Tente \"Criar times a partir dos setores do RH\" depois."
-
 msgid "Unidade {name} criada."
 msgstr "Unidade {name} criada."
-
-msgid "A base do RH não respondeu: crie os times depois."
-msgstr "A base do RH não respondeu: crie os times depois."
-
-msgid "Times criados a partir do RH: {teamsCount}."
-msgstr "Times criados a partir do RH: {teamsCount}."
 
 msgid "Unidade não encontrada"
 msgstr "Unidade não encontrada"
@@ -6333,23 +6294,11 @@ msgstr "Unidade no RH: {hrUnitName}"
 msgid "Times"
 msgstr "Times"
 
-msgid "Novo time"
-msgstr "Novo time"
-
-msgid "Nenhum time ainda. Crie a partir dos setores do RH ou um por um em \"Novo time\"."
-msgstr "Nenhum time ainda. Crie a partir dos setores do RH ou um por um em \"Novo time\"."
-
 msgid "Pessoas: {memberCount} · Documentos: {envelopeCount}"
 msgstr "Pessoas: {memberCount} · Documentos: {envelopeCount}"
 
-msgid "Renomear"
-msgstr "Renomear"
-
 msgid "Remover"
 msgstr "Remover"
-
-msgid "Time com documentos não pode ser removido."
-msgstr "Time com documentos não pode ser removido."
 
 msgid "Pessoas"
 msgstr "Pessoas"
@@ -6360,20 +6309,8 @@ msgstr "Renomear unidade"
 msgid "Muda só o nome que aparece. A Unidade no RH continua a mesma."
 msgstr "Muda só o nome que aparece. A Unidade no RH continua a mesma."
 
-msgid "Novo time em {unitName}"
-msgstr "Novo time em {unitName}"
-
 msgid "Nome do time"
 msgstr "Nome do time"
-
-msgid "Criar time"
-msgstr "Criar time"
-
-msgid "Renomear time"
-msgstr "Renomear time"
-
-msgid "O endereço do time continua o mesmo."
-msgstr "O endereço do time continua o mesmo."
 
 msgid "Remover o time {teamToDeleteName}?"
 msgstr "Remover o time {teamToDeleteName}?"
@@ -6383,24 +6320,6 @@ msgstr "Remover time"
 
 msgid "Unidade renomeada para {name}."
 msgstr "Unidade renomeada para {name}."
-
-msgid "A base do RH não respondeu. Nada foi criado; tente de novo mais tarde."
-msgstr "A base do RH não respondeu. Nada foi criado; tente de novo mais tarde."
-
-msgid "A base do RH não tem setores para {unitName}. Confira a Unidade no RH."
-msgstr "A base do RH não tem setores para {unitName}. Confira a Unidade no RH."
-
-msgid "Todos os setores do RH já têm time ({setorCount})."
-msgstr "Todos os setores do RH já têm time ({setorCount})."
-
-msgid "Times criados a partir do RH: {createdCount}."
-msgstr "Times criados a partir do RH: {createdCount}."
-
-msgid "Time {name} criado."
-msgstr "Time {name} criado."
-
-msgid "Time renomeado para {name}."
-msgstr "Time renomeado para {name}."
 
 msgid "Time {teamName} removido."
 msgstr "Time {teamName} removido."
@@ -6413,15 +6332,6 @@ msgstr "Gerente"
 
 msgid "Adicionar"
 msgstr "Adicionar"
-
-msgid "Ver só o que enviou ou recebeu para assinar"
-msgstr "Ver só o que enviou ou recebeu para assinar"
-
-msgid "{personName} agora vê só o que enviou ou recebeu para assinar."
-msgstr "{personName} agora vê só o que enviou ou recebeu para assinar."
-
-msgid "{personName} volta a ver os documentos dos times dela."
-msgstr "{personName} volta a ver os documentos dos times dela."
 
 msgid "Já existe uma unidade com essa Unidade no RH."
 msgstr "Já existe uma unidade com essa Unidade no RH."
@@ -6443,9 +6353,6 @@ msgstr "Só o administrador pode fazer isso."
 
 msgid "Não encontrado. Atualize a página e tente de novo."
 msgstr "Não encontrado. Atualize a página e tente de novo."
-
-msgid "O time não tem documentos. As pessoas saem dele, mas continuam na unidade, e recebem um e-mail avisando. Não dá para desfazer."
-msgstr "O time não tem documentos. As pessoas saem dele, mas continuam na unidade, e recebem um e-mail avisando. Não dá para desfazer."
 
 msgid "Administrador"
 msgstr "Administrador"
@@ -6495,9 +6402,6 @@ msgstr "sem CPF vinculado"
 msgid "unidade do RH não existe"
 msgstr "unidade do RH não existe"
 
-msgid "setor sem time"
-msgstr "setor sem time"
-
 msgid "RH fora do ar"
 msgstr "RH fora do ar"
 
@@ -6530,9 +6434,6 @@ msgstr "Levado do espaço pessoal para o time {team} da unidade {unit}"
 
 msgid "Suas unidades"
 msgstr "Suas unidades"
-
-msgid "Diga de qual unidade você é. Depois de salvar, só o TI muda."
-msgstr "Diga de qual unidade você é. Depois de salvar, só o TI muda."
 
 msgid "Unidade principal"
 msgstr "Unidade principal"
@@ -6672,9 +6573,6 @@ msgstr "No RH: {hrUnit} · {hrSetor}"
 msgid "No RH: {hrUnit}"
 msgstr "No RH: {hrUnit}"
 
-msgid "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
-msgstr "Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times."
-
 msgid "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
 msgstr "Tentou o setor {setor} em {unidade} ({data}): o time não existe."
 
@@ -6735,14 +6633,8 @@ msgstr "criou a unidade"
 msgid "administra a unidade"
 msgstr "administra a unidade"
 
-msgid "{teamCount, plural, one {# time} other {# times}}"
-msgstr "{teamCount, plural, one {# time} other {# times}}"
-
 msgid "Esta unidade ainda não tem times. Crie em Unidades e times."
 msgstr "Esta unidade ainda não tem times. Crie em Unidades e times."
-
-msgid "Papel em {teamName} ({unitName})"
-msgstr "Papel em {teamName} ({unitName})"
 
 msgid "Sai de {removedNames}: perde o acesso pelos times de lá. O que enviou ou recebeu para assinar continua com a pessoa."
 msgstr "Sai de {removedNames}: perde o acesso pelos times de lá. O que enviou ou recebeu para assinar continua com a pessoa."
@@ -6774,9 +6666,6 @@ msgstr "O RH não tem unidade para esta pessoa."
 msgid "Essa unidade não existe no RevSign."
 msgstr "Essa unidade não existe no RevSign."
 
-msgid "Igual ao RH."
-msgstr "Igual ao RH."
-
 msgid "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
 msgstr "Notas fiscais assinadas aguardando a aprovação do Financeiro: {approvalCount}. Ninguém está marcado como Financeiro: abra \"Editar\" de quem aprova e ligue o perfil. As notas esperam na página Notas fiscais até alguém do Financeiro aprovar."
 
@@ -6789,29 +6678,17 @@ msgstr "Escolha a unidade principal entre as unidades marcadas."
 msgid "A base do RH não respondeu. Tente de novo mais tarde."
 msgstr "A base do RH não respondeu. Tente de novo mais tarde."
 
-msgid "O RH não tem unidade e setor que existam no RevSign para esta pessoa."
-msgstr "O RH não tem unidade e setor que existam no RevSign para esta pessoa."
-
 msgid "Contas da empresa que ainda não estão em nenhuma unidade: não enviam documentos até entrar numa."
 msgstr "Contas da empresa que ainda não estão em nenhuma unidade: não enviam documentos até entrar numa."
 
 msgid "Estão numa unidade, mas em nenhum time: só assinam. Ponha no time do setor em \"Editar\"."
 msgstr "Estão numa unidade, mas em nenhum time: só assinam. Ponha no time do setor em \"Editar\"."
 
-msgid "Unidade principal ou setor diferente do RH, sem time na unidade principal, ou tentou um setor que não tem time. Corrija com \"Usar o do RH\" ou em \"Editar\"."
-msgstr "Unidade principal ou setor diferente do RH, sem time na unidade principal, ou tentou um setor que não tem time. Corrija com \"Usar o do RH\" ou em \"Editar\"."
-
 msgid "Escolhido pela pessoa"
 msgstr "Escolhido pela pessoa"
 
 msgid "Escolheram as próprias unidades na tela \"Suas unidades\". Confira se está certo."
 msgstr "Escolheram as próprias unidades na tela \"Suas unidades\". Confira se está certo."
-
-msgid "Antes viam o time todo; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
-msgstr "Antes viam o time todo; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
-
-msgid "{name} agora está na unidade e no setor do RH."
-msgstr "{name} agora está na unidade e no setor do RH."
 
 msgid "Ninguém aqui ainda."
 msgstr "Ninguém aqui ainda."
@@ -6830,9 +6707,6 @@ msgstr "Ninguém escolheu as próprias unidades ainda."
 
 msgid "Nenhum papel para revisar."
 msgstr "Nenhum papel para revisar."
-
-msgid "Em que unidade e time cada pessoa está, com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. Tudo num \"Editar\" só."
-msgstr "Em que unidade e time cada pessoa está, com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. Tudo num \"Editar\" só."
 
 msgid "Ainda não há unidades. Crie as unidades e os times primeiro, em"
 msgstr "Ainda não há unidades. Crie as unidades e os times primeiro, em"
@@ -6879,17 +6753,8 @@ msgstr "Ver as pessoas de {unitName}"
 msgid "Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time."
 msgstr "Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time."
 
-msgid "Marque um time da unidade principal"
-msgstr "Marque um time da unidade principal"
-
-msgid "É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço pessoal. Só muda se você escolher outro."
-msgstr "É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço pessoal. Só muda se você escolher outro."
-
 msgid "Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos."
 msgstr "Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos."
-
-msgid "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {setorName}."
-msgstr "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {setorName}."
 
 msgid "{personalCount, plural, one {# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.} other {# documentos ainda estão no espaço pessoal. Eles vão quando a pessoa tiver um time na unidade principal.}}"
 msgstr "{personalCount, plural, one {# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.} other {# documentos ainda estão no espaço pessoal. Eles vão quando a pessoa tiver um time na unidade principal.}}"
@@ -6912,9 +6777,6 @@ msgstr "Ninguém com o perfil Financeiro ou Contabilidade."
 msgid "Usar o do RH para {confirmName}?"
 msgstr "Usar o do RH para {confirmName}?"
 
-msgid "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."
-msgstr "{confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros times continuam (tire em \"Editar\", se precisar). Os documentos do espaço pessoal vão para lá."
-
 # v.27 — unidade do colaborador
 msgid "Enviando pela unidade {unidade} · {time}"
 msgstr "Enviando pela unidade {unidade} · {time}"
@@ -6924,9 +6786,6 @@ msgstr "Espaço pessoal desativado"
 
 msgid "O espaço pessoal foi desativado. Use o time da sua unidade."
 msgstr "O espaço pessoal foi desativado. Use o time da sua unidade."
-
-msgid "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
-msgstr "Põe na unidade quem ainda não está, pela unidade e pelo setor do RH, e leva os documentos e modelos do espaço pessoal para a unidade principal de cada pessoa."
 
 msgid "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
 msgstr "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
@@ -6959,14 +6818,8 @@ msgstr "Nenhuma unidade encontrada para essa busca."
 msgid "Unidade no RH de {unitName}"
 msgstr "Unidade no RH de {unitName}"
 
-msgid "É o valor da unidade na base do RH. Os times e o preenchimento de \"Suas unidades\" vêm das pessoas dessa unidade. Os times que já existem não mudam de nome."
-msgstr "É o valor da unidade na base do RH. Os times e o preenchimento de \"Suas unidades\" vêm das pessoas dessa unidade. Os times que já existem não mudam de nome."
-
 msgid "Unidade no RH: {value}."
 msgstr "Unidade no RH: {value}."
-
-msgid "Agora clique em \"Criar times a partir dos setores do RH\" para criar os times que faltam."
-msgstr "Agora clique em \"Criar times a partir dos setores do RH\" para criar os times que faltam."
 
 msgid "Sem escolha, vale o nome da unidade."
 msgstr "Sem escolha, vale o nome da unidade."
@@ -7344,9 +7197,6 @@ msgstr "Onde estão agora"
 msgid "De quem são"
 msgstr "De quem são"
 
-msgid "{restOwners, plural, one {e mais # pessoa} other {e mais # pessoas}}"
-msgstr "{restOwners, plural, one {e mais # pessoa} other {e mais # pessoas}}"
-
 msgid "Fechar"
 msgstr "Fechar"
 
@@ -7463,9 +7313,6 @@ msgstr "Faltam times padrão em: {missingUnits}. Até completar, quem já confir
 
 msgid "Faltou criar times em: {failedNames}. Tente de novo."
 msgstr "Faltou criar times em: {failedNames}. Tente de novo."
-
-msgid "Fora da lista dos times padrão. O time vazio pode ser removido."
-msgstr "Fora da lista dos times padrão. O time vazio pode ser removido."
 
 msgid "Já nasceu com os {teamsCount} times padrão."
 msgstr "Já nasceu com os {teamsCount} times padrão."
@@ -7724,3 +7571,69 @@ msgstr "Unidade principal diferente da do RH (só de quem ainda não escolheu), 
 
 msgid "Unidades"
 msgstr "Unidades"
+
+msgid "{documentCount, plural, one {# documento} other {# documentos}} e {templateCount, plural, one {# modelo saem} other {# modelos saem}} do time antigo."
+msgstr "{documentCount, plural, one {# documento} other {# documentos}} e {templateCount, plural, one {# modelo saem} other {# modelos saem}} do time antigo."
+
+msgid "{failed, plural, one {# item não foi levado. Junte de novo para tentar outra vez.} other {# itens não foram levados. Junte de novo para tentar outra vez.}}"
+msgstr "{failed, plural, one {# item não foi levado. Junte de novo para tentar outra vez.} other {# itens não foram levados. Junte de novo para tentar outra vez.}}"
+
+msgid "{fromName} juntado em {toName}."
+msgstr "{fromName} juntado em {toName}."
+
+msgid "{peopleKeepOther, plural, one {# pessoa já tem outro time padrão: só sai do time antigo, e os documentos dela vão para o time dela.} other {# pessoas já têm outro time padrão: só saem do time antigo, e os documentos delas vão para o time delas.}}"
+msgstr "{peopleKeepOther, plural, one {# pessoa já tem outro time padrão: só sai do time antigo, e os documentos dela vão para o time dela.} other {# pessoas já têm outro time padrão: só saem do time antigo, e os documentos delas vão para o time delas.}}"
+
+msgid "{peopleToTarget, plural, one {# pessoa entra} other {# pessoas entram}} em {toName}."
+msgstr "{peopleToTarget, plural, one {# pessoa entra} other {# pessoas entram}} em {toName}."
+
+msgid "{systemCount, plural, one {# documento fica: uso do sistema.} other {# documentos ficam: uso do sistema.}}"
+msgstr "{systemCount, plural, one {# documento fica: uso do sistema.} other {# documentos ficam: uso do sistema.}}"
+
+msgid "{tokenCount, plural, one {# token de API} other {# tokens de API}}"
+msgstr "{tokenCount, plural, one {# token de API} other {# tokens de API}}"
+
+msgid "As pessoas que sobraram vão com o papel delas, e todos os documentos e modelos do time vão junto. Se ainda vai colocar gente noutros times, faça isso antes e use \"Levar os documentos para o time de cada pessoa\" em Pessoas."
+msgstr "As pessoas que sobraram vão com o papel delas, e todos os documentos e modelos do time vão junto. Se ainda vai colocar gente noutros times, faça isso antes e use \"Levar os documentos para o time de cada pessoa\" em Pessoas."
+
+msgid "Fora da lista dos times padrão. \"Juntar em…\" leva as pessoas e os documentos que sobraram para um time padrão desta unidade. O time vazio pode ser removido."
+msgstr "Fora da lista dos times padrão. \"Juntar em…\" leva as pessoas e os documentos que sobraram para um time padrão desta unidade. O time vazio pode ser removido."
+
+msgid "Juntar"
+msgstr "Juntar"
+
+msgid "Juntar {fromName} em…"
+msgstr "Juntar {fromName} em…"
+
+msgid "Juntar em…"
+msgstr "Juntar em…"
+
+msgid "Junte um time antigo num time padrão da mesma unidade."
+msgstr "Junte um time antigo num time padrão da mesma unidade."
+
+msgid "O time tem token de API: ele continua no time antigo até você tirar."
+msgstr "O time tem token de API: ele continua no time antigo até você tirar."
+
+msgid "Pessoas: {people} · Documentos e modelos: {moved}"
+msgstr "Pessoas: {people} · Documentos e modelos: {moved}"
+
+msgid "sem registro de uso"
+msgstr "sem registro de uso"
+
+msgid "Time padrão"
+msgstr "Time padrão"
+
+msgid "Tirar os tokens"
+msgstr "Tirar os tokens"
+
+msgid "Tokens de API de {teamName}"
+msgstr "Tokens de API de {teamName}"
+
+msgid "Tokens de API de {teamName} tirados."
+msgstr "Tokens de API de {teamName} tirados."
+
+msgid "Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes, crie um token no time padrão e troque lá. Não dá para desfazer."
+msgstr "Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes, crie um token no time padrão e troque lá. Não dá para desfazer."
+
+msgid "usado em {lastUsed}"
+msgstr "usado em {lastUsed}"

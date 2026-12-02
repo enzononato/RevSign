@@ -1,0 +1,108 @@
+import { trpc } from '@documenso/trpc/react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@documenso/ui/primitives/alert-dialog';
+import { Button } from '@documenso/ui/primitives/button';
+import { useToast } from '@documenso/ui/primitives/use-toast';
+import { Trans, useLingui } from '@lingui/react/macro';
+
+import { useUnitsErrorToast } from './use-units-error';
+
+const formatDay = (value: Date) =>
+  new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' }).format(new Date(value));
+
+/** REVALLE (v.32): o aviso dos tokens de API de um time antigo. Só depois de tirar dá para remover o time. */
+export const OldTeamTokensDialog = ({
+  team,
+  onOpenChange,
+  onRevoked,
+}: {
+  team: { id: number; name: string } | null;
+  onOpenChange: (open: boolean) => void;
+  onRevoked: () => unknown;
+}) => {
+  const { t } = useLingui();
+  const { toast } = useToast();
+  const showError = useUnitsErrorToast();
+
+  const { data, isPending } = trpc.revalle.units.oldTeams.tokens.useQuery(
+    { teamId: team?.id ?? 0 },
+    { enabled: team !== null, gcTime: 0, retry: false },
+  );
+  const { mutateAsync: revoke, isPending: isRevoking } = trpc.revalle.units.oldTeams.revokeTokens.useMutation();
+
+  const tokens = data?.tokens ?? [];
+  const teamName = team?.name ?? '';
+
+  const onRevoke = async () => {
+    if (!team) {
+      return;
+    }
+
+    try {
+      await revoke({ teamId: team.id, tokenIds: tokens.map((token) => token.id) });
+      toast({ title: t`Tokens de API de ${teamName} tirados.` });
+      onOpenChange(false);
+      await onRevoked();
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  return (
+    <AlertDialog open={team !== null} onOpenChange={(open) => !isRevoking && onOpenChange(open)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            <Trans>Tokens de API de {teamName}</Trans>
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            <Trans>
+              Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes,
+              crie um token no time padrão e troque lá. Não dá para desfazer.
+            </Trans>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+
+        {isPending ? (
+          <div className="h-16 animate-pulse rounded-lg bg-muted" aria-hidden />
+        ) : (
+          <ul className="max-h-48 divide-y overflow-y-auto rounded-lg border text-sm">
+            {tokens.map((token) => {
+              const lastUsed = token.lastUsedAt ? formatDay(token.lastUsedAt) : '';
+
+              return (
+                <li key={token.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0 truncate font-medium">{token.name}</span>
+                  <span className="shrink-0 text-muted-foreground text-xs">
+                    {lastUsed ? <Trans>usado em {lastUsed}</Trans> : <Trans>sem registro de uso</Trans>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isRevoking}>
+            <Trans>Cancelar</Trans>
+          </AlertDialogCancel>
+          <Button
+            variant="destructive"
+            loading={isRevoking}
+            disabled={tokens.length === 0}
+            onClick={() => void onRevoke()}
+          >
+            <Trans>Tirar os tokens</Trans>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};

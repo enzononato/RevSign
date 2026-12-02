@@ -135,6 +135,38 @@ export const ZStandardTeamsRenameRequestSchema = z.object({ id: z.string().min(1
 
 export const ZStandardTeamsRemoveRequestSchema = z.object({ id: z.string().min(1).max(64) });
 
+/** REVALLE (v.32): times antigos. */
+export const ZOldTeamsMergeRequestSchema = z.object({
+  fromTeamId: z.number().int().positive(),
+  /** Um time padrão da mesma unidade. */
+  toTeamId: z.number().int().positive(),
+});
+
+export const ZOldTeamsMergePreviewResponseSchema = z.object({
+  fromName: z.string(),
+  toName: z.string(),
+  peopleToTarget: z.number(),
+  peopleKeepOther: z.number(),
+  documentCount: z.number(),
+  templateCount: z.number(),
+  systemCount: z.number(),
+  apiTokenCount: z.number(),
+});
+
+export const ZOldTeamsMergeResponseSchema = z.object({ people: z.number(), moved: z.number(), failed: z.number() });
+
+export const ZOldTeamsTokensResponseSchema = z.object({
+  tokens: z.array(z.object({ id: z.number(), name: z.string(), createdAt: z.date(), lastUsedAt: z.date().nullable() })),
+});
+
+export const ZOldTeamsRevokeTokensRequestSchema = z.object({
+  teamId: z.number().int().positive(),
+  /** Os tokens que o admin viu. */
+  tokenIds: z.array(z.number().int().positive()).min(1).max(200),
+});
+
+export const ZOldTeamsRevokeTokensResponseSchema = z.object({ revoked: z.number() });
+
 export const ZUnitsDeleteTeamRequestSchema = z.object({ teamId: z.number().int().positive() });
 
 export const ZUnitsSearchUsersRequestSchema = z.object({
