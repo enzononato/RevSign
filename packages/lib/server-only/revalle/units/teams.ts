@@ -1,35 +1,15 @@
 import { prisma } from '@documenso/prisma';
+import { OrganisationGroupType, Prisma } from '@prisma/client';
 
 import { PROTECTED_TEAM_URLS } from '../../../constants/teams';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { isReservedCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
+import {
+  isCollaboratorContractTeamUrl,
+  isReservedCollaboratorContractTeamUrl,
+} from '../../../revalle/collaborator-contract-team';
 import { alphaid } from '../../../universal/id';
 import { createTeam } from '../../team/create-team';
-import { deleteTeam } from '../../team/delete-team';
-import { getColaboradoresRepository, type UnidadeSetor } from '../colaboradores/repository';
-import { revalleErrorCode } from '../error-code';
-import { getUnitOrThrow } from './get-unit';
-import { foldName, hrSetorKey, setoresForUnit, slugifyTeamUrl } from './names';
-
-export const TEAM_NAME_MAX = 60;
-
-/** Pares unidade × setor da base do RH (só leitura). Sem base configurada ou fora do ar: null (nada é criado). */
-export const loadHrUnidadeSetores = async (): Promise<UnidadeSetor[] | null> => {
-  try {
-    const repository = getColaboradoresRepository();
-
-    if (!repository) {
-      return null;
-    }
-
-    return await repository.findDistinctUnidadeSetores();
-  } catch (error) {
-    // Só o código do erro: a mensagem pode trazer dados da conexão.
-    console.error(`[revalle] Unidades: base do RH indisponível (${revalleErrorCode(error)}).`);
-
-    return null;
-  }
-};
+import { slugifyTeamUrl } from './names';
 
 const isTeamUrlFree = async (url: string) => {
   if (url.length < 3 || PROTECTED_TEAM_URLS.includes(url) || isReservedCollaboratorContractTeamUrl(url)) {
@@ -59,9 +39,10 @@ const buildTeamUrl = async (unitName: string, teamName: string) => {
   return `${base.slice(0, 20)}-${alphaid(6)}`;
 };
 
-const normalizeTeamName = (name: string) => name.replace(/\s+/g, ' ').trim();
+export const normalizeTeamName = (name: string) => name.replace(/\s+/g, ' ').trim();
 
-const createTeamInUnit = async (unit: { id: string; name: string; ownerUserId: number }, teamName: string) => {
+/** Cria um time na unidade, com os grupos internos do upstream e ninguém dentro. Quem chama confere o nome. */
+export const createTeamInUnit = async (unit: { id: string; name: string; ownerUserId: number }, teamName: string) => {
   const create = async (teamUrl: string) => {
     // Helper do upstream: grupos internos do time (Admin, Gerente, Membro) e configurações padrão. Sem herdar os
     // membros da organização: cada pessoa só entra nos times que o TI escolher. O dono da organização dá a permissão.
@@ -92,137 +73,121 @@ const createTeamInUnit = async (unit: { id: string; name: string; ownerUserId: n
   return team.id;
 };
 
-const existingTeamKeys = async (organisationId: string) => {
-  const teams = await prisma.team.findMany({ where: { organisationId }, select: { name: true } });
-
-  return new Set(teams.map((team) => foldName(team.name)));
-};
-
-/** Cria um time na unidade. Nome repetido na mesma unidade (sem acento nem maiúsculas) é recusado. */
-export const createUnitTeam = async ({ organisationId, name }: { organisationId: string; name: string }) => {
-  const unit = await getUnitOrThrow(organisationId);
-  const teamName = normalizeTeamName(name);
-
-  if (!teamName) {
-    throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Nome do time vazio.' });
-  }
-
-  if ((await existingTeamKeys(organisationId)).has(foldName(teamName))) {
-    throw new AppError('REVALLE_TEAM_EXISTS', { message: 'Time já existe na unidade.', statusCode: 409 });
-  }
-
-  return { teamId: await createTeamInUnit(unit, teamName) };
-};
-
-const createMissingTeams = async (
-  unit: { id: string; name: string; ownerUserId: number; hrUnitName: string },
-  pairs: UnidadeSetor[],
-) => {
-  // REVALLE (v.28): o time que já existe conta pelo nome sem o sufixo do código da unidade, sem acento nem maiúsculas
-  // ("ESTAGIO", "Estagio" ou "Estagio - JZ" já são o "Estágio"). Times feitos à mão não são renomeados.
-  const teams = await prisma.team.findMany({ where: { organisationId: unit.id }, select: { name: true } });
-  const keys = new Set(teams.map((team) => hrSetorKey(team.name, unit.hrUnitName)));
-  const created: string[] = [];
-
-  for (const setor of setoresForUnit(pairs, unit.hrUnitName)) {
-    const teamName = setor.slice(0, TEAM_NAME_MAX);
-    const key = hrSetorKey(teamName, unit.hrUnitName);
-
-    if (keys.has(key)) {
-      continue;
-    }
-
-    await createTeamInUnit(unit, teamName);
-    keys.add(key);
-    created.push(teamName);
-  }
-
-  return created;
-};
-
-/**
- * "Criar times a partir dos setores do RH": um time por setor distinto da unidade, com o nome ajustado
- * (`teamNameFromHrSetor`), sem repetir os que já existem.
- * Base do RH fora do ar: não cria nada e avisa (`hrAvailable: false`).
- */
-export const createTeamsFromHr = async ({ organisationId }: { organisationId: string }) => {
-  const unit = await getUnitOrThrow(organisationId);
-  const pairs = await loadHrUnidadeSetores();
-
-  if (!pairs) {
-    return { hrAvailable: false, created: [] as string[], setorCount: 0 };
-  }
-
-  const created = await createMissingTeams(unit, pairs);
-
-  return { hrAvailable: true, created, setorCount: setoresForUnit(pairs, unit.hrUnitName).length };
-};
-
-/** Mesma regra de `createTeamsFromHr`, para várias unidades com uma leitura só da base do RH. */
-export const createTeamsFromHrForUnits = async ({
-  organisationIds,
-  pairs,
-}: {
-  organisationIds: string[];
-  pairs: UnidadeSetor[];
-}) => {
-  let created = 0;
-
-  for (const organisationId of organisationIds) {
-    const unit = await getUnitOrThrow(organisationId);
-
-    created += (await createMissingTeams(unit, pairs)).length;
-  }
-
-  return { created };
-};
-
 /** O time precisa ser de uma organização marcada como unidade (o painel não mexe em times de fora). */
 export const getUnitTeamOrThrow = async (teamId: number) => {
   const team = await prisma.team.findFirst({
     where: { id: teamId, organisation: { revalleUnit: { isNot: null } } },
-    select: { id: true, name: true, organisationId: true, organisation: { select: { ownerUserId: true } } },
+    select: { id: true, name: true, url: true, organisationId: true, organisation: { select: { name: true } } },
   });
 
-  if (!team) {
+  if (!team || isCollaboratorContractTeamUrl(team.url)) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Time não encontrado.' });
   }
 
   return team;
 };
 
-export const renameUnitTeam = async ({ teamId, name }: { teamId: number; name: string }) => {
-  const team = await getUnitTeamOrThrow(teamId);
-  const teamName = normalizeTeamName(name);
+export const TEAM_HAS_DOCUMENTS_CODE = 'REVALLE_TEAM_HAS_DOCUMENTS';
+export const TEAM_HAS_PEOPLE_CODE = 'REVALLE_TEAM_HAS_PEOPLE';
+export const TEAM_HAS_API_TOKENS_CODE = 'REVALLE_TEAM_HAS_API_TOKENS';
 
-  if (!teamName) {
-    throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Nome do time vazio.' });
+/**
+ * REVALLE (v.32): remove times vazios, todos ou nenhum, dentro da transação de quem chama. Apagar um time apaga em cascata
+ * os envelopes e os tokens dele, então as linhas dos times ficam travadas (`FOR UPDATE`: quem estiver criando ou levando um
+ * documento para o time espera e depois falha) antes de contar. Com documento ou modelo (até na lixeira), pessoa ou token
+ * de API em algum deles: recusa e nada sai. Sem o e-mail de "time removido" do upstream: não há ninguém nele.
+ */
+export const deleteEmptyTeamsInTx = async (tx: Prisma.TransactionClient, teamIds: number[]): Promise<void> => {
+  if (teamIds.length === 0) {
+    return;
   }
 
-  const others = await prisma.team.findMany({
-    where: { organisationId: team.organisationId, id: { not: teamId } },
-    select: { name: true },
+  await tx.$queryRaw`SELECT id FROM "Team" WHERE id IN (${Prisma.join(teamIds)}) ORDER BY id FOR UPDATE`;
+
+  const groups = await tx.organisationGroup.findMany({
+    where: { type: OrganisationGroupType.INTERNAL_TEAM, teamGroups: { some: { teamId: { in: teamIds } } } },
+    select: { id: true },
   });
+  const groupIds = groups.map((group) => group.id);
 
-  if (others.some((other) => foldName(other.name) === foldName(teamName))) {
-    throw new AppError('REVALLE_TEAM_EXISTS', { message: 'Time já existe na unidade.', statusCode: 409 });
+  // Também os grupos do time: quem estiver entrando nele espera.
+  if (groupIds.length > 0) {
+    await tx.$queryRaw`SELECT id FROM "OrganisationGroup" WHERE id IN (${Prisma.join(groupIds)}) ORDER BY id FOR UPDATE`;
   }
 
-  // Só o nome: o endereço (/t/...) continua o mesmo, para não quebrar links salvos.
-  await prisma.team.update({ where: { id: teamId }, data: { name: teamName } });
-};
+  const [envelopes, people, tokens] = await Promise.all([
+    tx.envelope.count({ where: { teamId: { in: teamIds } } }),
+    tx.organisationGroupMember.count({ where: { groupId: { in: groupIds } } }),
+    tx.apiToken.count({ where: { teamId: { in: teamIds } } }),
+  ]);
 
-/** Remove o time pelo helper do upstream. Time com qualquer documento ou modelo (até na lixeira) não sai. */
-export const deleteUnitTeam = async ({ teamId }: { teamId: number }) => {
-  const team = await getUnitTeamOrThrow(teamId);
-  const envelopeCount = await prisma.envelope.count({ where: { teamId } });
-
-  if (envelopeCount > 0) {
-    throw new AppError('REVALLE_TEAM_HAS_DOCUMENTS', {
+  if (envelopes > 0) {
+    throw new AppError(TEAM_HAS_DOCUMENTS_CODE, {
       message: 'Time com documentos não pode ser removido.',
       statusCode: 409,
     });
   }
 
-  await deleteTeam({ userId: team.organisation.ownerUserId, teamId });
+  if (people > 0) {
+    throw new AppError(TEAM_HAS_PEOPLE_CODE, { message: 'Time com pessoas não pode ser removido.', statusCode: 409 });
+  }
+
+  if (tokens > 0) {
+    throw new AppError(TEAM_HAS_API_TOKENS_CODE, {
+      message: 'Time com token de API não pode ser removido.',
+      statusCode: 409,
+    });
+  }
+
+  await tx.team.deleteMany({ where: { id: { in: teamIds } } });
+  await tx.organisationGroup.deleteMany({ where: { id: { in: groupIds }, teamGroups: { none: {} } } });
+};
+
+export type UnitTeamStats = {
+  id: number;
+  name: string;
+  url: string;
+  organisationId: string;
+  /** Pessoas postas no time (não conta quem administra a unidade inteira). */
+  memberCount: number;
+  /** Documentos e modelos, também os da lixeira. */
+  envelopeCount: number;
+  apiTokenCount: number;
+};
+
+/** Os times das unidades (ou de uma só), sem o "Contratos para colaboradores", com o que cada um tem. */
+export const loadUnitTeamStats = async (organisationId?: string): Promise<UnitTeamStats[]> => {
+  const rows = await prisma.team.findMany({
+    where: { organisationId, organisation: { revalleUnit: { isNot: null } } },
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      url: true,
+      organisationId: true,
+      _count: { select: { envelopes: true, apiTokens: true } },
+      teamGroups: {
+        where: { organisationGroup: { type: OrganisationGroupType.INTERNAL_TEAM } },
+        select: {
+          organisationGroup: { select: { organisationGroupMembers: { select: { organisationMemberId: true } } } },
+        },
+      },
+    },
+  });
+
+  return rows
+    .filter((team) => !isCollaboratorContractTeamUrl(team.url))
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      url: team.url,
+      organisationId: team.organisationId,
+      memberCount: new Set(
+        team.teamGroups.flatMap((group) =>
+          group.organisationGroup.organisationGroupMembers.map((member) => member.organisationMemberId),
+        ),
+      ).size,
+      envelopeCount: team._count.envelopes,
+      apiTokenCount: team._count.apiTokens,
+    }));
 };

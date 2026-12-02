@@ -1,7 +1,5 @@
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
-import { Checkbox } from '@documenso/ui/primitives/checkbox';
-import { Label } from '@documenso/ui/primitives/label';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -11,6 +9,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { HrUnitPicker } from '~/components/revalle/admin-units/hr-unit-picker';
 import { UnitsNameDialog } from '~/components/revalle/admin-units/name-dialog';
+import { StandardTeamsBlock } from '~/components/revalle/admin-units/standard-teams-block';
 import { useUnitsErrorToast } from '~/components/revalle/admin-units/use-units-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -25,10 +24,10 @@ export default function AdminUnidadesPage() {
   const navigate = useNavigate();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [withHrTeams, setWithHrTeams] = useState(true);
   // REVALLE (v.28): a "Unidade no RH" da nova unidade (vazia: o próprio nome).
   const [newHrUnitName, setNewHrUnitName] = useState('');
 
+  const utils = trpc.useUtils();
   const { data, isPending, isError, refetch } = trpc.revalle.units.list.useQuery();
   const { mutateAsync: createDefaults, isPending: isCreatingDefaults } =
     trpc.revalle.units.createDefaults.useMutation();
@@ -43,18 +42,11 @@ export default function AdminUnidadesPage() {
     try {
       const result = await createDefaults();
       const createdCount = result.created.length;
-      const teamsCount = result.teamsCreated;
 
       toast({
-        title:
-          createdCount > 0
-            ? t`Unidades criadas: ${createdCount}. Times criados a partir do RH: ${teamsCount}.`
-            : t`As 7 unidades já existiam. Times novos a partir do RH: ${teamsCount}.`,
-        description: result.hrAvailable
-          ? undefined
-          : t`A base do RH não respondeu: as unidades ficaram sem times. Tente "Criar times a partir dos setores do RH" depois.`,
+        title: createdCount > 0 ? t`Unidades criadas: ${createdCount}.` : t`As 7 unidades já existiam.`,
       });
-      await refetch();
+      await Promise.all([refetch(), utils.revalle.units.standardTeams.overview.invalidate()]);
     } catch (error) {
       showError(error);
     }
@@ -66,19 +58,14 @@ export default function AdminUnidadesPage() {
       const result = await createUnit({
         name,
         hrUnitName: hrUnitName || undefined,
-        createTeamsFromHr: withHrTeams,
       });
       const teamsCount = result.teamsCreated;
 
       toast({
         title: t`Unidade ${name} criada.`,
-        description:
-          result.hrAvailable === false
-            ? t`A base do RH não respondeu: crie os times depois.`
-            : withHrTeams
-              ? t`Times criados a partir do RH: ${teamsCount}.`
-              : undefined,
+        description: teamsCount > 0 ? t`Já nasceu com os ${teamsCount} times padrão.` : undefined,
       });
+      await utils.revalle.units.standardTeams.overview.invalidate();
       setIsCreateOpen(false);
       await navigate(`/admin/unidades/${result.organisationId}`);
     } catch (error) {
@@ -95,8 +82,8 @@ export default function AdminUnidadesPage() {
           </h2>
           <p className="mt-2 max-w-2xl text-muted-foreground text-sm">
             <Trans>
-              Cada unidade é uma organização com os times dos setores. As pessoas entram como membro e só veem os
-              documentos dos times delas.
+              Cada unidade é uma organização com os mesmos times padrão. Cada pessoa fica num time só e vê o que enviou
+              ou recebeu; o Gerente vê o time.
             </Trans>
           </p>
         </div>
@@ -148,7 +135,7 @@ export default function AdminUnidadesPage() {
           <p className="mt-1 max-w-md text-muted-foreground text-sm">
             <Trans>
               Comece pelas 7 unidades: Juazeiro, Bonfim, Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas e
-              Serrinha. Os times nascem dos setores de cada unidade na base do RH.
+              Serrinha. Depois, crie os times padrão em todas.
             </Trans>
           </p>
           <Button className="mt-5" loading={isCreatingDefaults} onClick={() => void onCreateDefaults()}>
@@ -157,6 +144,9 @@ export default function AdminUnidadesPage() {
           </Button>
         </div>
       )}
+
+      {/* REVALLE (v.32): a lista central dos times, os mesmos em todas as unidades */}
+      {units.length > 0 && <StandardTeamsBlock onChanged={refetch} />}
 
       {units.length > 0 && (
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -217,7 +207,7 @@ export default function AdminUnidadesPage() {
         open={isCreateOpen}
         onOpenChange={setIsCreateOpen}
         title={<Trans>Nova unidade</Trans>}
-        description={<Trans>Escolha a Unidade no RH, para os times virem dos setores dela.</Trans>}
+        description={<Trans>Escolha a Unidade no RH, para o RH sugerir a unidade das pessoas.</Trans>}
         label={<Trans>Nome da unidade</Trans>}
         maxLength={80}
         submitLabel={<Trans>Criar unidade</Trans>}
@@ -237,17 +227,6 @@ export default function AdminUnidadesPage() {
           <p className="text-muted-foreground text-xs">
             <Trans>Sem escolha, vale o nome da unidade.</Trans>
           </p>
-        </div>
-
-        <div className="mt-4 flex items-center gap-2">
-          <Checkbox
-            id="unit-create-hr-teams"
-            checked={withHrTeams}
-            onCheckedChange={(checked) => setWithHrTeams(checked === true)}
-          />
-          <Label htmlFor="unit-create-hr-teams" className="font-normal">
-            <Trans>Criar times a partir dos setores do RH</Trans>
-          </Label>
         </div>
       </UnitsNameDialog>
     </div>

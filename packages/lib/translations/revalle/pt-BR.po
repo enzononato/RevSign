@@ -7388,3 +7388,150 @@ msgstr "Sem chave de acesso: confira no site da prefeitura"
 
 msgid "Ir para os dados da nota"
 msgstr "Ir para os dados da nota"
+
+msgid "{count, plural, one {# documento} other {# documentos}}"
+msgstr "{count, plural, one {# documento} other {# documentos}}"
+
+msgid "{createCount} novos · {reuseCount} aproveitados"
+msgstr "{createCount} novos · {reuseCount} aproveitados"
+
+msgid "{notSweep, plural, one {# documento fica: saiu do espaço pessoal sozinho, não na mudança de 01/12.} other {# documentos ficam: saíram do espaço pessoal sozinhos, não na mudança de 01/12.}}"
+msgstr "{notSweep, plural, one {# documento fica: saiu do espaço pessoal sozinho, não na mudança de 01/12.} other {# documentos ficam: saíram do espaço pessoal sozinhos, não na mudança de 01/12.}}"
+
+msgid "{staysCount, plural, one {# documento fica no espaço pessoal depois do Organizar pelo RH: o dono não tem time na unidade principal.} other {# documentos ficam no espaço pessoal depois do Organizar pelo RH: os donos não têm time na unidade principal.}}"
+msgstr "{staysCount, plural, one {# documento fica no espaço pessoal depois do Organizar pelo RH: o dono não tem time na unidade principal.} other {# documentos ficam no espaço pessoal depois do Organizar pelo RH: os donos não têm time na unidade principal.}}"
+
+msgid "{totalCreate} times novos e {totalReuse} aproveitados (já existem com o mesmo nome, sem contar acento nem maiúsculas). Pessoas e documentos ficam onde estão. Quando todas as unidades tiverem os times, todos veem a tela \"Suas unidades\" no próximo acesso."
+msgstr "{totalCreate} times novos e {totalReuse} aproveitados (já existem com o mesmo nome, sem contar acento nem maiúsculas). Pessoas e documentos ficam onde estão. Quando todas as unidades tiverem os times, todos veem a tela \"Suas unidades\" no próximo acesso."
+
+msgid "A lista precisa de pelo menos um time padrão."
+msgstr "A lista precisa de pelo menos um time padrão."
+
+msgid "Adicionar time"
+msgstr "Adicionar time"
+
+msgid "Adicionar time padrão"
+msgstr "Adicionar time padrão"
+
+msgid "As 7 unidades já existiam."
+msgstr "As 7 unidades já existiam."
+
+msgid "Cada unidade é uma organização com os mesmos times padrão. Cada pessoa fica num time só e vê o que enviou ou recebeu; o Gerente vê o time."
+msgstr "Cada unidade é uma organização com os mesmos times padrão. Cada pessoa fica num time só e vê o que enviou ou recebeu; o Gerente vê o time."
+
+msgid "Comece pelas 7 unidades: Juazeiro, Bonfim, Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas e Serrinha. Depois, crie os times padrão em todas."
+msgstr "Comece pelas 7 unidades: Juazeiro, Bonfim, Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas e Serrinha. Depois, crie os times padrão em todas."
+
+msgid "Criar"
+msgstr "Criar"
+
+msgid "Criar os que faltam"
+msgstr "Criar os que faltam"
+
+msgid "Criar os times padrão"
+msgstr "Criar os times padrão"
+
+msgid "Crie as unidades primeiro."
+msgstr "Crie as unidades primeiro."
+
+msgid "Crie os times padrão primeiro."
+msgstr "Crie os times padrão primeiro."
+
+msgid "É o valor da unidade na base do RH. É por ele que o RH sugere a unidade das pessoas. Os times não mudam."
+msgstr "É o valor da unidade na base do RH. É por ele que o RH sugere a unidade das pessoas. Os times não mudam."
+
+msgid "Ele sai de todas as unidades. Não tem pessoas nem documentos em nenhuma. Não dá para desfazer."
+msgstr "Ele sai de todas as unidades. Não tem pessoas nem documentos em nenhuma. Não dá para desfazer."
+
+msgid "Escolha a Unidade no RH, para o RH sugerir a unidade das pessoas."
+msgstr "Escolha a Unidade no RH, para o RH sugerir a unidade das pessoas."
+
+msgid "Esse time já está na lista dos times padrão."
+msgstr "Esse time já está na lista dos times padrão."
+
+msgid "Este time tem pessoas e não pode ser removido."
+msgstr "Este time tem pessoas e não pode ser removido."
+
+msgid "Este time tem token de API. Tire o token antes de remover."
+msgstr "Este time tem token de API. Tire o token antes de remover."
+
+msgid "Estes {teamCount} times vão existir em todas as unidades. Nada muda até você criar. Depois, cada pessoa vê a tela \"Suas unidades\" de novo para escolher o time."
+msgstr "Estes {teamCount} times vão existir em todas as unidades. Nada muda até você criar. Depois, cada pessoa vê a tela \"Suas unidades\" de novo para escolher o time."
+
+msgid "Faltam times padrão em: {missingUnits}. Até completar, quem já confirmou as unidades não vê a tela de novo."
+msgstr "Faltam times padrão em: {missingUnits}. Até completar, quem já confirmou as unidades não vê a tela de novo."
+
+msgid "Faltou criar times em: {failedNames}. Tente de novo."
+msgstr "Faltou criar times em: {failedNames}. Tente de novo."
+
+msgid "Fora da lista dos times padrão. O time vazio pode ser removido."
+msgstr "Fora da lista dos times padrão. O time vazio pode ser removido."
+
+msgid "Já nasceu com os {teamsCount} times padrão."
+msgstr "Já nasceu com os {teamsCount} times padrão."
+
+msgid "Muda em todas as unidades. Os endereços dos times continuam os mesmos."
+msgstr "Muda em todas as unidades. Os endereços dos times continuam os mesmos."
+
+msgid "Não foi possível carregar os times padrão."
+msgstr "Não foi possível carregar os times padrão."
+
+msgid "Nenhum time ainda. Crie os times padrão em Unidades e times."
+msgstr "Nenhum time ainda. Crie os times padrão em Unidades e times."
+
+msgid "O time é criado em todas as unidades. Onde já existir um com o mesmo nome, ele é aproveitado."
+msgstr "O time é criado em todas as unidades. Onde já existir um com o mesmo nome, ele é aproveitado."
+
+msgid "O time não tem pessoas nem documentos. Não dá para desfazer."
+msgstr "O time não tem pessoas nem documentos. Não dá para desfazer."
+
+msgid "Os mesmos {teamCount} times em todas as unidades. Adicionar, renomear e remover vale em todas de uma vez."
+msgstr "Os mesmos {teamCount} times em todas as unidades. Adicionar, renomear e remover vale em todas de uma vez."
+
+msgid "Outra mudança de times ou de documentos está em andamento. Espere terminar e tente de novo."
+msgstr "Outra mudança de times ou de documentos está em andamento. Espere terminar e tente de novo."
+
+msgid "Para criar, renomear ou remover em todas as unidades, use"
+msgstr "Para criar, renomear ou remover em todas as unidades, use"
+
+msgid "Ponha estas pessoas num time da unidade principal em Editar (antes ou depois do reparo)."
+msgstr "Ponha estas pessoas num time da unidade principal em Editar (antes ou depois do reparo)."
+
+msgid "Remover {name}"
+msgstr "Remover {name}"
+
+msgid "Remover o time {removeName}?"
+msgstr "Remover o time {removeName}?"
+
+msgid "Renomear {name}"
+msgstr "Renomear {name}"
+
+msgid "Renomear time padrão"
+msgstr "Renomear time padrão"
+
+msgid "Só dá para remover sem pessoas e sem documentos em todas as unidades."
+msgstr "Só dá para remover sem pessoas e sem documentos em todas as unidades."
+
+msgid "Time {name} criado em todas as unidades."
+msgstr "Time {name} criado em todas as unidades."
+
+msgid "Time {teamName} removido de todas as unidades."
+msgstr "Time {teamName} removido de todas as unidades."
+
+msgid "Time padrão sai pela lista \"Times padrão\", em todas as unidades."
+msgstr "Time padrão sai pela lista \"Times padrão\", em todas as unidades."
+
+msgid "Time renomeado para {name} em todas as unidades."
+msgstr "Time renomeado para {name} em todas as unidades."
+
+msgid "Times antigos"
+msgstr "Times antigos"
+
+msgid "Times padrão"
+msgstr "Times padrão"
+
+msgid "Times padrão prontos: {created} criados, {reused} aproveitados."
+msgstr "Times padrão prontos: {created} criados, {reused} aproveitados."
+
+msgid "Unidades criadas: {createdCount}."
+msgstr "Unidades criadas: {createdCount}."

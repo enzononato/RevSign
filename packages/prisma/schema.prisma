@@ -2013,9 +2013,27 @@ model RevalleUnitChoice {
   /// "Organizar pelo RH" nunca gravam. Tira a pessoa de "Revisar papel"; tentativas de setor sem time anteriores a esta
   /// data ficam como resolvidas.
   adminSavedAt          DateTime?
+  /// v.32: quando a própria pessoa escolheu o time padrão na tela "Suas unidades". Nulo: ela vê a tela (de novo, se já
+  /// tinha confirmado as unidades), só depois de os times padrão existirem em todas as unidades.
+  standardTeamChosenAt  DateTime?
+  /// v.32: quando deixou de ser Gerente (ou Administradora) de um time por trocar de time. Posterior a `adminSavedAt`:
+  /// aparece em "Revisar papel".
+  managerRoleLostAt     DateTime?
   updatedAt             DateTime                @updatedAt
 
   @@index([primaryOrganisationId])
+}
+
+/// REVALLE (v.32): a lista central dos times padrão, os mesmos em todas as unidades. Vazia até o admin clicar em "Criar os
+/// times padrão". O time de cada unidade é achado pelo nome (sem acento nem maiúsculas, `nameKey`).
+model RevalleStandardTeam {
+  id          String   @id @default(cuid())
+  name        String
+  nameKey     String   @unique
+  position    Int
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 /// REVALLE: tentativas de "setor sem time" (unidade + setor sem time correspondente).

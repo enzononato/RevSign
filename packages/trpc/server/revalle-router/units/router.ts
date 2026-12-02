@@ -7,11 +7,13 @@ import {
   setUnitMemberTeams,
 } from '@documenso/lib/server-only/revalle/units/members';
 import {
-  createTeamsFromHr,
-  createUnitTeam,
-  deleteUnitTeam,
-  renameUnitTeam,
-} from '@documenso/lib/server-only/revalle/units/teams';
+  addStandardTeam,
+  createStandardTeams,
+  deleteOldTeam,
+  getStandardTeamsOverview,
+  removeStandardTeam,
+  renameStandardTeam,
+} from '@documenso/lib/server-only/revalle/units/standard-teams';
 import {
   createDefaultUnits,
   createUnit,
@@ -26,14 +28,16 @@ import { z } from 'zod';
 import { router } from '../../trpc';
 import { financeAdminProcedure } from '../finance/admin-procedure';
 import {
+  ZStandardTeamsAddRequestSchema,
+  ZStandardTeamsAddResponseSchema,
+  ZStandardTeamsCreateResponseSchema,
+  ZStandardTeamsOverviewResponseSchema,
+  ZStandardTeamsRemoveRequestSchema,
+  ZStandardTeamsRenameRequestSchema,
   ZUnitsAddMemberRequestSchema,
   ZUnitsCreateDefaultsResponseSchema,
   ZUnitsCreateRequestSchema,
   ZUnitsCreateResponseSchema,
-  ZUnitsCreateTeamRequestSchema,
-  ZUnitsCreateTeamResponseSchema,
-  ZUnitsCreateTeamsFromHrRequestSchema,
-  ZUnitsCreateTeamsFromHrResponseSchema,
   ZUnitsDeleteTeamRequestSchema,
   ZUnitsGetRequestSchema,
   ZUnitsGetResponseSchema,
@@ -42,7 +46,6 @@ import {
   ZUnitsListResponseSchema,
   ZUnitsRemoveMemberRequestSchema,
   ZUnitsRenameRequestSchema,
-  ZUnitsRenameTeamRequestSchema,
   ZUnitsSearchUsersRequestSchema,
   ZUnitsSearchUsersResponseSchema,
   ZUnitsSetHrUnitNameRequestSchema,
@@ -67,21 +70,10 @@ export const unitsRouter = router({
   create: procedure
     .input(ZUnitsCreateRequestSchema)
     .output(ZUnitsCreateResponseSchema)
-    .mutation(async ({ input, ctx }) => {
-      const { organisationId } = await createUnit({
-        name: input.name,
-        hrUnitName: input.hrUnitName,
-        actorId: ctx.user.id,
-      });
-
-      if (!input.createTeamsFromHr) {
-        return { organisationId, teamsCreated: 0, hrAvailable: null };
-      }
-
-      const teams = await createTeamsFromHr({ organisationId });
-
-      return { organisationId, teamsCreated: teams.created.length, hrAvailable: teams.hrAvailable };
-    }),
+    .mutation(
+      async ({ input, ctx }) =>
+        await createUnit({ name: input.name, hrUnitName: input.hrUnitName, actorId: ctx.user.id }),
+    ),
 
   createDefaults: procedure
     .output(ZUnitsCreateDefaultsResponseSchema)
@@ -109,28 +101,42 @@ export const unitsRouter = router({
     .output(ZUnitsGetResponseSchema)
     .query(async ({ input }) => await getUnitDetail(input)),
 
-  createTeamsFromHr: procedure
-    .input(ZUnitsCreateTeamsFromHrRequestSchema)
-    .output(ZUnitsCreateTeamsFromHrResponseSchema)
-    .mutation(async ({ input }) => await createTeamsFromHr(input)),
+  // REVALLE (v.32): os times padrão (a lista central, os mesmos em todas as unidades).
+  standardTeams: router({
+    overview: procedure
+      .output(ZStandardTeamsOverviewResponseSchema)
+      .query(async () => await getStandardTeamsOverview()),
 
-  createTeam: procedure
-    .input(ZUnitsCreateTeamRequestSchema)
-    .output(ZUnitsCreateTeamResponseSchema)
-    .mutation(async ({ input }) => await createUnitTeam(input)),
+    create: procedure
+      .output(ZStandardTeamsCreateResponseSchema)
+      .mutation(async ({ ctx }) => await createStandardTeams({ actorId: ctx.user.id })),
 
-  renameTeam: procedure
-    .input(ZUnitsRenameTeamRequestSchema)
-    .output(ZVoid)
-    .mutation(async ({ input }) => {
-      await renameUnitTeam(input);
-    }),
+    add: procedure
+      .input(ZStandardTeamsAddRequestSchema)
+      .output(ZStandardTeamsAddResponseSchema)
+      .mutation(async ({ input, ctx }) => await addStandardTeam({ name: input.name, actorId: ctx.user.id })),
 
+    rename: procedure
+      .input(ZStandardTeamsRenameRequestSchema)
+      .output(ZVoid)
+      .mutation(async ({ input }) => {
+        await renameStandardTeam(input);
+      }),
+
+    remove: procedure
+      .input(ZStandardTeamsRemoveRequestSchema)
+      .output(ZVoid)
+      .mutation(async ({ input }) => {
+        await removeStandardTeam(input);
+      }),
+  }),
+
+  // Só time antigo (fora da lista) e vazio.
   deleteTeam: procedure
     .input(ZUnitsDeleteTeamRequestSchema)
     .output(ZVoid)
     .mutation(async ({ input }) => {
-      await deleteUnitTeam(input);
+      await deleteOldTeam(input);
     }),
 
   searchUsers: procedure

@@ -2,10 +2,13 @@ import { prisma } from '@documenso/prisma';
 import { OrganisationGroupType, OrganisationMemberRole, Prisma, TeamMemberRole } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { splitStandardTeams } from '../../../revalle/standard-teams';
 import { generateDatabaseId } from '../../../universal/id';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { addUserToOrganisation } from '../../organisation/accept-organisation-invitation';
 import { getUnitOrThrow } from './get-unit';
+import { loadStandardTeamList } from './standard-team-names';
+import { loadUnitTeamStats, type UnitTeamStats } from './teams';
 
 /** Papéis que o painel dá num time: membro (padrão) ou gerente. Administrador do time fica com o upstream. */
 export const UNIT_TEAM_ROLES = [TeamMemberRole.MEMBER, TeamMemberRole.MANAGER] as const;
@@ -260,12 +263,9 @@ export type UnitDetail = Awaited<ReturnType<typeof getUnitDetail>>;
 export const getUnitDetail = async ({ organisationId }: { organisationId: string }) => {
   const unit = await getUnitOrThrow(organisationId);
 
-  const [teams, members, envelopeCounts] = await Promise.all([
-    prisma.team.findMany({
-      where: { organisationId },
-      select: { id: true, name: true, url: true },
-      orderBy: { name: 'asc' },
-    }),
+  const [teams, standard, members] = await Promise.all([
+    loadUnitTeamStats(organisationId),
+    loadStandardTeamList(),
     prisma.organisationMember.findMany({
       where: { organisationId },
       select: {
@@ -295,14 +295,7 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
         },
       },
     }),
-    prisma.envelope.groupBy({
-      by: ['teamId'],
-      where: { team: { organisationId } },
-      _count: { _all: true },
-    }),
   ]);
-
-  const envelopeCountByTeam = new Map(envelopeCounts.map((row) => [row.teamId, row._count._all]));
 
   const memberRows = members
     .map((member) => {
@@ -340,16 +333,23 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
     })
     .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR'));
 
-  const teamRows = teams.map((team) => ({
+  // v.32: os times padrão na ordem da lista central; os antigos (fora dela) depois, por nome. Antes de o admin criar os
+  // times padrão, todos são times comuns.
+  const split = splitStandardTeams(teams, standard.active ? standard.names : []);
+  const toRow = (team: UnitTeamStats, isStandard: boolean) => ({
     id: team.id,
     name: team.name,
     url: team.url,
-    memberCount: memberRows.filter((member) => member.teams.some((choice) => choice.teamId === team.id)).length,
-    envelopeCount: envelopeCountByTeam.get(team.id) ?? 0,
-  }));
+    memberCount: team.memberCount,
+    envelopeCount: team.envelopeCount,
+    apiTokenCount: team.apiTokenCount,
+    isStandard,
+  });
+  const teamRows = [...split.standard.map((team) => toRow(team, true)), ...split.old.map((team) => toRow(team, false))];
 
   return {
     unit: { organisationId: unit.id, name: unit.name, hrUnitName: unit.hrUnitName },
+    standardTeamsActive: standard.active,
     teams: teamRows,
     members: memberRows,
   };

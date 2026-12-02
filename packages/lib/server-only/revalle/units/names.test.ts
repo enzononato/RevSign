@@ -6,7 +6,6 @@ import {
   matchesHrUnit,
   missingDefaultUnitNames,
   resolveHrSetorTeamName,
-  setoresForUnit,
   slugifyTeamUrl,
   summarizeHrUnits,
   teamNameFromHrSetor,
@@ -149,46 +148,6 @@ describe('defaultUnitOrder', () => {
     expect(defaultUnitOrder({ name: 'Juazeiro', hrUnitName: 'RV-JZ' })).toBe(0);
     expect(defaultUnitOrder({ name: 'Unidade X', hrUnitName: 'Serrinha' })).toBe(6);
     expect(defaultUnitOrder({ name: 'Outra', hrUnitName: 'RV-XX' })).toBe(7);
-  });
-});
-
-describe('setoresForUnit', () => {
-  it('devolve os setores distintos da unidade, em ordem', () => {
-    const pairs = [
-      { unidade: 'Juazeiro', setor: 'Recursos Humanos' },
-      { unidade: 'Juazeiro', setor: 'Administrativo' },
-      { unidade: 'juazeiro', setor: 'administrativo' },
-      { unidade: 'Petrolina', setor: 'Comercial' },
-    ];
-
-    expect(setoresForUnit(pairs, 'Juazeiro')).toEqual(['Administrativo', 'Recursos Humanos']);
-    expect(setoresForUnit(pairs, 'Serrinha')).toEqual([]);
-  });
-
-  it('ignora setor só de desligados; afastado e sem situação contam como ativos', () => {
-    const pairs = [
-      { unidade: 'Senhor do Bonfim', setor: 'Logística', situacao: 'desligado' },
-      { unidade: 'Senhor do Bonfim', setor: 'Entrega', situacao: 'afastado' },
-      { unidade: 'Senhor do Bonfim', setor: 'Comercial', situacao: null },
-      { unidade: 'Senhor do Bonfim', setor: 'Vendas', situacao: 'Demitido' },
-      { unidade: 'Senhor do Bonfim', setor: 'Vendas', situacao: 'ativo' },
-    ];
-
-    expect(setoresForUnit(pairs, 'Bonfim')).toEqual(['Comercial', 'Entrega', 'Vendas']);
-  });
-
-  it('pelo código do RH, com o nome do time ajustado e sem repetir (v.28)', () => {
-    const pairs = [
-      { unidade: 'RV-JZ', setor: 'ESTAGIO - JZ', situacao: 'ativo' },
-      { unidade: 'RV-JZ', setor: 'Estagio', situacao: 'ativo' },
-      { unidade: 'RV-JZ', setor: 'ARMAZEM - JZ', situacao: 'ativo' },
-      { unidade: 'RV-JZ', setor: 'ADM/JOVEM APRENDIZ - JZ', situacao: null },
-      { unidade: 'RV-JZ', setor: 'COMERCIAL - JZ', situacao: 'desligado' },
-      { unidade: 'RV-PE', setor: 'VENDAS - PE', situacao: 'ativo' },
-    ];
-
-    expect(setoresForUnit(pairs, 'RV-JZ')).toEqual(['ADM/Jovem Aprendiz', 'Armazém', 'Estágio']);
-    expect(setoresForUnit(pairs, 'Juazeiro')).toEqual([]);
   });
 });
 

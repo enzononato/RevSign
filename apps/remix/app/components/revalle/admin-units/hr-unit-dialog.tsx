@@ -64,8 +64,7 @@ export const HrUnitDialog = ({
             </DialogTitle>
             <DialogDescription>
               <Trans>
-                É o valor da unidade na base do RH. Os times e o preenchimento de "Suas unidades" vêm das pessoas dessa
-                unidade. Os times que já existem não mudam de nome.
+                É o valor da unidade na base do RH. É por ele que o RH sugere a unidade das pessoas. Os times não mudam.
               </Trans>
             </DialogDescription>
           </DialogHeader>

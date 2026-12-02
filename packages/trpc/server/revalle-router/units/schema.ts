@@ -33,21 +33,18 @@ export const ZUnitsCreateRequestSchema = z.object({
   name: ZUnitName,
   /** "Unidade no RH" (padrão: o próprio nome). É a chave única (v.28: o código, ex.: "RV-JZ"). */
   hrUnitName: ZUnitName.optional(),
-  /** Já cria os times dos setores do RH. */
-  createTeamsFromHr: z.boolean().default(false),
 });
 
 export const ZUnitsCreateResponseSchema = z.object({
   organisationId: z.string(),
+  /** v.32: os times padrão que nasceram com a unidade (0 antes de o admin criar os times padrão). */
   teamsCreated: z.number(),
-  hrAvailable: z.boolean().nullable(),
 });
 
 export const ZUnitsCreateDefaultsResponseSchema = z.object({
   created: z.array(z.string()),
   existing: z.array(z.string()),
   teamsCreated: z.number(),
-  hrAvailable: z.boolean(),
 });
 
 export const ZUnitsRenameRequestSchema = z.object({ organisationId: ZOrganisationId, name: ZUnitName });
@@ -71,6 +68,8 @@ export const ZUnitsGetRequestSchema = z.object({ organisationId: ZOrganisationId
 
 export const ZUnitsGetResponseSchema = z.object({
   unit: z.object({ organisationId: z.string(), name: z.string(), hrUnitName: z.string() }),
+  /** v.32: o admin já criou os times padrão. */
+  standardTeamsActive: z.boolean(),
   teams: z.array(
     z.object({
       id: z.number(),
@@ -78,6 +77,9 @@ export const ZUnitsGetResponseSchema = z.object({
       url: z.string(),
       memberCount: z.number(),
       envelopeCount: z.number(),
+      apiTokenCount: z.number(),
+      /** v.32: está na lista central (o resto são os times antigos). */
+      isStandard: z.boolean(),
     }),
   ),
   members: z.array(
@@ -98,19 +100,40 @@ export const ZUnitsGetResponseSchema = z.object({
   ),
 });
 
-export const ZUnitsCreateTeamsFromHrRequestSchema = z.object({ organisationId: ZOrganisationId });
-
-export const ZUnitsCreateTeamsFromHrResponseSchema = z.object({
-  hrAvailable: z.boolean(),
-  created: z.array(z.string()),
-  setorCount: z.number(),
+/** REVALLE (v.32): "Times padrão". */
+export const ZStandardTeamsOverviewResponseSchema = z.object({
+  active: z.boolean(),
+  complete: z.boolean(),
+  teams: z.array(
+    z.object({
+      id: z.string().nullable(),
+      name: z.string(),
+      memberCount: z.number(),
+      envelopeCount: z.number(),
+      apiTokenCount: z.number(),
+      missingUnits: z.array(z.string()),
+    }),
+  ),
+  units: z.array(
+    z.object({ organisationId: z.string(), name: z.string(), createCount: z.number(), reuseCount: z.number() }),
+  ),
 });
 
-export const ZUnitsCreateTeamRequestSchema = z.object({ organisationId: ZOrganisationId, name: ZTeamName });
+export const ZStandardTeamsCreateResponseSchema = z.object({
+  /** Outra mudança está em andamento: esta não fez nada. */
+  busy: z.boolean(),
+  created: z.number(),
+  reused: z.number(),
+  failedUnits: z.array(z.string()),
+});
 
-export const ZUnitsCreateTeamResponseSchema = z.object({ teamId: z.number() });
+export const ZStandardTeamsAddRequestSchema = z.object({ name: ZTeamName });
 
-export const ZUnitsRenameTeamRequestSchema = z.object({ teamId: z.number().int().positive(), name: ZTeamName });
+export const ZStandardTeamsAddResponseSchema = z.object({ created: z.number(), reused: z.number() });
+
+export const ZStandardTeamsRenameRequestSchema = z.object({ id: z.string().min(1).max(64), name: ZTeamName });
+
+export const ZStandardTeamsRemoveRequestSchema = z.object({ id: z.string().min(1).max(64) });
 
 export const ZUnitsDeleteTeamRequestSchema = z.object({ teamId: z.number().int().positive() });
 
@@ -164,6 +187,7 @@ export const ZUnitsListProfilesResponseSchema = z.object({
 });
 
 export type TUnitsListResponse = z.infer<typeof ZUnitsListResponseSchema>;
+export type TStandardTeamsOverview = z.infer<typeof ZStandardTeamsOverviewResponseSchema>;
 export type TUnitsHrUnitsResponse = z.infer<typeof ZUnitsHrUnitsResponseSchema>;
 export type TUnitsGetResponse = z.infer<typeof ZUnitsGetResponseSchema>;
 export type TUnitsListProfilesResponse = z.infer<typeof ZUnitsListProfilesResponseSchema>;

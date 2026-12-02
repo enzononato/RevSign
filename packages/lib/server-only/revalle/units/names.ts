@@ -1,5 +1,4 @@
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
-import { teamNameFromHrSetor } from '../../../revalle/hr-setor';
 
 // REVALLE (v.28): a regra setor do RH → nome do time é pura e também roda na tela (diálogo de Pessoas).
 export { hrSetorKey, resolveHrSetorTeamName, teamNameFromHrSetor } from '../../../revalle/hr-setor';
@@ -47,33 +46,6 @@ export const defaultUnitOrder = ({ name, hrUnitName }: { name: string; hrUnitNam
   const index = REVALLE_DEFAULT_UNITS.findIndex((unit) => keys.includes(foldName(unit)));
 
   return index === -1 ? REVALLE_DEFAULT_UNITS.length : index;
-};
-
-/**
- * Setores distintos de uma unidade, já com o nome do time (`teamNameFromHrSetor`; repetidos sem acento ou maiúsculas
- * saem, fica o primeiro).
- */
-export const setoresForUnit = (
-  pairs: { unidade: string; setor: string; situacao?: string | null }[],
-  hrUnitName: string,
-): string[] => {
-  const seen = new Map<string, string>();
-
-  for (const { unidade, setor, situacao } of pairs) {
-    // Setor só de desligados não vira time (a mesma lista de situações da lista de colaboradores).
-    if (isInactiveSituacao(situacao) || !matchesHrUnit(unidade, hrUnitName)) {
-      continue;
-    }
-
-    const name = teamNameFromHrSetor(setor, hrUnitName);
-    const key = foldName(name);
-
-    if (key && !seen.has(key)) {
-      seen.set(key, name);
-    }
-  }
-
-  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 };
 
 /** Quais das 7 unidades ainda não existem: pela chave do RH ou pelo nome da unidade, sem acento nem maiúsculas. */

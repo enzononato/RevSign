@@ -14,8 +14,16 @@ export const useUnitsErrorToast = () => {
       REVALLE_UNIT_EXISTS: t`Já existe uma unidade com essa Unidade no RH.`,
       // REVALLE (v.28): a mensagem do servidor diz qual unidade já usa.
       REVALLE_HR_UNIT_IN_USE: userMessage ?? t`Outra unidade já usa essa Unidade no RH. Escolha outra.`,
-      REVALLE_TEAM_EXISTS: t`Já existe um time com esse nome nesta unidade.`,
+      REVALLE_TEAM_EXISTS: userMessage ?? t`Já existe um time com esse nome nesta unidade.`,
       REVALLE_TEAM_HAS_DOCUMENTS: t`Este time tem documentos e não pode ser removido.`,
+      // REVALLE (v.32): times padrão e times antigos.
+      REVALLE_TEAM_HAS_PEOPLE: t`Este time tem pessoas e não pode ser removido.`,
+      REVALLE_TEAM_HAS_API_TOKENS: t`Este time tem token de API. Tire o token antes de remover.`,
+      REVALLE_STANDARD_TEAM: t`Time padrão sai pela lista "Times padrão", em todas as unidades.`,
+      REVALLE_STANDARD_TEAM_EXISTS: t`Esse time já está na lista dos times padrão.`,
+      REVALLE_STANDARD_TEAM_LAST: t`A lista precisa de pelo menos um time padrão.`,
+      REVALLE_STANDARD_TEAMS_NOT_CREATED: t`Crie os times padrão primeiro.`,
+      REVALLE_STANDARD_TEAMS_BUSY: t`Outra mudança de times ou de documentos está em andamento. Espere terminar e tente de novo.`,
       REVALLE_UNIT_OWNER: t`Quem criou a unidade não pode sair dela.`,
       REVALLE_USER_DISABLED: t`Esta conta está desativada. Reative a conta antes de pôr na unidade.`,
       FORBIDDEN: t`Só o administrador pode fazer isso.`,

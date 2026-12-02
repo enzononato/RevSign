@@ -9,7 +9,7 @@ import { getColaboradoresRepository, type UnidadeSituacaoCount } from '../colabo
 import { revalleErrorCode } from '../error-code';
 import { getUnitOrThrow } from './get-unit';
 import { defaultUnitOrder, foldName, missingDefaultUnitNames, REVALLE_DEFAULT_UNITS, summarizeHrUnits } from './names';
-import { createTeamsFromHrForUnits, loadHrUnidadeSetores } from './teams';
+import { createStandardTeamsInUnit } from './standard-teams';
 
 export const UNIT_NAME_MAX = 80;
 
@@ -107,7 +107,7 @@ export const createUnit = async ({
   name: string;
   hrUnitName?: string;
   actorId: number;
-}): Promise<{ organisationId: string }> => {
+}): Promise<{ organisationId: string; teamsCreated: number }> => {
   const displayName = name.replace(/\s+/g, ' ').trim();
   const hrKey = (hrUnitName ?? displayName).replace(/\s+/g, ' ').trim();
 
@@ -159,42 +159,38 @@ export const createUnit = async ({
     throw error;
   }
 
-  return { organisationId: organisation.id };
+  // REVALLE (v.32): a unidade nova já nasce com os times padrão. Falhou: a unidade fica, o bloco "Times padrão" mostra o que
+  // falta e o botão completa.
+  const teamsCreated = await createStandardTeamsInUnit({ organisationId: organisation.id }).catch((error: unknown) => {
+    console.error(`[revalle] Nova unidade: times padrão não criados (${revalleErrorCode(error)}).`);
+
+    return 0;
+  });
+
+  return { organisationId: organisation.id, teamsCreated };
 };
 
 /**
- * "Criar as 7 unidades": cria as que faltam (idempotente pela chave do RH) e, em todas as 7, os times dos setores do RH
- * que ainda não existem. Base do RH fora do ar: as unidades nascem sem times e o botão pode ser usado de novo depois.
+ * "Criar as 7 unidades": cria as que faltam (idempotente pela chave do RH). v.32: os times não vêm mais dos setores do RH;
+ * cada unidade criada nasce com os times padrão, se o admin já os criou.
  */
 export const createDefaultUnits = async ({ actorId }: { actorId: number }) => {
   const created: string[] = [];
   const existing: string[] = [];
-  const organisationIds: string[] = [];
+  let teamsCreated = 0;
 
   for (const name of REVALLE_DEFAULT_UNITS) {
-    const found = await findDefaultUnit(name);
-
-    if (found) {
+    if (await findDefaultUnit(name)) {
       existing.push(name);
-      organisationIds.push(found.organisationId);
       continue;
     }
 
     try {
-      const { organisationId } = await createUnit({ name, hrUnitName: name, actorId });
-
+      teamsCreated += (await createUnit({ name, hrUnitName: name, actorId })).teamsCreated;
       created.push(name);
-      organisationIds.push(organisationId);
     } catch (error) {
       if (error instanceof AppError && error.code === 'REVALLE_UNIT_EXISTS') {
-        const raced = await findDefaultUnit(name);
-
         existing.push(name);
-
-        if (raced) {
-          organisationIds.push(raced.organisationId);
-        }
-
         continue;
       }
 
@@ -202,10 +198,7 @@ export const createDefaultUnits = async ({ actorId }: { actorId: number }) => {
     }
   }
 
-  const pairs = await loadHrUnidadeSetores();
-  const teams = pairs ? await createTeamsFromHrForUnits({ organisationIds, pairs }) : { created: 0 };
-
-  return { created, existing, teamsCreated: teams.created, hrAvailable: pairs !== null };
+  return { created, existing, teamsCreated };
 };
 
 /** Renomeia a unidade (só o nome da organização; a chave do RH e o escopo do Financeiro seguem o id). */
@@ -279,8 +272,7 @@ const hrUnitInUse = (unitName: string) =>
 
 /**
  * REVALLE (v.28): troca a "Unidade no RH" (`RevalleUnit.hrUnitName`) da unidade. Única (sem acento nem maiúsculas):
- * se outra unidade já usa, recusa (409 `REVALLE_HR_UNIT_IN_USE`). Os times que já existem ficam como estão; os do RH
- * vêm pelo "Criar times a partir dos setores do RH".
+ * se outra unidade já usa, recusa (409 `REVALLE_HR_UNIT_IN_USE`). Os times não mudam.
  */
 export const setUnitHrName = async ({ organisationId, hrUnitName }: { organisationId: string; hrUnitName: string }) => {
   const unit = await getUnitOrThrow(organisationId);
