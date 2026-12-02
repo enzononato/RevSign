@@ -11,21 +11,26 @@ import {
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { accountingValidationState } from '../../../revalle/accounting/accounting-status';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
 import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
 import {
+  hasCheckedAccessKey,
   type InvoiceCheckMark,
   invoiceCheckMark,
   invoiceCheckMessage,
   type ReceitaPortal,
   receitaPortalFor,
   receitaProblemLabel,
+  visibleInvoiceCheckItems,
 } from '../../../revalle/invoice/invoice-check';
 import { type InvoiceDataSummary, toInvoiceDataSummary } from '../../../revalle/invoice/invoice-data';
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
+import { type InvoiceNoteStatus, invoiceNoteStatus } from '../../../revalle/invoice/note-status';
+import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
 import { isAccountingMember } from '../accounting/members';
 import {
@@ -40,6 +45,7 @@ import {
   findEnvelopeNoteDuplicatesOrEmpty,
   findInvoiceDuplicatesOrEmpty,
   type InvoiceDuplicate,
+  sentAtOf,
 } from '../invoice/duplicates';
 import { type LoadedInvoiceFile, loadInvoiceFiles, refreshLegacyInvoiceFiles } from '../invoice/invoice-files';
 import { invoiceScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
@@ -79,6 +85,13 @@ const loadEnvelope = async (envelopeId: string) =>
       completedAt: true,
       team: { select: { url: true } },
       user: { select: { name: true, email: true } },
+      // REVALLE (v.31): a data do envio no cabeçalho, a mesma da lista.
+      auditLogs: {
+        where: { type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT },
+        orderBy: { createdAt: 'asc' },
+        take: 1,
+        select: { createdAt: true },
+      },
       recipients: {
         orderBy: [{ signingOrder: 'asc' }, { id: 'asc' }],
         select: {
@@ -194,6 +207,8 @@ export type InvoiceView = {
   title: string;
   status: DocumentStatus;
   createdAt: Date;
+  /** v.31: o primeiro envio (sem o evento, a criação); nulo no rascunho. */
+  sentAt: Date | null;
   completedAt: Date | null;
   sender: { name: string; email: string };
   recipients: {
@@ -253,6 +268,8 @@ export type InvoiceViewDocument = {
   duplicates: InvoiceViewDuplicate[];
   /** v.29: a conferência da nota. */
   check: InvoiceViewCheck;
+  /** v.31: o estado da nota no seletor de notas (envio com várias notas). */
+  status: InvoiceNoteStatus;
 };
 
 /**
@@ -264,6 +281,12 @@ export type InvoiceViewCheck = {
   /** Nulo = a conferência ainda não foi pedida; PENDING = em andamento. */
   status: 'PENDING' | 'OK' | 'ATTENTION' | 'INCOMPLETE' | null;
   isFull: boolean;
+  /**
+   * v.31: a nota tem chave de acesso; sem ela, a página diz isso uma vez no lugar das linhas que não se aplicam. Sem
+   * conferência pronta, `true` (a página mostra "Conferindo…" ou a falha).
+   */
+  hasAccessKey: boolean;
+  /** Só as conferências que dizem algo (`visibleInvoiceCheckItems`). */
   items: Array<{ code: string; result: 'OK' | 'WARN' | 'NONE'; message: string }>;
   receita: {
     result: 'VALID' | 'PROBLEM';
@@ -390,6 +413,8 @@ export const getInvoiceView = async ({
     nfs,
     positions: invoicePositions(files),
     envelopeFinanceStatus: invoice.financeStatus,
+    envelopeStatus: envelope.status,
+    isDeleted: envelope.deletedAt !== null,
     duplicatesOf: (file) => (noteDuplicates.byFile.get(file.id) ?? []).map(toViewDuplicate),
     showFullCheck,
   });
@@ -407,6 +432,7 @@ export const getInvoiceView = async ({
     title: envelope.title,
     status: envelope.status,
     createdAt: envelope.createdAt,
+    sentAt: envelope.status === DocumentStatus.DRAFT ? null : sentAtOf(envelope),
     completedAt: envelope.completedAt,
     sender: { name: envelope.user.name?.trim() || envelope.user.email, email: envelope.user.email },
     recipients: envelope.recipients.map(({ documentDeletedAt: _hidden, ...recipient }) => recipient),
@@ -451,12 +477,16 @@ const toViewDocuments = async ({
   nfs,
   positions,
   envelopeFinanceStatus,
+  envelopeStatus,
+  isDeleted,
   duplicatesOf,
   showFullCheck,
 }: {
   nfs: LoadedInvoiceFile[];
   positions: Map<string, InvoicePosition>;
   envelopeFinanceStatus: RevalleFinanceStatus | null;
+  envelopeStatus: DocumentStatus;
+  isDeleted: boolean;
   duplicatesOf: (file: LoadedInvoiceFile) => InvoiceViewDuplicate[];
   showFullCheck: boolean;
 }): Promise<InvoiceViewDocument[]> => {
@@ -477,22 +507,39 @@ const toViewDocuments = async ({
       : [],
   );
 
-  return nfs.map((file) => ({
-    envelopeItemId: file.envelopeItemId,
-    title: file.title,
-    position: positions.get(file.id) ?? { index: 1, total: nfs.length },
-    account: file.choiceCode ? { code: file.choiceCode, name: names.get(file.choiceCode) ?? null } : null,
-    costCenterLabel: file.costCenterCode ? costCenterLabel(file.costCenterCode) : null,
-    financeStatus: fileFinanceStatus(envelopeFinanceStatus, file.approvedAt),
-    invoiceData: toInvoiceDataSummary(file),
-    duplicates: duplicatesOf(file),
-    check: toViewCheck({
+  return nfs.map((file) => {
+    const financeStatus = fileFinanceStatus(envelopeFinanceStatus, file.approvedAt);
+    const check = toViewCheck({
       file,
       stored: checks.get(file.id),
       history: history.get(file.id) ?? [],
       isFull: showFullCheck,
-    }),
-  }));
+    });
+
+    return {
+      envelopeItemId: file.envelopeItemId,
+      title: file.title,
+      position: positions.get(file.id) ?? { index: 1, total: nfs.length },
+      account: file.choiceCode ? { code: file.choiceCode, name: names.get(file.choiceCode) ?? null } : null,
+      costCenterLabel: file.costCenterCode ? costCenterLabel(file.costCenterCode) : null,
+      financeStatus,
+      invoiceData: toInvoiceDataSummary(file),
+      duplicates: duplicatesOf(file),
+      check,
+      status: invoiceNoteStatus({
+        financeStatus,
+        envelopeStatus,
+        accountingState: accountingValidationState({
+          costCenterCode: file.costCenterCode,
+          costCenterValidatedAt: file.costCenterValidatedAt,
+          status: envelopeStatus,
+          financeStatus: envelopeFinanceStatus,
+          deleted: isDeleted,
+        }),
+        checkMark: check.mark,
+      }),
+    };
+  });
 };
 
 const toViewCheck = ({
@@ -511,14 +558,17 @@ const toViewCheck = ({
   const mark = invoiceCheckMark({ status, receitaResult: receita?.result ?? null });
 
   if (!isFull) {
-    return { mark, status, isFull, items: [], receita: null, history: [], portal: null };
+    return { mark, status, isFull, hasAccessKey: false, items: [], receita: null, history: [], portal: null };
   }
+
+  const storedItems = status === 'PENDING' ? [] : (stored?.items ?? []);
 
   return {
     mark,
     status,
     isFull,
-    items: (status === 'PENDING' ? [] : (stored?.items ?? [])).map((item) => ({
+    hasAccessKey: storedItems.length === 0 || hasCheckedAccessKey(storedItems),
+    items: visibleInvoiceCheckItems(storedItems).map((item) => ({
       code: item.code,
       result: item.result,
       message: invoiceCheckMessage(item),

@@ -7358,3 +7358,30 @@ msgstr "Reparar"
 
 msgid "{0, plural, one {# documento} other {# documentos}}"
 msgstr "{0, plural, one {# documento} other {# documentos}}"
+
+msgid "Baixar"
+msgstr "Baixar"
+
+msgid "Notas do envio"
+msgstr "Notas do envio"
+
+msgid "Nota {0}"
+msgstr "Nota {0}"
+
+msgid "Aprovada"
+msgstr "Aprovada"
+
+msgid "Aguardando a Contabilidade"
+msgstr "Aguardando a Contabilidade"
+
+msgid "Atenção na conferência"
+msgstr "Atenção na conferência"
+
+msgid "Problema na conferência"
+msgstr "Problema na conferência"
+
+msgid "Enviada por {senderName} em {sentAt}"
+msgstr "Enviada por {senderName} em {sentAt}"
+
+msgid "Sem chave de acesso: confira no site da prefeitura"
+msgstr "Sem chave de acesso: confira no site da prefeitura"

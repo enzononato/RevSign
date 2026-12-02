@@ -6,12 +6,13 @@ import { formatInvoiceAmount } from '@documenso/lib/revalle/invoice/invoice-data
 import { SEND_STATUS_EXPLANATION } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE: situação de envio
 import { getInvoiceView } from '@documenso/lib/server-only/revalle/finance/invoice-view';
 import { getEnvelopeSendStatus } from '@documenso/lib/server-only/revalle/receipts/send-status'; // REVALLE:
+import { cn } from '@documenso/ui/lib/utils'; // REVALLE: v.31
 import { Button } from '@documenso/ui/primitives/button';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro'; // REVALLE: useLingui, Fase 9
 import { RecipientRole, SigningStatus } from '@prisma/client';
-import { ChevronLeft, DownloadIcon, ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react'; // REVALLE: DownloadIcon, Fase 8
+import { ChevronLeft, ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react'; // REVALLE: v.29
 import { isRouteErrorResponse, Link, useRevalidator } from 'react-router';
 
@@ -21,8 +22,16 @@ import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
 import { AccountingCard } from '~/components/revalle/accounting/accounting-card';
 import { FinanceCard } from '~/components/revalle/finance/finance-card';
 import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
+import { InvoiceDownloadMenu } from '~/components/revalle/invoice/invoice-download-menu'; // REVALLE: v.31
 import { InvoiceDuplicateSentence } from '~/components/revalle/invoice/invoice-duplicate-notice'; // REVALLE: Fase 8
 import { InvoiceMoveUnitButton } from '~/components/revalle/invoice/invoice-move-unit-dialog'; // REVALLE: v.30
+import {
+  InvoiceNoteSwitcher,
+  notePanelId,
+  notePdfPanelId,
+  noteTabId,
+  useSelectedNote,
+} from '~/components/revalle/invoice/invoice-note-switcher'; // REVALLE: v.31
 import {
   financeTone,
   InvoiceCard,
@@ -191,10 +200,12 @@ type ViewBoleto = Route.ComponentProps['loaderData']['view']['boletos'][number];
 /**
  * REVALLE (Fase 9): uma seção por nota num envio com 2+ notas (`#nota-{envelopeItemId}`, o link da lista leva até ela):
  * o que foi assinado naquela nota (conta e centro), a situação dela no Financeiro, o que a IA leu, as duplicadas dela e
- * os cartões do Financeiro e da Contabilidade daquela nota.
+ * os cartões do Financeiro e da Contabilidade daquela nota. v.31: só a da nota escolhida no seletor aparece; as outras
+ * ficam montadas e escondidas (o HTML do servidor traz todas, e o cartão do Financeiro de cada uma continua pronto).
  */
 const InvoiceNoteSection = ({
   note,
+  isSelected,
   envelopeId,
   envelopeStatus,
   isFinance,
@@ -203,6 +214,7 @@ const InvoiceNoteSection = ({
   onChanged,
 }: {
   note: ViewDocument;
+  isSelected: boolean;
   envelopeId: string;
   envelopeStatus: Route.ComponentProps['loaderData']['view']['status'];
   isFinance: boolean;
@@ -219,7 +231,14 @@ const InvoiceNoteSection = ({
   const situation = financeStatusLabel(note.financeStatus, envelopeStatus);
 
   return (
-    <div id={`nota-${note.envelopeItemId}`} className="flex scroll-mt-4 flex-col gap-4" data-testid="invoice-view-note">
+    <div
+      id={notePanelId(note.envelopeItemId)}
+      role="tabpanel"
+      aria-labelledby={noteTabId(note.envelopeItemId)}
+      hidden={!isSelected}
+      className={cn('scroll-mt-4 flex-col gap-4', isSelected ? 'flex' : 'hidden')}
+      data-testid="invoice-view-note"
+    >
       <InvoiceCard title={heading}>
         <InvoiceRows>
           {situation && (
@@ -312,6 +331,28 @@ const InvoiceBoletos = ({ boletos }: { boletos: ViewBoleto[] }) => (
   </InvoiceCard>
 );
 
+/** A prévia de um arquivo do envio (o título em cima quando o envio tem mais de um arquivo). */
+const InvoicePdfCard = ({
+  envelopeId,
+  item,
+  showTitle,
+}: {
+  envelopeId: string;
+  item: Route.ComponentProps['loaderData']['view']['items'][number];
+  showTitle: boolean;
+}) => (
+  <Card>
+    <CardContent className="p-2">
+      {showTitle && <p className="break-words px-2 pb-2 font-semibold text-sm">{item.title}</p>}
+      <PDFViewerLazy
+        key={`${item.id}-${item.documentDataId}`}
+        data={`/notas-fiscais/${envelopeId}/pdf/${item.id}?v=${item.documentDataId}`}
+        scrollParentRef="window"
+      />
+    </CardContent>
+  </Card>
+);
+
 /** REVALLE (v.29): quantas vezes a página se atualiza sozinha enquanto a conferência está em andamento. */
 const MAX_CHECK_REFRESHES = 12;
 
@@ -347,9 +388,16 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
     return () => clearTimeout(timer);
   }, [isCheckPending, view]);
 
-  // REVALLE v3: cabeçalho (título 28/900, uma linha de situação, ações à direita); no computador, a prévia do PDF à
-  // esquerda e a coluna de cartões de 360px à direita; no celular, os cartões (com as ações do Financeiro e da
-  // Contabilidade) vêm antes do PDF.
+  // REVALLE (v.31): com 2+ notas, o seletor escolhe a nota: o PDF dela à esquerda e os cartões dela à direita. Os arquivos
+  // que não são nota (o boleto) ficam embaixo do PDF da nota, em todas.
+  const [selectedNoteId, selectNote] = useSelectedNote(view.documents.map((note) => note.envelopeItemId));
+  const noteItemIds = new Set(view.documents.map((note) => note.envelopeItemId));
+  const otherItems = view.items.filter((item) => !noteItemIds.has(item.id));
+  const sentAt = view.sentAt ? formatRevalleDateTime(view.sentAt) : null;
+
+  // REVALLE v3: cabeçalho (título 28/900, uma linha de situação, ações); no computador, a prévia do PDF à esquerda e a
+  // coluna de cartões de 360px à direita. v.31: o título tem a linha dele (os botões espremiam o título numa coluna de
+  // uma letra), um só "Baixar" para os arquivos, e no celular os cartões vêm depois do PDF.
   return (
     <div className="mx-auto w-full min-w-0 max-w-screen-xl px-4 md:px-8" data-testid="invoice-view-page">
       <Link
@@ -360,57 +408,109 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
         <Trans>Notas fiscais</Trans>
       </Link>
 
-      <div className="mt-1 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <h1 className="break-words font-black font-display text-[28px] leading-[1.1] tracking-[-0.03em]">
-            {view.title}
-          </h1>
+      <header className="mt-1 flex min-w-0 flex-col gap-3">
+        <h1
+          className="line-clamp-2 pb-0.5 font-black font-display text-[28px] leading-[1.15] tracking-[-0.03em] [overflow-wrap:anywhere] md:line-clamp-1"
+          title={view.title}
+          data-testid="invoice-view-title"
+        >
+          {view.title}
+        </h1>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+        <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground text-sm">
             <DocumentStatus pill status={view.status} />
             {situation && (
-              <InvoiceStatePill tone={financeTone(finance.status, view.status)} testId="invoice-view-situation">
+              <InvoiceStatePill
+                tone={financeTone(finance.status, view.status)}
+                className="whitespace-nowrap"
+                testId="invoice-view-situation"
+              >
                 {situation}
               </InvoiceStatePill>
             )}
-            <InvoiceStatePill tone="neutral">
+            <InvoiceStatePill tone="neutral" className="whitespace-nowrap">
               <Trans>Versão {finance.version}</Trans>
             </InvoiceStatePill>
-            <span>
-              <Trans>Sent by {senderName}</Trans>
+            <span className="min-w-0 break-words" data-testid="invoice-view-sender">
+              {sentAt ? (
+                <Trans>
+                  Enviada por {senderName} em {sentAt}
+                </Trans>
+              ) : (
+                <Trans>Sent by {senderName}</Trans>
+              )}
             </span>
           </div>
-        </div>
 
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap md:justify-end">
-          {/* REVALLE: "Baixar PDF" (Fase 7): quem vê a nota baixa o arquivo sem depender de e-mail */}
-          {view.items.map((item) => (
-            <Button key={item.id} asChild variant="outline" className="w-full whitespace-normal sm:w-auto">
-              <a href={`/notas-fiscais/${view.id}/pdf/${item.id}?download=1`} data-testid="invoice-view-download">
-                <DownloadIcon className="mr-2 h-4 w-4 shrink-0" />
-                {view.items.length > 1 ? <Trans>Baixar PDF: {item.title}</Trans> : <Trans>Baixar PDF</Trans>}
-              </a>
-            </Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {/* REVALLE: "Baixar PDF" (Fase 7): quem vê a nota baixa o arquivo sem depender de e-mail */}
+            <InvoiceDownloadMenu envelopeId={view.id} items={view.items} />
+            {view.documentPath && (
+              <Button asChild variant="outline" className="h-11 w-full whitespace-normal sm:w-auto">
+                <Link to={view.documentPath}>
+                  <ExternalLinkIcon className="mr-2 h-4 w-4 shrink-0" />
+                  {view.viewer.isOwner ? (
+                    <Trans>Abrir a página do documento</Trans>
+                  ) : (
+                    <Trans>Abrir no painel do admin</Trans>
+                  )}
+                </Link>
+              </Button>
+            )}
+            {/* REVALLE (v.30): só o admin do sistema muda a nota (e as versões dela) de unidade */}
+            {view.viewer.isAdmin && <InvoiceMoveUnitButton envelopeId={view.id} onMoved={onChanged} />}
+          </div>
+        </div>
+      </header>
+
+      {isMulti && selectedNoteId && (
+        <div className="mt-6">
+          <InvoiceNoteSwitcher
+            notes={view.documents.map((note) => ({
+              envelopeItemId: note.envelopeItemId,
+              title: note.title,
+              index: note.position.index,
+              status: note.status,
+            }))}
+            selectedId={selectedNoteId}
+            onSelect={selectNote}
+          />
+        </div>
+      )}
+
+      <div
+        className={cn(
+          'grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8',
+          isMulti ? 'mt-4' : 'mt-6',
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          {isMulti
+            ? view.documents.map((note) => {
+                const isSelected = note.envelopeItemId === selectedNoteId;
+                const item = view.items.find((candidate) => candidate.id === note.envelopeItemId);
+
+                return (
+                  <div
+                    key={note.envelopeItemId}
+                    id={notePdfPanelId(note.envelopeItemId)}
+                    role="tabpanel"
+                    aria-labelledby={noteTabId(note.envelopeItemId)}
+                    hidden={!isSelected}
+                    className={cn('min-w-0', isSelected ? 'block' : 'hidden')}
+                  >
+                    {isSelected && item && <InvoicePdfCard envelopeId={view.id} item={item} showTitle />}
+                  </div>
+                );
+              })
+            : null}
+          {(isMulti ? otherItems : view.items).map((item) => (
+            <InvoicePdfCard key={item.id} envelopeId={view.id} item={item} showTitle={view.items.length > 1} />
           ))}
-          {view.documentPath && (
-            <Button asChild variant="outline" className="w-full whitespace-normal sm:w-auto">
-              <Link to={view.documentPath}>
-                <ExternalLinkIcon className="mr-2 h-4 w-4 shrink-0" />
-                {view.viewer.isOwner ? (
-                  <Trans>Abrir a página do documento</Trans>
-                ) : (
-                  <Trans>Abrir no painel do admin</Trans>
-                )}
-              </Link>
-            </Button>
-          )}
-          {/* REVALLE (v.30): só o admin do sistema muda a nota (e as versões dela) de unidade */}
-          {view.viewer.isAdmin && <InvoiceMoveUnitButton envelopeId={view.id} onMoved={onChanged} />}
         </div>
-      </div>
 
-      <div className="mt-6 grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
-        <div className="flex min-w-0 flex-col gap-4 lg:order-last">
+        <div className="flex min-w-0 flex-col gap-4">
           {finance.status === 'SUPERSEDED' && (
             <InvoiceCard tone="warning" testId="invoice-view-superseded">
               <p className="font-semibold text-warning-text">
@@ -467,6 +567,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
               <InvoiceNoteSection
                 key={note.envelopeItemId}
                 note={note}
+                isSelected={note.envelopeItemId === selectedNoteId}
                 envelopeId={view.id}
                 envelopeStatus={view.status}
                 isFinance={view.viewer.isFinance}
@@ -553,21 +654,6 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
               )}
             </InvoiceRows>
           </InvoiceCard>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          {view.items.map((item) => (
-            <Card key={item.id}>
-              <CardContent className="p-2">
-                {view.items.length > 1 && <p className="px-2 pb-2 font-semibold text-sm">{item.title}</p>}
-                <PDFViewerLazy
-                  key={`${item.id}-${item.documentDataId}`}
-                  data={`/notas-fiscais/${view.id}/pdf/${item.id}?v=${item.documentDataId}`}
-                  scrollParentRef="window"
-                />
-              </CardContent>
-            </Card>
-          ))}
         </div>
       </div>
     </div>

@@ -94,6 +94,23 @@ const ItemIcon = ({ result }: { result: 'OK' | 'WARN' | 'NONE' }) => {
   return <MinusIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="—" />;
 };
 
+const InvoiceCheckItems = ({ items }: { items: InvoiceViewCheck['items'] }) => (
+  <ul className="flex flex-col gap-2" data-testid="invoice-check-items">
+    {items.map((item) => (
+      <li
+        key={item.code}
+        className="flex min-w-0 items-start gap-2"
+        data-testid="invoice-check-item"
+        data-code={item.code}
+        data-result={item.result}
+      >
+        <ItemIcon result={item.result} />
+        <span className="min-w-0 break-words">{item.message}</span>
+      </li>
+    ))}
+  </ul>
+);
+
 export type InvoiceCheckBlockProps = {
   check: InvoiceViewCheck;
   envelopeId: string;
@@ -239,29 +256,27 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
         <p className="text-muted-foreground" data-testid="invoice-check-pending">
           <Trans>Conferindo a nota…</Trans>
         </p>
+      ) : !check.hasAccessKey ? (
+        // v.31: sem chave, número, CNPJ e fornecedor não se aplicam; uma frase só no lugar das linhas com "—".
+        <>
+          <p className="break-words text-[13px] text-muted-foreground" data-testid="invoice-check-no-key">
+            <Trans>Sem chave de acesso: confira no site da prefeitura</Trans>
+          </p>
+          {check.items.length > 0 && <InvoiceCheckItems items={check.items} />}
+        </>
       ) : check.items.length === 0 ? (
         <p className="text-muted-foreground" data-testid="invoice-check-failed">
           <Trans>Não foi possível fazer a conferência agora. Use "Conferir de novo".</Trans>
         </p>
       ) : (
-        <ul className="flex flex-col gap-2" data-testid="invoice-check-items">
-          {check.items.map((item) => (
-            <li
-              key={item.code}
-              className="flex min-w-0 items-start gap-2"
-              data-testid="invoice-check-item"
-              data-code={item.code}
-              data-result={item.result}
-            >
-              <ItemIcon result={item.result} />
-              <span className="min-w-0 break-words">{item.message}</span>
-            </li>
-          ))}
-        </ul>
+        <InvoiceCheckItems items={check.items} />
       )}
 
       {portal && (
-        <div className="flex flex-col gap-2 border-border border-t pt-3" data-testid="invoice-check-portal">
+        <div
+          className={cn('flex flex-col gap-2', check.hasAccessKey && 'border-border border-t pt-3')}
+          data-testid="invoice-check-portal"
+        >
           {portal.accessKey && (
             <p className="break-all font-mono text-muted-foreground text-xs" data-testid="invoice-check-access-key">
               {formatAccessKey(portal.accessKey)}
@@ -288,7 +303,7 @@ export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, o
                 <ExternalLinkIcon className="mr-2 h-4 w-4 shrink-0" />
                 <Trans>Conferir na Receita</Trans>
               </Button>
-              {portal.kind === 'NFSE' && (
+              {portal.kind === 'NFSE' && check.hasAccessKey && (
                 <p className="text-muted-foreground text-xs">
                   <Trans>NFS-e municipal: confira no site da prefeitura do emitente.</Trans>
                 </p>

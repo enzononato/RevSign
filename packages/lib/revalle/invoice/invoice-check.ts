@@ -522,6 +522,26 @@ export const invoiceCheckMessage = (item: InvoiceCheckItem): string => {
   }
 };
 
+/** v.31: a nota tem uma chave de acesso válida (a primeira conferência deu ✓). */
+export const hasCheckedAccessKey = (items: readonly InvoiceCheckItem[]): boolean =>
+  items.some((item) => item.code === 'ACCESS_KEY' && item.result === 'OK');
+
+/**
+ * v.31: as conferências que a página mostra. Sem chave, número, CNPJ e fornecedor não se aplicam (a página diz uma vez
+ * "Sem chave de acesso") e só um ⚠ continua visível. Com chave, o fornecedor sem comparação sai quando a linha do CNPJ já
+ * explica por quê (consulta desligada, sem resposta, pessoa física). O que sobra com "—" diz algo útil.
+ */
+export const visibleInvoiceCheckItems = (items: readonly InvoiceCheckItem[]): InvoiceCheckItem[] => {
+  if (!hasCheckedAccessKey(items)) {
+    return items.filter((item) => item.code !== 'ACCESS_KEY' && item.result === 'WARN');
+  }
+
+  const issuer = items.find((item) => item.code === 'ISSUER');
+  const isIssuerFound = issuer?.code === 'ISSUER' && (issuer.reason === 'ACTIVE' || issuer.reason === 'INACTIVE');
+
+  return items.filter((item) => !(item.code === 'SUPPLIER_NAME' && item.result === 'NONE' && !isIssuerFound));
+};
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Nível 2: "Conferir na Receita"
 // ---------------------------------------------------------------------------------------------------------------------

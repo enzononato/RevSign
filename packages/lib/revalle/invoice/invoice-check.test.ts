@@ -22,6 +22,7 @@ import {
   readStoredCheckItems,
   receitaPortalFor,
   receitaProblemLabel,
+  visibleInvoiceCheckItems,
 } from './invoice-check';
 
 const checkDigitOf = (first43: string): number => {
@@ -324,5 +325,44 @@ describe('marca da lista e motivo', () => {
   it('motivo com o detalhe', () => {
     expect(receitaProblemLabel('CANCELLED', null)).toBe('cancelada');
     expect(receitaProblemLabel('OTHER', ' carimbo ilegível ')).toBe('outro: carimbo ilegível');
+  });
+});
+
+describe('conferências visíveis na página (v.31)', () => {
+  const codesOf = (items: ReturnType<typeof visibleInvoiceCheckItems>) =>
+    items.map((item) => `${item.code}:${item.result}`);
+
+  it('sem chave: nenhuma linha "—" que só repete a falta da chave; o ⚠ continua', () => {
+    const noKey = buildInvoiceCheckItems(input({ accessKeys: [] }));
+
+    expect(codesOf(visibleInvoiceCheckItems(noKey))).toEqual([]);
+
+    const noKeyWithoutRevalle = buildInvoiceCheckItems(input({ accessKeys: [], pages: ['NFS-e sem a Revalle'] }));
+
+    expect(codesOf(visibleInvoiceCheckItems(noKeyWithoutRevalle))).toEqual(['RECIPIENT:WARN']);
+  });
+
+  it('com chave: todas, salvo o fornecedor sem comparação quando a linha do CNPJ já explica', () => {
+    expect(codesOf(visibleInvoiceCheckItems(buildInvoiceCheckItems(input())))).toEqual([
+      'ACCESS_KEY:OK',
+      'NUMBER:OK',
+      'ISSUER:OK',
+      'SUPPLIER_NAME:OK',
+      'RECIPIENT:OK',
+    ]);
+
+    const down = visibleInvoiceCheckItems(buildInvoiceCheckItems(input({ issuer: { status: 'UNAVAILABLE' } })));
+
+    expect(codesOf(down)).toEqual(['ACCESS_KEY:OK', 'NUMBER:OK', 'ISSUER:NONE', 'RECIPIENT:OK']);
+
+    const unread = visibleInvoiceCheckItems(buildInvoiceCheckItems(input({ supplierName: null, invoiceNumber: null })));
+
+    expect(codesOf(unread)).toEqual([
+      'ACCESS_KEY:OK',
+      'NUMBER:NONE',
+      'ISSUER:OK',
+      'SUPPLIER_NAME:NONE',
+      'RECIPIENT:OK',
+    ]);
   });
 });
