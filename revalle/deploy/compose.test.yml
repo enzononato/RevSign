@@ -44,5 +44,8 @@ services:
       # do Patrimônio não usa NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS (o teste confere que ela fica vazia).
       NEXT_PRIVATE_REVALLE_PATRIMONIO_WEBHOOK_URL: http://patrimonio-hook:8799/hook
       NEXT_PRIVATE_REVALLE_PATRIMONIO_WEBHOOK_SECRET: test-only-patrimonio-webhook-secret
+      # v.33: donos de "Ver o conteúdo de todos os documentos". Vazia por padrão (as outras suítes rodam como na v.32). Para a
+      # parte LIGADA de admin-documents.test.mjs, suba com o e-mail de REVSIGN_ADMIN_EMAIL nesta variável do terminal.
+      NEXT_PRIVATE_REVALLE_CONTENT_OWNERS: ${NEXT_PRIVATE_REVALLE_CONTENT_OWNERS:-}
     extra_hosts:
       - patrimonio-hook:host-gateway

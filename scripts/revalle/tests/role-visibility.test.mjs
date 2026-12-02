@@ -4,7 +4,8 @@
 //   - no A, U lista só o que enviou e o que recebeu para assinar; o documento do colega dá 404 na API v2 (por id) e no
 //     download pela API, e some da lista da tela;
 //   - no B, U lista o documento do colega (e abre pela API);
-//   - o admin do sistema, mesmo só Membro do time A, vê tudo;
+//   - o admin do sistema, mesmo só Membro do time A, vê tudo (v.33: com NEXT_PRIVATE_REVALLE_CONTENT_OWNERS preenchida no app,
+//     só com a permissão; sem ela, segue o papel dele no time);
 //   - os modelos do time A continuam visíveis para U;
 //   - a marca `RevalleUserVisibility.ownOnly` da v.26 não decide mais nada;
 //   - a busca do menu (vários times) traz o documento do colega no B (Gerente) e não o do A (Membro); o arquivo pela
@@ -333,27 +334,41 @@ sessionTest('Gerente do time B: vê o documento do colega', async () => {
   assert.ok((await screenIds(person.cookie, teams.B)).has(docs.colleagueB.id), 'faltou na lista da tela do time B');
 });
 
-sessionTest('o admin do sistema vê tudo, mesmo só Membro do time', async () => {
-  // Antes: o chefe é só Membro do A e não vê o documento do colega.
-  assert.ok(!(await apiListIds(boss.tokenA)).has(docs.colleagueA.id), 'o Membro viu o documento do colega');
+sessionTest(
+  'o admin do sistema vê tudo, mesmo só Membro do time (v.33: com a variável, só com a permissão)',
+  async () => {
+    const { controlled } = await ok(trpcAs(adminCookie, 'query', 'revalle.content.me', undefined));
 
-  db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where id = ${boss.id}`);
+    // Antes: o chefe é só Membro do A e não vê o documento do colega.
+    assert.ok(!(await apiListIds(boss.tokenA)).has(docs.colleagueA.id), 'o Membro viu o documento do colega');
 
-  try {
-    const ids = await apiListIds(boss.tokenA);
+    db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where id = ${boss.id}`);
 
-    assert.ok(ids.has(docs.colleagueA.id) && ids.has(docs.mineA.id), 'o admin do sistema foi limitado');
-    assert.equal(await apiGetStatus(boss.tokenA, docs.colleagueA.id), 200);
-    assert.equal(await apiDownloadStatus(boss.tokenA, docs.colleagueA.itemId), 200);
-  } finally {
-    db(`update "User" set roles = array['USER']::"Role"[] where id = ${boss.id}`);
-  }
+    try {
+      const ids = await apiListIds(boss.tokenA);
 
-  // O admin da tela (dono da unidade) também vê tudo.
-  const screen = await screenIds(adminCookie, teams.A);
+      if (controlled) {
+        // v.33: admin sem a permissão de ver o conteúdo: como Membro, mas continua vendo as notas fiscais.
+        assert.ok(!ids.has(docs.colleagueA.id), 'o admin sem a permissão viu o documento do colega');
+        assert.ok(ids.has(docs.invoiceA.id), 'o admin sem a permissão deixou de ver a nota fiscal');
+        assert.equal(await apiGetStatus(boss.tokenA, docs.colleagueA.id), 404);
+        assert.equal(await apiDownloadStatus(boss.tokenA, docs.colleagueA.itemId), 403);
+        assert.equal(await apiDownloadStatus(boss.tokenA, docs.invoiceA.itemId), 200);
+      } else {
+        assert.ok(ids.has(docs.colleagueA.id) && ids.has(docs.mineA.id), 'o admin do sistema foi limitado');
+        assert.equal(await apiGetStatus(boss.tokenA, docs.colleagueA.id), 200);
+        assert.equal(await apiDownloadStatus(boss.tokenA, docs.colleagueA.itemId), 200);
+      }
+    } finally {
+      db(`update "User" set roles = array['USER']::"Role"[] where id = ${boss.id}`);
+    }
 
-  assert.ok(screen.has(docs.colleagueA.id) && screen.has(docs.mineA.id), 'o admin foi limitado na lista da tela');
-});
+    // O admin da tela (dono da unidade) também vê tudo.
+    const screen = await screenIds(adminCookie, teams.A);
+
+    assert.ok(screen.has(docs.colleagueA.id) && screen.has(docs.mineA.id), 'o admin foi limitado na lista da tela');
+  },
+);
 
 sessionTest('os modelos do time A continuam visíveis para o Membro', async () => {
   assert.ok((await apiListIds(person.tokenA)).has(docs.templateA.id), 'o modelo do time sumiu da lista');
