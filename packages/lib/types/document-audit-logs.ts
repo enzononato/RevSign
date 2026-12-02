@@ -1040,7 +1040,12 @@ export const ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema = z.object({
 // tela "Suas unidades", página Pessoas). Os mesmos dados do evento da v.26, que continua legível nos históricos antigos.
 export const ZDocumentAuditLogEventRevalleMovedToUnitSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT),
-  data: ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema.shape.data,
+  // REVALLE: (v.30) "Mudar de unidade" e "Levar também as notas": a unidade de onde saiu (ausente quando saiu do espaço
+  // pessoal) e o motivo do admin, quando escrito.
+  data: ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema.shape.data.extend({
+    fromUnitName: z.string().optional(),
+    reason: z.string().optional(),
+  }),
 });
 
 // REVALLE: (v.29) quem é do Financeiro ou da Contabilidade (ou o admin) conferiu a nota no portal oficial e marcou o

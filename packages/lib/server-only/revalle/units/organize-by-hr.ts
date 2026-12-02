@@ -12,7 +12,7 @@ import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { env } from '../../../utils/env';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
-import { getPrimaryUnitTeam } from '../visibility/unit-team';
+import { getPrimaryUnitTeamForMove } from '../visibility/unit-team';
 import { joinUnitTeams } from './members';
 import {
   decidePlacement,
@@ -29,10 +29,17 @@ import {
   type PersonalMovePlan,
   type PersonUnitTeam,
   pickHrRecord,
-  pickPrimaryUnitTeam,
+  pickPrimaryUnitTeamForMove,
   planPersonalMoves,
   type UnitForMatch,
 } from './organize-by-hr-plan';
+import {
+  chainEnvelopeWhere,
+  isSystemAccount,
+  personalEnvelopeWhere,
+  personalSpaceTeamWhere,
+  type SystemAccounts,
+} from './organize-by-hr-where';
 
 /**
  * REVALLE (v.27, Task 4): "Organizar pelo RH" (página Pessoas). Generaliza o "Levar as notas antigas" da v.26.
@@ -44,7 +51,7 @@ import {
  * - Quem já está em unidades e ainda não tem escolha ganha a unidade principal (a do RH, se estiver entre elas; senão,
  *   a do time de menor id), só se ainda não tiver linha. O admin do sistema não: ele escolhe na tela "Suas unidades".
  * - Passo 2: de toda conta com unidade principal, TODOS os documentos e modelos do espaço pessoal vão para o time da
- *   unidade principal (a regra de `getPrimaryUnitTeam`), com as versões juntas, sem pasta e com um evento no histórico
+ *   unidade principal (a regra estrita de `getPrimaryUnitTeamForMove`), com as versões juntas, sem pasta e com um evento no histórico
  *   (fora do PDF).
  * - Toda pessoa com documento que fica no pessoal aparece na prévia, com o motivo.
  *
@@ -54,27 +61,7 @@ import {
 /** Quantas pessoas que ficam a prévia lista (o resto vira "e mais N"). */
 export const ORGANIZE_LEFT_PEOPLE_LIMIT = 20;
 
-/**
- * O time "Contratos para colaboradores" (v.22) fica na organização pessoal do admin e nunca sai de lá (o mesmo critério
- * de `isCollaboratorContractTeamUrl`; o prefixo inteiro é reservado, então não pega time de ninguém).
- */
-const COLLABORATOR_CONTRACT_TEAM_URL_PREFIX = 'contratos-colab-';
-
-/**
- * O que é de uso do sistema e nunca sai do lugar, mesmo que a variável de ambiente falte ou esteja errada:
- * - o espaço pessoal da conta de serviço do Patrimônio (`NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL`, a mesma de
- *   `getPatrimonioSender`, aqui sem log quando falta). Ela nunca entra em unidade pelo RH;
- * - por marca no próprio envelope: termo do Patrimônio, modelo e documentos do contrato para colaboradores (v.21, que
- *   podiam nascer no time pessoal do admin) e o documento do representante.
- */
-type SystemAccounts = {
-  patrimonioUserId: number | null;
-  /** A variável está definida, mas nenhuma conta tem esse e-mail (a prévia avisa). */
-  patrimonioAccountMissing: boolean;
-  representativeEnvelopeIds: string[];
-};
-
-const loadSystemAccounts = async (): Promise<SystemAccounts> => {
+export const loadSystemAccounts = async (): Promise<SystemAccounts> => {
   const email = env('NEXT_PRIVATE_REVALLE_PATRIMONIO_SENDER_EMAIL')?.trim();
   const [user, contracts] = await Promise.all([
     email
@@ -94,31 +81,6 @@ const loadSystemAccounts = async (): Promise<SystemAccounts> => {
     ),
   };
 };
-
-const isSystemAccount = (system: SystemAccounts, userId: number) => system.patrimonioUserId === userId;
-
-const personalSpaceTeamWhere = {
-  organisation: { type: OrganisationType.PERSONAL, revalleUnit: { is: null } },
-} satisfies Prisma.TeamWhereInput;
-
-/**
- * Envelope do espaço pessoal: documento ou modelo (qualquer situação, também o excluído pelo remetente: levar só parte
- * de uma cadeia separaria as versões) num time de organização pessoal que não é unidade, fora os de uso do sistema. O
- * que foi apagado de vez já não existe.
- */
-const personalEnvelopeWhere = (system: SystemAccounts): Prisma.EnvelopeWhereInput => ({
-  team: {
-    organisation: {
-      ...personalSpaceTeamWhere.organisation,
-      ...(system.patrimonioUserId !== null ? { NOT: { ownerUserId: system.patrimonioUserId } } : {}),
-    },
-    NOT: { url: { startsWith: COLLABORATOR_CONTRACT_TEAM_URL_PREFIX } },
-  },
-  revallePatrimonioTermo: { is: null },
-  revalleCollaboratorContract: { is: null },
-  revalleBulkSendQueue: { is: null },
-  ...(system.representativeEnvelopeIds.length > 0 ? { id: { notIn: system.representativeEnvelopeIds } } : {}),
-});
 
 /** Envelopes do espaço pessoal que ficam por serem de uso do sistema (o que o filtro acima deixa de fora). */
 const countSystemEnvelopes = async (system: SystemAccounts): Promise<number> => {
@@ -216,7 +178,7 @@ const loadUnitState = async (): Promise<UnitState> => {
   };
 };
 
-/** O destino da pessoa pela regra de `getPrimaryUnitTeam` (o mesmo time de `moveUserPersonalDocuments`). */
+/** O destino da pessoa pela regra estrita de `getPrimaryUnitTeamForMove` (o mesmo time de `moveUserPersonalDocuments`). */
 const targetTeamOf = (
   state: UnitState,
   userId: number,
@@ -224,7 +186,7 @@ const targetTeamOf = (
   setor: string | null,
   extraTeam?: PersonUnitTeam,
 ): number | null =>
-  pickPrimaryUnitTeam({
+  pickPrimaryUnitTeamForMove({
     primaryOrganisationId,
     setor,
     teams: [...(state.unitTeamsByUser.get(userId) ?? []), ...(extraTeam ? [extraTeam] : [])],
@@ -401,33 +363,156 @@ const buildMovePlan = async (
   rows: PersonalEnvelopeRow[],
   targetTeamByUser: ReadonlyMap<number, number | null>,
 ): Promise<PersonalMovePlan> => {
-  // Versão ligada que já não está na lista (ex.: levada antes): se está num time de unidade, a cadeia vai para lá.
+  // Versão ligada que já não está na lista (ex.: levada antes): se está num time da unidade do destino, a cadeia vai
+  // para lá; de outra unidade, fica (v.30).
   const outsideIds = [...new Set(groupEnvelopeChains(rows).flatMap((chain) => linkedOutsideIds(chain)))];
   const linked = outsideIds.length
     ? await prisma.envelope.findMany({
         where: { id: { in: outsideIds } },
-        select: { id: true, teamId: true, team: { select: { organisation: { select: { revalleUnit: true } } } } },
+        select: {
+          id: true,
+          teamId: true,
+          team: { select: { organisationId: true, organisation: { select: { revalleUnit: true } } } },
+        },
       })
     : [];
   const linkedUnitTeamById = new Map(
     linked.map((envelope) => [envelope.id, envelope.team.organisation.revalleUnit ? envelope.teamId : null]),
   );
+  const targetTeamIds = [...new Set([...targetTeamByUser.values()].filter((id): id is number => id !== null))];
+  const targetTeams =
+    linked.length > 0 && targetTeamIds.length > 0
+      ? await prisma.team.findMany({ where: { id: { in: targetTeamIds } }, select: { id: true, organisationId: true } })
+      : [];
+  const organisationOfTeam = new Map<number, string>([
+    ...targetTeams.map((team) => [team.id, team.organisationId] as const),
+    ...linked.map((envelope) => [envelope.teamId, envelope.team.organisationId] as const),
+  ]);
 
-  return planPersonalMoves(rows, targetTeamByUser, linkedUnitTeamById);
+  return planPersonalMoves(rows, targetTeamByUser, linkedUnitTeamById, organisationOfTeam);
 };
 
 const countEnvelopes = (chains: EnvelopeChain[]) =>
   chains.reduce((total, chain) => total + chain.envelopeIds.length, 0);
 
-type Actor = { id: number; name: string | null; email: string };
+export type Actor = { id: number; name: string | null; email: string };
 
-const loadActor = async (actorId: number): Promise<Actor> =>
+export const loadActor = async (actorId: number): Promise<Actor> =>
   await prisma.user.findUniqueOrThrow({ where: { id: actorId }, select: { id: true, name: true, email: true } });
 
 /**
- * Cada cadeia numa transação própria: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por
- * envelope. Só o que ainda está no pessoal no momento da gravação é levado (rodar de novo, ou duas abas ao mesmo tempo,
- * não move nada duas vezes). Uma cadeia que falha não para as outras.
+ * Leva uma cadeia (os `envelopeIds` que ainda casam com `where`) para o time de unidade `toTeamId`, dentro da transação de
+ * quem chama: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por envelope (fora do PDF). Trava as
+ * linhas antes de ler: quem chegar ao mesmo tempo (outra aba, a tela e o botão) espera e, ao ler, já vê o time novo; a
+ * cadeia só sai do lugar uma vez e ganha um evento só. Devolve quantos envelopes saíram.
+ *
+ * v.30: também a "Mudar de unidade" do admin e a "Levar também as notas" da página Pessoas (de um time de unidade para
+ * outro): o evento ganha a unidade de origem e o motivo, quando há.
+ */
+export const moveChainToTeamInTx = async (
+  tx: Prisma.TransactionClient,
+  {
+    envelopeIds,
+    toTeamId,
+    where,
+    actor,
+    requestMetadata,
+    reason = null,
+  }: {
+    envelopeIds: string[];
+    toTeamId: number;
+    where: Prisma.EnvelopeWhereInput;
+    actor: Actor;
+    requestMetadata: ApiRequestMetadata | undefined;
+    reason?: string | null;
+  },
+): Promise<number> => {
+  if (envelopeIds.length === 0) {
+    return 0;
+  }
+
+  const toTeam = await tx.team.findUniqueOrThrow({
+    where: { id: toTeamId },
+    select: {
+      id: true,
+      name: true,
+      url: true,
+      organisation: { select: { name: true, type: true, revalleUnit: true } },
+    },
+  });
+
+  if (
+    !toTeam.organisation.revalleUnit ||
+    toTeam.organisation.type !== OrganisationType.ORGANISATION ||
+    isCollaboratorContractTeamUrl(toTeam.url)
+  ) {
+    throw new AppError('REVALLE_MOVE_TARGET_NOT_UNIT');
+  }
+
+  await tx.$queryRaw`SELECT id FROM "Envelope" WHERE id IN (${Prisma.join(envelopeIds)}) FOR UPDATE`;
+
+  // v.30: nunca `{ id: { in }, ...where }` (ver `chainEnvelopeWhere`).
+  const chainWhere = chainEnvelopeWhere(envelopeIds, where);
+
+  const envelopes = await tx.envelope.findMany({
+    where: chainWhere,
+    select: {
+      id: true,
+      team: { select: { id: true, name: true, organisation: { select: { name: true, type: true } } } },
+    },
+  });
+
+  if (envelopes.length === 0) {
+    return 0;
+  }
+
+  const { count } = await tx.envelope.updateMany({
+    where: chainEnvelopeWhere(
+      envelopes.map((envelope) => envelope.id),
+      where,
+    ),
+    data: { teamId: toTeam.id, folderId: null },
+  });
+
+  // Outra chamada ao mesmo tempo já levou a cadeia: nada a registrar. Só parte dela: desfaz (rodar de novo resolve).
+  if (count === 0) {
+    return 0;
+  }
+
+  if (count !== envelopes.length) {
+    throw new AppError('REVALLE_MOVE_RACE');
+  }
+
+  await tx.documentAuditLog.createMany({
+    data: envelopes.map((envelope) =>
+      createDocumentAuditLogData({
+        type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT,
+        envelopeId: envelope.id,
+        data: {
+          fromTeamId: envelope.team.id,
+          fromTeamName: envelope.team.name,
+          // v.30: só quando sai de uma organização (não do espaço pessoal): o histórico diz de que unidade saiu.
+          ...(envelope.team.organisation.type === OrganisationType.PERSONAL
+            ? {}
+            : { fromUnitName: envelope.team.organisation.name }),
+          toTeamId: toTeam.id,
+          toTeamName: toTeam.name,
+          toUnitName: toTeam.organisation.name,
+          movedByUserId: actor.id,
+          ...(reason ? { reason } : {}),
+        },
+        user: actor,
+        metadata: requestMetadata,
+      }),
+    ),
+  });
+
+  return envelopes.length;
+};
+
+/**
+ * Cada cadeia numa transação própria (`moveChainToTeamInTx`, só o que ainda está no pessoal no momento da gravação):
+ * rodar de novo, ou duas abas ao mesmo tempo, não move nada duas vezes. Uma cadeia que falha não para as outras.
  */
 const executeMoves = async (
   system: SystemAccounts,
@@ -439,64 +524,16 @@ const executeMoves = async (
 
   for (const chain of moves) {
     try {
-      result.moved += await prisma.$transaction(async (tx) => {
-        const toTeam = await tx.team.findUniqueOrThrow({
-          where: { id: chain.toTeamId },
-          select: { id: true, name: true, organisation: { select: { name: true, revalleUnit: true } } },
-        });
-
-        if (!toTeam.organisation.revalleUnit) {
-          throw new AppError('REVALLE_MOVE_TARGET_NOT_UNIT');
-        }
-
-        // Trava as linhas antes de ler: quem chegar ao mesmo tempo (outra aba, a tela e o botão) espera e, ao ler, já vê
-        // o time novo; a cadeia só sai do pessoal uma vez e ganha um evento só.
-        await tx.$queryRaw`SELECT id FROM "Envelope" WHERE id IN (${Prisma.join(chain.envelopeIds)}) FOR UPDATE`;
-
-        const envelopes = await tx.envelope.findMany({
-          where: { id: { in: chain.envelopeIds }, ...personalEnvelopeWhere(system) },
-          select: { id: true, team: { select: { id: true, name: true } } },
-        });
-
-        if (envelopes.length === 0) {
-          return 0;
-        }
-
-        const { count } = await tx.envelope.updateMany({
-          where: { id: { in: envelopes.map((envelope) => envelope.id) }, ...personalEnvelopeWhere(system) },
-          data: { teamId: toTeam.id, folderId: null },
-        });
-
-        // Outra chamada ao mesmo tempo já levou a cadeia: nada a registrar. Só parte dela: desfaz (rodar de novo resolve).
-        if (count === 0) {
-          return 0;
-        }
-
-        if (count !== envelopes.length) {
-          throw new AppError('REVALLE_MOVE_RACE');
-        }
-
-        await tx.documentAuditLog.createMany({
-          data: envelopes.map((envelope) =>
-            createDocumentAuditLogData({
-              type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT,
-              envelopeId: envelope.id,
-              data: {
-                fromTeamId: envelope.team.id,
-                fromTeamName: envelope.team.name,
-                toTeamId: toTeam.id,
-                toTeamName: toTeam.name,
-                toUnitName: toTeam.organisation.name,
-                movedByUserId: actor.id,
-              },
-              user: actor,
-              metadata: requestMetadata,
-            }),
-          ),
-        });
-
-        return envelopes.length;
-      });
+      result.moved += await prisma.$transaction(
+        async (tx) =>
+          await moveChainToTeamInTx(tx, {
+            envelopeIds: chain.envelopeIds,
+            toTeamId: chain.toTeamId,
+            where: personalEnvelopeWhere(system),
+            actor,
+            requestMetadata,
+          }),
+      );
     } catch (error) {
       result.failed += chain.envelopeIds.length;
 
@@ -543,8 +580,8 @@ export const moveUserPersonalDocuments = async ({
     return { moved: 0, failed: 0 };
   }
 
-  // v.27 (T2): o mesmo time do redirecionamento, do menu e do envio (o do setor, senão o de menor id da unidade).
-  const toTeamId = (await getPrimaryUnitTeam(userId))?.id ?? null;
+  // v.30: só um time da unidade principal (o do setor, senão o de menor id dela lá); sem time lá, nada sai do lugar.
+  const toTeamId = (await getPrimaryUnitTeamForMove(userId))?.id ?? null;
 
   if (toTeamId === null) {
     return { moved: 0, failed: 0 };

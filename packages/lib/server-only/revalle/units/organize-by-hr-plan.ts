@@ -43,7 +43,7 @@ export type PersonalMovePlan = {
  * Junta os envelopes ligados por `previousEnvelopeId`/`supersededByEnvelopeId`. Ligação para um envelope que não está
  * na lista (já levado, apagado de vez) é ignorada. Cada cadeia sai em ordem de criação (a primeira versão na frente).
  */
-export const groupEnvelopeChains = (rows: PersonalEnvelopeRow[]): PersonalEnvelopeRow[][] => {
+export const groupEnvelopeChains = <T extends PersonalEnvelopeRow>(rows: T[]): T[][] => {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const parent = new Map(rows.map((row) => [row.id, row.id]));
 
@@ -84,7 +84,7 @@ export const groupEnvelopeChains = (rows: PersonalEnvelopeRow[]): PersonalEnvelo
     union(row.id, row.supersededByEnvelopeId);
   }
 
-  const chains = new Map<string, PersonalEnvelopeRow[]>();
+  const chains = new Map<string, T[]>();
 
   for (const row of rows) {
     const root = find(row.id);
@@ -94,8 +94,7 @@ export const groupEnvelopeChains = (rows: PersonalEnvelopeRow[]): PersonalEnvelo
     chains.set(root, chain);
   }
 
-  const byCreation = (a: PersonalEnvelopeRow, b: PersonalEnvelopeRow) =>
-    a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
+  const byCreation = (a: T, b: T) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
 
   return [...chains.values()].map((chain) => [...chain].sort(byCreation)).sort((a, b) => byCreation(a[0], b[0]));
 };
@@ -117,13 +116,19 @@ export const linkedOutsideIds = (chain: PersonalEnvelopeRow[]): string[] => {
 };
 
 /**
- * `targetTeamByUser`: o time de destino de cada dono (o primeiro time dele na unidade principal), ou null sem nenhum.
+ * `targetTeamByUser`: o time de destino de cada dono (um time dele na unidade principal), ou null sem nenhum.
  * `linkedUnitTeamById`: para cada versão ligada fora da lista, o time dela quando é de unidade (null quando não é).
+ * `organisationOfTeam`: a organização de cada time (dos destinos e das versões ligadas).
+ *
+ * v.30: o destino é sempre um time da unidade principal do dono. A versão ligada que já está num time de unidade só puxa
+ * a cadeia quando esse time é da mesma unidade do destino; de outra unidade (ou sem destino), a cadeia não sai do lugar
+ * (conflito ou fica): o TI resolve com "Mudar de unidade".
  */
 export const planPersonalMoves = (
   rows: PersonalEnvelopeRow[],
   targetTeamByUser: ReadonlyMap<number, number | null>,
   linkedUnitTeamById: ReadonlyMap<string, number | null> = new Map(),
+  organisationOfTeam: ReadonlyMap<number, string> = new Map(),
 ): PersonalMovePlan => {
   const plan: PersonalMovePlan = { moves: [], stays: [], conflicts: [] };
 
@@ -135,18 +140,31 @@ export const planPersonalMoves = (
         .map((id) => linkedUnitTeamById.get(id) ?? null)
         .filter((teamId): teamId is number => teamId !== null),
     );
+    const targetTeamId = targetTeamByUser.get(ownerUserId) ?? null;
 
     if (linkedTeams.size > 1) {
       plan.conflicts.push({ envelopeIds, ownerUserId });
       continue;
     }
 
-    const toTeamId = linkedTeams.size === 1 ? [...linkedTeams][0] : (targetTeamByUser.get(ownerUserId) ?? null);
-
-    if (toTeamId === null) {
+    if (targetTeamId === null) {
       plan.stays.push({ envelopeIds, ownerUserId });
+      continue;
+    }
+
+    if (linkedTeams.size === 0) {
+      plan.moves.push({ envelopeIds, ownerUserId, toTeamId: targetTeamId });
+      continue;
+    }
+
+    const linkedTeamId = [...linkedTeams][0];
+    const targetOrganisation = organisationOfTeam.get(targetTeamId);
+    const isSameUnit = !!targetOrganisation && organisationOfTeam.get(linkedTeamId) === targetOrganisation;
+
+    if (isSameUnit) {
+      plan.moves.push({ envelopeIds, ownerUserId, toTeamId: linkedTeamId });
     } else {
-      plan.moves.push({ envelopeIds, ownerUserId, toTeamId });
+      plan.conflicts.push({ envelopeIds, ownerUserId });
     }
   }
 
@@ -338,12 +356,14 @@ const normalizeTeamName = foldTeamName;
 export type PersonUnitTeam = { teamId: number; organisationId: string; name: string };
 
 /**
- * O destino dos documentos da pessoa: a mesma regra de `getPrimaryUnitTeam` (que `moveUserPersonalDocuments` usa), sem
- * banco, para a prévia e o botão caírem no mesmo time. Na unidade principal, o time do setor escolhido (se a pessoa está
- * nele), senão o de menor id dela lá; sem time lá, o primeiro time de unidade dela. `teams`: os times de unidade da pessoa
- * (sem o "Contratos para colaboradores"). Sem unidade principal: null (o documento fica).
+ * O destino dos documentos da pessoa (v.30: estrito, a mesma regra de `getPrimaryUnitTeamForMove`), sem banco, para a
+ * prévia e o botão caírem no mesmo time: na unidade principal, o time do setor escolhido (se a pessoa está nele), senão o
+ * de menor id dela lá. Sem time na unidade principal, ou sem unidade principal: null (o documento fica e a prévia mostra
+ * `NO_TEAM_IN_PRIMARY`). Nunca um time de outra unidade: o primeiro time de unidade da pessoa só vale para navegar
+ * (`getPrimaryUnitTeam`), nunca para mover. `teams`: os times de unidade da pessoa (sem o "Contratos para
+ * colaboradores").
  */
-export const pickPrimaryUnitTeam = ({
+export const pickPrimaryUnitTeamForMove = ({
   primaryOrganisationId,
   setor,
   teams,
@@ -359,15 +379,15 @@ export const pickPrimaryUnitTeam = ({
     return null;
   }
 
-  const byId = [...teams].sort((a, b) => a.teamId - b.teamId);
-  const inPrimary = byId.filter((team) => team.organisationId === primaryOrganisationId);
+  const inPrimary = teams
+    .filter((team) => team.organisationId === primaryOrganisationId)
+    .sort((a, b) => a.teamId - b.teamId);
   const key = setor ? normalizeTeamName(setor) : null;
   const hrKey = setor ? hrSetorKey(setor, hrUnitName) : null;
   const team =
     (key && inPrimary.find((item) => normalizeTeamName(item.name) === key)) ||
     (hrKey && inPrimary.find((item) => hrSetorKey(item.name, hrUnitName) === hrKey)) ||
-    inPrimary[0] ||
-    byId[0];
+    inPrimary[0];
 
   return team?.teamId ?? null;
 };

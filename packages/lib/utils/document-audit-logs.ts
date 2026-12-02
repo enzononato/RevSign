@@ -850,7 +850,17 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT }, ({ data }) => {
       const team = data.toTeamName;
       const unit = data.toUnitName;
-      const text = msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}`;
+      // REVALLE: (v.30) de uma unidade para outra ("Mudar de unidade" e "Levar também as notas"), com o motivo do admin.
+      const fromTeam = data.fromTeamName;
+      const fromUnit = data.fromUnitName;
+      const reason = data.reason;
+      const text = fromUnit
+        ? reason
+          ? msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team}). Motivo: ${reason}`
+          : msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team})`
+        : reason
+          ? msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}. Motivo: ${reason}`
+          : msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}`;
 
       return { anonymous: text, you: text, user: text };
     })

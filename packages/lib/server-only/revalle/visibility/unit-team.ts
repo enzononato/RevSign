@@ -94,57 +94,63 @@ export const isPersonalOrganisationTeam = async (teamId: number): Promise<boolea
 export type RevalleUnitTeam = { id: number; url: string };
 
 /**
- * REVALLE (v.27): o time da unidade principal da pessoa (`RevalleUnitChoice.primaryOrganisationId`): o time do setor
- * escolhido, se a pessoa está nele; senão o time de menor id dela nessa unidade. Sem unidade principal (ou sem time dela
- * lá), o primeiro time de unidade (`findRevalleUnitTeams`). Null quando a pessoa não está em time de unidade nenhum.
- * Fonte única do destino: o envio, o menu, o redirecionamento do espaço pessoal e a mudança dos documentos do pessoal
- * ("Organizar pelo RH", tela "Suas unidades") usam este mesmo time. `unitTeams`: os times de unidade já lidos por quem
- * chama (evita repetir a consulta).
+ * REVALLE (v.30): o time da unidade principal da pessoa (`RevalleUnitChoice.primaryOrganisationId`), estrito: o time do
+ * setor escolhido, se a pessoa está nele; senão o time de menor id dela nessa unidade; sem time lá (ou sem unidade
+ * principal), null. É o destino de toda mudança de documento ("Organizar pelo RH", tela "Suas unidades", página Pessoas,
+ * "Levar também as notas"): um documento nunca vai para uma unidade que não é a principal da pessoa.
  */
-export const getPrimaryUnitTeam = async (
-  userId: number,
-  { unitTeams }: { unitTeams?: RevalleUnitTeam[] } = {},
-): Promise<RevalleUnitTeam | null> => {
+export const getPrimaryUnitTeamForMove = async (userId: number): Promise<RevalleUnitTeam | null> => {
   const choice = await prisma.revalleUnitChoice.findUnique({
     where: { userId },
     select: { primaryOrganisationId: true, setor: true },
   });
 
-  if (choice?.primaryOrganisationId) {
-    const teams = (
-      await prisma.team.findMany({
-        where: {
-          ...buildTeamWhereQuery({ teamId: undefined, userId }),
-          organisationId: choice.primaryOrganisationId,
-          organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
-        },
-        orderBy: { id: 'asc' },
-        select: {
-          id: true,
-          url: true,
-          name: true,
-          organisation: { select: { revalleUnit: { select: { hrUnitName: true } } } },
-        },
-      })
-    ).filter((team) => !isCollaboratorContractTeamUrl(team.url));
-
-    // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ" é o time "Estágio").
-    // A mesma regra de `pickPrimaryUnitTeam`: primeiro o nome igual, depois sem o sufixo do código.
-    const hrUnitName = teams[0]?.organisation.revalleUnit?.hrUnitName ?? null;
-    const setor = choice.setor ? foldTeamName(choice.setor) : null;
-    const hrSetor = choice.setor ? hrSetorKey(choice.setor, hrUnitName) : null;
-    const team =
-      (setor && teams.find((item) => foldTeamName(item.name) === setor)) ||
-      (hrSetor && teams.find((item) => hrSetorKey(item.name, hrUnitName) === hrSetor)) ||
-      teams[0];
-
-    if (team) {
-      return { id: team.id, url: team.url };
-    }
+  if (!choice?.primaryOrganisationId) {
+    return null;
   }
 
-  return (unitTeams ?? (await findRevalleUnitTeams(userId)))[0] ?? null;
+  const teams = (
+    await prisma.team.findMany({
+      where: {
+        ...buildTeamWhereQuery({ teamId: undefined, userId }),
+        organisationId: choice.primaryOrganisationId,
+        organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        url: true,
+        name: true,
+        organisation: { select: { revalleUnit: { select: { hrUnitName: true } } } },
+      },
+    })
+  ).filter((team) => !isCollaboratorContractTeamUrl(team.url));
+
+  // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ" é o time "Estágio").
+  // A mesma regra de `pickPrimaryUnitTeamForMove`: primeiro o nome igual, depois sem o sufixo do código.
+  const hrUnitName = teams[0]?.organisation.revalleUnit?.hrUnitName ?? null;
+  const setor = choice.setor ? foldTeamName(choice.setor) : null;
+  const hrSetor = choice.setor ? hrSetorKey(choice.setor, hrUnitName) : null;
+  const team =
+    (setor && teams.find((item) => foldTeamName(item.name) === setor)) ||
+    (hrSetor && teams.find((item) => hrSetorKey(item.name, hrUnitName) === hrSetor)) ||
+    teams[0];
+
+  return team ? { id: team.id, url: team.url } : null;
 };
+
+/**
+ * REVALLE (v.27): o time por onde a pessoa navega e envia: o da unidade principal (`getPrimaryUnitTeamForMove`); sem time
+ * lá (ou sem unidade principal), o primeiro time de unidade (`findRevalleUnitTeams`). Null quando a pessoa não está em
+ * time de unidade nenhum. Só para navegar (envio, menu, redirecionamento do espaço pessoal): para mudar documento de
+ * lugar, sempre `getPrimaryUnitTeamForMove` (v.30: o primeiro time de unidade pode ser de outra unidade).
+ * `unitTeams`: os times de unidade já lidos por quem chama (evita repetir a consulta).
+ */
+export const getPrimaryUnitTeam = async (
+  userId: number,
+  { unitTeams }: { unitTeams?: RevalleUnitTeam[] } = {},
+): Promise<RevalleUnitTeam | null> =>
+  (await getPrimaryUnitTeamForMove(userId)) ?? (unitTeams ?? (await findRevalleUnitTeams(userId)))[0] ?? null;
 
 /** `url` do time da unidade principal (ver `getPrimaryUnitTeam`). */
 export const getPrimaryUnitTeamUrl = async (

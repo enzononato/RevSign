@@ -11,7 +11,7 @@ import {
   matchUnitForHr,
   type PersonalEnvelopeRow,
   pickHrRecord,
-  pickPrimaryUnitTeam,
+  pickPrimaryUnitTeamForMove,
   planPersonalMoves,
   type UnitForMatch,
 } from './organize-by-hr-plan';
@@ -93,7 +93,7 @@ describe('planPersonalMoves', () => {
     expect(plan.moves).toEqual([{ envelopeIds: ['v1', 'v2'], ownerUserId: 1, toTeamId: 7 }]);
   });
 
-  it('versão ligada já num time de unidade: a cadeia vai para esse time, mesmo sem o dono em unidade', () => {
+  it('versão ligada já num time da unidade principal: a cadeia vai para esse time', () => {
     const rows = [
       row('v2', 1, 20, { previous: 'v1-levada', supersededBy: 'v3' }),
       row('v3', 1, 30, { previous: 'v2' }),
@@ -101,10 +101,31 @@ describe('planPersonalMoves', () => {
 
     expect(linkedOutsideIds(groupEnvelopeChains(rows)[0])).toEqual(['v1-levada']);
 
-    const plan = planPersonalMoves(rows, new Map([[1, 7]]), new Map([['v1-levada', 9]]));
+    const sameUnit = new Map([
+      [7, 'org-ser'],
+      [9, 'org-ser'],
+    ]);
+    const plan = planPersonalMoves(rows, new Map([[1, 7]]), new Map([['v1-levada', 9]]), sameUnit);
 
     expect(plan.moves).toEqual([{ envelopeIds: ['v2', 'v3'], ownerUserId: 1, toTeamId: 9 }]);
-    expect(planPersonalMoves(rows, new Map(), new Map([['v1-levada', 9]])).moves[0]?.toTeamId).toBe(9);
+  });
+
+  // v.30: a versão ligada nunca puxa a cadeia para fora da unidade principal do dono, nem sem destino.
+  it('versão ligada em outra unidade, ou dono sem time na principal: a cadeia não sai', () => {
+    const rows = [row('v2', 1, 20, { previous: 'v1-levada' })];
+    const otherUnit = new Map([
+      [7, 'org-ser'],
+      [34, 'org-jua'],
+    ]);
+    const plan = planPersonalMoves(rows, new Map([[1, 7]]), new Map([['v1-levada', 34]]), otherUnit);
+
+    expect(plan.moves).toEqual([]);
+    expect(plan.conflicts).toEqual([{ envelopeIds: ['v2'], ownerUserId: 1 }]);
+
+    const noTarget = planPersonalMoves(rows, new Map([[1, null]]), new Map([['v1-levada', 34]]), otherUnit);
+
+    expect(noTarget.moves).toEqual([]);
+    expect(noTarget.stays).toEqual([{ envelopeIds: ['v2'], ownerUserId: 1 }]);
   });
 
   it('versão ligada fora da lista sem time de unidade: vale o time do dono', () => {
@@ -319,7 +340,7 @@ describe('decidePrimaryUnit', () => {
   });
 });
 
-describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
+describe('pickPrimaryUnitTeamForMove (a regra de getPrimaryUnitTeamForMove)', () => {
   const teams = [
     { teamId: 30, organisationId: 'org-jua', name: 'Recursos Humanos' },
     { teamId: 10, organisationId: 'org-bon', name: 'Comercial' },
@@ -327,16 +348,31 @@ describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
   ];
 
   it('o time do setor na unidade principal vence o de menor id', () => {
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: ' recursos HUMANOS', teams })).toBe(30);
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-jua', setor: ' recursos HUMANOS', teams })).toBe(
+      30,
+    );
   });
 
   it('sem o setor: o de menor id na unidade principal', () => {
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: null, teams })).toBe(20);
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: 'Logística', teams })).toBe(20);
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-jua', setor: null, teams })).toBe(20);
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-jua', setor: 'Logística', teams })).toBe(20);
   });
 
-  it('sem time na unidade principal: o primeiro time de unidade da pessoa', () => {
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-pet', setor: null, teams })).toBe(10);
+  // v.30 (produção: notas levadas para Juazeiro · Estágio com a principal em Serrinha): nunca outra unidade.
+  it('sem time na unidade principal: null, nunca o primeiro time de outra unidade', () => {
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-pet', setor: null, teams })).toBeNull();
+  });
+
+  it('o setor com o nome de um time de outra unidade não leva para lá', () => {
+    const mixed = [
+      { teamId: 34, organisationId: 'org-jua', name: 'Estágio' },
+      { teamId: 50, organisationId: 'org-ser', name: 'ADM' },
+    ];
+
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-ser', setor: 'Estágio', teams: mixed })).toBe(50);
+    expect(
+      pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-ser', setor: 'ADM', teams: mixed.slice(0, 1) }),
+    ).toBeNull();
   });
 
   it('setor gravado com o sufixo do código da unidade principal (v.28)', () => {
@@ -346,7 +382,7 @@ describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
     ];
 
     expect(
-      pickPrimaryUnitTeam({
+      pickPrimaryUnitTeamForMove({
         primaryOrganisationId: 'org-jz',
         setor: 'ESTAGIO - JZ',
         teams: coded,
@@ -354,12 +390,14 @@ describe('pickPrimaryUnitTeam (a regra de getPrimaryUnitTeam)', () => {
       }),
     ).toBe(41);
     // Sem a unidade do RH, o sufixo não sai: o de menor id.
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jz', setor: 'ESTAGIO - JZ', teams: coded })).toBe(40);
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-jz', setor: 'ESTAGIO - JZ', teams: coded })).toBe(
+      40,
+    );
   });
 
   it('sem unidade principal, ou sem time de unidade nenhum: fica', () => {
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: null, setor: null, teams })).toBeNull();
-    expect(pickPrimaryUnitTeam({ primaryOrganisationId: 'org-jua', setor: 'X', teams: [] })).toBeNull();
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: null, setor: null, teams })).toBeNull();
+    expect(pickPrimaryUnitTeamForMove({ primaryOrganisationId: 'org-jua', setor: 'X', teams: [] })).toBeNull();
   });
 });
 
