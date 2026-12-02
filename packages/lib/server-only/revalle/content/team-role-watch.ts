@@ -15,7 +15,10 @@ import { isContentControlled } from './permission';
  */
 type TeamRoleRow = { userId: number; teamId: number; team: string };
 
-/** Em que times estas contas são Gerente ou Administrador. Time criado pela própria gravação fica fora (nasce sem documentos). */
+/**
+ * Em que times estas contas são Gerente ou Administrador. O espaço pessoal da própria conta não conta. Time criado pela
+ * própria gravação fica fora (nasce sem documentos).
+ */
 const loadTeamRoles = async ({ userIds, lastTeamId }: { userIds: number[]; lastTeamId: number }) =>
   await prisma.$queryRaw<TeamRoleRow[]>`
     SELECT DISTINCT m."userId", t.id AS "teamId", o.name || ' · ' || t.name AS team
@@ -25,6 +28,7 @@ const loadTeamRoles = async ({ userIds, lastTeamId }: { userIds: number[]; lastT
     JOIN "Team" t ON t.id = tg."teamId" AND t.id <= ${lastTeamId}
     JOIN "Organisation" o ON o.id = t."organisationId"
     WHERE m."userId" = ANY(${userIds}::int[])
+      AND NOT (o.type = 'PERSONAL' AND o."ownerUserId" = m."userId")
   `;
 
 const findAdminIds = async () =>
