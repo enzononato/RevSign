@@ -329,17 +329,36 @@ parar em Juazeiro · Estágio).
 3. No fim, o diálogo oferece **Organizar pelo RH agora**: ele leva cada documento para a unidade principal certa de cada
    pessoa (destino estrito). Quem não tem time na unidade principal fica no pessoal, com o motivo na prévia.
 
-O que volta: o documento cuja última mudança foi a saída do espaço pessoal, que ainda está no time para onde foi levado,
-quando esse time não é da unidade principal do dono (ou o dono não tem time nela, ou é o admin do sistema).
+O que volta: só o que tem a **assinatura da varrida** e está num lugar errado:
 
-O que fica: o que já está na unidade principal do dono; o que alguém mudou depois à mão (**Mudar de unidade**, **Levar
-também as notas**); o que mudou de time depois por outro caminho; o que já foi devolvido; documento do Patrimônio e do
-contrato para colaboradores; a nota com alguma versão num lugar certo (as versões andam juntas: resolva com **Mudar de
-unidade**).
+- a última mudança do documento é a saída do espaço pessoal, gravada **antes da v.30** (desde a v.30 todo evento de
+  mudança leva a marca `v: 30`, e o reparo nunca mexe num evento com ela);
+- esse evento está num **lote com documentos de mais de um dono**: mesmo time de destino, mesmo admin e o mesmo instante
+  exato (`createdAt`). Uma gravação carimba todos os eventos dela com o mesmo instante; o mover certo grava uma cadeia (um
+  dono) por vez, então o lote dele tem um dono só e nunca volta;
+- o documento ainda está no time para onde o evento o levou;
+- esse time não é o **time** estrito do dono (o do setor na unidade principal, senão o de menor id dele lá), ou o dono
+  não tem time na unidade principal, ou é o admin do sistema. Na unidade certa, mas no time errado (ex.: Juazeiro ·
+  Estágio para quem é de Juazeiro · Comercial), também volta.
 
-Atenção: a pessoa cuja unidade principal o TI trocou depois de 01/12 também tem os documentos devolvidos (estão numa
-unidade que não é mais a principal dela) e o Organizar os leva para a principal nova, junto com as notas. Confira a
-lista "De quem são" antes de reparar.
+O que fica: o que já está no time estrito do dono; o que saiu do espaço pessoal sozinho (lote de um dono); o que alguém
+mudou depois (à mão, com **Mudar de unidade** ou **Levar também as notas**, ou pela v.30); o que mudou de time depois por
+outro caminho; o que já foi devolvido; documento do Patrimônio e do contrato para colaboradores; a nota com alguma versão
+num lugar certo (as versões andam juntas: resolva com **Mudar de unidade**). Se a nota ganha uma versão nova no meio do
+reparo, a cadeia não volta pela metade: conta como falha e, na próxima vez, fica (conflito).
+
+**Quem fica no pessoal depois:** a prévia mostra, à parte, os documentos que voltam de donos sem time na unidade
+principal, com a lista das pessoas. O **Organizar pelo RH** não os leva (destino estrito). Ponha essas pessoas num time
+da unidade principal em **Editar**, antes ou depois do reparo, e rode o Organizar de novo.
+
+Antes de reparar em produção, confira que o lote da varrida tem o mesmo instante (leitura):
+
+```sql
+select "createdAt", data->>'toTeamId' as destino, count(*), count(distinct e."userId") as donos
+from "DocumentAuditLog" l join "Envelope" e on e.id = l."envelopeId"
+where l.type = 'REVALLE_MOVED_TO_UNIT' and l.data->>'fromUnitName' is null and l.data->>'v' is null
+group by 1, 2 having count(distinct e."userId") > 1 order by 1;
+```
 
 - Uma execução por vez, junto com o **Organizar pelo RH** (a mesma trava): se um deles está rodando, o outro avisa e não
   faz nada.
