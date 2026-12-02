@@ -69,12 +69,18 @@ test('GRANTED grava lat/lon a 5 casas e precisão inteira', async () => {
   assert.deepEqual(readProof(id).deviceLocation, { status: 'GRANTED', lat: -12.97142, lon: -38.50142, accuracyM: 20 });
 });
 
-test('malformado (lat 200) dá 400 e o destinatário segue NOT_SIGNED', async () => {
-  const { res, id } = await flow({ revalleGeolocation: { status: 'GRANTED', lat: 200, lon: 0, accuracyM: 5 } });
+// v.23: a localização que não serve nunca impede a assinatura (antes, 400). Fica UNAVAILABLE, sem guardar o valor recebido.
+test('malformado (lat 200) ou impreciso demais (250 km) grava só UNAVAILABLE e a conclusão segue', async () => {
+  for (const geolocation of [
+    { status: 'GRANTED', lat: 200, lon: 0, accuracyM: 5 },
+    { status: 'GRANTED', lat: -12.9714159, lon: -38.5014199, accuracyM: 250_000 },
+  ]) {
+    const { res, id } = await flow({ revalleGeolocation: geolocation });
 
-  assert.equal(res.status, 400);
-  assert.equal(recipientStatus(id), 'NOT_SIGNED');
-  assert.equal(readProof(id), null);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(recipientStatus(id), 'SIGNED');
+    assert.deepEqual(readProof(id).deviceLocation, { status: 'UNAVAILABLE' });
+  }
 });
 
 test('VIEWER (sem portão nem termo) que manda GRANTED fica com NOT_REQUESTED', async () => {

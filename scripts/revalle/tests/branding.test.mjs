@@ -115,6 +115,10 @@ before(async () => {
 
   assert.equal(envelope.status, 200, envelope.text);
 
+  [flow.senderName, flow.teamName] = db(
+    `select u.name || '|' || t.name from "Envelope" e join "User" u on u.id = e."userId" join "Team" t on t.id = e."teamId" where e.id = '${envelope.id}'`,
+  ).split('|');
+
   const [recipient] = await distribute(envelope.id);
   const documentId = Number.parseInt(envelope.envelope.secondaryId.split('_')[1], 10);
   const field = envelope.envelope.fields.find((f) => f.recipientId === recipient.id && f.type === 'SIGNATURE');
@@ -224,7 +228,8 @@ test('e-mails do fluxo de assinatura (convite, código, concluído): remetente R
 
 // Assunto: o padrão do envio simplificado (17/11/2026), `{quem enviou} enviou "{título}" para você assinar`.
 // Corpo em formato de carta (24/11/2026), para não cair em "Promoções": marca em texto, "Olá,", a frase com quem enviou
-// o documento, o botão com o link e "Atenciosamente", sem nenhuma imagem.
+// o documento, o botão com o link e "Atenciosamente", sem nenhuma imagem. v.27: todo envio sai do time de uma unidade, e
+// a frase diz o time ("em nome de"); a forma sem o time era a do espaço pessoal, que não envia mais.
 test('convite para assinar: assunto de quem enviou e corpo em formato de carta, sem imagem', () => {
   const invite = flow.signerMails.find((mail) => mail.Subject.endsWith(` enviou "${flow.title}" para você assinar`));
 
@@ -238,7 +243,14 @@ test('convite para assinar: assunto de quem enviou e corpo em formato de carta, 
 
   assert.match(text, /^\s*RevSign · Revalle\s*\n/, text);
   assert.match(text, /\nOlá, Marca Um,\s*\n/, text);
-  assert.match(text, /\n[^\n"]+ enviou o documento "\[TESTE\] Marca [^"]+" para você assinar\.\s*\n/, text);
+  assert.ok(
+    text
+      .split(/\r?\n/)
+      .includes(
+        `${flow.senderName}, em nome de "${flow.teamName}", enviou o documento "${flow.title}" para você assinar.`,
+      ),
+    text,
+  );
   assert.match(text, /Assinar documento https?:\/\/\S+\/sign\/[A-Za-z0-9_-]+/, text);
   assert.match(text, /Atenciosamente,\s*\n[^\n]+/, text);
   assert.ok(
@@ -277,7 +289,7 @@ test('certificado e log do PDF selado: nenhum Documenso no texto, nos metadados 
   assertNoDocumenso('/Reason, /Producer e /Creator', pdfLabels);
 });
 
-test('conta nova: confirmação do e-mail, "Equipe pessoal" no menu e autenticador (2FA) como RevSign', async () => {
+test('conta nova: confirmação do e-mail, "Equipe pessoal" no banco e fora do menu, e autenticador (2FA) como RevSign', async () => {
   const link = signup.confirmation?.HTML?.match(/\/verify-email\/[A-Za-z0-9_-]+/)?.[0];
 
   assert.ok(link, 'link de confirmação ausente no e-mail');
@@ -293,7 +305,15 @@ test('conta nova: confirmação do e-mail, "Equipe pessoal" no menu e autenticad
   assert.equal(verified.status, 200, await verified.text());
 
   const cookie = await signIn(signup.email, PASSWORD);
-  // A conta nova ganha organização e equipe pessoais com nome em pt-BR (o nome vai para o banco, sem catálogo).
+  // A conta nova ganha organização e equipe pessoais com nome em pt-BR (o nome vai para o banco, sem catálogo). v.27: elas
+  // continuam nascendo, mas o espaço pessoal some do menu.
+  assert.equal(
+    db(
+      `select o.name || '|' || t.name from "Team" t join "Organisation" o on o.id = t."organisationId" join "User" u on u.id = o."ownerUserId" where u.email = '${signup.email}'`,
+    ),
+    'Organização pessoal|Equipe pessoal',
+  );
+
   const home = await fetchIdempotent(`${BASE_URL}/`, { headers: { Cookie: cookie } }, async (r) => ({
     status: r.status,
     url: r.url,
@@ -301,8 +321,13 @@ test('conta nova: confirmação do e-mail, "Equipe pessoal" no menu e autenticad
   }));
 
   assert.equal(home.status, 200, `${home.url}: HTTP ${home.status}`);
-  assert.ok(visibleHtml(home.text).includes('Equipe pessoal'), `menu sem "Equipe pessoal" em ${home.url}`);
-  assert.ok(!visibleHtml(home.text).includes('Personal Team'), `menu ainda com "Personal Team" em ${home.url}`);
+  // Controle: a página logada saiu, com o menu.
+  assert.ok(visibleHtml(home.text).includes('href="/notas-fiscais"'), `página sem o menu em ${home.url}`);
+
+  for (const name of ['Equipe pessoal', 'Organização pessoal', 'Personal Team']) {
+    assert.ok(!visibleHtml(home.text).includes(name), `menu ainda com "${name}" em ${home.url}`);
+  }
+
   assertNoDocumenso(new URL(home.url).pathname, visibleHtml(home.text));
 
   const res = await fetch(`${BASE_URL}/api/auth/two-factor/setup`, {

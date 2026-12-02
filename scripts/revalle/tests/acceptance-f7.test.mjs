@@ -1,8 +1,9 @@
 // Aceite da Fase 7 (centro de custo, perfil Contabilidade e fluxo sem e-mail; spec 2026-11-04), de ponta a ponta, com o
 // Gemini falso (sem ele, a escolha é feita na lista) e colaboradores fictícios:
 //   1. o admin marca o Financeiro e a Contabilidade, contas novas criadas por `signupColaborador`;
-//   2. o remetente sobe um DANFE fictício e recebe a sugestão; sem o centro o envio é recusado; ele escolhe a conta e o
-//      centro 101 e envia com dois signatários; o contador da Contabilidade e o do Financeiro sobem;
+//   2. o remetente (v.27: Membro do time de uma unidade, porque o espaço pessoal não envia mais) sobe um DANFE fictício e
+//      recebe a sugestão; sem o centro o envio é recusado; ele escolhe a conta e o centro 101 e envia com dois
+//      signatários; o contador da Contabilidade e o do Financeiro sobem;
 //   3. a Contabilidade valida, e só a fila dela desce;
 //   4. os signatários (o remetente, sem pedir CPF de novo, e uma pessoa de fora) veem o centro e assinam; a nota fica
 //      retida; (4b, passo próprio, pulado sem a imagem do Playwright) o View do remetente abre o documento;
@@ -13,8 +14,9 @@
 //   7. todos assinam a v2, o Financeiro aprova e o certificado sai com 201;
 //   8. nenhum e-mail ao Financeiro nem à Contabilidade em todo o fluxo: a caixa deles só tem a confirmação da conta.
 //
-// Sessões: REVSIGN_ADMIN_* (rsadmin, ADMIN). As demais são contas novas a cada execução, desmarcadas no fim. Ver
-// revalle/docs/testes.md.
+// Sessões: REVSIGN_ADMIN_* (rsadmin, ADMIN). As demais são contas novas a cada execução, desmarcadas no fim; a unidade
+// também é nova, e só o remetente entra nela. O Financeiro e a Contabilidade acompanham todas as unidades (v.26; ver
+// `grantLegacyUnitScope` em helpers.mjs). Ver revalle/docs/testes.md.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -33,6 +35,7 @@ import {
   completeWithCode,
   createConfirmedAccount,
   createEnvelope,
+  createOldTeam,
   db,
   distribute,
   downloadItem,
@@ -95,6 +98,13 @@ const fx = {};
 let adminCookie;
 
 const data = (res) => res.body?.result?.data?.json;
+const ok = async (promise) => {
+  const res = await promise;
+
+  assert.equal(res.status, 200, res.text);
+
+  return data(res);
+};
 const status = (envelopeId) => db(`select status from "Envelope" where id = '${envelopeId}'`);
 const invoiceColumn = (envelopeId, column) =>
   db(
@@ -302,12 +312,21 @@ before(async () => {
   fx.accountant = await newAccount('contabilidade');
   // Por último: cada cadastro solta o vínculo do cadastro anterior (mesmo CPF fictício), e o remetente assina.
   fx.sender = await newAccount('remetente');
-  fx.teamId = Number(
-    db(
-      `select t.id from "Team" t join "Organisation" o on o.id = t."organisationId" where o."ownerUserId" = ${fx.sender.id} limit 1`,
-    ),
+
+  // v.26/v.27: nota fiscal só sai do time de uma unidade, e o espaço pessoal está travado. O token de API exige Gerente do
+  // time: o remetente entra como Gerente e, com o token criado, vira Membro (o papel comum).
+  const { organisationId } = await ok(
+    trpcAs(adminCookie, 'mutation', 'revalle.units.create', {
+      name: `Unidade Aceite F7 ${RUN}`,
+      hrUnitName: `ACEITE-F7-${RUN}`,
+    }),
   );
-  fx.teamUrl = db(`select url from "Team" where id = ${fx.teamId}`);
+  const { teamId, teamUrl } = await createOldTeam(adminCookie, organisationId, 'Aceite F7');
+  const setSenderRole = (route, role) =>
+    ok(trpcAs(adminCookie, 'mutation', route, { organisationId, userId: fx.sender.id, teams: [{ teamId, role }] }));
+
+  fx.teamUrl = teamUrl;
+  await setSenderRole('revalle.units.addMember', 'MANAGER');
 
   // Só o ADMIN cria token de API: o remetente comum é promovido só para esta chamada, e o token continua valendo.
   db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where id = ${fx.sender.id}`);
@@ -316,7 +335,7 @@ before(async () => {
 
   try {
     token = await trpcAs(fx.sender.cookie, 'mutation', 'apiToken.create', {
-      teamId: fx.teamId,
+      teamId,
       tokenName: `aceite-f7-${RUN}`,
       expirationDate: null,
     });
@@ -326,6 +345,7 @@ before(async () => {
 
   assert.equal(token.status, 200, token.text);
   fx.senderToken = data(token).token;
+  await setSenderRole('revalle.units.setMemberTeams', 'MEMBER');
 });
 
 after(async () => {

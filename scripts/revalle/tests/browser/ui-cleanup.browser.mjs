@@ -2,7 +2,7 @@
 // configurações, o editor e o seletor de papel são desenhados no navegador, então só um navegador de verdade confere que a
 // IA, os Modelos, o papel Assistente, o Idioma e o Suporte saíram da tela (e que o resto continua lá).
 //
-// Entrada: a URL, o time, a organização, o cookie de uma conta comum e um rascunho.
+// Entrada: a URL, o time e a organização (de uma unidade, v.27), o cookie da dona dela (conta comum) e um rascunho.
 import { finish, openAs as openWithSession, payload, report, section, shot } from './shared.mjs';
 
 const { phase = 'main', baseUrl, teamUrl, orgUrl, cookie, draftId } = payload;
@@ -15,6 +15,8 @@ const AI_BUTTON =
   /Detect with AI|Detectar com IA|Detect recipients|Detectar destinat|Enable AI|Ativar a IA|Ativar detec/i;
 const ASSISTANT = /Can prepare|Pode preparar|Assistant|Assistente/i;
 const SAVE_AS_TEMPLATE = /Save as Template|Salvar como modelo/i;
+// v.27: só o administrador do sistema cria organização.
+const CREATE_ORGANISATION = /Create Organisation|Criar organiza/i;
 
 const openAs = (viewport) => openWithSession(cookie, viewport);
 
@@ -56,6 +58,12 @@ if (phase === 'admin') {
 
     await shot(page, '10-configuracoes-admin');
 
+    await visit(page, `/t/${teamUrl}/documents`);
+    await page.getByTestId('menu-switcher').click();
+    await page.getByRole('menuitem').first().waitFor();
+    report((await page.getByText(CREATE_ORGANISATION).count()) > 0, 'o menu da conta do ADMIN tem Criar organização');
+    await page.keyboard.press('Escape');
+
     await visit(page, `/t/${teamUrl}/settings/tokens`);
     report(page.url() === `${baseUrl}/t/${teamUrl}/settings/tokens`, `o ADMIN abre /settings/tokens (${page.url()})`);
     report(
@@ -94,7 +102,7 @@ await section('menu do computador', async () => {
   );
   await shot(page, '01-menu-computador');
 
-  // Menu da conta: Idioma e Suporte saem; Configurações, Conta e Sair ficam; criar organização fica.
+  // Menu da conta: Idioma e Suporte saem; Configurações, Conta e Sair ficam. v.27: criar organização só para o ADMIN.
   await page.getByTestId('menu-switcher').click();
   await page.getByRole('menuitem').first().waitFor();
 
@@ -111,8 +119,8 @@ await section('menu do computador', async () => {
     'o menu da conta mantém Configurações',
   );
   report(
-    (await page.getByText(/Create Organisation|Criar organiza/i).count()) > 0,
-    'o menu da conta mantém Criar organização',
+    (await page.getByText(CREATE_ORGANISATION).count()) === 0,
+    'o menu da conta de quem não é ADMIN não tem Criar organização',
   );
   await shot(page, '02-menu-da-conta');
   await page.keyboard.press('Escape');
@@ -167,10 +175,11 @@ await section('configurações', async () => {
     .locator('[data-testid^="unified-settings-nav-"]')
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
 
-  for (const keep of ['team-general', 'team-members', 'team-groups', 'team-reminders', 'organisation-teams']) {
+  for (const keep of ['team-general', 'team-reminders', 'organisation-teams']) {
     report(teamNav.includes(`unified-settings-nav-${keep}`), `as configurações mantêm ${keep}`);
   }
 
+  // v.27: numa unidade, Membros e Grupos (do time e da organização) são só do ADMIN, que os vê na fase dele.
   for (const hidden of [
     'preferences',
     'branding',
@@ -180,6 +189,8 @@ await section('configurações', async () => {
     'public-profile',
     'tokens',
     'webhooks',
+    'members',
+    'groups',
   ]) {
     report(
       !teamNav.some((id) => id?.endsWith(`-${hidden}`)),

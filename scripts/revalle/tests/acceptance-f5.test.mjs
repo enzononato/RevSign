@@ -1,7 +1,8 @@
 // Aceite da Fase 5 (nota fiscal com conta contábil sugerida; spec §8, §9 e §11). Roda contra a stack local, de ponta a
 // ponta, na ordem do plano:
 //   1. o admin importa 4 contas e define o prompt;
-//   2. um remetente da empresa (conta nova, criada pelo teste) sobe um DANFE fictício; a sugestão sai e ele aceita;
+//   2. um remetente da empresa (conta nova, criada pelo teste; v.27: Membro do time de uma unidade, porque o espaço
+//      pessoal não envia mais) sobe um DANFE fictício; a sugestão sai e ele aceita;
 //   3. segundo documento: NFS-e sem conta (sem "Deixar para o Financeiro" desde a Fase 7, a NFS-e é uma NF de antes
 //      da Fase 6, sem conta, simulada no banco logo depois do envio);
 //   4. terceiro documento: contrato comum;
@@ -19,8 +20,8 @@
 //
 // Com o servidor falso do Gemini (compose.test.yml) a sugestão do passo 2 sai de verdade; sem ele (sem chave), o
 // remetente escolhe a mesma conta na lista e a planilha fica sem sugestão (o resto do aceite é igual).
-// Sessão: REVSIGN_ADMIN_* (conta ADMIN, marcada como Financeiro). O remetente, o terceiro e o colega são contas novas a
-// cada execução.
+// Sessão: REVSIGN_ADMIN_* (conta ADMIN, marcada como Financeiro). A unidade, o remetente, o terceiro e o colega são novos a
+// cada execução; só o remetente entra na unidade.
 // O prompt anterior é restaurado no final. Ver revalle/docs/testes.md.
 
 import assert from 'node:assert/strict';
@@ -38,6 +39,7 @@ import {
   chooseInvoice,
   completeWithCode,
   createEnvelope,
+  createOldTeam,
   db,
   distribute,
   downloadItem,
@@ -150,6 +152,14 @@ const newAccount = async (label) => {
 // ---------- Ajudantes do fluxo ----------
 
 const data = (res) => res.body?.result?.data?.json;
+
+const ok = async (promise) => {
+  const res = await promise;
+
+  assert.equal(res.status, 200, res.text);
+
+  return data(res);
+};
 
 const fake = async (route, body) => {
   const res = await fetch(`${FAKE_URL}${route}`, body ? { method: 'POST', body: JSON.stringify(body) } : {});
@@ -364,6 +374,16 @@ before(async () => {
   fx.adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   fx.adminName = db(`select coalesce(nullif(trim(name), ''), email) from "User" where id = ${fx.adminId}`);
 
+  // v.26/v.27: nota fiscal só sai do time de uma unidade, e o espaço pessoal está travado. A unidade
+  // nasce antes de marcar o Financeiro, que nos testes recebe todas as unidades que já existem (ver helpers.mjs).
+  const { organisationId } = await ok(
+    trpcAs(adminCookie, 'mutation', 'revalle.units.create', {
+      name: `Unidade Aceite F5 ${RUN}`,
+      hrUnitName: `ACEITE-F5-${RUN}`,
+    }),
+  );
+  const { teamId } = await createOldTeam(adminCookie, organisationId, 'Aceite F5');
+
   // Fase 6: o admin é do Financeiro (aprova o DANFE no passo 5).
   const marked = await trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', {
     userId: fx.adminId,
@@ -391,11 +411,14 @@ before(async () => {
   fx.outsider = await newAccount('terceiro');
   fx.colleague = await newAccount('colega');
 
-  const teamId = Number(
-    db(
-      `select t.id from "Team" t join "Organisation" o on o.id = t."organisationId" join "User" u on u.id = o."ownerUserId" where u.email = '${fx.sender.email}' limit 1`,
-    ),
-  );
+  // O token de API exige Gerente do time: o remetente entra como Gerente e, com o token criado, vira Membro (o papel
+  // comum, que desde a v.27 só vê o que enviou ou recebeu).
+  const senderId = Number(db(`select id from "User" where email = '${fx.sender.email}'`));
+  const setSenderRole = (route, role) =>
+    ok(trpcAs(adminCookie, 'mutation', route, { organisationId, userId: senderId, teams: [{ teamId, role }] }));
+
+  await setSenderRole('revalle.units.addMember', 'MANAGER');
+
   // Fase 7 (Task 9): só o ADMIN cria token de API. O remetente comum é promovido só para esta chamada e volta a
   // usuário comum no `finally`; o token criado continua valendo sem o papel.
   db(`update "User" set roles = array['USER','ADMIN']::"Role"[] where email = '${fx.sender.email}'`);
@@ -414,6 +437,7 @@ before(async () => {
 
   assert.equal(token.status, 200, token.text);
   fx.senderToken = data(token).token;
+  await setSenderRole('revalle.units.setMemberTeams', 'MEMBER');
 
   // 2. DANFE: a sugestão sai (servidor falso) e o remetente aceita. Sem IA, escolhe a mesma conta na lista.
   fx.danfe = await create({

@@ -1,7 +1,8 @@
 // Limpeza da tela (Fase 7, Task 9; spec §6): o que o RevSign não usa sai da tela e o acesso direto (URL ou rota tRPC) é
-// recusado. Roda contra a stack local, com uma conta nova (dona do time pessoal, ou seja, ADMIN do time e da
-// organização, mas NÃO administradora do sistema) e, nas partes de administrador, a mesma conta promovida por instantes
-// a ADMIN pelo banco (o papel volta no `finally`).
+// recusado. Roda contra a stack local, com uma conta nova (dona de uma unidade, ou seja, ADMIN do time e da organização,
+// mas NÃO administradora do sistema) e, nas partes de administrador, a mesma conta promovida por instantes a ADMIN pelo
+// banco (o papel volta no `finally`). v.27: antes era a dona do time pessoal; o espaço pessoal agora está escondido e
+// travado, e os endereços dele levam ao time da unidade (item 2).
 //
 //   1. rotas: `apiToken.create`, `webhook.createWebhook`/`editWebhook`, `team.settings.update` e
 //      `organisation.settings.update` dão 403 ao usuário comum e passam com ADMIN; lembretes e validade do link
@@ -21,6 +22,7 @@ import {
   api,
   BASE_URL,
   createEnvelope,
+  createOldTeam,
   db,
   fetchIdempotent,
   hasPlaywrightImage,
@@ -123,18 +125,45 @@ const reminder = { sendAfter: { unit: 'day', amount: 7 }, repeatEvery: { unit: '
 const reminderOf = (table, id) =>
   JSON.parse(db(`select "reminderSettings" from "${table}" where id = '${id}'`) || 'null');
 
+// Token de API do time, criado pela própria conta (só o ADMIN cria: chame dentro de `asAdmin`).
+const createTeamToken = async (tokenName) => {
+  const token = await trpcUser('mutation', 'apiToken.create', { teamId: fx.teamId, tokenName, expirationDate: null });
+
+  assert.equal(token.status, 200, token.text);
+
+  return data(token).token;
+};
+
 before(async () => {
   fx.user = await newAccount('comum');
-
-  const row = db(
-    `select t.id || '|' || t.url || '|' || o.id || '|' || o.url || '|' || t."teamGlobalSettingsId" || '|' || o."organisationGlobalSettingsId"
-       from "Team" t join "Organisation" o on o.id = t."organisationId" join "User" u on u.id = o."ownerUserId"
-      where u.email = '${fx.user.email}' limit 1`,
+  fx.personalTeamUrl = db(
+    `select t.url from "Team" t join "Organisation" o on o.id = t."organisationId" join "User" u on u.id = o."ownerUserId"
+      where u.email = '${fx.user.email}' and o.type = 'PERSONAL' limit 1`,
   );
+  assert.ok(fx.personalTeamUrl, 'a conta nova não tem o time pessoal');
 
-  [fx.teamId, fx.teamUrl, fx.orgId, fx.orgUrl, fx.teamSettingsId, fx.orgSettingsId] = row.split('|');
-  fx.teamId = Number(fx.teamId);
-  assert.ok(fx.teamUrl && fx.orgUrl, `a conta nova não tem time/organização (${row})`);
+  // A conta cria a unidade enquanto é ADMIN e continua dona dela depois, como usuária comum.
+  await asAdmin(async () => {
+    const unit = await trpcAs(fx.user.cookie, 'mutation', 'revalle.units.create', {
+      name: `Unidade Limpeza ${RUN}`,
+      hrUnitName: `LIMPEZA-${RUN}`,
+    });
+
+    assert.equal(unit.status, 200, unit.text);
+    fx.orgId = data(unit).organisationId;
+    Object.assign(fx, await createOldTeam(fx.user.cookie, fx.orgId, 'Limpeza'));
+  });
+
+  [fx.orgUrl, fx.teamSettingsId, fx.orgSettingsId] = db(
+    `select o.url || '|' || t."teamGlobalSettingsId" || '|' || o."organisationGlobalSettingsId"
+       from "Team" t join "Organisation" o on o.id = t."organisationId" where t.id = ${fx.teamId}`,
+  ).split('|');
+
+  // A unidade principal e o time: para onde vão os endereços do espaço pessoal (a dona está em todos os times da unidade).
+  db(
+    `update "RevalleUnitChoice" set "primaryOrganisationId" = '${fx.orgId}', setor = 'Limpeza'
+      where "userId" = (select id from "User" where email = '${fx.user.email}')`,
+  );
 });
 
 after(() => {
@@ -143,7 +172,10 @@ after(() => {
   }
 
   db(`update "User" set roles = array['USER']::"Role"[] where email = '${fx.user.email}'`);
-  db(`delete from "TeamProfile" where "teamId" = ${fx.teamId}`);
+
+  if (fx.teamId) {
+    db(`delete from "TeamProfile" where "teamId" = ${fx.teamId}`);
+  }
 });
 
 // ---------- 1. Rotas ----------
@@ -354,6 +386,12 @@ test('usuário comum: páginas escondidas redirecionam e as mantidas abrem', asy
     ]),
     // O Suporte saiu do menu da conta; o endereço direto também não abre mais.
     [`/o/${fx.orgUrl}/support`, toOrgGeneral],
+    // v.27: no espaço pessoal, toda página leva ao time da unidade, nunca a uma página dele (Modelos cai em Modelos do time,
+    // que leva aos documentos, acima).
+    [`/t/${fx.personalTeamUrl}/settings/branding`, toDocuments],
+    [`/t/${fx.personalTeamUrl}/settings/general`, toDocuments],
+    [`/t/${fx.personalTeamUrl}/documents`, toDocuments],
+    [`/t/${fx.personalTeamUrl}/templates`, `/t/${fx.teamUrl}/templates`],
   ];
 
   for (const [route, destination] of hidden) {
@@ -401,7 +439,22 @@ test('quem não entrou continua caindo no login nas páginas escondidas (a ordem
 });
 
 test('ADMIN: tokens e webhooks abrem; marca, e-mail, documento, certificado, perfil público e modelos seguem fechados', async () => {
+  const toDocuments = `/t/${fx.teamUrl}/documents`;
+  const toOrgGeneral = `/o/${fx.orgUrl}/settings/general`;
+
   await asAdmin(async () => {
+    // Um modelo comum, que existe no time da própria conta: o ADMIN também não o abre, nem pelo id nem pelo número antigo.
+    const template = await createEnvelope({
+      apiToken: await createTeamToken(`limpeza-modelo-${RUN}`),
+      type: 'TEMPLATE',
+      title: `[TESTE] limpeza comum ${RUN}`,
+      recipients: [{ email: `limpeza-modelo-${RUN}@revalle.com.br` }],
+    });
+
+    assert.equal(template.status, 200, template.text);
+
+    const templateNumber = db(`select "secondaryId" from "Envelope" where id = '${template.id}'`).split('_')[1];
+
     for (const route of [
       `/t/${fx.teamUrl}/settings/tokens`,
       `/t/${fx.teamUrl}/settings/webhooks`,
@@ -412,18 +465,36 @@ test('ADMIN: tokens e webhooks abrem; marca, e-mail, documento, certificado, per
       assert.equal(res.status, 200, `${route}: HTTP ${res.status} ${res.location ?? ''}`);
     }
 
-    for (const route of [
-      ...['branding', 'email', 'document', 'certificates', 'public-profile'].map(
-        (section) => `/t/${fx.teamUrl}/settings/${section}`,
-      ),
-      `/t/${fx.teamUrl}/templates`,
-      `/t/${fx.teamUrl}/templates/1/edit`,
-      ...['branding', 'email', 'document', 'certificates'].map((section) => `/o/${fx.orgUrl}/settings/${section}`),
-      `/o/${fx.orgUrl}/support`,
+    for (const [route, destination] of [
+      ...['branding', 'email', 'document', 'certificates', 'public-profile'].map((section) => [
+        `/t/${fx.teamUrl}/settings/${section}`,
+        toDocuments,
+      ]),
+      [`/t/${fx.teamUrl}/templates`, toDocuments],
+      [`/t/${fx.teamUrl}/templates/${template.id}/edit`, toDocuments],
+      [`/t/${fx.teamUrl}/templates/${templateNumber}/edit`, toDocuments],
+      ...['branding', 'email', 'document', 'certificates'].map((section) => [
+        `/o/${fx.orgUrl}/settings/${section}`,
+        toOrgGeneral,
+      ]),
+      [`/o/${fx.orgUrl}/support`, toOrgGeneral],
     ]) {
       const res = await getPage(route);
 
       assert.equal(res.status, 302, `${route} deveria continuar fechado para o ADMIN (HTTP ${res.status})`);
+      assert.equal(res.location, destination, `${route} redireciona o ADMIN para o lugar errado`);
+    }
+
+    // v.21: o modelo marcado como contrato para colaboradores é a exceção, e só no time dele. Pelo endereço de outro time,
+    // 404. (O `/templates/1/edit` daqui era isso: numa rodada completa, o modelo 1 é o de um contrato das outras suítes.)
+    const contractTemplate = db(
+      `select e."secondaryId" from "RevalleCollaboratorContract" c join "Envelope" e on e.id = c."templateEnvelopeId" order by e."createdAt" limit 1`,
+    );
+
+    if (contractTemplate) {
+      const route = `/t/${fx.teamUrl}/templates/${contractTemplate.split('_')[1]}/edit`;
+
+      assert.equal((await getPage(route)).status, 404, `${route}: contrato de outro time`);
     }
   });
 });
@@ -471,16 +542,8 @@ test('navegador: menus, busca, configurações, editor e seletor de papel sem IA
 
   // Rascunho com um PDF e dois destinatários, criado com um token do próprio usuário (criado por instantes como ADMIN).
   const draft = await asAdmin(async () => {
-    const token = await trpcUser('mutation', 'apiToken.create', {
-      teamId: fx.teamId,
-      tokenName: `limpeza-navegador-${RUN}`,
-      expirationDate: null,
-    });
-
-    assert.equal(token.status, 200, token.text);
-
     const created = await createEnvelope({
-      apiToken: data(token).token,
+      apiToken: await createTeamToken(`limpeza-navegador-${RUN}`),
       recipients: [{ email: `limpeza-dest-${RUN}@revalle.com.br` }],
     });
 
