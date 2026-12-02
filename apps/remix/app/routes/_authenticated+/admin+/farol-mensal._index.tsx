@@ -225,10 +225,7 @@ export default function AdminFarolMensalPage() {
           <FarolReleases releases={releases} />
 
           <p className="mt-8 text-muted-foreground text-xs">
-            <Trans>
-              Limites do mês no horário de Brasília. Só contagens: nenhum nome, e-mail ou CPF. O que cada número quer
-              dizer está em revalle/docs/farol.md.
-            </Trans>
+            <Trans>Limites do mês no horário de Brasília. Só contagens: nenhum nome, e-mail ou CPF.</Trans>
           </p>
         </div>
       )}
