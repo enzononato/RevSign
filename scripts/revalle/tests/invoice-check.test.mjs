@@ -10,6 +10,7 @@
 //   - a marca na lista e na planilha, e o filtro "Com atenção na conferência" (`conferencia=atencao`);
 //   - o evento REVALLE_INVOICE_RECEITA_CHECKED no histórico do documento;
 //   - a página: quem assina vê só a marca resumida; o Financeiro vê as conferências e os botões;
+//   - v.31: a nota sem chave diz isso numa frase só, sem as linhas "—" que não se aplicam;
 //   - "Conferir de novo": Financeiro sim, quem assina 403.
 //
 // A IA e a consulta de CNPJ são o servidor falso (scripts/revalle/tests/fake-gemini.mjs, subido com
@@ -21,6 +22,9 @@
 // contas da stack local (2.1.03 e 3.1.01) e apaga os limites `RateLimit`.
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import {
@@ -37,6 +41,7 @@ import {
   makeAccessKey,
   retryCreateOnStaleSocket,
   signIn,
+  textPdfBuffer,
   trpcAs,
 } from './helpers.mjs';
 
@@ -516,6 +521,55 @@ checkTest('página: quem assina vê só a marca; o Financeiro vê as conferênci
   assert.match(asFinance.text, /data-testid="invoice-check-receita-problem"/);
   assert.match(asFinance.text, /nfe\.fazenda\.gov\.br\/portal\/consultaRecaptcha\.aspx/);
   assert.match(asFinance.text, /CNPJ baixada na Receita/);
+});
+
+checkTest('página: a nota sem chave de acesso diz isso numa frase só, com onde conferir', async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'revsign-nfse-')), 'nfse.pdf');
+
+  writeFileSync(
+    file,
+    textPdfBuffer([
+      'Prefeitura Municipal de Cidade Ficticia',
+      'NFS-e - Nota Fiscal de Servico Eletronica   Numero 2026000777',
+      'Prestador: Manutencoes Ficticias S/A   CNPJ 12.345.678/0001-95',
+      'Discriminacao dos Servicos: manutencao preventiva de empilhadeiras',
+      `Referencia do teste: conferencia sem chave ${RUN}`,
+      'FAKEGEMINI:conta=2.1.03',
+      'Valor dos Servicos: R$ 980,00   ISS retido: R$ 49,00',
+    ]),
+  );
+
+  const created = await retryCreateOnStaleSocket(() =>
+    createEnvelope({
+      recipients: [{ email: signer.email, name: signer.name }],
+      pdf: file,
+      title: `[TESTE NF] conferência sem chave ${RUN}`,
+    }),
+  );
+
+  assert.equal(created.status, 200, created.text);
+
+  const classified = await trpcAs(userCookie, 'mutation', 'revalle.invoice.classify', { envelopeId: created.id });
+
+  assert.equal(data(classified)?.isInvoice, 'YES', classified.text.slice(0, 300));
+
+  const { items } = await settledCheck(created.id);
+
+  // Gravadas, as cinco conferências continuam lá; a página é que mostra só o que se aplica.
+  assert.equal(items.ACCESS_KEY.result, 'NONE');
+  assert.equal(items.ISSUER.reason, 'NO_KEY');
+
+  await sendNf({ id: created.id });
+
+  const page = await pageHtml(finance.cookie, created.id);
+
+  assert.equal(page.status, 200);
+  assert.equal(page.text.match(/data-testid="invoice-check-no-key"/g)?.length, 1);
+  assert.match(page.text, /Sem chave de acesso: confira no site da prefeitura/);
+  assert.doesNotMatch(page.text, /data-code="(?:ACCESS_KEY|NUMBER|ISSUER|SUPPLIER_NAME)"/);
+  assert.doesNotMatch(page.text, /data-result="NONE"/);
+  assert.match(page.text, /data-testid="invoice-check-portal-open"/);
+  assert.match(page.text, /data-testid="invoice-check-mark-valid"/);
 });
 
 checkTest('"Conferir de novo": Financeiro refaz (consulta de novo), quem assina 403', async () => {

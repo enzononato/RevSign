@@ -7,7 +7,9 @@
 //     (`supersededEnvelopeItemId`) e o aviso diz qual ("nota 2 de 3: nf-b.pdf");
 //   - a Contabilidade valida nota a nota, e uma nota sem validar não segura a conclusão;
 //   - envio antigo de uma nota (linha refeita pelo backfill da migração) aprova sem dizer a nota e sela como antes;
-//   - a página da NF tem uma seção por nota e o cartão "Boletos do envio" com o aviso (quem só assina não vê o aviso).
+//   - a página da NF tem uma seção por nota e o cartão "Boletos do envio" com o aviso (quem só assina não vê o aviso);
+//   - v.31: o seletor de notas (uma aba por nota, só a escolhida à vista, `#nota-…`, teclado, "Corrigir conta"), o título
+//     numa linha e um só "Baixar", no navegador (computador e 390 px; pulado sem a imagem do Playwright).
 //
 // O contador da Contabilidade por nota (`pendingCounts`) é da Task 4: o caso que o confere falha até ela entrar.
 //
@@ -36,11 +38,14 @@ import {
   db,
   downloadItem,
   fetchIdempotent,
+  hasPlaywrightImage,
   invoicePdfFile,
   mailIdsTo,
   markAutoAnnotation,
+  PLAYWRIGHT_IMAGE,
   poppler,
   retryCreateOnStaleSocket,
+  runBrowserScript,
   runInvoiceFilesBackfill,
   signIn,
   trpc,
@@ -858,6 +863,25 @@ aiTest('página da NF: uma seção por nota e o aviso do boleto', async () => {
   assert.ok(financePage.text.includes(`id="nota-${doc.items['nf-b.pdf']}"`), 'sem a âncora da nota');
   assert.ok(financePage.text.includes(BOLETO_WARNING), `sem "${BOLETO_WARNING}"`);
 
+  // v.31: uma aba por nota (a primeira escolhida: o `#` não chega ao servidor), só a seção dela à vista, e um só "Baixar".
+  const tags = (pattern) => financePage.text.match(pattern) ?? [];
+  const tabs = tags(/<button[^>]*role="tab"[^>]*>/g);
+  const panels = tags(/<div[^>]*data-testid="invoice-view-note"[^>]*>/g);
+
+  assert.deepEqual(
+    tabs.map((tab) => tab.includes('aria-selected="true"')),
+    [true, false, false],
+  );
+  assert.deepEqual(
+    panels.map((panel) => panel.includes('hidden=""')),
+    [false, true, true],
+  );
+  assert.equal(tags(/data-status="AWAITING_FINANCE"/g).length, 3, 'cada nota diz que aguarda o Financeiro');
+  assert.equal(tags(/data-testid="invoice-view-download-menu"/g).length, 1);
+  assert.equal(tags(/data-testid="invoice-view-download"/g).length, 0, 'os arquivos ficam dentro do menu "Baixar"');
+
+  fx.pageDoc = doc;
+
   const ownerPage = await html(`/notas-fiscais/${doc.id}`, userCookie);
 
   assert.equal(ownerPage.status, 200);
@@ -878,4 +902,29 @@ aiTest('página da NF: uma seção por nota e o aviso do boleto', async () => {
   assert.deepEqual(data(card).position, { index: 2, total: 3 });
   assert.equal(data(card).documentTitle, 'nf-b.pdf');
   assert.equal(data(card).envelopeItemId, doc.items['nf-b.pdf']);
+});
+
+aiTest('página da NF no navegador: seletor de notas, âncora, teclado, "Corrigir conta" e 390 px', async (t) => {
+  if (!hasPlaywrightImage()) {
+    t.skip(`imagem ${PLAYWRIGHT_IMAGE} ausente no Docker (docker pull ${PLAYWRIGHT_IMAGE})`);
+
+    return;
+  }
+
+  assert.ok(fx.pageDoc, 'o caso anterior não enviou as notas');
+
+  const browser = await runBrowserScript({
+    script: 'invoice-page.browser.mjs',
+    payload: {
+      baseUrl: BASE_URL,
+      financeCookie: adminCookie,
+      envelopeId: fx.pageDoc.id,
+      items: fx.pageDoc.items,
+    },
+    shotDir: process.env.REVSIGN_F9_SHOTS,
+    timeout: 240_000,
+  });
+
+  t.diagnostic(browser.stdout);
+  assert.equal(browser.status, 0, `${browser.stdout}\n${browser.stderr}`);
 });
