@@ -6,9 +6,9 @@ import { groupEnvelopeChains } from './organize-by-hr-plan';
  * levava o de todas (ver `chainEnvelopeWhere`) para o time dela. O reparo devolve ao espaço pessoal do dono o que a
  * varrida pôs num lugar errado; depois o "Organizar pelo RH" (corrigido) leva cada um para o time certo.
  *
- * Só a assinatura da varrida volta (`sweptEventIds`, ver `repair-sweep.ts`): um evento REVALLE_MOVED_TO_UNIT de saída
- * do espaço pessoal (sem unidade de origem), de antes da v.30 (sem a marca `v`), num lote que levou envelopes de MAIS DE
- * UM dono para o mesmo time, pelo mesmo admin, na mesma gravação. O mover certo leva uma cadeia (um dono) por vez.
+ * Só a assinatura da varrida volta (`findSweptEventIds`): um evento REVALLE_MOVED_TO_UNIT de saída do espaço pessoal
+ * (sem unidade de origem), de antes da v.30 (sem a marca `v`), num lote que levou envelopes de MAIS DE UM dono para o
+ * mesmo time, pelo mesmo admin. O mover certo leva uma cadeia (um dono) por vez.
  *
  * Volta: o envelope cujo último evento de mudança é esse evento da varrida, que ainda está no time para onde ele o
  * levou, quando esse time não é o time estrito do dono (`getPrimaryUnitTeamForMove`: o do setor na unidade principal,
@@ -17,6 +17,69 @@ import { groupEnvelopeChains } from './organize-by-hr-plan';
  * que mudou de time sem evento, o mover que não foi da varrida, o documento de uso do sistema e a cadeia com versões
  * que não voltam.
  */
+
+/** Distância máxima entre dois eventos seguidos do mesmo lote (mesmo destino e mesmo admin). */
+export const SWEEP_GAP_MS = 10_000;
+
+export type UnmarkedMoveEvent = {
+  id: string;
+  createdAt: Date;
+  /** Quem moveu (`DocumentAuditLog.userId`; 0 sem ninguém). */
+  actorId: number;
+  toTeamId: string | null;
+  /** O dono do envelope (`Envelope.userId`). */
+  ownerUserId: number;
+};
+
+/**
+ * Os eventos da varrida, entre os eventos de saída do espaço pessoal sem a marca da v.30. Agrupa por destino e admin e,
+ * dentro de cada grupo, em ordem de `createdAt`, corta um lote novo quando o evento seguinte vem mais de `gapMs` depois
+ * do anterior (ilhas). Um lote com envelopes de MAIS DE UM dono é da varrida (ela levou o espaço pessoal de todo mundo
+ * numa gravação só); o lote de um dono só é o mover certo (uma cadeia por vez) e nunca volta. Não depende do instante
+ * exato: os eventos de uma gravação podem diferir em milissegundos.
+ */
+export const findSweptEventIds = (events: UnmarkedMoveEvent[], gapMs = SWEEP_GAP_MS): Set<string> => {
+  const groups = new Map<string, UnmarkedMoveEvent[]>();
+
+  for (const event of events) {
+    const key = `${event.toTeamId ?? ''}|${event.actorId}`;
+    const list = groups.get(key) ?? [];
+
+    list.push(event);
+    groups.set(key, list);
+  }
+
+  const swept = new Set<string>();
+
+  for (const list of groups.values()) {
+    const ordered = [...list].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+    let island: UnmarkedMoveEvent[] = [];
+
+    const close = () => {
+      if (new Set(island.map((event) => event.ownerUserId)).size > 1) {
+        for (const event of island) {
+          swept.add(event.id);
+        }
+      }
+
+      island = [];
+    };
+
+    for (const event of ordered) {
+      const previous = island.at(-1);
+
+      if (previous && event.createdAt.getTime() - previous.createdAt.getTime() > gapMs) {
+        close();
+      }
+
+      island.push(event);
+    }
+
+    close();
+  }
+
+  return swept;
+};
 
 export type LastMoveEvent = {
   /** Id do evento (para conferir se é da varrida). */

@@ -333,9 +333,10 @@ O que volta: só o que tem a **assinatura da varrida** e está num lugar errado:
 
 - a última mudança do documento é a saída do espaço pessoal, gravada **antes da v.30** (desde a v.30 todo evento de
   mudança leva a marca `v: 30`, e o reparo nunca mexe num evento com ela);
-- esse evento está num **lote com documentos de mais de um dono**: mesmo time de destino, mesmo admin e o mesmo instante
-  exato (`createdAt`). Uma gravação carimba todos os eventos dela com o mesmo instante; o mover certo grava uma cadeia (um
-  dono) por vez, então o lote dele tem um dono só e nunca volta;
+- esse evento está num **lote com documentos de mais de um dono**: os eventos sem a marca, com o mesmo time de destino e
+  o mesmo admin, em ordem de horário; um lote termina quando o evento seguinte vem mais de **10 segundos** depois do
+  anterior. A varrida levou o espaço pessoal de todo mundo numa gravação só (eventos a milissegundos ou segundos um do
+  outro); o mover certo grava uma cadeia (um dono) por vez, e um lote de um dono só nunca volta;
 - o documento ainda está no time para onde o evento o levou;
 - esse time não é o **time** estrito do dono (o do setor na unidade principal, senão o de menor id dele lá), ou o dono
   não tem time na unidade principal, ou é o admin do sistema. Na unidade certa, mas no time errado (ex.: Juazeiro ·
@@ -351,13 +352,26 @@ reparo, a cadeia não volta pela metade: conta como falha e, na próxima vez, fi
 principal, com a lista das pessoas. O **Organizar pelo RH** não os leva (destino estrito). Ponha essas pessoas num time
 da unidade principal em **Editar**, antes ou depois do reparo, e rode o Organizar de novo.
 
-Antes de reparar em produção, confira que o lote da varrida tem o mesmo instante (leitura):
+Antes de reparar em produção, confira os lotes que o reparo vê (leitura; a mesma regra do código):
 
 ```sql
-select "createdAt", data->>'toTeamId' as destino, count(*), count(distinct e."userId") as donos
-from "DocumentAuditLog" l join "Envelope" e on e.id = l."envelopeId"
-where l.type = 'REVALLE_MOVED_TO_UNIT' and l.data->>'fromUnitName' is null and l.data->>'v' is null
-group by 1, 2 having count(distinct e."userId") > 1 order by 1;
+with moved as (
+  select l.id, l."createdAt", coalesce(l."userId", 0) as actor, l.data->>'toTeamId' as destino, e."userId" as dono
+  from "DocumentAuditLog" l join "Envelope" e on e.id = l."envelopeId"
+  where l.type = 'REVALLE_MOVED_TO_UNIT' and l.data->>'fromUnitName' is null and l.data->>'v' is null
+), marked as (
+  select m.*, case when m."createdAt" - lag(m."createdAt") over w <= interval '10 seconds' then 0 else 1 end as novo
+  from moved m window w as (partition by destino, actor order by m."createdAt", m.id)
+), lotes as (
+  select m.*, sum(novo) over (partition by destino, actor order by m."createdAt", m.id) as lote
+  from marked m
+)
+select destino, actor, lote, min("createdAt") as inicio, max("createdAt") as fim, count(*) as eventos,
+       count(distinct dono) as donos
+from lotes
+group by destino, actor, lote
+having count(distinct dono) > 1
+order by inicio;
 ```
 
 - Uma execução por vez, junto com o **Organizar pelo RH** (a mesma trava): se um deles está rodando, o outro avisa e não

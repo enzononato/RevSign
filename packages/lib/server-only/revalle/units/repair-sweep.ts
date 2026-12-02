@@ -11,7 +11,7 @@ import { getPrimaryUnitTeamForMove } from '../visibility/unit-team';
 import { loadInvoiceChainRows } from './move-invoice-unit';
 import { type Actor, loadActor, loadSystemAccounts, MOVE_EVENT_VERSION, withOrganizeLock } from './organize-by-hr';
 import { chainEnvelopeWhere, systemEnvelopeWhere } from './organize-by-hr-where';
-import { type LastMoveEvent, planSweepRepair, type RepairPlan } from './repair-sweep-plan';
+import { findSweptEventIds, type LastMoveEvent, planSweepRepair, type RepairPlan } from './repair-sweep-plan';
 
 /**
  * REVALLE (v.30): "Reparar a mudança de 01/12" (Admin → Pessoas). Devolve ao espaço pessoal do dono o que o erro da
@@ -32,36 +32,31 @@ type LoadedRepair = {
 };
 
 /**
- * Os eventos da varrida. Um evento REVALLE_MOVED_TO_UNIT entra quando:
- * - é de saída do espaço pessoal (`data.fromUnitName` ausente) e de antes da v.30 (`data.v` ausente);
- * - está num lote com envelopes de MAIS DE UM dono (`Envelope.userId` distintos). Lote = os eventos com o mesmo time de
- *   destino (`data.toTeamId`), o mesmo admin (`DocumentAuditLog.userId`) e o mesmo `createdAt` exato. Uma gravação
- *   (`createMany` de `moveChainToTeamInTx`) carimba todos os eventos com o mesmo instante (o `now()` da requisição do
- *   Prisma); duas gravações diferentes têm instantes diferentes. O mover certo grava uma cadeia (um dono) por vez, então
- *   o lote dele tem um dono só; o da varrida (uma gravação com o espaço pessoal de todo mundo) tem vários.
+ * Os eventos da varrida (regra em `findSweptEventIds`): os REVALLE_MOVED_TO_UNIT de saída do espaço pessoal
+ * (`data.fromUnitName` ausente) sem a marca `data.v`. Desde a v.30 todo evento de mudança tem a marca, então estes só
+ * podem ser da v.27–v.29.
  */
 const loadSweptEventIds = async (): Promise<Set<string>> => {
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
-    WITH moved AS (
-      SELECT l.id, l."createdAt", coalesce(l."userId", 0) AS actor, l.data->>'toTeamId' AS "toTeam", e."userId" AS owner
-      FROM "DocumentAuditLog" l
-      JOIN "Envelope" e ON e.id = l."envelopeId"
-      WHERE l.type = ${DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT}
-        AND l.data->>'fromUnitName' IS NULL
-        AND l.data->>'v' IS NULL
-    ),
-    batches AS (
-      SELECT "toTeam", actor, "createdAt"
-      FROM moved
-      GROUP BY "toTeam", actor, "createdAt"
-      HAVING count(DISTINCT owner) > 1
-    )
-    SELECT m.id
-    FROM moved m
-    JOIN batches b ON b."toTeam" = m."toTeam" AND b.actor = m.actor AND b."createdAt" = m."createdAt"
+  const rows = await prisma.$queryRaw<
+    { id: string; createdAt: Date; actor: number; toTeam: string | null; owner: number }[]
+  >`
+    SELECT l.id, l."createdAt", coalesce(l."userId", 0) AS actor, l.data->>'toTeamId' AS "toTeam", e."userId" AS owner
+    FROM "DocumentAuditLog" l
+    JOIN "Envelope" e ON e.id = l."envelopeId"
+    WHERE l.type = ${DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT}
+      AND l.data->>'fromUnitName' IS NULL
+      AND l.data->>'v' IS NULL
   `;
 
-  return new Set(rows.map((row) => row.id));
+  return findSweptEventIds(
+    rows.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      actorId: Number(row.actor),
+      toTeamId: row.toTeam,
+      ownerUserId: Number(row.owner),
+    })),
+  );
 };
 
 const loadRepairPlan = async (): Promise<LoadedRepair> => {

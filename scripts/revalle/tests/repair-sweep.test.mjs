@@ -3,12 +3,12 @@
 //   - com a trava do "Organizar pelo RH" presa (outra execução), o reparo volta com `busy` e não faz nada;
 //   - a varrida da v.27–v.29 reproduzida por SQL (com um documento do representante gravado, como em produção): os
 //     documentos de quatro pessoas (uma nota com duas versões) no time "Estágio" de uma unidade C, num lote só (mesmo
-//     destino, mesmo admin, mesmo instante), com o evento REVALLE_MOVED_TO_UNIT de saída do espaço pessoal; a prévia
+//     destino, mesmo admin, eventos a 700 ms um do outro), com o evento REVALLE_MOVED_TO_UNIT de saída do pessoal; a prévia
 //     conta por time e por pessoa, mostra quem fica no pessoal depois do Organizar e não grava nada;
 //   - C1: quem é da própria unidade C, mas do time Comercial, também volta (e depois vai para C · Comercial);
-//   - C2: ficam o mover de um dono só (lote de um dono), o evento já gravado pela v.30 (marca `v`), o "Mudar de unidade"
-//     de uma nota do espaço pessoal para uma unidade que não é a principal, a nota mudada à mão depois e o documento já
-//     no time estrito do dono;
+//   - C2: ficam o mover de um dono só (minutos depois, para o mesmo time), o evento já gravado pela v.30 (marca `v`), o
+//     "Mudar de unidade" de uma nota do espaço pessoal para uma unidade que não é a principal, a nota mudada à mão
+//     depois e o documento já no time estrito do dono;
 //   - I3: uma versão nova ligada a uma nota da varrida no meio do reparo (uma sessão do psql segura a linha e liga a
 //     versão): a cadeia não é separada (não volta nada dela, conta como falha) e, na próxima execução, fica (conflito);
 //   - reparar: cada documento volta ao espaço pessoal do dono (a nota com as duas versões juntas), sem pasta, com um
@@ -148,12 +148,19 @@ const personalEnvelope = async (account, label, { invoice = false } = {}) => {
   return created.id;
 };
 
-// O instante do lote da varrida: uma gravação só carimba todos os eventos com o mesmo `createdAt`.
+// O começo do lote da varrida. Os eventos de uma gravação não têm o mesmo instante exato: cada `sweep` do lote fica
+// `SWEEP_STEP_MS` depois do anterior (milissegundos a segundos, sempre menos de 10 s entre dois seguidos).
 let sweepAt;
+let sweepStep = 0;
+const SWEEP_STEP_MS = 700;
 
 // A varrida da v.27–v.29, por SQL: o envelope sai do espaço pessoal do dono para `team`, com o evento de saída.
-// `at`: o instante do lote (o padrão é o da varrida); `extra`: campos a mais no evento (ex.: a marca `v` da v.30).
-const sweep = (envelopeId, account, team, unitName, { at = sweepAt, extra = {} } = {}) => {
+// `at`: um instante fora do lote (o padrão é o próximo instante do lote); `extra`: campos a mais (ex.: a marca `v`).
+const sweep = (envelopeId, account, team, unitName, { at, extra = {} } = {}) => {
+  const stampSql = at
+    ? `'${at}'::timestamp`
+    : `'${sweepAt}'::timestamp + interval '${SWEEP_STEP_MS * sweepStep++} milliseconds'`;
+
   const fromTeamId = personalTeamOf(account.id);
   const payload = JSON.stringify({
     fromTeamId,
@@ -167,7 +174,7 @@ const sweep = (envelopeId, account, team, unitName, { at = sweepAt, extra = {} }
 
   db(`update "Envelope" set "teamId" = ${team.teamId} where id = '${envelopeId}'`);
   db(
-    `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsrepl_${envelopeId}', '${envelopeId}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, '${at}')`,
+    `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsrepl_${envelopeId}', '${envelopeId}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, ${stampSql})`,
   );
 };
 
@@ -329,7 +336,8 @@ before(async () => {
 
   sweepAt = db(`select to_char(now() - interval '1 day', 'YYYY-MM-DD HH24:MI:SS.MS')`);
 
-  const singleAt = db(`select to_char(now() - interval '2 days', 'YYYY-MM-DD HH24:MI:SS.MS')`);
+  // Minutos depois do lote: o mover de um dono só para o mesmo time, pelo mesmo admin.
+  const singleAt = db(`select to_char(now() - interval '1 day' + interval '5 minutes', 'YYYY-MM-DD HH24:MI:SS.MS')`);
 
   docs.a = await personalEnvelope(people.a, 'a');
   docs.v1 = await personalEnvelope(people.a, 'v1', { invoice: true });
@@ -370,8 +378,8 @@ before(async () => {
   // Já no lugar certo: foi para a unidade principal do dono.
   sweep(docs.bOk, people.b, units.B, units.B.name);
 
-  // C2: mover de um dono só (outro instante) para uma unidade que não é a principal dele.
-  sweep(docs.single, people.a, units.B, units.B.name, { at: singleAt });
+  // C2: mover de um dono só, minutos depois, para o mesmo time da varrida (C · Estágio), pelo mesmo admin.
+  sweep(docs.single, people.a, units.C, units.C.name, { at: singleAt });
 
   // C2: evento já gravado pela v.30 (marca `v`), no mesmo instante e destino do lote da varrida.
   sweep(docs.v30, people.b, units.C, units.C.name, { extra: { v: 30 } });
@@ -485,7 +493,7 @@ sessionTest(
 
     // C2 e o que já estava certo: nada volta.
     assert.equal(envelopeRow(docs.bOk).teamId, units.B.teamId, 'o documento já no lugar certo voltou');
-    assert.equal(envelopeRow(docs.single).teamId, units.B.teamId, 'o mover de um dono só voltou');
+    assert.equal(envelopeRow(docs.single).teamId, units.C.teamId, 'o mover de um dono só voltou');
     assert.equal(envelopeRow(docs.v30).teamId, units.C.teamId, 'o evento da v.30 voltou');
     assert.equal(envelopeRow(docs.adminMove).teamId, units.B.teamId, 'o "Mudar de unidade" do pessoal voltou');
     assert.equal(envelopeRow(docs.human).teamId, units.B.teamId, 'a nota mudada à mão voltou');

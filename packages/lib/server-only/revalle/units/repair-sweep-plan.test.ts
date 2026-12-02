@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { type LastMoveEvent, planSweepRepair, type RepairInput, type RepairRow } from './repair-sweep-plan';
+import {
+  findSweptEventIds,
+  type LastMoveEvent,
+  planSweepRepair,
+  type RepairInput,
+  type RepairRow,
+  type UnmarkedMoveEvent,
+} from './repair-sweep-plan';
 
 // Times: 9 e 19 = espaços pessoais (pessoas 1 e 2); 34 = Juazeiro · Estágio; 35 = Juazeiro · Comercial;
 // 50 = Serrinha · ADM; 60 = Bonfim · Compras. Time estrito: pessoa 1 = 50 (Serrinha · ADM); pessoa 2 = 60.
@@ -157,5 +164,50 @@ describe('planSweepRepair', () => {
 
     expect(none.chains).toEqual([]);
     expect(none.skipped.noPersonalTeam).toBe(1);
+  });
+});
+
+describe('findSweptEventIds', () => {
+  const at = (seconds: number, ms = 0) => new Date(Date.UTC(2026, 11, 1, 4, 29, seconds, ms));
+  const event = (
+    id: string,
+    ownerUserId: number,
+    createdAt: Date,
+    toTeamId = '34',
+    actorId = 3,
+  ): UnmarkedMoveEvent => ({
+    id,
+    createdAt,
+    actorId,
+    toTeamId,
+    ownerUserId,
+  });
+
+  it('um lote com vários donos, com eventos a milissegundos e segundos de distância, é a varrida', () => {
+    const swept = findSweptEventIds([
+      event('a', 1, at(57, 120)),
+      event('b', 2, at(57, 123)),
+      event('c', 3, at(59, 4)),
+      event('d', 4, at(66, 900)),
+    ]);
+
+    expect([...swept].sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('o mover de um dono só, minutos depois para o mesmo time, não é', () => {
+    const swept = findSweptEventIds([event('a', 1, at(57)), event('b', 2, at(57, 5)), event('later', 5, at(57 + 300))]);
+
+    expect([...swept].sort()).toEqual(['a', 'b']);
+  });
+
+  it('lote de um dono só (várias versões), outro destino ou outro admin: não é', () => {
+    expect(findSweptEventIds([event('v1', 1, at(1)), event('v2', 1, at(1, 3))]).size).toBe(0);
+    expect(findSweptEventIds([event('a', 1, at(1), '34'), event('b', 2, at(1), '50')]).size).toBe(0);
+    expect(findSweptEventIds([event('a', 1, at(1), '34', 3), event('b', 2, at(1), '34', 7)]).size).toBe(0);
+  });
+
+  it('mais de 10 s entre dois eventos seguidos corta o lote', () => {
+    expect(findSweptEventIds([event('a', 1, at(0)), event('b', 2, at(11))]).size).toBe(0);
+    expect(findSweptEventIds([event('a', 1, at(0)), event('b', 2, at(10))]).size).toBe(2);
   });
 });
