@@ -26,8 +26,8 @@ import { Label } from '@documenso/ui/primitives/label';
 import { Textarea } from '@documenso/ui/primitives/textarea';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { type ReactNode, useId, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { AccountCombobox } from '../invoice/account-combobox';
 import {
@@ -84,9 +84,12 @@ export type FinanceCardProps = {
   showSignedValues?: boolean;
 };
 
+const CORRECT_PARAM = 'acao';
+const CORRECT_VALUE = 'corrigir-conta';
+
 /**
  * Cartão "Financeiro" na página da NF, só para quem é do Financeiro: a conta atual, quem escolheu, a sugestão da IA e o
- * estado, com as ações "Aprovar conta", "Definir e aprovar" (NF enviada sem conta), "Trocar conta" (lista + motivo; todos
+ * estado, com as ações "Aprovar conta", "Definir e aprovar" (NF enviada sem conta), "Corrigir conta" (lista + motivo; todos
  * assinam de novo uma nova versão) e "Enviar de novo" (nova versão cujo envio falhou). Toda ação que grava ou envia pede
  * confirmação.
  */
@@ -94,6 +97,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   const { t } = useLingui();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const utils = trpc.useUtils();
   const reasonId = useId();
 
@@ -129,6 +133,33 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   const [newCode, setNewCode] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [definedCode, setDefinedCode] = useState<string | null>(null);
+
+  // Lista de notas: "Corrigir conta" abre a página com ?acao=corrigir-conta (e #nota-… no envio com várias notas) e este
+  // cartão abre o diálogo da troca; o parâmetro sai da URL logo depois (replace, sem entrada no histórico).
+  const wantsCorrect = new URLSearchParams(location.search).get(CORRECT_PARAM) === CORRECT_VALUE;
+  const isTargetNote = location.hash ? location.hash === `#nota-${envelopeItemId}` : (card?.position.index ?? 1) === 1;
+
+  useEffect(() => {
+    if (!wantsCorrect || !card || !actions || !isTargetNote) {
+      return;
+    }
+
+    if (actions.change) {
+      setNewCode(null);
+      setReason('');
+      setDialog('change');
+    }
+
+    const params = new URLSearchParams(location.search);
+    params.delete(CORRECT_PARAM);
+    const search = params.toString();
+
+    void navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash },
+      { replace: true },
+    );
+    // biome-ignore lint/correctness/useExhaustiveDependencies: roda uma vez, quando o cartão carrega com o parâmetro.
+  }, [wantsCorrect, Boolean(card), isTargetNote]);
 
   if (!isFinance) {
     return null;
@@ -421,7 +452,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
               disabled={isBusy}
               onClick={openChange}
             >
-              <Trans>Trocar conta</Trans>
+              <Trans>Corrigir conta</Trans>
             </Button>
           )}
         </div>
@@ -516,7 +547,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             <>
               <DialogHeader>
                 <DialogTitle>
-                  <Trans>Trocar conta</Trans>
+                  <Trans>Corrigir conta</Trans>
                 </DialogTitle>
                 <DialogDescription className="break-words">
                   <Trans>Conta atual: {account ?? '-'}. Escolha a nova conta e escreva o motivo.</Trans>
@@ -612,7 +643,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                   <Trans>Voltar</Trans>
                 </Button>
                 <Button type="button" className="h-11" loading={change.isPending} onClick={() => void onChange()}>
-                  <Trans>Trocar conta</Trans>
+                  <Trans>Corrigir conta</Trans>
                 </Button>
               </DialogFooter>
             </>

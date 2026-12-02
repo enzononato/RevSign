@@ -4681,8 +4681,8 @@ msgstr "Todos vão assinar de novo uma nova versão. A versão atual deixa de va
 msgid "Trocar a conta?"
 msgstr "Trocar a conta?"
 
-msgid "Trocar conta"
-msgstr "Trocar conta"
+msgid "Corrigir conta"
+msgstr "Corrigir conta"
 
 msgid "Voltar"
 msgstr "Voltar"

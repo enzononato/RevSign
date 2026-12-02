@@ -676,9 +676,9 @@ os avisos).
 (pede confirmação): a conta escolhida fica aprovada na hora, sem nova versão e sem ninguém assinar de novo (ninguém viu
 conta ao assinar). Depois segue como na aprovação acima.
 
-### Trocar a conta
+### Corrigir a conta
 
-Botão **Trocar conta** (com a NF aguardando aprovação, aprovada ou já concluída): escolha a nova conta na lista e
+Botão **Corrigir conta** (com a NF aguardando aprovação, aprovada ou já concluída; na lista **Notas fiscais**, ele também aparece abaixo de **Aprovar conta** e abre a página da NF já com este diálogo aberto): escolha a nova conta na lista e
 escreva o **motivo** (de 10 a 500 caracteres; o contador mostra quantos já foram). Antes de trocar, a tela confirma:
 "Todos vão assinar de novo uma nova versão."
 
@@ -696,7 +696,7 @@ escreva o **motivo** (de 10 a 500 caracteres; o contador mostra quantos já fora
   Financeiro, depois da correção, usa **Enviar de novo** no cartão da nova versão (mesma conta, pede confirmação). O
   aviso da troca só sai quando a nova versão é enviada.
 - Se a nova versão foi apagada pelo remetente (ou a troca parou no meio e passaram 5 minutos), o cartão da versão
-  substituída diz "A nova versão não existe mais: troque a conta de novo." e volta a mostrar **Trocar conta**; o link
+  substituída diz "A nova versão não existe mais: troque a conta de novo." e volta a mostrar **Corrigir conta**; o link
   **Abrir a nova versão** só aparece enquanto a nova versão existe.
 - Se outra pessoa do Financeiro aprovou ou trocou a conta no mesmo instante, a tela avisa "A situação desta nota mudou.
   Atualize a página e tente de novo."; a conta e o motivo digitados continuam no diálogo.

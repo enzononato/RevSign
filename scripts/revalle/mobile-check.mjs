@@ -20,7 +20,7 @@
 // Fase 6: quem assina essa NF enviada (portão com a Maria fictícia) vê, no celular, o bloco "Nota fiscal · Conta
 // contábil: {código} – {nome}" acima do documento. Com a sessão de um membro do Financeiro (REVSIGN_ADMIN_EMAIL/
 // REVSIGN_ADMIN_PASSWORD, o rsadmin, marcado como Financeiro aqui), a página da NF só de leitura com o cartão
-// "Financeiro" (prévia do PDF, "Aprovar conta" e o diálogo de confirmação, "Trocar conta" com a lista e o motivo), o
+// "Financeiro" (prévia do PDF, "Aprovar conta" e o diálogo de confirmação, "Corrigir conta" com a lista e o motivo), o
 // cartão "Enviar de novo" da nova versão parada em rascunho (com a confirmação) e a página "Notas fiscais" no filtro
 // "Aguardando o Financeiro". Os diálogos são abertos e cancelados: pela tela, nada é aprovado, trocado nem enviado. A
 // preparação faz uma troca de conta de verdade numa NF fictícia só dela, para criar a nova versão parada em rascunho.
@@ -806,7 +806,7 @@ const runBrowser = async () => {
       await approveDialog.getByRole('button', { name: 'Cancelar' }).click();
       await approveDialog.waitFor({ state: 'detached' });
 
-      await card.getByRole('button', { name: 'Trocar conta' }).click();
+      await card.getByRole('button', { name: 'Corrigir conta' }).click();
 
       const changeDialog = fin.getByTestId('finance-change-dialog');
 

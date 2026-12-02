@@ -20,7 +20,7 @@
 //     reserva solta, nenhum aviso sai (não há link para dar), e `resendVersion` na v2 envia depois de corrigido, e só
 //     então sai o aviso, com o link de assinatura da v2;
 //   - troca que morreu no meio (queda entre marcar a antiga e ligar a nova): 409 dentro do prazo, retomada depois;
-//   - nova versão apagada pelo dono: o cartão do Financeiro na antiga oferece "Trocar conta" de novo (sem o link para a
+//   - nova versão apagada pelo dono: o cartão do Financeiro na antiga oferece "Corrigir conta" de novo (sem o link para a
 //     v2 apagada), e a troca acontece.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, dono do REVSIGN_API_TOKEN, fora do Financeiro) e REVSIGN_ADMIN_* (rsadmin,
@@ -973,7 +973,7 @@ const financeCard = async (envelopeId) => {
 };
 
 sessionTest(
-  'nova versão apagada pelo dono: o cartão oferece "Trocar conta" de novo e a troca retoma a antiga',
+  'nova versão apagada pelo dono: o cartão oferece "Corrigir conta" de novo e a troca retoma a antiga',
   async () => {
     const doc = await newInvoice('sucessora-apagada', { signers: 1 });
     const first = changed(await change(doc.id));

@@ -180,6 +180,13 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
 };
 
 /** Fase 9: a página da NF na seção da nota (`#nota-{envelopeItemId}`). */
+/** Mesmo destino de "Aprovar conta", com o parâmetro que abre o diálogo "Corrigir conta" (antes do #nota-…). */
+const correctLink = (target: string) => {
+  const [path, hash] = target.split('#');
+
+  return `${path}${path.includes('?') ? '&' : '?'}acao=corrigir-conta${hash ? `#${hash}` : ''}`;
+};
+
 const noteLink = (row: InvoiceRow) => `${invoiceViewPath(row.id)}#nota-${row.envelopeItemId}`;
 
 /** Fase 9: "Nota 2 de 3 · nf-b.pdf", só quando o envio tem mais de uma nota. */
@@ -250,18 +257,34 @@ const STATE_PILL = 'flex h-11 w-full items-center justify-center rounded-full px
 
 const RowAction = ({ row, action }: { row: InvoiceRow; action: InvoiceRowAction }) => {
   if (action.kind === 'approve' || action.kind === 'validate' || action.kind === 'resend') {
+    const target = row.position.total > 1 ? noteLink(row) : invoiceViewPath(row.id);
+
     return (
-      <Button asChild className="w-full" data-testid="invoice-row-action">
-        <Link to={row.position.total > 1 ? noteLink(row) : invoiceViewPath(row.id)}>
-          {action.kind === 'approve' ? (
-            <Trans>Aprovar conta</Trans>
-          ) : action.kind === 'validate' ? (
-            <Trans>Validate cost center</Trans>
-          ) : (
-            <Trans>Enviar de novo</Trans>
-          )}
-        </Link>
-      </Button>
+      <div className="flex w-full flex-col gap-2">
+        <Button asChild className="w-full" data-testid="invoice-row-action">
+          <Link to={target}>
+            {action.kind === 'approve' ? (
+              <Trans>Aprovar conta</Trans>
+            ) : action.kind === 'validate' ? (
+              <Trans>Validate cost center</Trans>
+            ) : (
+              <Trans>Enviar de novo</Trans>
+            )}
+          </Link>
+        </Button>
+        {action.kind === 'approve' && (
+          <Button
+            asChild
+            variant="outline"
+            className="w-full text-destructive hover:text-destructive"
+            data-testid="invoice-row-correct"
+          >
+            <Link to={correctLink(target)}>
+              <Trans>Corrigir conta</Trans>
+            </Link>
+          </Button>
+        )}
+      </div>
     );
   }
 
