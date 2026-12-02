@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.33',
+    tag: 'v2.21.1-revalle.33',
+    date: '2026-12-02',
+    title: 'Acompanhamento dos documentos pelo administrador',
+    changes: [
+      'Os administradores veem a lista de todos os documentos, do mais recente para o mais antigo, com quem já assinou e quem falta.',
+      'A lista tem filtros por período, unidade, time, situação e tipo, busca por nome ou e-mail e pode ser baixada em planilha.',
+      'O conteúdo dos documentos de outras pessoas só abre para administradores com uma permissão própria.',
+      'Cada abertura ou download feito por essa permissão fica registrado, com data e hora.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.32',
     tag: 'v2.21.1-revalle.32',
     date: '2026-12-02',

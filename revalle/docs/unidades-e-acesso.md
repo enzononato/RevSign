@@ -56,7 +56,9 @@ Faça logo depois do deploy, como admin, de preferência fora do horário de tra
 - Cada pessoa tem uma **unidade principal**. É por ela que o envio abre. Ela pode estar em outras unidades também.
 - Cada pessoa fica num **time só**, com o mesmo nome em cada unidade dela. O servidor recusa mais de um.
 - **Time não é permissão.** Estar no Financeiro, na Contabilidade ou no TI não dá perfil, notas, Gerente nem admin.
-- O admin do sistema vê tudo.
+- O admin do sistema vê tudo enquanto a variável `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS` está vazia. Com ela preenchida (v.33),
+  só quem tem a permissão **Ver o conteúdo de todos os documentos**; os outros administradores seguem o papel no time, e
+  continuam vendo as notas fiscais e os Contratos para colaboradores. Ver `admin-documentos.md`.
 
 O painel de unidades fica em **Admin → Unidades e times**. O painel de pessoas fica em **Admin → Pessoas**. Só o admin
 abre os dois.

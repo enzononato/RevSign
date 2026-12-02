@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.32`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.32`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.33`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.33`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.32`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.33`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.32` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.33` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -426,6 +426,7 @@ Legenda de "segredo?": **sim** = nunca no repositório, só no EasyPanel e no co
 | `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP` | (v.29) `disabled` desliga a consulta pública do CNPJ do emitente (BrasilAPI) na conferência da nota | não definir (vale ligada) | não |
 | `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL` | (v.29) Endereço da consulta de CNPJ. Só os testes usam (servidor falso, `compose.test.yml`) | **não definir** (vale `https://brasilapi.com.br/api/cnpj/v1`) | não |
 | `NEXT_PRIVATE_REVALLE_HR_INACTIVATION_MAX` | (Opcional, v.26) máximo de contas que a inativação pela folha pode desativar numa noite. Acima disso, ninguém é desativado e o log mostra `REVALLE_HR_SWEEP_CAP_EXCEEDED`. Número inteiro, `0` ou mais | não definir (vale o maior entre 10 e 5% das contas ativas com CPF vinculado) | não |
+| `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS` | (Opcional, v.33) e-mails dos donos da permissão "Ver o conteúdo de todos os documentos", separados por vírgula (conta ativa e admin do sistema). Vazia: ninguém tem a permissão e o acesso fica como na v.32. Preenchida: admin sem a permissão segue o papel dele no time (`admin-documentos.md`) | o e-mail do dono, ou não definir | não |
 
 ### Serviço Postgres (`revsign-db`)
 
@@ -990,3 +991,33 @@ Faça os passos 4 a 8 fora do horário de trabalho: no passo 5 a tela aparece pa
     quem saiu dele: abra pela lista de documentos.
 11. **Voltar à imagem anterior (v.31 ou v.30).** Basta a tag: ela ignora a tabela e as colunas novas. Os times criados, os times
     das pessoas e os documentos ficam como estão. Nela o painel volta a aceitar mais de um time por pessoa.
+
+## Antes de atualizar (documentos para o admin, v.33)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.33` (e `revsign-backup` com a mesma tag). Funcionamento:
+`admin-documentos.md`.
+
+O que muda: **Admin → Documentos** vira a lista de todos os documentos, para todo administrador do sistema, com quem falta
+assinar. O conteúdo (PDF) dos documentos dos outros passa a depender da permissão **Ver o conteúdo de todos os documentos**,
+que só existe com a variável do passo 3.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Migração** (`20261203100000_revalle_admin_conteudo`, roda sozinha no start): duas tabelas novas e vazias
+   (`RevalleContentGrant` e `RevalleContentAccessLog`). Nenhuma linha existente muda.
+3. **Variável nova:** `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS`, com o e-mail do dono da permissão (vários, separados por
+   vírgula). Use o e-mail com que a pessoa entra no RevSign. A conta precisa estar ativa e ser administradora do sistema.
+   - **Sem a variável:** ninguém vê o conteúdo em Admin → Documentos, nada é registrado e o acesso continua como na v.32 (o
+     admin que é só Membro de um time vê o time inteiro).
+   - **Com a variável:** só os donos, e os administradores que eles escolherem, veem o conteúdo de todos. Os outros
+     administradores passam a seguir o papel no time nos documentos comuns. O que enviaram ou receberam, as notas fiscais e os
+     Contratos para colaboradores continuam iguais.
+   - **E-mail digitado errado:** a variável conta como preenchida, e ninguém tem a permissão. Corrija e clique em **Deploy**.
+4. **Antes de preencher, confira quem já vê times pelo papel.** Em **Admin → Pessoas**, abra cada administrador: quem "criou a
+   unidade", "administra a unidade" ou é Gerente continua vendo os times dela, sem a permissão. Deixe poucos administradores.
+5. **Conferência de primeiro uso.**
+   1. Com a conta do dono: o menu do admin mostra **Acessos ao conteúdo**. Abra um documento de outra pessoa em **Admin →
+      Documentos**, clique em **Ver o PDF** e confira a linha em **Acessos ao conteúdo**, com o seu nome e o IP.
+   2. Com outro administrador: a lista aparece, e a página do documento diz que o conteúdo só abre para quem tem a permissão.
+   3. Para dar a permissão: **Admin → Pessoas → Editar**, na conta do administrador.
+6. **Voltar à imagem anterior (v.32).** Basta a tag: ela ignora as tabelas novas e a variável. Nela, todo admin Membro de um
+   time volta a ver o time inteiro, sem registro.
