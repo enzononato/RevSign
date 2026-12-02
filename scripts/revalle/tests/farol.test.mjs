@@ -1,8 +1,9 @@
 // v.30: farol mensal (spec 2026-12-02-farol-mensal-design.md). Roda contra a stack local.
 //   - só o admin: sem sessão 401, não admin 403 (API), a página e a planilha não abrem para quem não é admin;
 //   - números do mês corrente ("parcial") numa unidade nova, criada só para este teste: um documento enviado, uma nota
-//     fiscal enviada e aprovada pelo Financeiro e um login da pessoa da unidade batem com o farol da unidade e com o
-//     ranking do time;
+//     fiscal enviada e aprovada pelo Financeiro, uma nota corrigida por "Corrigir conta" antes da aprovação (conta uma vez
+//     em "Aprovadas", pela nova versão, e em "Corrigidas") e um login da pessoa da unidade batem com o farol da unidade e
+//     com o ranking do time;
 //   - o job do dia 1 (`internal.revalle-farol-monthly`, disparado como o cron do app: linha em "BackgroundJob" + POST
 //     assinado em /api/jobs) grava o retrato do mês fechado (todas as unidades e cada uma) e não mexe nele se rodar de
 //     novo; a página passa a mostrar o retrato (congelado) em vez de recalcular;
@@ -215,6 +216,26 @@ before(async () => {
   });
 
   assert.equal(approved.status, 200, approved.text);
+
+  // Uma segunda nota corrigida antes da aprovação ("Corrigir conta"): a original fica substituída sem aprovação e a
+  // nova versão nasce aprovada e é enviada. Conta uma vez em "Aprovadas", pela nova versão.
+  unit.correctedId = await sendToUnit('corrigida');
+
+  const markedCorrected = await trpcAs(adminCookie, 'mutation', 'revalle.invoice.markAsInvoice', {
+    envelopeId: unit.correctedId,
+  });
+
+  assert.equal(markedCorrected.status, 200, markedCorrected.text);
+
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+    envelopeId: unit.correctedId,
+    code: '3.1.01',
+    reason: 'Conta corrigida no teste do farol.',
+  });
+
+  assert.equal(changed.status, 200, changed.text);
+  unit.newVersionId = data(changed).newEnvelopeId;
+  assert.equal(db(`select "teamId" from "Envelope" where id = ${sql(unit.newVersionId)}`), String(unit.teamId));
 });
 
 after(async () => {
@@ -272,9 +293,10 @@ sessionTest('mês corrente da unidade: um envio, uma nota aprovada e o login bat
   assert.equal(view.data.unitName, UNIT_NAME);
   assert.ok(view.units.some((row) => row.key === unit.organisationId && row.name === UNIT_NAME));
 
-  assert.equal(view.data.documents.sent, 2, 'o documento e a nota');
-  assert.equal(view.data.invoices.sent, 1);
-  assert.equal(view.data.invoices.approved, 1);
+  assert.equal(view.data.documents.sent, 4, 'o documento, as duas notas e a nova versão da corrigida');
+  assert.equal(view.data.invoices.sent, 2, 'as duas notas, pelo envio original');
+  assert.equal(view.data.invoices.approved, 2, 'a aprovada e a corrigida (pela nova versão), uma vez cada');
+  assert.equal(view.data.invoices.corrected, 1);
   assert.equal(typeof view.data.invoices.avgHoursToApprove, 'number');
   assert.equal(view.data.documents.completed, 0);
   assert.equal(view.data.errors.emailFailed, null, 'e-mail não tem unidade');
@@ -297,7 +319,7 @@ sessionTest('mês corrente da unidade: um envio, uma nota aprovada e o login bat
       invoicesSent: teamRow.invoicesSent,
       people: teamRow.peopleSignedIn,
     },
-    { documentsSent: 2, invoicesSent: 1, people: 1 },
+    { documentsSent: 4, invoicesSent: 2, people: 1 },
   );
   assert.equal(teamRow.unitName, UNIT_NAME);
   assert.equal(view.data.ranking.units.length, 1);
@@ -306,9 +328,9 @@ sessionTest('mês corrente da unidade: um envio, uma nota aprovada e o login bat
   // Todas as unidades: inclui a unidade do teste.
   const all = data(await farol(adminCookie, { month: CURRENT, unitKey: 'all' }));
 
-  assert.ok(all.data.documents.sent >= 2);
-  assert.ok(all.data.invoices.approved >= 1);
-  assert.ok(all.data.ranking.units.some((row) => row.key === unit.organisationId && row.documentsSent === 2));
+  assert.ok(all.data.documents.sent >= 4);
+  assert.ok(all.data.invoices.approved >= 2);
+  assert.ok(all.data.ranking.units.some((row) => row.key === unit.organisationId && row.documentsSent === 4));
   assert.equal(typeof all.data.errors.emailFailed, 'number');
 
   // Mês que ainda não começou e unidade que não existe.
@@ -395,11 +417,11 @@ sessionTest('planilha: os números da unidade e nenhum dado pessoal', async () =
   assert.equal(lines[0], 'bloco;item;indicador;valor;mes_anterior;variacao');
   assert.ok(lines.includes(`Farol;;unidade;${UNIT_NAME};;`));
   assert.ok(lines.includes('Farol;;situação;parcial (mês corrente);;'));
-  assert.ok(lines.some((line) => line.startsWith('Documentos;;Enviados;2;')));
-  assert.ok(lines.some((line) => line.startsWith('Notas fiscais;;Aprovadas pelo Financeiro;1;')));
+  assert.ok(lines.some((line) => line.startsWith('Documentos;;Enviados;4;')));
+  assert.ok(lines.some((line) => line.startsWith('Notas fiscais;;Aprovadas pelo Financeiro;2;')));
   assert.ok(
     lines.some((line) =>
-      line.startsWith(`Times que mais usaram;${unit.teamName} (${UNIT_NAME});documentos enviados;2;`),
+      line.startsWith(`Times que mais usaram;${unit.teamName} (${UNIT_NAME});documentos enviados;4;`),
     ),
   );
 

@@ -48,8 +48,10 @@ Regras gerais:
 - **Data de envio** de um documento = o primeiro evento "documento enviado" do histórico; sem ele (documento concluído
   no próprio envio), a data de criação. É a mesma data que o filtro de datas da lista **Notas fiscais** usa.
 - Documentos excluídos depois do envio continuam contando (o uso aconteceu).
-- **Notas fiscais** contam o **envio original**. A nova versão criada por "Corrigir conta" ou pela correção do centro
-  entra em "Corrigidas", para a mesma nota não contar duas vezes como enviada, aprovada ou validada.
+- **Notas fiscais:** "Enviadas" conta o **envio original** (a nova versão criada por "Corrigir conta" ou pela correção
+  do centro entra em "Corrigidas"). "Aprovadas" e "Centro validado" contam **cada nota uma vez, pela versão mais
+  recente**: uma nota corrigida antes da aprovação (a original fica substituída sem aprovação e a nova versão nasce
+  aprovada) conta pela nova versão.
 
 ### 1. Pessoas
 
@@ -76,10 +78,10 @@ Regras gerais:
 | Número | O que é |
 |---|---|
 | Enviadas | Notas fiscais (envio original) enviadas no mês. "Ver a lista" abre **Notas fiscais** com as datas do mês. |
-| Aprovadas pelo Financeiro | Envios em que a última nota foi aprovada no mês (com várias notas no envio, quando todas ficaram aprovadas). |
-| Centro validado pela Contabilidade | Envios com o centro de custo de alguma nota validado no mês. |
+| Aprovadas pelo Financeiro | Notas cuja versão mais recente ficou aprovada no mês (com várias notas no envio, quando todas ficaram aprovadas). A nota corrigida por "Corrigir conta" conta uma vez, pela nova versão. A aprovação copiada na correção do centro mantém a data antiga e não conta de novo. |
+| Centro validado pela Contabilidade | Notas (cada cadeia de versões uma vez) com o centro de custo validado no mês, em qualquer versão. |
 | Corrigidas (nova versão) | Versões substituídas no mês por "Corrigir conta" (Financeiro) ou pela correção do centro (Contabilidade). |
-| Tempo médio do envio à aprovação | Das aprovadas no mês, a média do tempo entre o envio e a aprovação. |
+| Tempo médio do envio à aprovação | Das aprovadas no mês, a média do tempo entre o envio da primeira versão e a aprovação. |
 | Conferência: ok / atenção / incompleta | Situação da conferência automática (v.29) das notas enviadas no mês, uma por arquivo de nota. "Pendente" não aparece. |
 | Conferida na Receita: válida / problema | Notas marcadas no mês em "Conferir na Receita" (vale a última marcação de cada nota). |
 

@@ -206,18 +206,42 @@ const loadDocuments = async (sentRows: SentRow[], { start, end }: Range, unitOrg
 };
 
 /**
- * Notas fiscais: conta o envio original (as novas versões de "Corrigir conta" ou do centro entram em "Corrigidas"), para
- * uma nota corrigida não contar duas vezes como enviada, aprovada ou validada.
+ * Sobe a cadeia de versões (`previousEnvelopeId`) de cada envio de `start_set(env_id)` até a primeira versão que ainda
+ * existe: `roots(env_id, root_id)`. Vai junto num `WITH RECURSIVE`.
+ */
+const CHAIN_ROOTS = Prisma.sql`
+  chain AS (
+    SELECT s.env_id, c."envelopeId" AS cur_id, c."previousEnvelopeId" AS prev_id, 0 AS depth
+    FROM start_set s
+    JOIN "RevalleInvoiceClassification" c ON c."envelopeId" = s.env_id
+    UNION ALL
+    SELECT ch.env_id, c."envelopeId", c."previousEnvelopeId", ch.depth + 1
+    FROM chain ch
+    JOIN "RevalleInvoiceClassification" c ON c."envelopeId" = ch.prev_id
+    WHERE ch.depth < 50
+  ),
+  roots AS (
+    SELECT DISTINCT ON (env_id) env_id, cur_id AS root_id FROM chain ORDER BY env_id, depth DESC
+  )
+`;
+
+/**
+ * Notas fiscais. "Enviadas" conta o envio original (as novas versões de "Corrigir conta" ou do centro entram em
+ * "Corrigidas"). "Aprovadas" e "Centro validado" contam cada nota uma vez, pela versão mais recente: a nota corrigida
+ * antes da aprovação (a original fica substituída sem aprovação e a nova nasce aprovada) conta pela nova versão, e o tempo
+ * da aprovação vai do envio da primeira versão.
  */
 const loadInvoices = async (sentRows: SentRow[], range: Range, unitOrgId: string | null) => {
   const { start, end } = range;
   const unit = teamUnitFilter(unitOrgId);
 
   const [approved, validated, corrected, checks, receita] = await Promise.all([
-    // Aprovada no mês: todas as notas (arquivos NF) do envio aprovadas, a última no mês.
+    // Aprovada no mês: a versão mais recente da nota (sem sucessora), com todas as notas (arquivos NF) do envio aprovadas
+    // e a última aprovação no mês. Uma cadeia tem uma versão mais recente só: nada conta duas vezes. A aprovação copiada
+    // na correção do centro fica com a data antiga e não conta de novo.
     prisma.$queryRaw<{ count: bigint; avg_seconds: number | null }[]>`
-      WITH approvals AS (
-        SELECT f."envelopeId", max(f."approvedAt") AS approved_at
+      WITH RECURSIVE approvals AS (
+        SELECT f."envelopeId" AS env_id, max(f."approvedAt") AS approved_at
         FROM "RevalleInvoiceFile" f
         WHERE f.kind = 'NF'
           AND f."envelopeId" IN (
@@ -226,25 +250,36 @@ const loadInvoices = async (sentRows: SentRow[], range: Range, unitOrgId: string
           )
         GROUP BY f."envelopeId"
         HAVING bool_and(f."approvedAt" IS NOT NULL) AND max(f."approvedAt") >= ${ts(start)} AND max(f."approvedAt") < ${ts(end)}
-      )
-      SELECT count(*) AS count, avg(GREATEST(0, extract(epoch FROM (a.approved_at - ${SENT_AT}))))::float8 AS avg_seconds
-      FROM approvals a
-      JOIN "Envelope" e ON e.id = a."envelopeId"
-      JOIN "Team" t ON t.id = e."teamId"
-      JOIN "RevalleInvoiceClassification" c ON c."envelopeId" = e.id
-      WHERE c."isInvoice" = 'YES' AND c."previousEnvelopeId" IS NULL
-        AND c."financeStatus" IN ('APPROVED', 'SUPERSEDED')
-        ${unit}
+      ),
+      start_set AS (
+        SELECT a.env_id, a.approved_at
+        FROM approvals a
+        JOIN "Envelope" hv ON hv.id = a.env_id
+        JOIN "Team" t ON t.id = hv."teamId"
+        JOIN "RevalleInvoiceClassification" hc ON hc."envelopeId" = hv.id
+        WHERE hc."isInvoice" = 'YES' AND hc."financeStatus" = 'APPROVED' AND hc."supersededByEnvelopeId" IS NULL
+          ${unit}
+      ),
+      ${CHAIN_ROOTS}
+      SELECT count(*) AS count, avg(GREATEST(0, extract(epoch FROM (s.approved_at - ${SENT_AT}))))::float8 AS avg_seconds
+      FROM start_set s
+      JOIN roots r ON r.env_id = s.env_id
+      JOIN "Envelope" e ON e.id = r.root_id
     `,
+    // Centro validado no mês: cada nota uma vez (pela primeira versão da cadeia), em qualquer versão.
     prisma.$queryRaw<{ count: bigint }[]>`
-      SELECT count(DISTINCT f."envelopeId") AS count
-      FROM "RevalleInvoiceFile" f
-      JOIN "Envelope" e ON e.id = f."envelopeId"
-      JOIN "Team" t ON t.id = e."teamId"
-      JOIN "RevalleInvoiceClassification" c ON c."envelopeId" = e.id
-      WHERE f.kind = 'NF' AND f."costCenterValidatedAt" >= ${ts(start)} AND f."costCenterValidatedAt" < ${ts(end)}
-        AND c."isInvoice" = 'YES' AND c."previousEnvelopeId" IS NULL
-        ${unit}
+      WITH RECURSIVE start_set AS (
+        SELECT DISTINCT f."envelopeId" AS env_id
+        FROM "RevalleInvoiceFile" f
+        JOIN "Envelope" hv ON hv.id = f."envelopeId"
+        JOIN "Team" t ON t.id = hv."teamId"
+        JOIN "RevalleInvoiceClassification" hc ON hc."envelopeId" = hv.id
+        WHERE f.kind = 'NF' AND f."costCenterValidatedAt" >= ${ts(start)} AND f."costCenterValidatedAt" < ${ts(end)}
+          AND hc."isInvoice" = 'YES'
+          ${unit}
+      ),
+      ${CHAIN_ROOTS}
+      SELECT count(DISTINCT r.root_id) AS count FROM roots r
     `,
     prisma.$queryRaw<{ count: bigint }[]>`
       SELECT count(*) AS count
