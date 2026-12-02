@@ -303,9 +303,8 @@ Como funciona:
   **Usar o do RH**. O primeiro time de unidade da pessoa só é usado para navegar (onde o envio abre, o menu).
 - **Correção da v.30:** antes, quando havia um documento do representante do contrato para colaboradores gravado, levar
   o espaço pessoal de uma pessoa levava os documentos do espaço pessoal de **todas** as pessoas para o time dela (o
-  filtro do pessoal apagava a lista da cadeia). Os documentos levados assim na v.27–v.29 ficaram no time errado: o
-  histórico de cada um mostra "Levado do espaço pessoal para o time …"; mude as notas pela página da nota ou em
-  **Pessoas → Editar**.
+  filtro do pessoal apagava a lista da cadeia). Os documentos levados assim na v.27–v.29 ficaram no time errado: use
+  **Reparar a mudança de 01/12** (abaixo) e depois **Organizar pelo RH**.
 - O documento sai da pasta em que estava (a pasta é do espaço pessoal) e fica na lista do time.
 - O histórico do documento ganha a linha "Levado do espaço pessoal para o time … da unidade …", com o admin. Essa
   linha não entra no PDF assinado.
@@ -315,6 +314,38 @@ Como funciona:
 - Quem assina não percebe nada: o link de assinatura continua o mesmo. Um link antigo do painel de quem enviou (com o
   endereço do espaço pessoal) leva ao documento na unidade.
 - Os próximos e-mails e webhooks do documento seguem as configurações do time da unidade.
+
+## Reparar a mudança de 01/12 (v.30)
+
+Botão no topo de **Admin → Pessoas**, ao lado de **Organizar pelo RH**. Desfaz o erro da v.27–v.29: levar o espaço
+pessoal de uma pessoa levava o de outras para o time dela (em produção, em 01/12, documentos de várias pessoas foram
+parar em Juazeiro · Estágio).
+
+1. Clique em **Reparar a mudança de 01/12**. A prévia (nada é gravado) mostra quantos documentos voltam ao espaço
+   pessoal, onde estão agora (por unidade e time) e de quem são (nome e e-mail, só nesta tela).
+2. Clique em **Reparar**. Cada documento volta ao espaço pessoal do dono (o time pessoal gravado no histórico, se ainda é
+   dele; senão o espaço pessoal atual), com todas as versões juntas e sem pasta. O histórico ganha "Devolvido ao espaço
+   pessoal: estava por engano no time … da unidade …" (fora do PDF).
+3. No fim, o diálogo oferece **Organizar pelo RH agora**: ele leva cada documento para a unidade principal certa de cada
+   pessoa (destino estrito). Quem não tem time na unidade principal fica no pessoal, com o motivo na prévia.
+
+O que volta: o documento cuja última mudança foi a saída do espaço pessoal, que ainda está no time para onde foi levado,
+quando esse time não é da unidade principal do dono (ou o dono não tem time nela, ou é o admin do sistema).
+
+O que fica: o que já está na unidade principal do dono; o que alguém mudou depois à mão (**Mudar de unidade**, **Levar
+também as notas**); o que mudou de time depois por outro caminho; o que já foi devolvido; documento do Patrimônio e do
+contrato para colaboradores; a nota com alguma versão num lugar certo (as versões andam juntas: resolva com **Mudar de
+unidade**).
+
+Atenção: a pessoa cuja unidade principal o TI trocou depois de 01/12 também tem os documentos devolvidos (estão numa
+unidade que não é mais a principal dela) e o Organizar os leva para a principal nova, junto com as notas. Confira a
+lista "De quem são" antes de reparar.
+
+- Uma execução por vez, junto com o **Organizar pelo RH** (a mesma trava): se um deles está rodando, o outro avisa e não
+  faz nada.
+- Pode rodar de novo: só faz o que ainda falta (o que voltou não volta de novo).
+- Rotas: `revalle.people.repairSweep.preview` e `revalle.people.repairSweep.run` (só o admin). No log, só contagens e
+  códigos. Suíte: `scripts/revalle/tests/repair-sweep.test.mjs`.
 
 ## Criar as unidades e os times
 
