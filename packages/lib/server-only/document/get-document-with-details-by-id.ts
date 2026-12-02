@@ -1,20 +1,39 @@
 import { EnvelopeType } from '@prisma/client';
 
+import type { RequestMetadata } from '../../universal/extract-request-metadata'; // REVALLE: v.33
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getEnvelopeById } from '../envelope/get-envelope-by-id';
+import { recordPermissionAccess } from '../revalle/content/team-access'; // REVALLE: v.33
 
 export type GetDocumentWithDetailsByIdOptions = {
   id: EnvelopeIdOptions;
   userId: number;
   teamId: number;
+  revalleRequestMetadata?: RequestMetadata; // REVALLE: v.33, o IP do registro de acesso ao conteúdo
 };
 
-export const getDocumentWithDetailsById = async ({ id, userId, teamId }: GetDocumentWithDetailsByIdOptions) => {
+export const getDocumentWithDetailsById = async ({
+  id,
+  userId,
+  teamId,
+  revalleRequestMetadata, // REVALLE: v.33
+}: GetDocumentWithDetailsByIdOptions) => {
   const envelope = await getEnvelopeById({
     id,
     type: EnvelopeType.DOCUMENT,
     userId,
     teamId,
+  });
+
+  // REVALLE: (v.33) a resposta leva o PDF (guardado no banco): quem só o alcança pela permissão de ver o conteúdo fica
+  // registrado; se o registro falhar, nada sai.
+  await recordPermissionAccess({
+    userId,
+    envelopeId: envelope.id,
+    teamId: envelope.teamId,
+    envelopeItemId: envelope.envelopeItems[0]?.id,
+    kind: 'VIEW',
+    requestMetadata: revalleRequestMetadata,
   });
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);

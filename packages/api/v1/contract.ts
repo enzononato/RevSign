@@ -81,6 +81,7 @@ export const ApiContractV1 = c.router(
       responses: {
         200: ZDownloadDocumentSuccessfulSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: v.33, admin sem a permissão de ver o conteúdo
         404: ZUnsuccessfulResponseSchema,
       },
       summary: 'Download a signed document when the storage transport is S3',

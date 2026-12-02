@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { hideAuditLogContent } from '@documenso/lib/server-only/revalle/content/admin-document'; // REVALLE: v.33
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { parseDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { unsafeBuildEnvelopeIdQuery } from '@documenso/lib/utils/envelope';
@@ -14,7 +15,7 @@ import {
 export const findDocumentAuditLogsRoute = adminProcedure
   .input(ZFindDocumentAuditLogsRequestSchema)
   .output(ZFindDocumentAuditLogsResponseSchema)
-  .query(async ({ input }) => {
+  .query(async ({ input, ctx }) => {
     const {
       envelopeId,
       recipientId,
@@ -65,7 +66,12 @@ export const findDocumentAuditLogsRoute = adminProcedure
       }),
     ]);
 
-    const parsedData = data.map((auditLog) => parseDocumentAuditLogData(auditLog));
+    // REVALLE: (v.33) o que cada um escreveu ou desenhou no documento é conteúdo: sai do histórico de quem não o vê.
+    const parsedData = await hideAuditLogContent({
+      userId: ctx.user.id,
+      envelope,
+      auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+    });
 
     return {
       data: parsedData,

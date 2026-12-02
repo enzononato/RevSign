@@ -40,10 +40,14 @@ type TAdminUpdateRecipientFormSchema = z.infer<typeof ZAdminUpdateRecipientFormS
 export type RecipientItemProps = {
   envelopeId: string;
   isDocumentCompleted: boolean;
-  recipient: Recipient & {
+  // REVALLE: (v.33) só o que a tela mostra; o token de quem assina não vem do servidor
+  recipient: Pick<
+    Recipient,
+    'id' | 'name' | 'email' | 'role' | 'sendStatus' | 'readStatus' | 'signingStatus' | 'signingOrder' | 'signedAt'
+  > & {
     fields: Array<
-      Field & {
-        signature: Signature | null;
+      Pick<Field, 'id' | 'type' | 'inserted' | 'customText'> & {
+        signature: Pick<Signature, 'typedSignature' | 'signatureImageAsBase64'> | null;
       }
     >;
   };

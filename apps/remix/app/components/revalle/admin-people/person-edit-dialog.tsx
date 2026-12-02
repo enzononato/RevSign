@@ -21,6 +21,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, CheckIcon, InfoIcon, WandSparklesIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { PersonContentPermission } from './person-content-permission'; // REVALLE: v.33
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
 import { SentInvoicesQuestion } from './sent-invoices-question';
 import { formatPeopleDay, usePeopleErrorToast } from './use-people-error';
@@ -628,6 +629,9 @@ export const PersonEditDialog = ({
                   <Switch id="person-accounting" checked={isAccounting} onCheckedChange={setIsAccounting} />
                 </label>
               </div>
+
+              {/* REVALLE (v.33): só para um dono da permissão, em contas de administrador do sistema */}
+              <PersonContentPermission userId={person.userId} isSystemAdmin={person.isSystemAdmin} />
 
               {hasProfile && units.length > 0 && (
                 <div className="rounded-lg border p-3">

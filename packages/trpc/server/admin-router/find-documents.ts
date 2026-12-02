@@ -14,6 +14,10 @@ export const findDocumentsRoute = adminProcedure
 
     return {
       ...result,
-      data: result.data.map(mapEnvelopesToDocumentMany),
+      // REVALLE: (v.33) sem o token de quem assina: com ele o admin montaria o link de assinatura.
+      data: result.data.map(mapEnvelopesToDocumentMany).map((document) => ({
+        ...document,
+        recipients: document.recipients.map((recipient) => ({ ...recipient, token: '' })),
+      })),
     };
   });

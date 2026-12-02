@@ -2,10 +2,12 @@ import { router } from '../trpc';
 import { acceptTermRoute } from './accept-term';
 import { accountingRouter } from './accounting/router';
 import { adminDeleteLinkRoute } from './admin-delete-link';
+import { adminDocumentsRouter } from './admin-documents/router';
 import { adminFindGatesRoute } from './admin-find-gates';
 import { adminUnlockGateRoute } from './admin-unlock-gate';
 import { collaboratorContractRouter } from './collaborator-contract/router';
 import { confirmIdentityRoute } from './confirm-identity';
+import { contentRouter } from './content/router';
 import { farolRouter } from './farol/router';
 import { financeRouter } from './finance/router';
 import { invoiceRouter } from './invoice/router';
@@ -39,4 +41,6 @@ export const revalleRouter = router({
   people: peopleRouter,
   unitChoice: unitChoiceRouter,
   farol: farolRouter, // v.30: farol mensal (só admin)
+  adminDocuments: adminDocumentsRouter, // v.33: Admin → Documentos (só admin)
+  content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
 });

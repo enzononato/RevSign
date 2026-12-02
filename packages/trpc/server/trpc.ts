@@ -1,6 +1,7 @@
 import { assertNotEmbedSession } from '@documenso/auth/server/lib/session/embed-session-restrictions';
 import { AppError, genericErrorCodeToTrpcErrorCodeMap } from '@documenso/lib/errors/app-error';
 import { getApiTokenByToken } from '@documenso/lib/server-only/public-api/get-api-token-by-token';
+import { withAdminTeamRoleWatch } from '@documenso/lib/server-only/revalle/content/team-role-watch'; // REVALLE: v.33
 import { assertUserNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import type { TrpcApiLog } from '@documenso/lib/types/api-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
@@ -402,11 +403,32 @@ export const procedureMiddleware = t.middleware(async ({ ctx, next, path }) => {
 });
 
 /**
+ * REVALLE: (v.33) gravação pedida por um admin do sistema: se com ela um admin passa a ver um time inteiro (Gerente ou
+ * Administrador), fica registrado em "Acessos ao conteúdo". Sem NEXT_PRIVATE_REVALLE_CONTENT_OWNERS, não faz nada.
+ */
+const withRevalleTeamRoleWatch = async <T>(
+  { ctx, type }: { ctx: { user: { id: number } | null; metadata: ApiRequestMetadata }; type: string },
+  next: () => Promise<T>,
+): Promise<T> =>
+  type === 'mutation'
+    ? await withAdminTeamRoleWatch(
+        { actorId: ctx.user?.id, requestMetadata: ctx.metadata.requestMetadata },
+        async () => await next(),
+      )
+    : await next();
+
+/**
  * Routers and Procedures
  */
 export const router = t.router;
 export const procedure = t.procedure.use(procedureMiddleware);
-export const authenticatedProcedure = t.procedure.use(authenticatedMiddleware);
+export const authenticatedProcedure = t.procedure
+  .use(authenticatedMiddleware)
+  .use(async ({ ctx, type, next }) => await withRevalleTeamRoleWatch({ ctx, type }, next)); // REVALLE: v.33
 // While this is functionally the same as `procedure`, it's useful for indicating purpose
-export const maybeAuthenticatedProcedure = t.procedure.use(maybeAuthenticatedMiddleware);
-export const adminProcedure = t.procedure.use(adminMiddleware);
+export const maybeAuthenticatedProcedure = t.procedure
+  .use(maybeAuthenticatedMiddleware)
+  .use(async ({ ctx, type, next }) => await withRevalleTeamRoleWatch({ ctx, type }, next)); // REVALLE: v.33 (aceitar convite)
+export const adminProcedure = t.procedure
+  .use(adminMiddleware)
+  .use(async ({ ctx, type, next }) => await withRevalleTeamRoleWatch({ ctx, type }, next)); // REVALLE: v.33

@@ -32,6 +32,7 @@ export const duplicateDocumentRoute = authenticatedProcedure
       },
       userId: user.id,
       teamId,
+      revalleRequestMetadata: ctx.metadata.requestMetadata, // REVALLE: v.33
     });
 
     return {

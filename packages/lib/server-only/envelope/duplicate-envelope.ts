@@ -6,12 +6,14 @@ import { omit } from 'remeda';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { ZSignatureLevelSchema } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
+import type { RequestMetadata } from '../../universal/extract-request-metadata'; // REVALLE: v.33
 import { nanoid, prefixedId } from '../../universal/id';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { assertCollaboratorContractMutable } from '../revalle/collaborator-contract/guard'; // REVALLE:
+import { recordPermissionAccess } from '../revalle/content/team-access'; // REVALLE: v.33
 import { copyInvoiceAnnotationBoxes } from '../revalle/invoice/annotation-box'; // REVALLE:
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
 import { resolveSignatureLevel } from '../signature-level/resolve-signature-level';
@@ -26,9 +28,16 @@ export interface DuplicateEnvelopeOptions {
     includeRecipients?: boolean;
     includeFields?: boolean;
   };
+  revalleRequestMetadata?: RequestMetadata; // REVALLE: v.33, o IP do registro de acesso ao conteúdo
 }
 
-export const duplicateEnvelope = async ({ id, userId, teamId, overrides }: DuplicateEnvelopeOptions) => {
+export const duplicateEnvelope = async ({
+  id,
+  userId,
+  teamId,
+  overrides,
+  revalleRequestMetadata, // REVALLE: v.33
+}: DuplicateEnvelopeOptions) => {
   const { duplicateAsTemplate = false, includeRecipients = true, includeFields = true } = overrides ?? {};
 
   const { envelopeWhereInput, team } = await getEnvelopeWhereInput({
@@ -85,6 +94,15 @@ export const duplicateEnvelope = async ({ id, userId, teamId, overrides }: Dupli
 
   await assertNotPatrimonioTermo(envelope.id); // REVALLE: termo do Patrimônio não é duplicado nem vira modelo
   await assertCollaboratorContractMutable({ envelopeId: envelope.id, actor: { userId } }); // REVALLE: contrato para colaboradores: duplicar ou virar modelo, só o admin
+
+  // REVALLE: (v.33) a cópia é da pessoa e leva o conteúdo: se só a permissão dá o acesso, fica registrado antes.
+  await recordPermissionAccess({
+    userId,
+    envelopeId: envelope.id,
+    teamId: envelope.teamId,
+    kind: 'COPY',
+    requestMetadata: revalleRequestMetadata,
+  });
 
   if (duplicateAsTemplate && envelope.type !== EnvelopeType.DOCUMENT) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {

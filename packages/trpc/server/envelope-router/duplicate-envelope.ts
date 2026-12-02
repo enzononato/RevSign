@@ -36,6 +36,7 @@ export const duplicateEnvelopeRoute = authenticatedProcedure
         includeRecipients,
         includeFields,
       },
+      revalleRequestMetadata: ctx.metadata.requestMetadata, // REVALLE: v.33
     });
 
     return {

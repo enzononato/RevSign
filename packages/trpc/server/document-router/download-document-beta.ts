@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { getPresignGetUrl } from '@documenso/lib/universal/upload/server-actions';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import type { DocumentData } from '@prisma/client';
@@ -68,6 +69,16 @@ export const downloadDocumentBetaRoute = authenticatedProcedure
         message: 'Document is not completed yet.',
       });
     }
+
+    // REVALLE: (v.33) só pela permissão de ver o conteúdo: registra antes de dar o endereço do arquivo.
+    await recordPermissionAccess({
+      userId: user.id,
+      envelopeId: envelope.id,
+      teamId: envelope.teamId,
+      envelopeItemId: envelope.envelopeItems[0]?.id,
+      kind: 'DOWNLOAD',
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
 
     try {
       const data = version === 'original' ? documentData.initialData || documentData.data : documentData.data;

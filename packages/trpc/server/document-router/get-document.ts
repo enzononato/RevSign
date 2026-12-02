@@ -24,5 +24,6 @@ export const getDocumentRoute = authenticatedProcedure
         type: 'documentId',
         id: documentId,
       },
+      revalleRequestMetadata: ctx.metadata.requestMetadata, // REVALLE: v.33
     });
   });

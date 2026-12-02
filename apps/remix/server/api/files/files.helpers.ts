@@ -2,10 +2,13 @@ import { getOptionalNonEmbedSession } from '@documenso/auth/server/lib/session/e
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generate-partial-signed-pdf';
+import { recordContentEvent } from '@documenso/lib/server-only/revalle/content/log'; // REVALLE: v.33
+import { isContentRestrictedAdmin } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { loadRevalleStamps } from '@documenso/lib/server-only/revalle/proof/load-stamps'; // REVALLE:
-import { isEnvelopeAllowedByRevalleOwnOnly } from '@documenso/lib/server-only/revalle/visibility/own-only'; // REVALLE:
+import { getRevalleEnvelopeAccess } from '@documenso/lib/server-only/revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { sha256 } from '@documenso/lib/universal/crypto';
+import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata'; // REVALLE: v.33
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
 import { prisma } from '@documenso/prisma';
 import {
@@ -272,7 +275,29 @@ type CheckEnvelopeFileAccessOptions = {
   teamId: number;
   envelopeType: EnvelopeType;
   templateType: TemplateType;
+  revalleContent: RevalleContentAccessInput; // REVALLE: v.33
 };
+
+/** REVALLE (v.33): o arquivo pedido, para o registro de quem só o alcança pela permissão de ver o conteúdo. */
+type RevalleContentAccessInput = { context: Context<HonoEnv>; envelopeItemId: string; kind: 'VIEW' | 'DOWNLOAD' };
+
+/**
+ * REVALLE (v.33): `PERMISSION` é o admin que só passa pela permissão de ver o conteúdo (a abertura já ficou registrada);
+ * a resposta dele não pode ficar no cache do navegador, senão a próxima abertura não chegaria aqui.
+ */
+export type RevalleFileAccess = false | 'REGULAR' | 'PERMISSION';
+
+export const withRevalleNoStore = (response: Response, access: RevalleFileAccess): Response => {
+  if (access === 'PERMISSION') {
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
+
+  return response;
+};
+
+/** REVALLE (v.33): o admin sem a permissão recebe 403 em toda rota de conteúdo, exista ou não o documento. */
+export const revalleDeniedStatus = async <T extends 403 | 404>(userId: number, status: T): Promise<T | 403> =>
+  (await isContentRestrictedAdmin(userId)) ? 403 : status;
 
 /**
  * Check whether a user has access to an envelope's file.
@@ -287,17 +312,33 @@ export const checkEnvelopeFileAccess = async ({
   teamId,
   envelopeType,
   templateType,
-}: CheckEnvelopeFileAccessOptions): Promise<boolean> => {
+  revalleContent, // REVALLE: v.33
+}: CheckEnvelopeFileAccessOptions): Promise<RevalleFileAccess> => {
   // REVALLE: quem é só Membro do time do documento não tira o arquivo do documento do colega (v.27, pelo papel no time;
-  // Gerente, Administrador do time e admin do sistema não são limitados).
-  if (!(await isEnvelopeAllowedByRevalleOwnOnly({ userId, envelopeId, teamId }))) {
+  // Gerente, Administrador do time e, na v.33, o admin com a permissão de ver o conteúdo não são limitados).
+  const revalleAccess = await getRevalleEnvelopeAccess({ userId, envelopeId, teamId });
+
+  if (revalleAccess === 'DENIED') {
     return false;
   }
 
   const team = await getTeamById({ userId, teamId }).catch(() => null);
 
   if (team) {
-    return true;
+    // REVALLE: (v.33) só pela permissão: registra antes de ler o arquivo; se não gravar, lança e nada sai.
+    if (revalleAccess === 'PERMISSION') {
+      const { context, envelopeItemId, kind } = revalleContent;
+
+      await recordContentEvent({
+        kind,
+        actorId: userId,
+        envelopeId,
+        envelopeItemId,
+        requestMetadata: extractRequestMetadata(context.req.raw),
+      });
+    }
+
+    return revalleAccess;
   }
 
   if (envelopeType === EnvelopeTypeEnum.TEMPLATE && templateType === TemplateTypeEnum.ORGANISATION) {
@@ -325,7 +366,7 @@ export const checkEnvelopeFileAccess = async ({
       select: { id: true },
     });
 
-    return orgAccess !== null;
+    return orgAccess !== null ? 'REGULAR' : false; // REVALLE: v.33, o tipo do acesso
   }
 
   return false;

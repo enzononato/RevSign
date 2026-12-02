@@ -2325,9 +2325,6 @@ msgstr "Não foi possível baixar os registros de auditoria. Tente novamente mai
 msgid "View Audit Logs"
 msgstr "Ver registros de auditoria"
 
-msgid "Search by document title, recipient:123, team:123 or user:123"
-msgstr "Busque por título do documento, recipient:123, team:123 ou user:123"
-
 msgid "Copy Value"
 msgstr "Copiar valor"
 
@@ -7703,3 +7700,144 @@ msgstr "Saem do time antigo: documentos {documentCount}, modelos {templateCount}
 
 msgid "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de lá."
 msgstr "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de lá."
+
+msgid "Abrir a página da nota fiscal"
+msgstr "Abrir a página da nota fiscal"
+
+msgid "Conteúdo"
+msgstr "Conteúdo"
+
+msgid "Este documento não tem arquivos."
+msgstr "Este documento não tem arquivos."
+
+msgid "Só leitura. Cada abertura e cada download ficam registrados em Acessos ao conteúdo."
+msgstr "Só leitura. Cada abertura e cada download ficam registrados em Acessos ao conteúdo."
+
+msgid "Ver o PDF"
+msgstr "Ver o PDF"
+
+msgid "Buscar documentos"
+msgstr "Buscar documentos"
+
+msgid "De"
+msgstr "De"
+
+msgid "Enviados (sem rascunhos e excluídos)"
+msgstr "Enviados (sem rascunhos e excluídos)"
+
+msgid "Período"
+msgstr "Período"
+
+msgid "Qualquer data"
+msgstr "Qualquer data"
+
+msgid "Também aceita user:123, team:123, recipient:123 e envelope_…"
+msgstr "Também aceita user:123, team:123, recipient:123 e envelope_…"
+
+msgid "Tudo"
+msgstr "Tudo"
+
+msgid "Tudo, com rascunhos e excluídos"
+msgstr "Tudo, com rascunhos e excluídos"
+
+msgid "Título, nome ou e-mail de quem enviou ou assina"
+msgstr "Título, nome ou e-mail de quem enviou ou assina"
+
+msgid "até {toDay}"
+msgstr "até {toDay}"
+
+msgid "desde {fromDay}"
+msgstr "desde {fromDay}"
+
+msgid "Enviado por"
+msgstr "Enviado por"
+
+msgid "Excluído"
+msgstr "Excluído"
+
+msgid "Abre e baixa o PDF dos documentos de todas as pessoas, com registro. Vale na hora."
+msgstr "Abre e baixa o PDF dos documentos de todas as pessoas, com registro. Vale na hora."
+
+msgid "Dono da permissão, pela configuração do servidor. Não muda aqui."
+msgstr "Dono da permissão, pela configuração do servidor. Não muda aqui."
+
+msgid "Não foi possível gravar. Tente de novo."
+msgstr "Não foi possível gravar. Tente de novo."
+
+msgid "Permissão dada e registrada."
+msgstr "Permissão dada e registrada."
+
+msgid "Permissão tirada e registrada."
+msgstr "Permissão tirada e registrada."
+
+msgid "Ver o conteúdo de todos os documentos"
+msgstr "Ver o conteúdo de todos os documentos"
+
+msgid "Ver os acessos desta pessoa"
+msgstr "Ver os acessos desta pessoa"
+
+msgid "Abriu o documento"
+msgstr "Abriu o documento"
+
+msgid "Acessos ao conteúdo"
+msgstr "Acessos ao conteúdo"
+
+msgid "Administrador passou a ver o time todo"
+msgstr "Administrador passou a ver o time todo"
+
+msgid "Arquivo:"
+msgstr "Arquivo:"
+
+msgid "Baixou o documento"
+msgstr "Baixou o documento"
+
+msgid "Copiou o documento"
+msgstr "Copiou o documento"
+
+msgid "Deu a permissão de ver o conteúdo"
+msgstr "Deu a permissão de ver o conteúdo"
+
+msgid "Nenhum acesso registrado ainda."
+msgstr "Nenhum acesso registrado ainda."
+
+msgid "Nenhum registro desta pessoa."
+msgstr "Nenhum registro desta pessoa."
+
+msgid "Pessoa"
+msgstr "Pessoa"
+
+msgid "Página {page} de {pageCount} ({count})"
+msgstr "Página {page} de {pageCount} ({count})"
+
+msgid "Quem abriu ou baixou documentos dos outros pela permissão, quem deu ou tirou a permissão e as mudanças de administradores que abrem caminho até um documento. Só os donos da permissão veem esta página."
+msgstr "Quem abriu ou baixou documentos dos outros pela permissão, quem deu ou tirou a permissão e as mudanças de administradores que abrem caminho até um documento. Só os donos da permissão veem esta página."
+
+msgid "Tirou a permissão de ver o conteúdo"
+msgstr "Tirou a permissão de ver o conteúdo"
+
+msgid "Trocou o e-mail de quem assina"
+msgstr "Trocou o e-mail de quem assina"
+
+msgid "Trocou o e-mail de uma conta"
+msgstr "Trocou o e-mail de uma conta"
+
+msgid "Baixar a lista"
+msgstr "Baixar a lista"
+
+msgid "Documento"
+msgstr "Documento"
+
+msgid "Documentos"
+msgstr "Documentos"
+
+msgid "Nenhum documento com esses filtros."
+msgstr "Nenhum documento com esses filtros."
+
+msgid "Todos os documentos, do mais recente para o mais antigo, com quem já assinou e quem falta. A primeira página se atualiza sozinha."
+msgstr "Todos os documentos, do mais recente para o mais antigo, com quem já assinou e quem falta. A primeira página se atualiza sozinha."
+
+msgid "Unidade · time"
+msgstr "Unidade · time"
+
+msgid "{from}–{to} de {count}"
+msgstr "{from}–{to} de {count}"

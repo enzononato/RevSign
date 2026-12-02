@@ -9,6 +9,7 @@ import {
   type TBaseEmbedAuthoringSchema,
   ZBaseEmbedAuthoringEditSchema,
 } from '@documenso/lib/types/embed-authoring-base-schema';
+import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata'; // REVALLE: v.33
 import { nanoid } from '@documenso/lib/universal/id';
 import { trpc } from '@documenso/trpc/react';
 import { Stepper } from '@documenso/ui/primitives/stepper';
@@ -55,6 +56,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
     },
     userId: result?.userId,
     teamId: result?.teamId ?? undefined,
+    revalleRequestMetadata: extractRequestMetadata(request), // REVALLE: v.33
   }).catch(() => null);
 
   if (!document) {

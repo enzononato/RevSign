@@ -1,5 +1,6 @@
+import { getSession } from '@documenso/auth/server/lib/utils/get-session'; // REVALLE: v.33
 import { downloadFile } from '@documenso/lib/client-only/download-file';
-import { unsafeGetEntireEnvelope } from '@documenso/lib/server-only/admin/get-entire-document';
+import { getAdminDocument } from '@documenso/lib/server-only/revalle/content/admin-document'; // REVALLE: v.33
 import { base64 } from '@documenso/lib/universal/base64';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
@@ -11,39 +12,34 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
-import { EnvelopeType, RecipientRole, SigningStatus } from '@prisma/client';
+import { RecipientRole, SigningStatus } from '@prisma/client';
 import { DownloadIcon } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { Link, redirect } from 'react-router';
-
 import { AdminDocumentDeleteDialog } from '~/components/dialogs/admin-document-delete-dialog';
 import { DocumentStatus } from '~/components/general/document/document-status';
+import { AdminDocumentContent } from '~/components/revalle/admin-documents/admin-document-content'; // REVALLE: v.33
 import { AdminDocumentJobsTable } from '~/components/tables/admin-document-jobs-table';
 import { AdminDocumentLogsTable } from '~/components/tables/admin-document-logs-table';
 import { AdminDocumentRecipientsTable } from '~/components/tables/admin-document-recipients-table';
 
 import type { Route } from './+types/documents.$id';
 
-export async function loader({ params }: Route.LoaderArgs) {
+export async function loader({ params, request }: Route.LoaderArgs) {
   const id = params.id;
 
   if (!id || !id.startsWith('envelope_')) {
     throw redirect('/admin/documents');
   }
 
-  const envelope = await unsafeGetEntireEnvelope({
-    id: {
-      type: 'envelopeId',
-      id,
-    },
-    type: EnvelopeType.DOCUMENT,
-  });
+  // REVALLE: (v.33) sem os tokens de assinatura nem o do QR; o conteúdo só com a permissão, pela rota própria.
+  const { user } = await getSession(request);
 
-  return { envelope };
+  return await getAdminDocument({ envelopeId: id, userId: user.id });
 }
 
 export default function AdminDocumentDetailsPage({ loaderData }: Route.ComponentProps) {
-  const { envelope } = loaderData;
+  const { envelope, content } = loaderData; // REVALLE: content (v.33)
 
   const { _, i18n } = useLingui();
   const { toast } = useToast();
@@ -92,8 +88,9 @@ export default function AdminDocumentDetailsPage({ loaderData }: Route.Component
   return (
     <div>
       <div className="flex items-start justify-between">
-        <div className="flex items-center gap-x-4">
-          <h1 className="font-semibold text-2xl">{envelope.title}</h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {/* REVALLE: o título comprido quebra no celular */}
+          <h1 className="min-w-0 break-words font-semibold text-2xl">{envelope.title}</h1>
           <DocumentStatus status={envelope.status} />
         </div>
 
@@ -117,6 +114,11 @@ export default function AdminDocumentDetailsPage({ loaderData }: Route.Component
           <Trans>Last updated at</Trans>: {i18n.date(envelope.updatedAt, DateTime.DATETIME_MED)}
         </div>
       </div>
+
+      <hr className="my-4" />
+
+      {/* REVALLE: (v.33) os arquivos, com "Ver o PDF" e "Baixar" só para quem tem a permissão */}
+      <AdminDocumentContent envelopeId={envelope.id} content={content} />
 
       <hr className="my-4" />
 

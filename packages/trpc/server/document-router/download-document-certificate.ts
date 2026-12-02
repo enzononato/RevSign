@@ -2,6 +2,7 @@ import { PDF_SIZE_A4_72PPI } from '@documenso/lib/constants/pdf';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { generateCertificatePdf } from '@documenso/lib/server-only/pdf/generate-certificate-pdf';
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
@@ -65,6 +66,15 @@ export const downloadDocumentCertificateRoute = authenticatedProcedure
     if (!isDocumentCompleted(envelope.status) || envelope.status === DocumentStatus.CANCELLED) {
       throw new AppError('DOCUMENT_NOT_COMPLETE');
     }
+
+    // REVALLE: (v.33) o certificado traz as assinaturas: mesmo registro do arquivo.
+    await recordPermissionAccess({
+      userId: ctx.user.id,
+      envelopeId: envelope.id,
+      teamId: envelope.teamId,
+      kind: 'DOWNLOAD',
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
 
     const certificatePdf = await generateCertificatePdf({
       envelope,

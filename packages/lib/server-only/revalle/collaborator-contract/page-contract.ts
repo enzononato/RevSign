@@ -91,6 +91,14 @@ export const saveCollaboratorContractDraft = async ({
 }): Promise<{ contractId: string }> => {
   await assertCollaboratorContractAdmin(userId);
 
+  // v.33: a prévia do rascunho mostra este arquivo a qualquer admin: nunca o arquivo de um documento.
+  if (
+    fields.documentDataId &&
+    (await prisma.envelopeItem.findFirst({ where: { documentDataId: fields.documentDataId }, select: { id: true } }))
+  ) {
+    throw invalid('Suba o PDF do contrato de novo.');
+  }
+
   const data = {
     ...draftData(fields),
     representativeRect: jsonRect(fields.representativeRect),

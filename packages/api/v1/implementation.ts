@@ -7,6 +7,7 @@ import { match } from 'ts-pattern';
 import '@documenso/lib/constants/time-zones';
 import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import { AppError } from '@documenso/lib/errors/app-error';
+import { CONTENT_FORBIDDEN_MESSAGE } from '@documenso/lib/revalle/content-access/rules'; // REVALLE: v.33
 import { PERSONAL_SPACE_LOCKED_MESSAGE } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { deleteDocument } from '@documenso/lib/server-only/document/delete-document';
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
@@ -23,6 +24,8 @@ import { deleteEnvelopeRecipient } from '@documenso/lib/server-only/recipient/de
 import { getRecipientsForDocument } from '@documenso/lib/server-only/recipient/get-recipients-for-document';
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/update-envelope-recipients';
+import { isContentRestrictedAdmin } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { assertRevalleFieldTypesAllowed } from '@documenso/lib/server-only/revalle/signature-only'; // REVALLE:
 import { isPersonalSpaceLockedTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
@@ -192,7 +195,8 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
     }
   }),
 
-  downloadSignedDocument: authenticatedMiddleware(async (args, user, team, { logger }) => {
+  downloadSignedDocument: authenticatedMiddleware(async (args, user, team, { logger, metadata }) => {
+    // REVALLE: metadata (v.33)
     const { id: documentId } = args.params;
     const { downloadOriginalDocument } = args.query;
 
@@ -216,6 +220,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       const firstDocumentData = envelope?.envelopeItems[0]?.documentData;
 
       if (!envelope || !firstDocumentData) {
+        // REVALLE: (v.33) o admin sem a permissão de ver o conteúdo recebe 403, exista ou não o documento.
+        if (await isContentRestrictedAdmin(user.id)) {
+          return { status: 403, body: { message: CONTENT_FORBIDDEN_MESSAGE } };
+        }
+
         return {
           status: 404,
           body: {
@@ -265,6 +274,16 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
           },
         };
       }
+
+      // REVALLE: (v.33) só pela permissão de ver o conteúdo: registra antes de dar o endereço do arquivo.
+      await recordPermissionAccess({
+        userId: user.id,
+        envelopeId: envelope.id,
+        teamId: envelope.teamId,
+        envelopeItemId: envelope.envelopeItems[0]?.id,
+        kind: 'DOWNLOAD',
+        requestMetadata: metadata.requestMetadata,
+      });
 
       const { url } = await getPresignGetUrl(
         downloadOriginalDocument ? firstDocumentData.initialData : firstDocumentData.data,

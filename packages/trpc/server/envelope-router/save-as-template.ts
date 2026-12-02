@@ -31,6 +31,7 @@ export const saveAsTemplateRoute = authenticatedProcedure
         includeRecipients,
         includeFields,
       },
+      revalleRequestMetadata: ctx.metadata.requestMetadata, // REVALLE: v.33
     });
 
     return {

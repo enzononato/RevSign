@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { assertContentAccountChange } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordRevalleManualInactivation } from '@documenso/lib/server-only/revalle/users/user-status'; // REVALLE:
 import { disableUser } from '@documenso/lib/server-only/user/disable-user';
 import { getUserById } from '@documenso/lib/server-only/user/get-user-by-id';
@@ -25,6 +26,9 @@ export const disableUserRoute = adminProcedure
         message: 'User not found',
       });
     }
+
+    // REVALLE: (v.33) a conta de um dono da permissão de ver o conteúdo, só outro dono desativa.
+    await assertContentAccountChange({ actorId: ctx.user.id, userId: id, losesAccount: true });
 
     await disableUser({ id });
 

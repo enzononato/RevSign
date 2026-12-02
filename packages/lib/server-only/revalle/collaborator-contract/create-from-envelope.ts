@@ -18,7 +18,10 @@ import { getFileServerSide } from '../../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../../universal/upload/put-file.server';
 import { isAdmin } from '../../../utils/is-admin';
 import { createEnvelope } from '../../envelope/create-envelope';
+import { contentForbiddenError } from '../content/permission';
+import { recordPermissionAccess } from '../content/team-access';
 import { assertNotPatrimonioTermo } from '../patrimonio/guard';
+import { isEnvelopeAllowedByRevalleOwnOnly } from '../visibility/own-only';
 
 const FORBIDDEN_MESSAGE = 'Só o administrador pode fazer isso.';
 
@@ -170,6 +173,20 @@ export const createCollaboratorContractFromEnvelope = async ({
   if (!source) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Documento não encontrado.', statusCode: 404 });
   }
+
+  // v.33: o modelo copia as páginas assinadas: quem não vê o documento não o copia, e quem só o vê pela permissão de ver o
+  // conteúdo fica registrado.
+  if (!(await isEnvelopeAllowedByRevalleOwnOnly({ userId, envelopeId: source.id, teamId }))) {
+    throw contentForbiddenError();
+  }
+
+  await recordPermissionAccess({
+    userId,
+    envelopeId: source.id,
+    teamId,
+    kind: 'COPY',
+    requestMetadata: requestMetadata.requestMetadata,
+  });
 
   await assertNotPatrimonioTermo(source.id);
 

@@ -164,7 +164,7 @@ export const getEnvelopeWhereInput = async ({ id, userId, teamId, type }: GetEnv
 
   // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): para quem é só Membro deste time, os acessos
   // pelo time passam a exigir dono ou destinatário (o 1º ramo, dono, já é isso). Gerente e Administrador do time e o
-  // admin do sistema não são limitados; modelos seguem só a regra do time. Financeiro e Contabilidade continuam abrindo
+  // admin do sistema (v.33: com a permissão de ver o conteúdo) não são limitados; modelos seguem só a regra do time. Financeiro e Contabilidade continuam abrindo
   // as notas fiscais das unidades que cobrem (R1).
   const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole });
 

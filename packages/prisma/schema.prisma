@@ -81,6 +81,7 @@ model User {
   revalleUnitScopes       RevalleUnitScope[] // REVALLE: back-relation (v.26, unidades do Financeiro e da Contabilidade)
   revalleKeepActive       RevalleUserKeepActive? // REVALLE: back-relation (v.26, mantido ativo pelo TI)
   revalleUnitChoice       RevalleUnitChoice? // REVALLE: back-relation (escolha de unidade do colaborador)
+  revalleContentGrant     RevalleContentGrant? // REVALLE: back-relation (v.33, ver o conteúdo de todos os documentos)
 
   @@index([email])
 }
@@ -2067,4 +2068,53 @@ model RevalleFarolSnapshot {
   generatedAt   DateTime           @default(now())
 
   @@unique([month, unitKey])
+}
+
+/// REVALLE (v.33): admins com "Ver o conteúdo de todos os documentos", dada por um dono da permissão (os e-mails de
+/// NEXT_PRIVATE_REVALLE_CONTENT_OWNERS, que já a têm sem linha aqui). Sem a variável, a linha não vale nada.
+model RevalleContentGrant {
+  userId      Int      @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedById Int
+  createdAt   DateTime @default(now())
+}
+
+/// REVALLE (v.33): o que a página "Acessos ao conteúdo" mostra.
+enum RevalleContentAccessKind {
+  VIEW
+  DOWNLOAD
+  COPY
+  PERMISSION_GRANTED
+  PERMISSION_REVOKED
+  TEAM_ROLE_GAINED
+  RECIPIENT_EMAIL_CHANGED
+  ACCOUNT_EMAIL_CHANGED
+}
+
+/// REVALLE (v.33): registro de quem abriu ou baixou o conteúdo de um documento dos outros e das mudanças que abrem
+/// caminho até ele. Sem FK e com os nomes do momento: a linha fica mesmo se a conta, o documento ou o time forem
+/// apagados. Nenhuma rota altera nem apaga estas linhas. Não entra no histórico do documento nem no PDF.
+model RevalleContentAccessLog {
+  id             String                   @id @default(cuid())
+  createdAt      DateTime                 @default(now())
+  kind           RevalleContentAccessKind
+  /// Quem fez.
+  actorId        Int
+  actorName      String?
+  actorEmail     String
+  ipAddress      String?
+  /// Documento e arquivo (aberturas, downloads e troca do e-mail de um destinatário).
+  envelopeId     String?
+  envelopeTitle  String?
+  envelopeItemId String?
+  itemTitle      String?
+  /// A conta que ganhou ou perdeu a permissão, virou Gerente ou teve o e-mail trocado.
+  targetUserId   Int?
+  targetName     String?
+  targetEmail    String?
+  /// Unidade e time em que a conta virou Gerente; ou o e-mail novo.
+  detail         String?
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
 }

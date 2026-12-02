@@ -1,6 +1,7 @@
 import { getSession } from '@documenso/auth/server/lib/utils/get-session';
 import { getDocumentWithDetailsById } from '@documenso/lib/server-only/document/get-document-with-details-by-id';
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
+import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata'; // REVALLE: v.33
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { logDocumentAccess } from '@documenso/lib/utils/logger';
 import { canAccessTeamDocument, formatDocumentsPath } from '@documenso/lib/utils/teams';
@@ -39,6 +40,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     },
     userId: user.id,
     teamId: team.id,
+    revalleRequestMetadata: extractRequestMetadata(request), // REVALLE: v.33
   }).catch(() => null);
 
   if (!document) {

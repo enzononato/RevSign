@@ -10,7 +10,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import type { HonoEnv } from '../../../router';
-import { checkEnvelopeFileAccess } from '../files.helpers';
+import { checkEnvelopeFileAccess, revalleDeniedStatus, withRevalleNoStore } from '../files.helpers'; // REVALLE: v.33
 
 const route = new Hono<HonoEnv>();
 
@@ -85,18 +85,22 @@ route.get(
       teamId: envelopeItem.envelope.teamId,
       envelopeType: envelopeItem.envelope.type,
       templateType: envelopeItem.envelope.templateType,
+      revalleContent: { context: c, envelopeItemId: envelopeItem.id, kind: 'VIEW' }, // REVALLE: v.33
     });
 
     if (!hasAccess) {
-      return c.json({ error: 'Not found' }, 404);
+      return c.json({ error: 'Not found' }, await revalleDeniedStatus(userId, 404)); // REVALLE: v.33, 403 ao admin sem a permissão
     }
 
-    return await handleEnvelopeItemPdfRequest({
+    // REVALLE: (v.33) sem cache quando o acesso é só pela permissão de ver o conteúdo
+    const response = await handleEnvelopeItemPdfRequest({
       c,
       envelopeItem,
       version,
       cacheStrategy: 'private',
     });
+
+    return response instanceof Response ? withRevalleNoStore(response, hasAccess) : response;
   },
 );
 

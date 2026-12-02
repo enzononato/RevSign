@@ -1,5 +1,6 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { LicenseClient } from '@documenso/lib/server-only/license/license-client';
+import { getContentStanding } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { cn } from '@documenso/ui/lib/utils';
 import { msg } from '@lingui/core/macro';
@@ -9,6 +10,7 @@ import {
   BarChart3,
   Building2Icon,
   Calculator, // REVALLE:
+  Eye, // REVALLE: v.33, Acessos ao conteúdo
   FileStack,
   Gauge, // REVALLE: v.30, Farol mensal
   LineChartIcon,
@@ -47,11 +49,12 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   return {
     license: license || null,
+    isContentOwner: (await getContentStanding(user.id)) === 'OWNER', // REVALLE: v.33
   };
 }
 
 export default function AdminLayout({ loaderData }: Route.ComponentProps) {
-  const { license } = loaderData;
+  const { license, isContentOwner } = loaderData; // REVALLE: isContentOwner (v.33)
   const { pathname } = useLocation();
 
   // REVALLE: v3-7a: display H1, nav pills inside a card, content in a white card
@@ -73,6 +76,8 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
     { to: '/admin/pessoas', icon: UsersRound, label: 'Pessoas' },
     { to: '/admin/unidades', icon: Network, label: 'Unidades e times' }, // REVALLE: v.26
     { to: '/admin/farol-mensal', icon: Gauge, label: 'Farol mensal' }, // REVALLE: v.30
+    // REVALLE: v.33, só para os donos da permissão de ver o conteúdo
+    ...(isContentOwner ? [{ to: '/admin/acessos-conteudo', icon: Eye, label: 'Acessos ao conteúdo' }] : []),
   ];
 
   return (

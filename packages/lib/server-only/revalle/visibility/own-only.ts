@@ -3,15 +3,21 @@ import type { DB } from '@documenso/prisma/generated/types';
 import { DocumentStatus, EnvelopeType, type Prisma, RevalleInvoiceStatus, TeamMemberRole } from '@prisma/client';
 import type { Expression, ExpressionBuilder, SqlBool } from 'kysely';
 
+import { canViewAllContent } from '../../../revalle/content-access/rules';
 import { NEW_VERSION_DRAFT_STATUSES } from '../../../revalle/finance/finance-status';
 import { isAdmin } from '../../../utils/is-admin';
+import { contentAccountSelect, contentStandingOf, isContentControlled } from '../content/permission';
 import { invoiceScopeWhere } from '../invoice/unit-scope';
 
 /**
  * REVALLE (v.27): "ver só o que enviou ou recebeu para assinar", agora pelo papel no time.
  *
  * Quem é só Membro (MEMBER) de um time enxerga, nesse time, só os documentos de que é dono ou em que o e-mail da conta
- * é destinatário. Gerente (MANAGER) e Administrador (ADMIN) do time veem o time todo; o admin do sistema vê tudo.
+ * é destinatário. Gerente (MANAGER) e Administrador (ADMIN) do time veem o time todo.
+ *
+ * v.33: o admin do sistema vê o time todo só com a permissão "Ver o conteúdo de todos os documentos" (ou com a variável
+ * NEXT_PRIVATE_REVALLE_CONTENT_OWNERS vazia, como na v.27). Sem ela, segue o papel dele no time, e continua vendo o que
+ * enviou ou recebeu, as notas fiscais e os documentos dos Contratos para colaboradores (`isRestrictedAdmin`).
  * Modelos (TEMPLATE) não são documentos e continuam seguindo só a regra do time.
  *
  * A marca `RevalleUserVisibility.ownOnly` da v.26 não decide mais nada (a tabela fica, só para consulta).
@@ -19,7 +25,19 @@ import { invoiceScopeWhere } from '../invoice/unit-scope';
  * `hasInvoiceProfile`: a pessoa é do Financeiro ou da Contabilidade. Nas rotas de acesso (abrir, arquivo, download,
  * marcas da lista) ela continua abrindo pelo time as notas fiscais das unidades que cobre (`revalleOwnOnlyAccessWhere`).
  */
-export type RevalleOwnOnlyScope = { userId: number; email: string; hasInvoiceProfile: boolean };
+export type RevalleOwnOnlyScope = {
+  userId: number;
+  email: string;
+  hasInvoiceProfile: boolean;
+  /** v.33: admin do sistema sem a permissão de ver o conteúdo: também as notas fiscais e os contratos (como antes). */
+  isRestrictedAdmin: boolean;
+};
+
+/**
+ * Como a pessoa alcança um documento: `REGULAR` (papel no time, o que enviou ou recebeu, notas, contratos, ou a variável
+ * vazia), `PERMISSION` (só pela permissão de ver o conteúdo: a abertura precisa ficar registrada) ou `DENIED`.
+ */
+export type RevalleEnvelopeAccess = 'REGULAR' | 'PERMISSION' | 'DENIED';
 
 /** Papéis do time que não são limitados. */
 const REVALLE_UNRESTRICTED_TEAM_ROLES: TeamMemberRole[] = [TeamMemberRole.ADMIN, TeamMemberRole.MANAGER];
@@ -33,30 +51,42 @@ const findScopeUser = async (userId: number) =>
   prisma.user.findUnique({
     where: { id: userId },
     select: {
+      ...contentAccountSelect,
       id: true,
-      email: true,
-      roles: true,
       revalleFinanceMember: { select: { userId: true } },
       revalleAccountingMember: { select: { userId: true } },
     },
   });
 
-/** Sem limite (`null`) para conta inexistente e admin do sistema; senão o escopo de quem é limitado. */
-const toScope = (user: Awaited<ReturnType<typeof findScopeUser>>): RevalleOwnOnlyScope | null => {
-  if (!user || isAdmin(user)) {
+type ScopeUser = NonNullable<Awaited<ReturnType<typeof findScopeUser>>>;
+
+/** O escopo de quem é limitado, sem olhar a permissão de ver o conteúdo. */
+const toLimitedScope = (user: ScopeUser): RevalleOwnOnlyScope => ({
+  userId: user.id,
+  email: user.email,
+  hasInvoiceProfile: Boolean(user.revalleFinanceMember || user.revalleAccountingMember),
+  isRestrictedAdmin: isAdmin(user),
+});
+
+/**
+ * Sem limite (`null`) para conta inexistente e para o admin do sistema com a permissão de ver o conteúdo (v.33; com a
+ * variável vazia, todo admin, como na v.27); senão o escopo de quem é limitado.
+ */
+const toScope = (user: ScopeUser | null): RevalleOwnOnlyScope | null => {
+  if (!user) {
     return null;
   }
 
-  return {
-    userId: user.id,
-    email: user.email,
-    hasInvoiceProfile: Boolean(user.revalleFinanceMember || user.revalleAccountingMember),
-  };
+  if (isAdmin(user) && (!isContentControlled() || canViewAllContent(contentStandingOf(user)))) {
+    return null;
+  }
+
+  return toLimitedScope(user);
 };
 
 /**
- * Limite da pessoa num time. Devolve `null` quando não há limite (admin do sistema, Gerente ou Administrador do time,
- * conta inexistente) e, para quem é só Membro (ou nem é do time), o escopo para montar o filtro.
+ * Limite da pessoa num time. Devolve `null` quando não há limite (admin com a permissão, Gerente ou Administrador do
+ * time, conta inexistente) e, para quem é só Membro (ou nem é do time), o escopo para montar o filtro.
  */
 export const getRevalleOwnOnlyScope = async (userId: number, teamId: number): Promise<RevalleOwnOnlyScope | null> => {
   const [user, unrestrictedGroup] = await Promise.all([
@@ -91,7 +121,7 @@ export const getRevalleOwnOnlyScopeForRole = async ({
 /**
  * Para os finders que olham vários times de uma vez (busca do menu): o filtro vale time a time. Documentos dos times
  * em que a pessoa é Gerente ou Administrador passam; nos outros, só dono ou destinatário. `null` = sem limite (admin
- * do sistema ou conta inexistente).
+ * com a permissão ou conta inexistente).
  */
 export const getRevalleOwnOnlyCrossTeamPrismaWhere = async (
   userId: number,
@@ -120,6 +150,12 @@ export const getRevalleOwnOnlyCrossTeamPrismaWhere = async (
   };
 };
 
+/** v.33: o que o admin sem a permissão continua vendo: as notas fiscais e os documentos dos Contratos para colaboradores. */
+const restrictedAdminPrismaWhere = (scope: RevalleOwnOnlyScope): Prisma.EnvelopeWhereInput[] =>
+  scope.isRestrictedAdmin
+    ? [{ revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES } }, { revalleBulkSendQueue: { isNot: null } }]
+    : [];
+
 /**
  * Filtro Prisma: dono OU destinatário (e-mail da conta, sem diferença de maiúsculas). Modelos passam (`type = TEMPLATE`), para que um `where` sem
  * tipo fixo (type null) não esconda os modelos do time.
@@ -129,6 +165,7 @@ export const revalleOwnOnlyPrismaWhere = (scope: RevalleOwnOnlyScope): Prisma.En
     { type: EnvelopeType.TEMPLATE },
     { userId: scope.userId },
     { recipients: { some: { email: { equals: scope.email, mode: 'insensitive' } } } },
+    ...restrictedAdminPrismaWhere(scope),
   ],
 });
 
@@ -182,15 +219,33 @@ export const revalleOwnOnlyKyselyWhere = (
         .where((reb) => reb(reb.fn('lower', ['Recipient.email']), '=', scope.email.toLowerCase()))
         .select(sql.lit(1).as('one')),
     ),
+    // v.33: o mesmo de `restrictedAdminPrismaWhere`.
+    ...(scope.isRestrictedAdmin
+      ? [
+          eb.exists(
+            eb
+              .selectFrom('RevalleInvoiceClassification')
+              .whereRef('RevalleInvoiceClassification.envelopeId', '=', 'Envelope.id')
+              .where('RevalleInvoiceClassification.isInvoice', '=', sql.lit(RevalleInvoiceStatus.YES))
+              .select(sql.lit(1).as('one')),
+          ),
+          eb.exists(
+            eb
+              .selectFrom('RevalleBulkSendQueue')
+              .whereRef('RevalleBulkSendQueue.envelopeId', '=', 'Envelope.id')
+              .select(sql.lit(1).as('one')),
+          ),
+        ]
+      : []),
   ]);
 
 /**
  * Para as rotas que checam só o time (arquivos e download por id): para quem é só Membro do time do documento, o
  * documento precisa ser da pessoa ou tê-la como destinatária (ou, para o Financeiro e a Contabilidade, ser nota das
- * unidades que cobre). Gerente, Administrador do time, admin do sistema e modelos devolvem true e a regra de cima
- * decide. `teamId` é o time do próprio documento.
+ * unidades que cobre). Gerente, Administrador do time e modelos são `REGULAR` e a regra de cima decide. `teamId` é o time
+ * do próprio documento. v.33: o admin que só passa pela permissão de ver o conteúdo é `PERMISSION`.
  */
-export const isEnvelopeAllowedByRevalleOwnOnly = async ({
+export const getRevalleEnvelopeAccess = async ({
   userId,
   envelopeId,
   teamId,
@@ -198,16 +253,32 @@ export const isEnvelopeAllowedByRevalleOwnOnly = async ({
   userId: number;
   envelopeId: string;
   teamId: number;
-}): Promise<boolean> => {
-  const scope = await getRevalleOwnOnlyScope(userId, teamId);
+}): Promise<RevalleEnvelopeAccess> => {
+  const [user, unrestrictedGroup] = await Promise.all([
+    findScopeUser(userId),
+    prisma.teamGroup.findFirst({
+      where: { teamId, teamRole: { in: REVALLE_UNRESTRICTED_TEAM_ROLES }, ...userTeamGroupWhere(userId) },
+      select: { id: true },
+    }),
+  ]);
 
-  if (!scope) {
-    return true;
+  if (unrestrictedGroup || !user || (isAdmin(user) && !isContentControlled())) {
+    return 'REGULAR';
   }
 
   const allowed = await prisma.envelope.count({
-    where: { id: envelopeId, teamId, AND: [revalleOwnOnlyAccessWhere(scope)] },
+    where: { id: envelopeId, teamId, AND: [revalleOwnOnlyAccessWhere(toLimitedScope(user))] },
   });
 
-  return allowed > 0;
+  if (allowed > 0) {
+    return 'REGULAR';
+  }
+
+  return canViewAllContent(contentStandingOf(user)) ? 'PERMISSION' : 'DENIED';
 };
+
+export const isEnvelopeAllowedByRevalleOwnOnly = async (options: {
+  userId: number;
+  envelopeId: string;
+  teamId: number;
+}): Promise<boolean> => (await getRevalleEnvelopeAccess(options)) !== 'DENIED';

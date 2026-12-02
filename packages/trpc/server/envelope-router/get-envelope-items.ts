@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { prisma } from '@documenso/prisma';
 
 import { authenticatedProcedure } from '../trpc';
@@ -45,6 +46,15 @@ export const getEnvelopeItemsRoute = authenticatedProcedure
         message: 'Envelope could not be found',
       });
     }
+
+    // REVALLE: (v.33) a resposta leva os PDFs: quem só os alcança pela permissão de ver o conteúdo fica registrado antes.
+    await recordPermissionAccess({
+      userId: user.id,
+      envelopeId: envelope.id,
+      teamId: envelope.teamId,
+      kind: 'VIEW',
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
 
     return {
       data: envelope.envelopeItems,

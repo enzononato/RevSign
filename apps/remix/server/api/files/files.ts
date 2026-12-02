@@ -12,7 +12,12 @@ import type { Prisma } from '@prisma/client';
 import { Hono } from 'hono';
 
 import type { HonoEnv } from '../../router';
-import { checkEnvelopeFileAccess, handleEnvelopeItemFileRequest, resolveFileUploadUserId } from './files.helpers';
+import {
+  checkEnvelopeFileAccess,
+  handleEnvelopeItemFileRequest,
+  resolveFileUploadUserId,
+  withRevalleNoStore, // REVALLE: v.33
+} from './files.helpers';
 import {
   ZGetEnvelopeItemFileDownloadRequestParamsSchema,
   ZGetEnvelopeItemFileRequestParamsSchema,
@@ -116,6 +121,7 @@ export const filesRoute = new Hono<HonoEnv>()
         teamId: envelope.teamId,
         envelopeType: envelope.type,
         templateType: envelope.templateType,
+        revalleContent: { context: c, envelopeItemId: envelopeItem.id, kind: 'VIEW' }, // REVALLE: v.33
       });
 
       if (!hasAccess) {
@@ -126,14 +132,18 @@ export const filesRoute = new Hono<HonoEnv>()
         return c.json({ error: 'Document data not found' }, 404);
       }
 
-      return await handleEnvelopeItemFileRequest({
-        title: envelopeItem.title,
-        status: envelope.status,
-        documentData: envelopeItem.documentData,
-        version: 'signed',
-        isDownload: false,
-        context: c,
-      });
+      // REVALLE: (v.33) sem cache quando o acesso é só pela permissão de ver o conteúdo
+      return withRevalleNoStore(
+        await handleEnvelopeItemFileRequest({
+          title: envelopeItem.title,
+          status: envelope.status,
+          documentData: envelopeItem.documentData,
+          version: 'signed',
+          isDownload: false,
+          context: c,
+        }),
+        hasAccess,
+      );
     },
   )
   .get(
@@ -189,6 +199,7 @@ export const filesRoute = new Hono<HonoEnv>()
           teamId: envelope.teamId,
           envelopeType: envelope.type,
           templateType: envelope.templateType,
+          revalleContent: { context: c, envelopeItemId: envelopeItem.id, kind: 'DOWNLOAD' }, // REVALLE: v.33
         });
 
         if (!hasDownloadAccess) {

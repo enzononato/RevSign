@@ -1,4 +1,4 @@
-import { updateUser } from '@documenso/lib/server-only/admin/update-user';
+import { updateUserWithContentRules } from '@documenso/lib/server-only/revalle/content/update-account'; // REVALLE: v.33
 
 import { adminProcedure } from '../trpc';
 import { ZUpdateUserRequestSchema, ZUpdateUserResponseSchema } from './update-user.types';
@@ -16,5 +16,13 @@ export const updateUserRoute = adminProcedure
       },
     });
 
-    await updateUser({ id, name, email, roles });
+    // REVALLE: (v.33) só um dono troca o e-mail de quem tem a permissão de ver o conteúdo; deixar de ser admin a tira.
+    await updateUserWithContentRules({
+      id,
+      name,
+      email,
+      roles,
+      actorId: ctx.user.id,
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
   });

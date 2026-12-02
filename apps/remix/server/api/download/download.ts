@@ -4,7 +4,9 @@ import { getEnvelopeById, getEnvelopeWhereInput } from '@documenso/lib/server-on
 import { generateAuditLogPdf } from '@documenso/lib/server-only/pdf/generate-audit-log-pdf';
 import { generateCertificatePdf } from '@documenso/lib/server-only/pdf/generate-certificate-pdf';
 import { getApiTokenByToken } from '@documenso/lib/server-only/public-api/get-api-token-by-token';
+import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { isEnvelopeAllowedByRevalleOwnOnly } from '@documenso/lib/server-only/revalle/visibility/own-only'; // REVALLE:
+import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata'; // REVALLE: v.33
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
@@ -14,7 +16,7 @@ import contentDisposition from 'content-disposition';
 import { Hono } from 'hono';
 
 import type { HonoEnv } from '../../router';
-import { handleEnvelopeItemFileRequest } from '../files/files.helpers';
+import { handleEnvelopeItemFileRequest, revalleDeniedStatus } from '../files/files.helpers'; // REVALLE: revalleDeniedStatus (v.33)
 import {
   ZDownloadDocumentRequestParamsSchema,
   ZDownloadEnvelopeAuditLogPdfRequestParamsSchema,
@@ -99,7 +101,7 @@ export const downloadRoute = new Hono<HonoEnv>()
         });
 
         if (!envelopeItem) {
-          return c.json({ error: 'Envelope item not found' }, 404);
+          return c.json({ error: 'Envelope item not found' }, await revalleDeniedStatus(apiToken.user.id, 404)); // REVALLE: v.33
         }
 
         // REVALLE: "ver só o que enviou ou recebeu" (v.27, pelo papel no time): para quem é só Membro, o documento do
@@ -111,12 +113,22 @@ export const downloadRoute = new Hono<HonoEnv>()
             teamId: envelopeItem.envelope.teamId,
           }))
         ) {
-          return c.json({ error: 'Envelope item not found' }, 404);
+          return c.json({ error: 'Envelope item not found' }, await revalleDeniedStatus(apiToken.user.id, 404)); // REVALLE: v.33
         }
 
         if (!envelopeItem.documentData) {
           return c.json({ error: 'Document data not found' }, 404);
         }
+
+        // REVALLE: (v.33) só pela permissão de ver o conteúdo: registra antes de o arquivo sair (se falhar, não sai).
+        await recordPermissionAccess({
+          userId: apiToken.user.id,
+          envelopeId: envelopeItem.envelopeId,
+          teamId: envelopeItem.envelope.teamId,
+          envelopeItemId: envelopeItem.id,
+          kind: 'DOWNLOAD',
+          requestMetadata: extractRequestMetadata(c.req.raw),
+        });
 
         const baseOptions = {
           title: envelopeItem.title,
@@ -189,7 +201,7 @@ export const downloadRoute = new Hono<HonoEnv>()
         }).catch(() => null);
 
         if (!envelope) {
-          return c.json({ error: 'Document not found' }, 404);
+          return c.json({ error: 'Document not found' }, await revalleDeniedStatus(apiToken.user.id, 404)); // REVALLE: v.33
         }
 
         const auditLogPdf = await generateAuditLogPdf({
@@ -282,7 +294,7 @@ export const downloadRoute = new Hono<HonoEnv>()
         });
 
         if (!envelope) {
-          return c.json({ error: 'Document not found' }, 404);
+          return c.json({ error: 'Document not found' }, await revalleDeniedStatus(apiToken.user.id, 404)); // REVALLE: v.33
         }
 
         // A cancelled document was never sealed/completed, so a signing certificate
@@ -292,6 +304,15 @@ export const downloadRoute = new Hono<HonoEnv>()
             message: 'Document is not complete',
           });
         }
+
+        // REVALLE: (v.33) o certificado traz as assinaturas: mesmo registro do arquivo.
+        await recordPermissionAccess({
+          userId: apiToken.user.id,
+          envelopeId: envelope.id,
+          teamId: envelope.teamId,
+          kind: 'DOWNLOAD',
+          requestMetadata: extractRequestMetadata(c.req.raw),
+        });
 
         const certificatePdf = await generateCertificatePdf({
           envelope,
@@ -361,7 +382,7 @@ export const downloadRoute = new Hono<HonoEnv>()
       }).catch(() => null);
 
       if (!envelope) {
-        return c.json({ error: 'Document not found' }, 404);
+        return c.json({ error: 'Document not found' }, await revalleDeniedStatus(apiToken.user.id, 404)); // REVALLE: v.33
       }
 
       // Get the first envelope item (documents have exactly one)
@@ -374,6 +395,16 @@ export const downloadRoute = new Hono<HonoEnv>()
       if (!envelopeItem.documentData) {
         return c.json({ error: 'Document data not found' }, 404);
       }
+
+      // REVALLE: (v.33) só pela permissão de ver o conteúdo: registra antes de o arquivo sair (se falhar, não sai).
+      await recordPermissionAccess({
+        userId: apiToken.user.id,
+        envelopeId: envelope.id,
+        teamId: envelope.teamId,
+        envelopeItemId: envelopeItem.id,
+        kind: 'DOWNLOAD',
+        requestMetadata: extractRequestMetadata(c.req.raw),
+      });
 
       return await handleEnvelopeItemFileRequest({
         title: envelopeItem.title,
