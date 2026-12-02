@@ -117,8 +117,8 @@ describe('people status', () => {
       ).hrDiff,
     ).toBe(false);
     expect(personFlags(facts({ ...inJuazeiroCompras, attemptCount: 1 })).hrDiff).toBe(true);
-    // Unidade principal gravada e nenhum time de unidade (o NO_TEAM_IN_PRIMARY do "Organizar pelo RH"): os documentos
-    // não têm para onde ir. Com time em outra unidade, eles vão para lá: não é esse caso.
+    // Unidade principal gravada e nenhum time nela (o NO_TEAM_IN_PRIMARY do "Organizar pelo RH"): os documentos não têm
+    // para onde ir. v.30: um time em outra unidade não serve (nada vai para fora da unidade principal).
     const noTeamAnywhere = personFlags(
       facts({ units: [juazeiro([])], choice: choice({ primaryOrganisationId: 'org_juazeiro', source: 'HR_SYNC' }) }),
     );
@@ -131,8 +131,24 @@ describe('people status', () => {
           choice: choice({ primaryOrganisationId: 'org_juazeiro', source: 'HR_SYNC' }),
         }),
       ).noTeamInPrimary,
+    ).toBe(true);
+    expect(
+      personFlags(
+        facts({
+          units: [{ ...juazeiro([]), organisationRole: 'ADMIN' }],
+          choice: choice({ primaryOrganisationId: 'org_juazeiro', source: 'ADMIN' }),
+        }),
+      ).noTeamInPrimary,
     ).toBe(false);
     expect(personFlags(facts({ ...inJuazeiroCompras })).noTeamInPrimary).toBe(false);
+    // v.30: nota enviada parada em outra unidade (o "Levar também as notas" do Editar resolve).
+    const outside = personFlags(facts({ ...inJuazeiroCompras, sentInvoicesOutsidePrimary: 2 }));
+
+    expect(outside.invoicesOutsidePrimary).toBe(true);
+    expect(outside.hrDiff).toBe(true);
+    expect(personFlags(facts({ ...inJuazeiroCompras, sentInvoicesOutsidePrimary: 0 })).invoicesOutsidePrimary).toBe(
+      false,
+    );
     // Sem unidade e com unidade do RH que existe: diferença (o "Usar o do RH" resolve).
     expect(personFlags(facts({ hr: { organisationId: 'org_juazeiro', setor: 'Compras' } })).hrDiff).toBe(true);
   });

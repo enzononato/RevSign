@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { OrganisationGroupType, type Prisma, Role, type TeamMemberRole } from '@prisma/client';
+import { OrganisationGroupType, Prisma, Role, type TeamMemberRole } from '@prisma/client';
 
 import { getAllowedSignupDomains } from '../../../constants/auth';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
@@ -159,6 +159,8 @@ export type PersonView = {
   hasCpfLink: boolean;
   /** Todas as tentativas de setor sem time; `resolved`: anterior ao último "Editar" do TI (fica como histórico). */
   attempts: { organisationId: string; setor: string; createdAt: Date; resolved: boolean }[];
+  /** v.30: notas que enviou paradas em outra unidade que não a principal gravada (0 para o admin do sistema). */
+  sentInvoicesOutsidePrimary: number;
   flags: PersonFlags;
 };
 
@@ -176,6 +178,7 @@ const buildPerson = ({
   hasCpfLink,
   attempts,
   v27At,
+  sentInvoicesByUnit,
 }: {
   record: PersonRecord;
   units: PeopleUnit[];
@@ -184,6 +187,8 @@ const buildPerson = ({
   hasCpfLink: boolean;
   attempts: { organisationId: string; setor: string; createdAt: Date }[];
   v27At: Date | null;
+  /** v.30: notas enviadas pela pessoa (não excluídas) em cada unidade. */
+  sentInvoicesByUnit: ReadonlyMap<string, number>;
 }): PersonView => {
   const unitById = new Map(units.map((unit) => [unit.organisationId, unit]));
   const teamName = new Map(units.flatMap((unit) => unit.teams.map((team) => [team.id, team.name] as const)));
@@ -239,6 +244,15 @@ const buildPerson = ({
     ...attempt,
     resolved: !isAttemptPending(attempt.createdAt, adminSavedAt),
   }));
+  const isSystemAdmin = record.roles.includes(Role.ADMIN);
+  const chosenPrimary = choice?.primaryOrganisationId ?? null;
+  const sentInvoicesOutsidePrimary =
+    isSystemAdmin || !chosenPrimary
+      ? 0
+      : [...sentInvoicesByUnit].reduce(
+          (total, [organisationId, count]) => total + (organisationId === chosenPrimary ? 0 : count),
+          0,
+        );
   const isFinanceMember = record.revalleFinanceMember !== null;
   const isAccountingMember = record.revalleAccountingMember !== null;
 
@@ -260,6 +274,7 @@ const buildPerson = ({
     attemptCount: attemptsView.filter((attempt) => !attempt.resolved).length,
     ownOnly: record.revalleVisibility?.ownOnly ?? false,
     v27At,
+    sentInvoicesOutsidePrimary,
   };
 
   const primary = effectivePrimaryUnit(facts);
@@ -280,7 +295,7 @@ const buildPerson = ({
     email: record.email,
     disabled: record.disabled,
     isCompany,
-    isSystemAdmin: record.roles.includes(Role.ADMIN),
+    isSystemAdmin,
     primaryOrganisationId: primary,
     units: unitsView,
     isFinanceMember,
@@ -295,6 +310,7 @@ const buildPerson = ({
     hr: hr ? { ...hr, canApply: hr.teamId !== null && differsFromHr(facts) } : null,
     hasCpfLink,
     attempts: attemptsView,
+    sentInvoicesOutsidePrimary,
     flags,
   };
 };
@@ -313,8 +329,36 @@ const excludeServiceAccounts = (userId: number | undefined): Prisma.UserWhereInp
  * Todas as contas (ou só uma, com `userId`), com as marcas. A lista filtra, busca e pagina em memória: são algumas
  * centenas de contas, e as marcas dependem do RH, que não está no banco do RevSign.
  */
+/**
+ * v.30: quantas notas cada pessoa enviou (não excluídas) em cada unidade, pelo time em que a nota está. Uma consulta só
+ * para a lista inteira (ou para uma pessoa).
+ */
+const loadSentInvoicesByUnit = async (userId: number | undefined): Promise<Map<number, Map<string, number>>> => {
+  const rows = await prisma.$queryRaw<{ userId: number; organisationId: string; count: number }[]>`
+    SELECT e."userId" AS "userId", t."organisationId" AS "organisationId", count(*)::int AS count
+    FROM "Envelope" e
+    JOIN "RevalleInvoiceClassification" c ON c."envelopeId" = e.id AND c."isInvoice" = 'YES'
+    JOIN "Team" t ON t.id = e."teamId"
+    JOIN "Organisation" o ON o.id = t."organisationId" AND o.type = 'ORGANISATION'
+    JOIN "RevalleUnit" u ON u."organisationId" = o.id
+    WHERE e."deletedAt" IS NULL AND e.type = 'DOCUMENT'
+      ${userId === undefined ? Prisma.empty : Prisma.sql`AND e."userId" = ${userId}`}
+    GROUP BY e."userId", t."organisationId"
+  `;
+  const byUser = new Map<number, Map<string, number>>();
+
+  for (const row of rows) {
+    const units = byUser.get(row.userId) ?? new Map<string, number>();
+
+    units.set(row.organisationId, row.count);
+    byUser.set(row.userId, units);
+  }
+
+  return byUser;
+};
+
 export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): Promise<PeopleSnapshot> => {
-  const [units, records, attemptRows, v27At] = await Promise.all([
+  const [units, records, attemptRows, v27At, sentInvoices] = await Promise.all([
     loadPeopleUnits(),
     prisma.user.findMany({ where: { id: userId, ...excludeServiceAccounts(userId) }, select: personSelect }),
     prisma.revalleUnitTeamAttempt.findMany({
@@ -323,6 +367,7 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
       orderBy: { createdAt: 'desc' },
     }),
     findV27At(),
+    loadSentInvoicesByUnit(userId),
   ]);
 
   const hr = await loadPeopleHr(
@@ -349,6 +394,7 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
       hasCpfLink: hr.linkedUserIds.has(record.id),
       attempts: attemptsByUser.get(record.id) ?? [],
       v27At,
+      sentInvoicesByUnit: sentInvoices.get(record.id) ?? new Map(),
     }),
   );
 

@@ -22,6 +22,7 @@ import { AlertTriangleIcon, CheckIcon, InfoIcon, WandSparklesIcon } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
+import { SentInvoicesQuestion } from './sent-invoices-question';
 import { formatPeopleDay, usePeopleErrorToast } from './use-people-error';
 
 type Detail = TPeopleGetResponse;
@@ -78,6 +79,8 @@ export const PersonEditDialog = ({
   const [scope, setScope] = useState<Set<string>>(new Set());
   // O setor só vai no pedido quando o TI escolhe outro; sem isso o servidor mantém o gravado.
   const [setorChoice, setSetorChoice] = useState<string | null>(null);
+  // REVALLE (v.30): "Levar também as notas" enviadas por outras unidades (padrão Não; só vale com a principal trocada).
+  const [moveSentInvoices, setMoveSentInvoices] = useState(false);
 
   const [formFor, setFormFor] = useState<number | null>(null);
 
@@ -101,8 +104,14 @@ export const PersonEditDialog = ({
     setIsAccounting(detail.person.isAccountingMember);
     setScope(new Set(detail.person.scopeOrganisationIds));
     setSetorChoice(null);
+    setMoveSentInvoices(false);
     setFormFor(detail.person.userId);
   }, [open, detail, formFor]);
+
+  // REVALLE (v.30): outra unidade principal, outra pergunta: volta ao padrão Não.
+  useEffect(() => {
+    setMoveSentInvoices(false);
+  }, [primary]);
 
   const units = detail?.units ?? [];
   const person = detail?.person;
@@ -139,6 +148,14 @@ export const PersonEditDialog = ({
   const needsPrimaryTeam = checkedTeamCount > 0 && primaryCheckedTeams.length === 0;
   const removedUnits = (person?.units ?? []).filter((unit) => !membership.has(unit.organisationId));
   const hasProfile = isFinance || isAccounting;
+  // REVALLE (v.30): "Levar também as notas" ao trocar a unidade principal, ou quando já há nota enviada parada em outra
+  // unidade ("Diferenças com o RH"). O admin do sistema nunca tem as notas levadas (o servidor também não leva).
+  const canAskSentInvoices =
+    !!person &&
+    !person.isSystemAdmin &&
+    checkedUnits.length > 0 &&
+    primary !== null &&
+    (primary !== person.primaryOrganisationId || person.sentInvoicesOutsidePrimary > 0);
 
   const toggleUnit = (organisationId: string, checked: boolean) => {
     const next = new Map(membership);
@@ -245,28 +262,46 @@ export const PersonEditDialog = ({
       isAccountingMember: isAccounting,
       scopeOrganisationIds: hasProfile ? [...scope] : [],
       ...(setorChoice && setorTeam && sameName(setorChoice, setorTeam.name) ? { setor: setorTeam.name } : {}),
+      moveSentInvoices: canAskSentInvoices && moveSentInvoices,
     };
 
     try {
       const result = await save(input);
       const moved = result.moved;
       const failed = result.failed;
+      const invoicesMoved = result.invoicesMoved;
+      const invoicesFailed = result.invoicesFailed;
+      const personalText =
+        failed > 0
+          ? t`${plural(failed, {
+              one: '# documento do espaço pessoal não foi levado. Tente de novo.',
+              other: '# documentos do espaço pessoal não foram levados. Tente de novo.',
+            })}`
+          : moved > 0
+            ? t`${plural(moved, {
+                one: '# documento foi do espaço pessoal para a unidade principal.',
+                other: '# documentos foram do espaço pessoal para a unidade principal.',
+              })}`
+            : null;
+      // REVALLE (v.30): as notas enviadas por outras unidades.
+      const invoicesText =
+        invoicesFailed > 0
+          ? t`${plural(invoicesFailed, {
+              one: '# nota enviada por outra unidade não foi levada. Salve de novo para tentar outra vez.',
+              other: '# notas enviadas por outras unidades não foram levadas. Salve de novo para tentar outra vez.',
+            })}`
+          : invoicesMoved > 0
+            ? t`${plural(invoicesMoved, {
+                one: '# nota enviada por outra unidade foi para a unidade principal.',
+                other: '# notas enviadas por outras unidades foram para a unidade principal.',
+              })}`
+            : null;
+      const description = [personalText, invoicesText].filter(Boolean).join(' ');
 
       toast({
         title: t`${name} salvo.`,
-        description:
-          failed > 0
-            ? t`${plural(failed, {
-                one: '# documento do espaço pessoal não foi levado. Tente de novo.',
-                other: '# documentos do espaço pessoal não foram levados. Tente de novo.',
-              })}`
-            : moved > 0
-              ? t`${plural(moved, {
-                  one: '# documento foi do espaço pessoal para a unidade principal.',
-                  other: '# documentos foram do espaço pessoal para a unidade principal.',
-                })}`
-              : undefined,
-        variant: failed > 0 ? 'destructive' : 'default',
+        description: description || undefined,
+        variant: failed > 0 || invoicesFailed > 0 ? 'destructive' : 'default',
       });
       onOpenChange(false);
       await onSaved();
@@ -617,6 +652,18 @@ export const PersonEditDialog = ({
                 </div>
               )}
             </section>
+
+            {canAskSentInvoices && primary && setorTeam && (
+              <SentInvoicesQuestion
+                userId={person.userId}
+                organisationId={primary}
+                unitName={primaryName}
+                teamName={setorName}
+                value={moveSentInvoices}
+                disabled={isSaving}
+                onChange={setMoveSentInvoices}
+              />
+            )}
 
             {personalCount > 0 && (
               <p className="flex items-start gap-1.5 rounded-lg bg-muted/50 p-3 text-sm">

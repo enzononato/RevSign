@@ -11,8 +11,8 @@ import {
   ZPeopleGetResponseSchema,
   ZPeopleListRequestSchema,
   ZPeopleListResponseSchema,
-  ZPeopleMoveResponseSchema,
   ZPeopleSaveRequestSchema,
+  ZPeopleSaveResponseSchema,
   ZPeopleUseHrRequestSchema,
   ZPeopleUseHrResponseSchema,
 } from './people.types';
@@ -48,7 +48,7 @@ export const getPersonRoute = financeAdminProcedure
 
 export const savePersonRoute = financeAdminProcedure
   .input(ZPeopleSaveRequestSchema)
-  .output(ZPeopleMoveResponseSchema)
+  .output(ZPeopleSaveResponseSchema)
   .mutation(async ({ input, ctx }) => await savePerson({ input, actorId: ctx.user.id, requestMetadata: ctx.metadata }));
 
 export const useHrRoute = financeAdminProcedure

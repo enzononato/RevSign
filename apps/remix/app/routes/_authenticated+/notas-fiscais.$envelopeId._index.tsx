@@ -22,6 +22,7 @@ import { AccountingCard } from '~/components/revalle/accounting/accounting-card'
 import { FinanceCard } from '~/components/revalle/finance/finance-card';
 import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
 import { InvoiceDuplicateSentence } from '~/components/revalle/invoice/invoice-duplicate-notice'; // REVALLE: Fase 8
+import { InvoiceMoveUnitButton } from '~/components/revalle/invoice/invoice-move-unit-dialog'; // REVALLE: v.30
 import {
   financeTone,
   InvoiceCard,
@@ -403,6 +404,8 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
               </Link>
             </Button>
           )}
+          {/* REVALLE (v.30): só o admin do sistema muda a nota (e as versões dela) de unidade */}
+          {view.viewer.isAdmin && <InvoiceMoveUnitButton envelopeId={view.id} onMoved={onChanged} />}
         </div>
       </div>
 

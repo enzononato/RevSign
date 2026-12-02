@@ -7,6 +7,7 @@ import { setAccountingMember } from '../accounting/members';
 import { setFinanceMember } from '../finance/members';
 import { setUserUnitScope } from '../units/access';
 import { joinUnitTeams, removeUnitMember, setUnitMemberTeams, type UnitTeamChoice } from '../units/members';
+import { moveSentInvoicesToPrimary } from '../units/move-invoice-unit';
 import { foldName, hrSetorKey } from '../units/names';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
 import { loadPeopleSnapshot, loadPeopleUnits } from './load';
@@ -22,7 +23,7 @@ import { loadPeopleSnapshot, loadPeopleUnits } from './load';
  * - A escolha (`RevalleUnitChoice`) fica com origem ADMIN, quem salvou e `adminSavedAt` (tira de "Revisar papel" e
  *   deixa as tentativas de setor sem time anteriores como histórico); a confirmação da pessoa, se já houve, fica.
  * - Com unidade principal, os documentos e modelos do espaço pessoal vão para ela (o mesmo mover de "Organizar pelo
- *   RH", idempotente).
+ *   RH", idempotente). v.30: com "Levar também as notas", as notas que a pessoa enviou por outras unidades também.
  * - Tudo é conferido antes da primeira gravação. Os helpers da v.26 gravam cada um na sua transação: uma falha no meio
  *   deixa parte gravada, e salvar de novo termina (todos são idempotentes).
  */
@@ -39,6 +40,20 @@ export type SavePersonInput = {
   scopeOrganisationIds: string[];
   /** O setor escolhido no diálogo: o nome de um time marcado na unidade principal. Ausente: mantém o gravado. */
   setor?: string | null;
+  /**
+   * v.30: "Levar também as notas": as notas que a pessoa enviou por times de outras unidades vão para o time da unidade
+   * principal (`moveSentInvoicesToPrimary`). Ausente ou false: ficam onde estão.
+   */
+  moveSentInvoices?: boolean;
+};
+
+export type SavePersonResult = {
+  /** Documentos do espaço pessoal levados (e com falha). */
+  moved: number;
+  failed: number;
+  /** v.30: notas enviadas por outras unidades levadas para a unidade principal (e com falha). */
+  invoicesMoved: number;
+  invoicesFailed: number;
 };
 
 const primaryRequired = () =>
@@ -96,7 +111,7 @@ export const savePerson = async ({
   input: SavePersonInput;
   actorId: number;
   requestMetadata?: ApiRequestMetadata;
-}): Promise<{ moved: number; failed: number }> => {
+}): Promise<SavePersonResult> => {
   const { userId } = input;
 
   const user = await prisma.user.findUnique({
@@ -206,10 +221,15 @@ export const savePerson = async ({
   });
 
   if (!primary) {
-    return { moved: 0, failed: 0 };
+    return { moved: 0, failed: 0, invoicesMoved: 0, invoicesFailed: 0 };
   }
 
-  return await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
+  const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
+  const invoices = input.moveSentInvoices
+    ? await moveSentInvoicesToPrimary({ userId, actorId, requestMetadata })
+    : { moved: 0, failed: 0 };
+
+  return { ...personal, invoicesMoved: invoices.moved, invoicesFailed: invoices.failed };
 };
 
 /**

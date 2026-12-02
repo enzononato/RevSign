@@ -50,17 +50,24 @@ export type PersonFacts = {
   ownOnly: boolean;
   /** Quando a v.27 entrou neste banco (fim da migração). Sem a data, toda entrada conta como anterior. */
   v27At: Date | null;
+  /**
+   * v.30: notas que a pessoa enviou (não excluídas) que estão em times de unidades que não a principal gravada. O admin
+   * do sistema fica com 0 (as notas dele nunca são levadas).
+   */
+  sentInvoicesOutsidePrimary?: number;
 };
 
 export type PersonFlags = {
   noUnit: boolean;
   noTeam: boolean;
   /**
-   * Tem unidade principal gravada, mas não está em time de unidade nenhum: os documentos do espaço pessoal não têm para
-   * onde ir. O mesmo caso que o "Organizar pelo RH" mostra como `NO_TEAM_IN_PRIMARY`.
+   * Tem unidade principal gravada, mas nenhum time nela: os documentos do espaço pessoal não têm para onde ir (v.30: um
+   * time em outra unidade não serve). O mesmo caso que o "Organizar pelo RH" mostra como `NO_TEAM_IN_PRIMARY`.
    */
   noTeamInPrimary: boolean;
   hrDiff: boolean;
+  /** v.30: tem nota enviada em outra unidade que não a principal (o "Levar também as notas" do Editar resolve). */
+  invoicesOutsidePrimary: boolean;
   self: boolean;
   reviewRole: boolean;
   profiles: boolean;
@@ -127,11 +134,21 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
   // os times e não precisa de time.
   const noTeam = (facts.units.length > 0 || facts.choice?.noTeam === true) && teamCount === 0 && !administersUnit;
 
-  const noTeamInPrimary = !!facts.choice?.primaryOrganisationId && teamCount === 0 && !administersUnit;
+  // v.30: os documentos só vão para um time da unidade principal (`getPrimaryUnitTeamForMove`); um time em outra unidade
+  // não serve. Quem administra a unidade principal vê os times dela todos.
+  const primaryId = facts.choice?.primaryOrganisationId ?? null;
+  const primaryUnit = primaryId ? facts.units.find((unit) => unit.organisationId === primaryId) : undefined;
+  const noTeamInPrimary =
+    primaryId !== null &&
+    (primaryUnit?.teams.length ?? 0) === 0 &&
+    primaryUnit?.organisationRole !== 'ADMIN' &&
+    primaryUnit?.organisationRole !== 'MANAGER';
 
-  // Diferença com o RH: tentou um setor sem time, está sem time na unidade principal, ou a unidade principal/o setor
-  // não são os do RH.
-  const hrDiff = facts.attemptCount > 0 || noTeamInPrimary || differsFromHr(facts);
+  const invoicesOutsidePrimary = (facts.sentInvoicesOutsidePrimary ?? 0) > 0;
+
+  // Diferença com o RH: tentou um setor sem time, está sem time na unidade principal, a unidade principal/o setor não
+  // são os do RH, ou (v.30) tem nota enviada parada em outra unidade.
+  const hrDiff = facts.attemptCount > 0 || noTeamInPrimary || differsFromHr(facts) || invoicesOutsidePrimary;
 
   const self = facts.choice?.source === 'SELF';
 
@@ -147,7 +164,16 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
         (facts.v27At === null || unit.joinedAt < facts.v27At) && unit.teams.some((team) => team.role === 'MEMBER'),
     );
 
-  return { noUnit, noTeam, noTeamInPrimary, hrDiff, self, reviewRole, profiles: facts.hasProfile };
+  return {
+    noUnit,
+    noTeam,
+    noTeamInPrimary,
+    hrDiff,
+    invoicesOutsidePrimary,
+    self,
+    reviewRole,
+    profiles: facts.hasProfile,
+  };
 };
 
 export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): boolean => {

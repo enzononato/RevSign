@@ -2,6 +2,7 @@ import type { TPerson } from '@documenso/trpc/server/revalle-router/people/peopl
 import { cn } from '@documenso/ui/lib/utils';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
+import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, PencilIcon, WandSparklesIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
@@ -137,6 +138,8 @@ export const PersonHrNote = ({
   onUseHr?: () => void;
   usingHr?: boolean;
 }) => {
+  const { t } = useLingui();
+  const outsideCount = person.sentInvoicesOutsidePrimary;
   const unitName = (organisationId: string | null) =>
     units.find((unit) => unit.organisationId === organisationId)?.name ?? null;
 
@@ -175,6 +178,18 @@ export const PersonHrNote = ({
           <Trans>
             Tem unidade principal, mas nenhum time: os documentos do espaço pessoal ficam lá até entrar num time.
           </Trans>
+        </p>
+      )}
+
+      {/* REVALLE (v.30): notas enviadas paradas em outra unidade (o "Editar" pergunta se leva) */}
+      {person.flags.invoicesOutsidePrimary && (
+        <p className="text-xs" data-testid="person-invoices-outside-primary">
+          <AlertTriangleIcon className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+          {t`${plural(outsideCount, {
+            one: '# nota que enviou está em outra unidade, não na principal. Em Editar, leve para a unidade principal.',
+            other:
+              '# notas que enviou estão em outra unidade, não na principal. Em Editar, leve para a unidade principal.',
+          })}`}
         </p>
       )}
 

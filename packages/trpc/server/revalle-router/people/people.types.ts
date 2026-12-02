@@ -59,11 +59,14 @@ const ZPersonSchema = z.object({
   attempts: z.array(
     z.object({ organisationId: z.string(), setor: z.string(), createdAt: z.date(), resolved: z.boolean() }),
   ),
+  /** v.30: notas que enviou paradas em outra unidade que não a principal. */
+  sentInvoicesOutsidePrimary: z.number(),
   flags: z.object({
     noUnit: z.boolean(),
     noTeam: z.boolean(),
     noTeamInPrimary: z.boolean(),
     hrDiff: z.boolean(),
+    invoicesOutsidePrimary: z.boolean(),
     self: z.boolean(),
     reviewRole: z.boolean(),
     profiles: z.boolean(),
@@ -137,9 +140,16 @@ export const ZPeopleSaveRequestSchema = z.object({
   scopeOrganisationIds: z.array(ZOrganisationId).max(100),
   /** O setor escolhido: o nome de um time marcado na unidade principal. Ausente: mantém o gravado. */
   setor: z.string().trim().min(1).max(120).nullable().optional(),
+  /** v.30: "Levar também as notas" que a pessoa enviou por outras unidades para a unidade principal. */
+  moveSentInvoices: z.boolean().optional(),
 });
 
-export const ZPeopleMoveResponseSchema = z.object({ moved: z.number(), failed: z.number() });
+export const ZPeopleSaveResponseSchema = z.object({
+  moved: z.number(),
+  failed: z.number(),
+  invoicesMoved: z.number(),
+  invoicesFailed: z.number(),
+});
 
 export const ZPeopleUseHrRequestSchema = z.object({ userId: ZUserId });
 

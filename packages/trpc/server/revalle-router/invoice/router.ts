@@ -12,6 +12,7 @@ import { findInvoiceAccountsRoute } from './find-accounts';
 import { getInvoiceRoute } from './get';
 import { markAsInvoiceRoute } from './mark-as-invoice';
 import { markReceitaCheckRoute } from './mark-receita';
+import { invoiceMoveUnitOptionsRoute, invoiceMoveUnitRoute } from './move-unit';
 import { invoicePendingCountsRoute } from './pending-counts';
 import { recheckInvoiceRoute } from './recheck';
 import { resuggestInvoiceRoute } from './resuggest';
@@ -41,4 +42,6 @@ export const invoiceRouter = router({
   annotationBox: annotationBoxRouter,
   recheck: recheckInvoiceRoute, // v.29: "Conferir de novo"
   markReceita: markReceitaCheckRoute, // v.29: "Conferir na Receita"
+  moveUnitOptions: invoiceMoveUnitOptionsRoute, // v.30: "Mudar de unidade" (só o admin)
+  moveUnit: invoiceMoveUnitRoute,
 });
