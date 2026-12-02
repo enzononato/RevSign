@@ -10,6 +10,7 @@ import {
   Building2Icon,
   Calculator, // REVALLE:
   FileStack,
+  Gauge, // REVALLE: v.30, Farol mensal
   LineChartIcon,
   type LucideIcon,
   MailIcon,
@@ -71,6 +72,7 @@ export default function AdminLayout({ loaderData }: Route.ComponentProps) {
     // REVALLE: v.27, Pessoas é o lugar das pessoas (unidades, times, papel e os perfis que eram de "Perfis").
     { to: '/admin/pessoas', icon: UsersRound, label: 'Pessoas' },
     { to: '/admin/unidades', icon: Network, label: 'Unidades e times' }, // REVALLE: v.26
+    { to: '/admin/farol-mensal', icon: Gauge, label: 'Farol mensal' }, // REVALLE: v.30
   ];
 
   return (

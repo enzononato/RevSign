@@ -363,6 +363,13 @@ export const OrgMenuSwitcher = ({ side = 'right', contentClassName }: OrgMenuSwi
                 </DropdownMenuItem>
               )}
 
+              {/* REVALLE (v.30): o que mudou em cada versão. */}
+              <DropdownMenuItem className="px-4 py-2 text-muted-foreground" asChild>
+                <Link to="/novidades">
+                  <Trans>Novidades</Trans>
+                </Link>
+              </DropdownMenuItem>
+
               {/* REVALLE: Idioma e Suporte saem do menu da conta (Fase 7, spec §6). */}
               <DropdownMenuItem
                 className="hover:!text-muted-foreground px-4 py-2 text-muted-foreground"

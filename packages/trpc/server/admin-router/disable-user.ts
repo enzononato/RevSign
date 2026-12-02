@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { recordRevalleManualInactivation } from '@documenso/lib/server-only/revalle/users/user-status'; // REVALLE:
 import { disableUser } from '@documenso/lib/server-only/user/disable-user';
 import { getUserById } from '@documenso/lib/server-only/user/get-user-by-id';
 
@@ -26,4 +27,9 @@ export const disableUserRoute = adminProcedure
     }
 
     await disableUser({ id });
+
+    // REVALLE (v.30): guarda quem desativou (farol mensal, "Contas inativadas à mão"). Conta já desativada não conta de novo.
+    if (!user.disabled) {
+      await recordRevalleManualInactivation({ userId: id, actorId: ctx.user.id });
+    }
   });

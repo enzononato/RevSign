@@ -64,6 +64,15 @@ export const AppNavMobile = ({ isMenuOpen, onMenuOpenChange }: AppNavMobileProps
           </div>
 
           <div className="flex flex-col gap-1">
+            {/* REVALLE (v.30): "Novidades" (no celular a coluna de configurações do menu da conta fica escondida). */}
+            <Link
+              to="/novidades"
+              onClick={handleMenuItemClick}
+              className="self-start rounded-md px-2.5 py-1 font-semibold text-[#D4DEF5] text-[13px] underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <Trans>Novidades</Trans>
+            </Link>
+
             <SourceCodeLink variant="shell" />
 
             {/* REVALLE: direitos da Revalle */}

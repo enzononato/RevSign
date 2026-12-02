@@ -1,0 +1,172 @@
+/**
+ * REVALLE (v.30): registro das versões publicadas, em linguagem simples. Alimenta a página "Novidades" (menu do usuário)
+ * e o bloco "O que mudou no mês" do farol mensal. A cada versão nova, acrescente a entrada no TOPO (a mais recente
+ * primeiro): versão, data da publicação ("AAAA-MM-DD", horário da Bahia), 3 a 5 linhas do que mudou para quem usa e o que
+ * ficou para depois (pode ficar vazio). Sem nome de pessoa.
+ */
+export type ReleaseNote = {
+  /** "v.30" */
+  version: string;
+  /** Tag da imagem, "v2.21.1-revalle.30". */
+  tag: string;
+  /** "AAAA-MM-DD" */
+  date: string;
+  title: string;
+  changes: string[];
+  later: string[];
+};
+
+export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: 'v.30',
+    tag: 'v2.21.1-revalle.30',
+    date: '2026-12-02',
+    title: 'Farol mensal, Novidades e "Corrigir conta" na lista',
+    changes: [
+      'Admin → Farol mensal: o resumo do mês (pessoas, documentos, notas fiscais, erros e as unidades e times que mais usaram), comparado com o mês anterior.',
+      'No dia 1, às 06:00, o RevSign grava o retrato do mês que fechou. O admin pode recalcular, baixar a planilha e imprimir.',
+      'Página Novidades (menu da conta): o que mudou em cada versão, a mais recente primeiro.',
+      '"Trocar conta" virou "Corrigir conta" e também aparece na lista "Notas fiscais": abre a nota já com a correção aberta.',
+      'Inativar uma conta à mão no painel do admin passa a ficar no histórico da conta.',
+    ],
+    later: [
+      'Enviar o farol por e-mail para a liderança.',
+      'Gráficos mais elaborados (por enquanto, números com setas e barras simples).',
+    ],
+  },
+  {
+    version: 'v.29',
+    tag: 'v2.21.1-revalle.29',
+    date: '2026-12-01',
+    title: 'Conferência da nota',
+    changes: [
+      'Cada nota fiscal ganha o bloco "Conferência da nota": chave de acesso, número, situação do CNPJ do emitente na Receita, fornecedor e Revalle como destinatária.',
+      'O botão "Conferir na Receita" abre o portal oficial e copia a chave; o Financeiro ou a Contabilidade marcam "nota válida" ou "problema".',
+      'Na lista de notas, a marca da conferência e o filtro "Com atenção na conferência"; na planilha, a coluna "conferencia".',
+      'Se a consulta do CNPJ não responder, a nota fica "Conferência: incompleta" e a consulta é tentada de novo sozinha.',
+    ],
+    later: [
+      'Consulta automática na SEFAZ (precisa do certificado digital da empresa).',
+      'Ler o CNPJ da Revalle pela posição no DANFE (por enquanto vale qualquer CNPJ da Revalle no texto).',
+    ],
+  },
+  {
+    version: 'v.28',
+    tag: 'v2.21.1-revalle.28',
+    date: '2026-12-01',
+    title: 'Unidade ligada ao código do RH',
+    changes: [
+      'Cada unidade tem o campo "Unidade no RH", escolhido numa lista da base do RH (ex.: "RV-JZ").',
+      'O nome do time sai do setor do RH já ajustado: sem o código no fim, com maiúsculas e acentos ("ESTAGIO - JZ" vira "Estágio").',
+      '"Suas unidades", "Organizar pelo RH", "Usar o do RH" e "Diferenças com o RH" voltam a achar a unidade de cada pessoa.',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.27',
+    tag: 'v2.21.1-revalle.27',
+    date: '2026-11-30',
+    title: 'Unidade de cada colaborador',
+    changes: [
+      'Cada pessoa confirma as próprias unidades e o setor na tela "Suas unidades"; depois de salvo, só o TI muda.',
+      'Quem é Membro do time vê só o que enviou ou recebeu; quem é Gerente vê o time todo.',
+      'O espaço pessoal foi desativado: tudo é enviado pelo time da unidade.',
+      'Admin → Pessoas reúne unidade, time, papel e perfis de cada pessoa, com o botão "Organizar pelo RH".',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.26',
+    tag: 'v2.21.1-revalle.26',
+    date: '2026-11-27',
+    title: 'Unidades, times e acesso',
+    changes: [
+      'As 7 unidades viram organizações, com os times criados a partir dos setores do RH.',
+      'O Financeiro e a Contabilidade veem só as notas das unidades escolhidas para cada pessoa.',
+      'Nota fiscal só sai pelo time de uma unidade.',
+      'Toda noite, às 03:00, as contas de quem foi desligado na folha são inativadas (o TI pode manter uma conta ativa).',
+    ],
+    later: ['Acesso restrito por IP.', 'Conferência da NFS-e e rateio de uma nota em várias contas.'],
+  },
+  {
+    version: 'v.25',
+    tag: 'v2.21.1-revalle.25',
+    date: '2026-11-26',
+    title: '"Apenas assinar" ou "Nota fiscal" no envio',
+    changes: [
+      'O diálogo de envio começa com a escolha: "Apenas assinar" ou "Nota fiscal".',
+      '"Apenas assinar" não passa pelo Financeiro; a nota fiscal continua pedindo conta e centro.',
+      'Um rascunho novo já traz quem cria como primeiro signatário.',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.24',
+    tag: 'v2.21.1-revalle.24',
+    date: '2026-11-24',
+    title: 'E-mails simples',
+    changes: [
+      'O convite, o reenvio e o lembrete viraram uma carta simples, sem imagens, para não cair em "Promoções".',
+      'O e-mail diz quem enviou o quê, traz a mensagem de quem enviou e o endereço por extenso.',
+      'Os outros e-mails também saem sem imagens, com a marca em texto.',
+      'Saíram o "denunciar o remetente" e o aviso de conta nova.',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.23',
+    tag: 'v2.21.1-revalle.23',
+    date: '2026-11-23',
+    title: 'Assinatura com localização imprecisa',
+    changes: [
+      'Um computador sem GPS mandava uma localização muito imprecisa e a assinatura era recusada.',
+      'Agora a localização que não serve fica como "localização indisponível" e a assinatura segue.',
+      'Nada muda para quem envia.',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.22',
+    tag: 'v2.21.1-revalle.22',
+    date: '2026-11-23',
+    title: 'Contratos para colaboradores pela página',
+    changes: [
+      'O item "Contratos para colaboradores" do menu do admin guia o envio em passos: o PDF, o representante e a lista de colaboradores.',
+      'O envio começa sozinho depois que o representante da empresa assina.',
+      'A página do contrato mostra quem já assinou e quem falta, com "Reenviar".',
+      'A lista pode vir de uma planilha .xlsx.',
+    ],
+    later: ['Editor de campos completo: na página só se posicionam os dois quadros de assinatura.'],
+  },
+  {
+    version: 'v.21',
+    tag: 'v2.21.1-revalle.21',
+    date: '2026-11-23',
+    title: 'Contrato para colaboradores',
+    changes: [
+      'Um documento assinado pelo representante da empresa vira contrato, e cada colaborador da planilha recebe a sua cópia.',
+      'Os convites saem em lotes a cada 15 minutos, no ritmo que o e-mail da empresa aguenta.',
+      'O colaborador assina sem criar conta, confirmando CPF e data de nascimento.',
+      'O certificado mostra a linha "Assinado pela empresa".',
+    ],
+    later: [],
+  },
+  {
+    version: 'v.20',
+    tag: 'v2.21.1-revalle.20',
+    date: '2026-11-17',
+    title: 'Várias notas por envio e envio mais simples',
+    changes: [
+      'Um envio pode ter várias notas fiscais e boletos (até 10 arquivos); cada nota tem conta, centro, aprovação e validação próprias.',
+      'A conta e o centro saem no PDF só onde o remetente põe o bloco "Conta e centro de custo".',
+      'O envio pergunta só como o convite chega: por e-mail ou só os links. O assunto é automático e o nome de quem assina vem da conta ou do RH.',
+      'Quem assina com e-mail da empresa entra na própria conta, e cada e-mail com o link grava um comprovante de envio.',
+      '"Documentos" aparece sempre no menu.',
+    ],
+    later: ['Bloco de conta e centro em envio feito pela API ou por modelo sem passar pelo editor.'],
+  },
+];
+
+/** As versões publicadas num mês ("AAAA-MM"), a mais recente primeiro. */
+export const releaseNotesOfMonth = (month: string, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] =>
+  notes.filter((note) => note.date.slice(0, 7) === month);

@@ -6,6 +6,7 @@ import { adminFindGatesRoute } from './admin-find-gates';
 import { adminUnlockGateRoute } from './admin-unlock-gate';
 import { collaboratorContractRouter } from './collaborator-contract/router';
 import { confirmIdentityRoute } from './confirm-identity';
+import { farolRouter } from './farol/router';
 import { financeRouter } from './finance/router';
 import { invoiceRouter } from './invoice/router';
 import { peopleRouter } from './people/router';
@@ -37,4 +38,5 @@ export const revalleRouter = router({
   units: unitsRouter,
   people: peopleRouter,
   unitChoice: unitChoiceRouter,
+  farol: farolRouter, // v.30: farol mensal (só admin)
 });

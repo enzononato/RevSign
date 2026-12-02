@@ -130,6 +130,21 @@ export const reactivateRevalleUser = async ({
   });
 };
 
+/**
+ * REVALLE (v.30): registro do "Desativar conta" do admin (o upstream não guarda quem desativou). Entra no farol mensal como
+ * "Contas inativadas à mão" e faz o "Ativar conta" saber que quem desativou foi o TI, não a folha.
+ */
+export const recordRevalleManualInactivation = async ({ userId, actorId }: { userId: number; actorId: number }) => {
+  await prisma.revalleUserStatusEvent.create({
+    data: {
+      userId,
+      action: RevalleUserStatusAction.INACTIVATED,
+      source: RevalleUserStatusSource.ADMIN,
+      actorId,
+    },
+  });
+};
+
 /** Registro do "Zerar autenticador" (o reset em si é o do upstream). */
 export const recordRevalleTotpReset = async ({ userId, actorId }: { userId: number; actorId: number }) => {
   await prisma.revalleUserStatusEvent.create({

@@ -2028,3 +2028,25 @@ model RevalleUnitTeamAttempt {
 
   @@index([userId])
 }
+
+/// REVALLE (v.30): quem gravou o retrato do farol mensal: o job do dia 1 ou o admin ("Recalcular").
+enum RevalleFarolSource {
+  JOB
+  ADMIN
+}
+
+/// REVALLE (v.30): retrato do farol mensal (os números de um mês fechado ficam congelados). `month` = "AAAA-MM" no fuso
+/// da Bahia; `unitKey` = "all" ou o id da organização da unidade (sem FK: o retrato fica se a unidade sair). `data` só tem
+/// contagens e nomes de unidade e time (`packages/lib/revalle/farol/types.ts`), nunca dado de pessoa.
+model RevalleFarolSnapshot {
+  id            String             @id @default(cuid())
+  month         String
+  unitKey       String
+  data          Json
+  source        RevalleFarolSource
+  /// Admin que recalculou (sem FK, como choiceById); nulo = job.
+  generatedById Int?
+  generatedAt   DateTime           @default(now())
+
+  @@unique([month, unitKey])
+}
