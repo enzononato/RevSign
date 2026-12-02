@@ -196,7 +196,7 @@ No topo ficam o botão **Organizar pelo RH** e os avisos de Financeiro ou Contab
 |---|---|---|
 | **Sem unidade** | Conta da empresa que não está em nenhuma unidade. Não envia até entrar numa | **Usar o do RH** ou **Editar** |
 | **Sem time** | Está numa unidade, mas em nenhum time (inclui "Meu setor não aparece na lista"). Só assina | Ponha no time do setor em **Editar**. Se o time não existe, crie em **Unidades e times** |
-| **Diferenças com o RH** | Unidade principal ou setor diferente do RH; tem unidade principal mas nenhum time; ou tentou um setor que não tem time (com a unidade, o setor e a data) | **Usar o do RH** ou **Editar** |
+| **Diferenças com o RH** | Unidade principal ou setor diferente do RH; tem unidade principal mas nenhum time nela; tentou um setor que não tem time (com a unidade, o setor e a data); ou (v.30) tem nota que enviou parada em outra unidade que não a principal ("{n} notas que enviou estão em outra unidade") | **Usar o do RH** ou **Editar** (em **Editar**, "Levar também as notas") |
 | **Escolhido pela pessoa** | Quem salvou a tela "Suas unidades" | Confira se está certo |
 | **Revisar papel** | Membro de algum time numa unidade em que já estava antes da v.27, sem a chave "ver só o seu" da v.26, com a conta ativa, que o TI ainda não salvou. Antes via o time todo; agora vê só o seu | Marque Gerente quem precisa ver o time. Salvar em **Editar** tira da lista |
 | **Financeiro e Contabilidade** | Quem tem um desses perfis, com as unidades das notas que acompanha | Confira as unidades |
@@ -227,6 +227,23 @@ Ao salvar:
   Gerente do time e o admin continuam vendo.
 
 Se a pessoa ainda não confirmou "Suas unidades", ela vê a tela no próximo acesso, já preenchida com o que o TI fez.
+
+### Levar também as notas (v.30)
+
+A nota fica na unidade do time por onde saiu. Ao trocar a unidade principal da pessoa em **Editar** (ou quando ela já
+tem nota parada em outra unidade), o diálogo pergunta, antes de salvar: "Levar também as {n} notas que esta pessoa já
+enviou para {unidade} · {time}?", com a lista (título e onde está hoje, até 10) e **Sim** / **Não** (padrão **Não**).
+
+- **Sim**: ao salvar, as notas que a pessoa enviou (não excluídas) por times de **outras** unidades vão para o time da
+  unidade principal dela (o do setor; senão o de menor id dela lá), cada uma com todas as versões, sem pasta e com a
+  linha "Mudado da unidade … para a unidade …" no histórico (fora do PDF). O Financeiro da unidade nova passa a ver; o
+  da antiga deixa de ver.
+- **Não**: ficam onde estão. Uma nota avulsa também muda pela página da nota (**Mudar de unidade**, só o admin; ver
+  `notas-fiscais.md`).
+- Nunca: as notas do admin do sistema, a conta do Patrimônio, documentos do Patrimônio e do contrato para colaboradores,
+  e as notas que já estão em algum time da unidade principal.
+- Rotas: `revalle.people.sentInvoices` (a contagem e a lista do diálogo) e `revalle.people.save` com
+  `moveSentInvoices: true`. No log, só contagens e códigos.
 
 ### Usar o do RH
 
@@ -278,8 +295,17 @@ Como funciona:
 - Nunca muda uma escolha já salva (pela pessoa ou pelo TI). Nunca tira ninguém de unidade nem de time.
 - O admin do sistema não ganha unidade principal pelo botão. Ele escolhe na própria tela.
 - Base do RH fora do ar: ninguém entra em unidade. Os documentos de quem já tem unidade principal vão mesmo assim.
-- O documento e as versões dele vão sempre juntos para o mesmo time. Se uma versão já está num time de unidade, as
-  outras vão para lá.
+- O documento e as versões dele vão sempre juntos para o mesmo time. Se uma versão já está num time da unidade
+  principal, as outras vão para lá; se está num time de outra unidade, a cadeia fica ("versões em times diferentes").
+- **Destino estrito (v.30):** os documentos só vão para um time da **unidade principal** da pessoa (o do setor; senão o
+  de menor id dela lá). Sem time na unidade principal, nada sai do lugar e a prévia mostra "sem time na unidade
+  principal", mesmo que a pessoa tenha time em outra unidade. Vale também para a tela "Suas unidades", o **Editar** e o
+  **Usar o do RH**. O primeiro time de unidade da pessoa só é usado para navegar (onde o envio abre, o menu).
+- **Correção da v.30:** antes, quando havia um documento do representante do contrato para colaboradores gravado, levar
+  o espaço pessoal de uma pessoa levava os documentos do espaço pessoal de **todas** as pessoas para o time dela (o
+  filtro do pessoal apagava a lista da cadeia). Os documentos levados assim na v.27–v.29 ficaram no time errado: o
+  histórico de cada um mostra "Levado do espaço pessoal para o time …"; mude as notas pela página da nota ou em
+  **Pessoas → Editar**.
 - O documento sai da pasta em que estava (a pasta é do espaço pessoal) e fica na lista do time.
 - O histórico do documento ganha a linha "Levado do espaço pessoal para o time … da unidade …", com o admin. Essa
   linha não entra no PDF assinado.

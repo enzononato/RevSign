@@ -903,3 +903,27 @@ precisa de `NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL=http://fake-gemini:8787/cnpj/v1
 `helpers.mjs` (`assertNoPaidGeminiCalls`) para toda suíte que cria nota fiscal antes do primeiro documento. Para o caso
 "Revalle ausente", defina também `NEXT_PRIVATE_REVALLE_COMPANY_CNPJS` com um CNPJ válido de teste (ex.:
 `11.222.333/0001-81`). Suíte: `scripts/revalle/tests/invoice-check.test.mjs`.
+
+## 12. Mudar de unidade (v.30)
+
+A nota é da unidade do time por onde saiu. Quando a pessoa muda de unidade, ou a nota é de outra unidade, o **admin do
+sistema** muda a nota de lugar na página da nota: botão **Mudar de unidade** (só ele vê).
+
+- O diálogo mostra onde a nota está ("Unidade: Juazeiro · time Compras", ou "Espaço pessoal · time …") e quantas versões
+  vão juntas. Escolha a **unidade**, o **time** dela e, se quiser, o **motivo** (fica no histórico).
+- A nota e **todas as versões** (também a substituída e escondida) vão para o time escolhido, saem da pasta e ganham a
+  linha "Mudado da unidade A (time X) para a unidade B (time Y). Motivo: …" no histórico, com quem mudou. A linha não
+  entra no PDF do histórico nem no PDF assinado.
+- O Financeiro e a Contabilidade da unidade nova passam a ver a nota na hora (lista, fila, contador, planilha e página);
+  os da unidade antiga deixam de ver (a página dá 404). Assinaturas, comprovantes, o link de assinatura e o /verificar
+  não mudam.
+- Recusado: time pessoal ou de organização que não é unidade, modelo, e documento do Patrimônio ou do contrato para
+  colaboradores. A mesma nota mudada ao mesmo tempo em outra aba (ou ganhando uma nova versão no meio): "A nota mudou
+  agora. Tente de novo."
+- Rotas: `revalle.invoice.moveUnitOptions` e `revalle.invoice.moveUnit` (só o admin: 401 sem sessão, 403 sem ADMIN).
+  No log, só a contagem e o código do erro.
+- Resolve também o caso "versões em times diferentes" do **Organizar pelo RH**: mude a nota para o time certo e todas as
+  versões vão juntas.
+
+Para levar de uma vez as notas que uma pessoa enviou pela unidade antiga, use **Pessoas → Editar** ("Levar também as
+notas", ver `unidades-e-acesso.md`). Suíte: `scripts/revalle/tests/invoice-move-unit.test.mjs`.
