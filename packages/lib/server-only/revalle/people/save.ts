@@ -217,14 +217,13 @@ export const savePerson = async ({
     );
   }
 
-  // O mesmo time em toda unidade marcada: a que veio sem time ganha o time padrão de mesmo nome.
+  // O mesmo time padrão em toda unidade marcada: também na que veio sem time (e nunca um time antigo de mesmo nome).
   const choices = [...wanted].map(([organisationId, choice]) => {
-    const team =
-      !choice && standardName
-        ? matchStandardTeams(unitById.get(organisationId)?.teams ?? [], [standardName])[0].team
-        : null;
+    const team = standardName
+      ? matchStandardTeams(unitById.get(organisationId)?.teams ?? [], [standardName])[0].team
+      : null;
 
-    return { organisationId, teamId: choice?.teamId ?? team?.id ?? null, role: choice?.role };
+    return { organisationId, teamId: team?.id ?? choice?.teamId ?? null, role: choice?.role };
   });
 
   // O setor gravado é o nome do time. Sem time nenhum, o gravado fica como está.

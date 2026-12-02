@@ -478,7 +478,7 @@ sessionTest('Novidades lista as versões, a mais recente primeiro', async () => 
   const versions = [...page.html.matchAll(/data-version="(v\.\d+)"/g)].map((match) => match[1]);
 
   assert.ok(versions.length >= 11, `versões na página: ${versions.join(', ')}`);
-  assert.equal(versions[0], 'v.31');
+  assert.equal(versions[0], 'v.32');
   assert.ok(versions.includes('v.20'));
   assert.match(page.html, /Ficou para depois/);
   assert.match(page.html, /Farol mensal/);

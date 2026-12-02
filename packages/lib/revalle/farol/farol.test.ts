@@ -217,8 +217,8 @@ describe('retrato gravado', () => {
 });
 
 describe('registro de versões', () => {
-  it('vai da v.31 à v.20, a mais recente primeiro, com 3 a 5 linhas cada', () => {
-    expect(RELEASE_NOTES[0].version).toBe('v.31');
+  it('vai da v.32 à v.20, a mais recente primeiro, com 3 a 5 linhas cada', () => {
+    expect(RELEASE_NOTES[0].version).toBe('v.32');
     expect(RELEASE_NOTES.at(-1)?.version).toBe('v.20');
 
     const numbers = RELEASE_NOTES.map((note) => Number(note.version.slice(2)));
@@ -238,7 +238,13 @@ describe('registro de versões', () => {
   });
 
   it('separa as versões por mês', () => {
-    expect(releaseNotesOfMonth('2026-12').map((note) => note.version)).toEqual(['v.31', 'v.30', 'v.29', 'v.28']);
+    expect(releaseNotesOfMonth('2026-12').map((note) => note.version)).toEqual([
+      'v.32',
+      'v.31',
+      'v.30',
+      'v.29',
+      'v.28',
+    ]);
     expect(releaseNotesOfMonth('2026-10')).toEqual([]);
   });
 });
