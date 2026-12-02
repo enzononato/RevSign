@@ -45,9 +45,10 @@ export const RepairSweepButton = ({
   const revertCount = data?.revertCount ?? 0;
   const ownerCount = data?.ownerCount ?? 0;
   const owners = data?.owners ?? [];
-  const restOwners = ownerCount - owners.length;
+  const staysCount = data?.staysPersonalCount ?? 0;
   const humanMoved = data?.skipped.humanMoved ?? 0;
   const held = (data?.skipped.conflict ?? 0) + (data?.skipped.noPersonalTeam ?? 0) + (data?.skipped.movedSince ?? 0);
+  const notSweep = data?.skipped.notSweep ?? 0;
 
   const onOpen = async () => {
     setResult(null);
@@ -162,6 +163,14 @@ export const RepairSweepButton = ({
                         })}`}
                       </p>
                     )}
+                    {notSweep > 0 && (
+                      <p>
+                        {t`${plural(notSweep, {
+                          one: '# documento fica: saiu do espaço pessoal sozinho, não na mudança de 01/12.',
+                          other: '# documentos ficam: saíram do espaço pessoal sozinhos, não na mudança de 01/12.',
+                        })}`}
+                      </p>
+                    )}
                     {held > 0 && (
                       <p>
                         {t`${plural(held, {
@@ -200,25 +209,25 @@ export const RepairSweepButton = ({
                 <p className="font-semibold">
                   <Trans>De quem são</Trans>
                 </p>
-                <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
-                  {owners.map((owner) => (
-                    <li key={owner.userId} className="flex justify-between gap-3">
-                      <span className="min-w-0 truncate">
-                        {owner.name?.trim() || owner.email}
-                        {owner.name?.trim() ? <span className="text-muted-foreground"> · {owner.email}</span> : null}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        {t`${plural(owner.count, { one: '# documento', other: '# documentos' })}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {restOwners > 0 && (
-                  <p className="mt-1 text-muted-foreground">
-                    {t`${plural(restOwners, { one: 'e mais # pessoa', other: 'e mais # pessoas' })}`}
-                  </p>
-                )}
+                <OwnerList owners={owners} total={ownerCount} />
               </div>
+              {staysCount > 0 && (
+                <div className="rounded-lg border border-warning/40 bg-warning-bg/60 p-2.5 text-warning-text">
+                  <p className="font-semibold">
+                    {t`${plural(staysCount, {
+                      one: '# documento fica no espaço pessoal depois do Organizar pelo RH: o dono não tem time na unidade principal.',
+                      other:
+                        '# documentos ficam no espaço pessoal depois do Organizar pelo RH: os donos não têm time na unidade principal.',
+                    })}`}
+                  </p>
+                  <p className="text-xs">
+                    <Trans>
+                      Ponha estas pessoas num time da unidade principal em Editar (antes ou depois do reparo).
+                    </Trans>
+                  </p>
+                  <OwnerList owners={data?.staysPersonalOwners ?? []} total={data?.staysPersonalOwnerCount ?? 0} />
+                </div>
+              )}
             </div>
           )}
 
@@ -239,6 +248,34 @@ export const RepairSweepButton = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </>
+  );
+};
+
+type Owner = { userId: number; name: string | null; email: string; count: number };
+
+const OwnerList = ({ owners, total }: { owners: Owner[]; total: number }) => {
+  const { t } = useLingui();
+  const rest = total - owners.length;
+
+  return (
+    <>
+      <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
+        {owners.map((owner) => (
+          <li key={owner.userId} className="flex justify-between gap-3">
+            <span className="min-w-0 truncate">
+              {owner.name?.trim() || owner.email}
+              {owner.name?.trim() ? <span className="text-muted-foreground"> · {owner.email}</span> : null}
+            </span>
+            <span className="shrink-0 text-muted-foreground">
+              {t`${plural(owner.count, { one: '# documento', other: '# documentos' })}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <p className="mt-1 text-muted-foreground">{t`${plural(rest, { one: 'e mais # pessoa', other: 'e mais # pessoas' })}`}</p>
+      )}
     </>
   );
 };

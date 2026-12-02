@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { type LastMoveEvent, planSweepRepair, type RepairInput, type RepairRow } from './repair-sweep-plan';
 
-// Times: 9 e 19 = espaços pessoais (pessoas 1 e 2); 34 = Juazeiro · Estágio; 50 = Serrinha · ADM; 60 = Bonfim · Compras.
-const ORG = new Map<number, string>([
-  [9, 'pessoal-1'],
-  [19, 'pessoal-2'],
-  [34, 'org-jua'],
-  [50, 'org-ser'],
-  [60, 'org-bon'],
-]);
-
+// Times: 9 e 19 = espaços pessoais (pessoas 1 e 2); 34 = Juazeiro · Estágio; 35 = Juazeiro · Comercial;
+// 50 = Serrinha · ADM; 60 = Bonfim · Compras. Time estrito: pessoa 1 = 50 (Serrinha · ADM); pessoa 2 = 60.
 const row = (
   id: string,
   userId: number,
@@ -28,21 +21,24 @@ const row = (
 });
 
 const swept = (envelopeId: string, fromTeamId: number, toTeamId = 34): LastMoveEvent => ({
+  id: `ev-${envelopeId}`,
   envelopeId,
   kind: 'MOVED',
   fromUnitName: null,
   fromTeamId,
   toTeamId,
+  isV30: false,
 });
 
 const input = (rows: RepairRow[], events: LastMoveEvent[], overrides: Partial<RepairInput> = {}): RepairInput => ({
   events,
+  sweptEventIds: new Set(events.map((event) => event.id)),
   rows,
-  organisationOfTeam: ORG,
   personalTeamIds: new Set([9, 19]),
-  primaryOrganisationByUser: new Map([
-    [1, 'org-ser'],
-    [2, 'org-bon'],
+  existingTeamIds: new Set([9, 19, 34, 35, 50, 60]),
+  primaryTeamByUser: new Map([
+    [1, 50],
+    [2, 60],
   ]),
   personalTeamsByUser: new Map([
     [1, [9]],
@@ -57,39 +53,63 @@ describe('planSweepRepair', () => {
     const plan = planSweepRepair(input([row('a', 1, 34, 1), row('b', 2, 34, 2)], [swept('a', 9), swept('b', 19)]));
 
     expect(plan.chains).toEqual([
-      { ownerUserId: 1, envelopes: [{ id: 'a', teamId: 34 }], toTeamId: 9 },
-      { ownerUserId: 2, envelopes: [{ id: 'b', teamId: 34 }], toTeamId: 19 },
+      { ownerUserId: 1, chainIds: ['a'], envelopes: [{ id: 'a', teamId: 34 }], toTeamId: 9, staysPersonal: false },
+      { ownerUserId: 2, chainIds: ['b'], envelopes: [{ id: 'b', teamId: 34 }], toTeamId: 19, staysPersonal: false },
     ]);
   });
 
-  it('o que está na unidade principal do dono fica', () => {
+  it('C1: na unidade certa mas no time errado (Juazeiro · Estágio para quem é de Juazeiro · Comercial): volta', () => {
+    const plan = planSweepRepair(
+      input([row('a', 1, 34, 1)], [swept('a', 9)], { primaryTeamByUser: new Map([[1, 35]]) }),
+    );
+
+    expect(plan.chains.map((chain) => chain.envelopes)).toEqual([[{ id: 'a', teamId: 34 }]]);
+  });
+
+  it('o que está no time estrito do dono fica', () => {
     const plan = planSweepRepair(input([row('a', 1, 50, 1)], [swept('a', 9, 50)]));
 
     expect(plan.chains).toEqual([]);
   });
 
-  it('dono sem time na unidade principal (ou admin do sistema): volta', () => {
+  it('dono sem time na unidade principal (ou admin do sistema): volta e fica no pessoal depois do Organizar', () => {
     const plan = planSweepRepair(
-      input([row('a', 1, 50, 1)], [swept('a', 9, 50)], { primaryOrganisationByUser: new Map([[1, null]]) }),
+      input([row('a', 1, 50, 1)], [swept('a', 9, 50)], { primaryTeamByUser: new Map([[1, null]]) }),
     );
 
-    expect(plan.chains.map((chain) => chain.toTeamId)).toEqual([9]);
+    expect(plan.chains).toMatchObject([{ toTeamId: 9, staysPersonal: true }]);
+  });
+
+  it('C2: fora de um lote da varrida (mover de um dono só) ou gravado pela v.30: fica', () => {
+    const single = planSweepRepair(input([row('a', 1, 34, 1)], [swept('a', 9)], { sweptEventIds: new Set() }));
+
+    expect(single.chains).toEqual([]);
+    expect(single.skipped.notSweep).toBe(1);
+
+    const v30 = planSweepRepair(input([row('a', 1, 34, 1)], [{ ...swept('a', 9), isV30: true }]));
+
+    expect(v30.chains).toEqual([]);
+    expect(v30.skipped.movedSince).toBe(1);
   });
 
   it('mudado depois à mão, já devolvido, mudado sem evento ou de uso do sistema: fica', () => {
     const human: LastMoveEvent = {
+      id: 'ev-h',
       envelopeId: 'h',
       kind: 'MOVED',
       fromUnitName: 'Serrinha',
       fromTeamId: 50,
       toTeamId: 34,
+      isV30: true,
     };
     const reverted: LastMoveEvent = {
+      id: 'ev-r',
       envelopeId: 'r',
       kind: 'REVERTED',
-      fromUnitName: null,
+      fromUnitName: 'Juazeiro',
       fromTeamId: 34,
       toTeamId: 9,
+      isV30: true,
     };
     const plan = planSweepRepair(
       input(
@@ -110,11 +130,13 @@ describe('planSweepRepair', () => {
     expect(together.chains).toEqual([
       {
         ownerUserId: 1,
+        chainIds: ['v1', 'v2'],
         envelopes: [
           { id: 'v1', teamId: 34 },
           { id: 'v2', teamId: 34 },
         ],
         toTeamId: 9,
+        staysPersonal: false,
       },
     ]);
 

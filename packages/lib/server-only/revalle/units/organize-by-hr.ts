@@ -400,6 +400,9 @@ export type Actor = { id: number; name: string | null; email: string };
 export const loadActor = async (actorId: number): Promise<Actor> =>
   await prisma.user.findUniqueOrThrow({ where: { id: actorId }, select: { id: true, name: true, email: true } });
 
+/** A versão gravada em todo evento REVALLE_MOVED_TO_UNIT desde a v.30 (`data.v`). */
+export const MOVE_EVENT_VERSION = 30;
+
 /**
  * Leva uma cadeia (os `envelopeIds` que ainda casam com `where`) para o time de unidade `toTeamId`, dentro da transação de
  * quem chama: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por envelope (fora do PDF). Trava as
@@ -500,6 +503,8 @@ export const moveChainToTeamInTx = async (
           toUnitName: toTeam.organisation.name,
           movedByUserId: actor.id,
           ...(reason ? { reason } : {}),
+          // v.30: a marca da versão. O reparo de 01/12 nunca mexe num evento com ela (ver `repair-sweep.ts`).
+          v: MOVE_EVENT_VERSION,
         },
         user: actor,
         metadata: requestMetadata,

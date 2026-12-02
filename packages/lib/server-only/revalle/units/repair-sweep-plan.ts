@@ -3,23 +3,32 @@ import { groupEnvelopeChains } from './organize-by-hr-plan';
 
 /**
  * REVALLE (v.30): o plano de "Reparar a mudança de 01/12", sem banco. Até a v.29, levar o espaço pessoal de uma pessoa
- * levava o de todas (ver `chainEnvelopeWhere`) para o time dela. O reparo devolve ao espaço pessoal do dono o que saiu
- * de lá para um lugar errado; depois o "Organizar pelo RH" (corrigido) leva cada um para a unidade principal certa.
+ * levava o de todas (ver `chainEnvelopeWhere`) para o time dela. O reparo devolve ao espaço pessoal do dono o que a
+ * varrida pôs num lugar errado; depois o "Organizar pelo RH" (corrigido) leva cada um para o time certo.
  *
- * Volta: o envelope cujo último evento de mudança é a saída do espaço pessoal (REVALLE_MOVED_TO_UNIT sem unidade de
- * origem), que ainda está no time para onde aquele evento o levou, e esse time não é da unidade principal do dono (ou o
- * dono não tem time nela, ou é o admin do sistema). Fica: o que alguém mudou depois à mão ("Mudar de unidade", "Levar
- * também as notas": evento com unidade de origem), o que já foi devolvido, o que mudou de time sem evento, o documento
- * de uso do sistema e a cadeia com versões que não voltam.
+ * Só a assinatura da varrida volta (`sweptEventIds`, ver `repair-sweep.ts`): um evento REVALLE_MOVED_TO_UNIT de saída
+ * do espaço pessoal (sem unidade de origem), de antes da v.30 (sem a marca `v`), num lote que levou envelopes de MAIS DE
+ * UM dono para o mesmo time, pelo mesmo admin, na mesma gravação. O mover certo leva uma cadeia (um dono) por vez.
+ *
+ * Volta: o envelope cujo último evento de mudança é esse evento da varrida, que ainda está no time para onde ele o
+ * levou, quando esse time não é o time estrito do dono (`getPrimaryUnitTeamForMove`: o do setor na unidade principal,
+ * senão o de menor id lá) ou o dono não tem um (ou é o admin do sistema). A mesma unidade com outro time também volta.
+ * Fica: o que alguém mudou depois (à mão, com unidade de origem; ou pela v.30, com a marca), o que já foi devolvido, o
+ * que mudou de time sem evento, o mover que não foi da varrida, o documento de uso do sistema e a cadeia com versões
+ * que não voltam.
  */
 
 export type LastMoveEvent = {
+  /** Id do evento (para conferir se é da varrida). */
+  id: string;
   envelopeId: string;
   kind: 'MOVED' | 'REVERTED';
   /** Unidade de origem gravada: presente quando a mudança foi de uma unidade para outra (ação do admin). */
   fromUnitName: string | null;
   fromTeamId: number | null;
   toTeamId: number | null;
+  /** Gravado pela v.30 ou depois (marca `v` no evento). */
+  isV30: boolean;
 };
 
 export type RepairRow = InvoiceChainRow;
@@ -27,14 +36,16 @@ export type RepairRow = InvoiceChainRow;
 export type RepairInput = {
   /** O último evento de mudança de cada envelope que já saiu do espaço pessoal alguma vez. */
   events: LastMoveEvent[];
+  /** Os eventos que são da varrida (lote de vários donos; ver `repair-sweep.ts`). */
+  sweptEventIds: ReadonlySet<string>;
   /** Os envelopes desses eventos e as versões ligadas a eles. */
   rows: RepairRow[];
-  /** A organização de cada time (os atuais e os de origem). */
-  organisationOfTeam: ReadonlyMap<number, string>;
-  /** Os times de organização pessoal que existem (de origem). */
+  /** Os times pessoais que existem (de origem). */
   personalTeamIds: ReadonlySet<number>;
-  /** A organização do destino estrito de cada dono (`getPrimaryUnitTeamForMove`); null: nenhum (ou admin do sistema). */
-  primaryOrganisationByUser: ReadonlyMap<number, string | null>;
+  /** Times que existem (de origem). */
+  existingTeamIds: ReadonlySet<number>;
+  /** O time estrito de cada dono (`getPrimaryUnitTeamForMove`); null: nenhum (ou admin do sistema). */
+  primaryTeamByUser: ReadonlyMap<number, number | null>;
   /** Os times pessoais de cada dono (o primeiro é o padrão). */
   personalTeamsByUser: ReadonlyMap<number, number[]>;
   /** Envelopes de uso do sistema (Patrimônio, contrato para colaboradores). */
@@ -43,9 +54,13 @@ export type RepairInput = {
 
 export type RepairChain = {
   ownerUserId: number;
+  /** Toda a cadeia como foi lida (a gravação lê de novo e recusa se mudou). */
+  chainIds: string[];
   /** Os envelopes que voltam, com o time em que estão agora (conferido de novo na gravação). */
   envelopes: { id: string; teamId: number }[];
   toTeamId: number;
+  /** O dono não tem time na unidade principal: depois do "Organizar pelo RH", fica no espaço pessoal. */
+  staysPersonal: boolean;
 };
 
 export type RepairPlan = {
@@ -55,8 +70,10 @@ export type RepairPlan = {
     humanMoved: number;
     /** Já devolvido por um reparo anterior. */
     reverted: number;
-    /** Não está mais no time para onde o evento o levou. */
+    /** Mudado depois pela v.30, ou não está mais no time para onde o evento o levou. */
     movedSince: number;
+    /** Saiu do espaço pessoal sozinho (mover certo de um dono só): não é da varrida. */
+    notSweep: number;
     system: number;
     /** Versões ligadas que não voltam (estão num lugar certo). */
     conflict: number;
@@ -65,18 +82,9 @@ export type RepairPlan = {
   };
 };
 
-const isWrongPlace = (row: RepairRow, input: RepairInput): boolean => {
-  const primary = input.primaryOrganisationByUser.get(row.userId) ?? null;
+type Verdict = keyof RepairPlan['skipped'] | 'correct' | 'back';
 
-  return primary === null || input.organisationOfTeam.get(row.teamId) !== primary;
-};
-
-/** O envelope volta? Devolve o motivo de ficar, ou null quando volta. */
-const classify = (
-  row: RepairRow,
-  event: LastMoveEvent | undefined,
-  input: RepairInput,
-): keyof RepairPlan['skipped'] | 'correct' | null => {
+const classify = (row: RepairRow, event: LastMoveEvent | undefined, input: RepairInput): Verdict => {
   if (!event) {
     return 'correct';
   }
@@ -85,14 +93,25 @@ const classify = (
     return 'reverted';
   }
 
+  if (event.fromUnitName !== null) {
+    return 'humanMoved';
+  }
+
+  if (event.isV30) {
+    return 'movedSince';
+  }
+
   const fromPersonal =
-    event.fromUnitName === null &&
-    (event.fromTeamId === null ||
-      input.personalTeamIds.has(event.fromTeamId) ||
-      !input.organisationOfTeam.has(event.fromTeamId));
+    event.fromTeamId === null ||
+    input.personalTeamIds.has(event.fromTeamId) ||
+    !input.existingTeamIds.has(event.fromTeamId);
 
   if (!fromPersonal) {
     return 'humanMoved';
+  }
+
+  if (!input.sweptEventIds.has(event.id)) {
+    return 'notSweep';
   }
 
   if (event.toTeamId !== row.teamId) {
@@ -103,13 +122,15 @@ const classify = (
     return 'system';
   }
 
-  return isWrongPlace(row, input) ? null : 'correct';
+  const primaryTeam = input.primaryTeamByUser.get(row.userId) ?? null;
+
+  return primaryTeam === null || row.teamId !== primaryTeam ? 'back' : 'correct';
 };
 
 export const planSweepRepair = (input: RepairInput): RepairPlan => {
   const plan: RepairPlan = {
     chains: [],
-    skipped: { humanMoved: 0, reverted: 0, movedSince: 0, system: 0, conflict: 0, noPersonalTeam: 0 },
+    skipped: { humanMoved: 0, reverted: 0, movedSince: 0, notSweep: 0, system: 0, conflict: 0, noPersonalTeam: 0 },
   };
   const eventById = new Map(input.events.map((event) => [event.envelopeId, event]));
 
@@ -117,11 +138,11 @@ export const planSweepRepair = (input: RepairInput): RepairPlan => {
     const ownerUserId = chain[0].userId;
     const personalTeams = input.personalTeamsByUser.get(ownerUserId) ?? [];
     const verdicts = chain.map((row) => ({ row, verdict: classify(row, eventById.get(row.id), input) }));
-    const back = verdicts.filter((item) => item.verdict === null);
+    const back = verdicts.filter((item) => item.verdict === 'back');
 
     if (back.length === 0) {
       for (const item of verdicts) {
-        if (item.verdict && item.verdict !== 'correct') {
+        if (item.verdict !== 'correct' && item.verdict !== 'back') {
           plan.skipped[item.verdict] += 1;
         }
       }
@@ -129,9 +150,9 @@ export const planSweepRepair = (input: RepairInput): RepairPlan => {
       continue;
     }
 
-    // Uma versão que fica num time de unidade (certo, ou mudada à mão) segura a cadeia: as versões andam juntas. A que já
-    // está no espaço pessoal do dono não segura.
-    const holds = verdicts.some((item) => item.verdict !== null && !personalTeams.includes(item.row.teamId));
+    // Uma versão que fica num time de unidade (certo, ou mudada depois) segura a cadeia: as versões andam juntas. A que
+    // já está no espaço pessoal do dono não segura.
+    const holds = verdicts.some((item) => item.verdict !== 'back' && !personalTeams.includes(item.row.teamId));
 
     if (holds) {
       plan.skipped.conflict += back.length;
@@ -149,8 +170,10 @@ export const planSweepRepair = (input: RepairInput): RepairPlan => {
 
     plan.chains.push({
       ownerUserId,
+      chainIds: chain.map((row) => row.id),
       envelopes: back.map((item) => ({ id: item.row.id, teamId: item.row.teamId })),
       toTeamId,
+      staysPersonal: (input.primaryTeamByUser.get(ownerUserId) ?? null) === null,
     });
   }
 

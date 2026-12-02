@@ -1046,6 +1046,8 @@ export const ZDocumentAuditLogEventRevalleMovedToUnitSchema = z.object({
   data: ZDocumentAuditLogEventRevalleInvoiceMovedToUnitSchema.shape.data.extend({
     fromUnitName: z.string().optional(),
     reason: z.string().optional(),
+    // REVALLE: (v.30) a versão que gravou o evento: o reparo de 01/12 só olha os eventos sem ela (de antes da v.30).
+    v: z.number().optional(),
   }),
 });
 
@@ -1061,6 +1063,7 @@ export const ZDocumentAuditLogEventRevalleMoveRevertedSchema = z.object({
     toTeamName: z.string(),
     movedByUserId: z.number(),
     reason: z.string(),
+    v: z.number().optional(),
   }),
 });
 
