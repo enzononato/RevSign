@@ -27,14 +27,25 @@ da criação. Rascunhos e excluídos ficam fora até você escolher em **Situaç
 
 A permissão só existe com a variável `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS` preenchida no servidor.
 
-- **Donos:** os e-mails da variável (separados por vírgula), com a conta ativa e o papel de administrador do sistema. O dono
+- **Donos:** os e-mails da variável (separados por vírgula, ponto e vírgula ou espaço; `Nome <e-mail>` também vale), com a conta ativa e o papel de administrador do sistema. O dono
   já tem a permissão.
 - **Dar e tirar:** só um dono, em **Admin → Pessoas → Editar**, na conta de outro administrador. Vale na hora e fica
   registrado. Quem deixa de ser administrador perde a permissão, e voltar a ser não a devolve.
 - **Com a permissão:** na página do documento, cada arquivo tem **Ver o PDF** e **Baixar** (a versão assinada, quando houver).
   É só leitura: não mostra o link de assinatura de ninguém e não grava nada no documento.
+- **Na tela do time e na API também é só leitura.** Quem é só Membro do time e alcança o documento só pela
+  permissão abre, baixa e duplica, com registro. Editar, reenviar, cancelar, excluir, mexer em
+  destinatários, abrir o editor, ver anexos, o link de compartilhar e o detalhe pela API v1 respondem "não encontrado", mesmo
+  que o botão apareça. As respostas vão sem o link de assinatura dos outros, sem o token do QR e sem os valores dos campos.
+  Para agir num documento, a pessoa precisa ser Gerente do time.
 - **Sem a permissão:** a página mostra os dados, os destinatários, a situação e o histórico, e diz que o conteúdo só abre para
   quem tem a permissão. O que cada um escreveu ou desenhou nos campos também não aparece.
+
+### Variável mal escrita: continua protegido
+
+Qualquer coisa escrita na variável liga a proteção. O pedaço que não é um e-mail é ignorado e não é dono de nada. Se nenhum
+dono tem conta ativa de administrador, ninguém dá a permissão nem vê os acessos, até corrigir. O painel do admin mostra um
+aviso (sem o valor da variável), e o início do app escreve um aviso no log. Só a variável vazia volta ao acesso da v.32.
 
 ### O que muda com a variável e sem ela
 
@@ -59,14 +70,16 @@ rascunho de contrato para colaboradores não aceita o arquivo de um documento.
 - quem abriu, baixou ou copiou um documento pela permissão, com o arquivo, a hora e o IP. Pela tela do time, pela API e pela
   página do admin. O que a pessoa vê pelo papel no time, enviou ou recebeu não entra quando ela abre pela tela do time;
 - quem deu e quem tirou a permissão;
-- o administrador que passou a ver um time inteiro (Gerente ou Administrador), quando a mudança foi pedida por um admin;
+- o administrador que passou a ver um time inteiro (Gerente ou Administrador), quando a mudança foi pedida por um admin, ele
+  aceitou um convite, ou uma conta que já era Gerente virou administradora;
 - a troca do e-mail de um destinatário ou de uma conta, pelo painel do admin.
 
 **Se o registro falhar, o arquivo não abre.** O registro não entra no histórico do documento nem no PDF. Nenhuma tela apaga
 ou altera o registro, e ele fica mesmo se a conta ou o documento forem excluídos.
 
-A conta de um dono é protegida: só outro dono troca o e-mail dela, tira o papel de administrador, desativa ou exclui. O e-mail
-de quem tem a permissão também só muda por um dono.
+A conta de um dono é protegida: só outro dono troca o e-mail dela, tira o papel de administrador, desativa, reativa ou exclui.
+O e-mail de quem tem a permissão também só muda por um dono. **Zerar autenticador** do dono continua com qualquer admin (senão
+o único dono ficaria trancado para fora): fica registrado na conta, e ainda falta a senha para entrar.
 
 ## Limites conhecidos
 
@@ -86,6 +99,12 @@ A proteção real é ter **poucos administradores**.
   assinatura e cópias assinadas.
 - **Quem tem acesso ao servidor, ao banco ou ao backup** alcança os arquivos, e quem muda as variáveis no EasyPanel muda os
   donos.
+- **O vigia dos papéis** compara os papéis dos administradores antes e depois de cada gravação pedida por um admin. Se a leitura
+  de antes falhar, a gravação não acontece; se o registro falhar depois, a mudança vale e o erro vai para o log. A ligação de
+  conta por SSO (que a Revalle não usa) não passa por ele.
+- **O IP do registro** vem do cabeçalho `X-Forwarded-For`. Confira se o proxy do EasyPanel sobrescreve esse cabeçalho.
+- **Lista muito grande:** cada atualização lê as datas de envio de todos os documentos do filtro. Com dezenas de milhares de
+  documentos, acrescente um índice em `DocumentAuditLog (envelopeId, type, createdAt)`.
 - **Cópia no computador:** o PDF aberto antes pela tela do time pode estar no cache do navegador da pessoa.
 
 ## Onde fica no código

@@ -128,6 +128,8 @@ O Documenso cria um espaço pessoal para cada conta. Ele não pode ser apagado. 
 - Abrir um endereço antigo do espaço pessoal (favorito, link) leva ao mesmo caminho no time da unidade principal. Um
   documento que já foi para a unidade abre direto. Quem ainda não tem unidade vai para a tela "Suas unidades" (ou
   para a **Caixa de entrada**, se for conta de fora ou estiver sem time).
+- v.33: o endereço da organização pessoal (`/o/...`), das configurações e das análises dela leva aos documentos do time da
+  unidade principal (sem unidade, o mesmo destino de cima). Ela também some de **Configurações → Organizações**.
 - O admin do sistema continua abrindo o espaço pessoal pelo endereço, para suporte.
 - Não dá para criar documento, modelo ou pasta, usar modelo, criar link direto nem enviar pelo espaço pessoal. Nem o
   admin. O servidor recusa (tela, API v1 e API v2) com:

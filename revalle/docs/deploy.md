@@ -1011,7 +1011,9 @@ que só existe com a variável do passo 3.
    - **Com a variável:** só os donos, e os administradores que eles escolherem, veem o conteúdo de todos. Os outros
      administradores passam a seguir o papel no time nos documentos comuns. O que enviaram ou receberam, as notas fiscais e os
      Contratos para colaboradores continuam iguais.
-   - **E-mail digitado errado:** a variável conta como preenchida, e ninguém tem a permissão. Corrija e clique em **Deploy**.
+   - **E-mail digitado errado:** a variável conta como preenchida e a proteção vale. O pedaço que não é um e-mail é ignorado, e
+     o painel do admin mostra um aviso (sem o valor). Corrija e clique em **Deploy**.
+   - **A permissão é só leitura**, também na tela do time: quem só tem a permissão não edita, não reenvia e não cancela.
 4. **Antes de preencher, confira quem já vê times pelo papel.** Em **Admin → Pessoas**, abra cada administrador: quem "criou a
    unidade", "administra a unidade" ou é Gerente continua vendo os times dela, sem a permissão. Deixe poucos administradores.
 5. **Conferência de primeiro uso.**
@@ -1019,5 +1021,8 @@ que só existe com a variável do passo 3.
       Documentos**, clique em **Ver o PDF** e confira a linha em **Acessos ao conteúdo**, com o seu nome e o IP.
    2. Com outro administrador: a lista aparece, e a página do documento diz que o conteúdo só abre para quem tem a permissão.
    3. Para dar a permissão: **Admin → Pessoas → Editar**, na conta do administrador.
-6. **Voltar à imagem anterior (v.32).** Basta a tag: ela ignora as tabelas novas e a variável. Nela, todo admin Membro de um
+6. **Também muda.** O endereço da organização pessoal (`/o/...`) e das configurações dela leva aos documentos do time da unidade,
+   como o do time pessoal já fazia (o admin do sistema continua abrindo). E um e-mail com `_` (ex.: `a_b@`) deixa de casar com
+   outro parecido (`axb@`): antes, quem tinha `_` no e-mail podia ver documentos recebidos por outra pessoa.
+7. **Voltar à imagem anterior (v.32).** Basta a tag: ela ignora as tabelas novas e a variável. Nela, todo admin Membro de um
    time volta a ver o time inteiro, sem registro.
