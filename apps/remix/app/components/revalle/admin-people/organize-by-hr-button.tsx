@@ -14,7 +14,7 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { UsersRoundIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useUnitsErrorToast } from '../admin-units/use-units-error';
 
@@ -26,7 +26,14 @@ type LeftReason = TOrganizeByHrPreviewResponse['leftPeople'][number]['reason'];
  * documentos e modelos do espaço pessoal. Nome e e-mail de quem fica de fora só aqui (nunca em log). Vai no topo da
  * página Pessoas.
  */
-export const OrganizeByHrButton = ({ className }: { className?: string }) => {
+export const OrganizeByHrButton = ({
+  className,
+  openRequest = 0,
+}: {
+  className?: string;
+  /** REVALLE (v.30): cada vez que muda (maior que 0), abre a prévia (o "Organizar pelo RH agora" do reparo). */
+  openRequest?: number;
+}) => {
   const { t } = useLingui();
   const { toast } = useToast();
   const showError = useUnitsErrorToast();
@@ -69,6 +76,15 @@ export const OrganizeByHrButton = ({ className }: { className?: string }) => {
 
     setIsOpen(true);
   };
+
+  const lastRequest = useRef(openRequest);
+
+  useEffect(() => {
+    if (openRequest > 0 && openRequest !== lastRequest.current) {
+      lastRequest.current = openRequest;
+      void onOpen();
+    }
+  }, [openRequest]);
 
   const onRun = async () => {
     try {

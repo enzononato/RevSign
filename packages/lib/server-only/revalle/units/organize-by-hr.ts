@@ -739,14 +739,11 @@ const ORGANIZE_LOCK_KEY = 'revalle:people:organize-by-hr';
 const ORGANIZE_LOCK_TIMEOUT_MS = 60 * 60 * 1000;
 
 /**
- * Organiza pelo RH. Uma chamada por vez no banco inteiro: a trava `pg_try_advisory_xact_lock` fica numa transação só
- * dela, aberta até o fim; a segunda chamada (outra aba, outro admin, o clique de novo depois de um tempo esgotado no
- * proxy) volta na hora com `busy` e não faz nada. Idempotente: rodar de novo não põe nem leva nada duas vezes.
+ * Uma chamada por vez no banco inteiro, entre "Organizar pelo RH" e (v.30) "Reparar a mudança de 01/12": a trava
+ * `pg_try_advisory_xact_lock` fica numa transação só dela, aberta até o fim; a segunda chamada (outra aba, outro admin,
+ * o clique de novo depois de um tempo esgotado no proxy) volta na hora com `busy` e não faz nada.
  */
-export const runOrganizeByHr = async (options: {
-  actorId: number;
-  requestMetadata?: ApiRequestMetadata;
-}): Promise<OrganizeByHrResult> =>
+export const withOrganizeLock = async <T>(work: () => Promise<T>, busy: T, logLabel: string): Promise<T> =>
   await prisma.$transaction(
     async (lockTx) => {
       const [lock] = await lockTx.$queryRaw<{ locked: boolean }[]>`
@@ -754,15 +751,22 @@ export const runOrganizeByHr = async (options: {
       `;
 
       if (!lock?.locked) {
-        console.info('[revalle] Organizar pelo RH: já em andamento (REVALLE_ORGANIZE_BUSY).');
+        console.info(`[revalle] ${logLabel}: já em andamento (REVALLE_ORGANIZE_BUSY).`);
 
-        return BUSY_RESULT;
+        return busy;
       }
 
-      return await runOrganizeByHrLocked(options);
+      return await work();
     },
     { maxWait: 10_000, timeout: ORGANIZE_LOCK_TIMEOUT_MS },
   );
+
+/** Organiza pelo RH, uma chamada por vez (`withOrganizeLock`). Idempotente: rodar de novo não põe nem leva nada duas vezes. */
+export const runOrganizeByHr = async (options: {
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<OrganizeByHrResult> =>
+  await withOrganizeLock(async () => await runOrganizeByHrLocked(options), BUSY_RESULT, 'Organizar pelo RH');
 
 /**
  * Unidade principal pelo RH: só cria a linha (origem HR_SYNC, sem confirmação). Uma linha que já existe (de qualquer

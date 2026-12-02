@@ -864,6 +864,14 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE: (v.30) "Reparar a mudança de 01/12": de volta ao espaço pessoal (fica só no histórico da tela).
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVE_REVERTED }, ({ data }) => {
+      const team = data.fromTeamName;
+      const unit = data.fromUnitName;
+      const text = msg`Devolvido ao espaço pessoal: estava por engano no time ${team} da unidade ${unit}`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     // REVALLE: (v.29) nota conferida na Receita (fica só no histórico da tela, fora do PDF).
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_RECEITA_CHECKED }, ({ data }) => {
       const reason = receitaProblemLabel(data.reason, data.note);

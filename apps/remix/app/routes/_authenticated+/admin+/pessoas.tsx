@@ -25,6 +25,7 @@ import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-b
 import { PersonEditDialog } from '~/components/revalle/admin-people/person-edit-dialog';
 import { PEOPLE_GRID, PersonRow, personDisplayName } from '~/components/revalle/admin-people/person-row';
 import { ProfileAlerts } from '~/components/revalle/admin-people/profile-alerts';
+import { RepairSweepButton } from '~/components/revalle/admin-people/repair-sweep-button';
 import { usePeopleErrorToast } from '~/components/revalle/admin-people/use-people-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -70,6 +71,8 @@ export default function AdminPessoasPage() {
   const [editing, setEditing] = useState<number | null>(null);
   const [usingHrFor, setUsingHrFor] = useState<number | null>(null);
   const [hrToConfirm, setHrToConfirm] = useState<TPerson | null>(null);
+  // REVALLE (v.30): o "Organizar pelo RH agora" do reparo abre a prévia do Organizar.
+  const [organizeRequest, setOrganizeRequest] = useState(0);
 
   const updateParams = (changes: Record<string, string | null>) => {
     setParams(
@@ -245,7 +248,15 @@ export default function AdminPessoasPage() {
             </Trans>
           </p>
         </div>
-        <OrganizeByHrButton className="w-fit shrink-0" />
+        {/* REVALLE (v.30): o reparo da mudança de 01/12 ao lado do "Organizar pelo RH" (que ele pode abrir no fim) */}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <RepairSweepButton
+            className="w-fit"
+            onOrganize={() => setOrganizeRequest((value) => value + 1)}
+            onRepaired={() => void refetch()}
+          />
+          <OrganizeByHrButton className="w-fit" openRequest={organizeRequest} />
+        </div>
       </div>
 
       <ProfileAlerts counts={data?.alerts} />

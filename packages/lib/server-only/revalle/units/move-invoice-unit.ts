@@ -54,7 +54,7 @@ const chainRowSelect = {
  * Todas as versões ligadas às notas dadas (anterior e seguinte, nos dois sentidos), estejam no time que estiverem e
  * também as excluídas (a versão substituída fica escondida): levar só parte de uma cadeia separaria as versões.
  */
-const loadInvoiceChainRows = async (client: Client, seedIds: string[]): Promise<InvoiceChainRow[]> => {
+export const loadInvoiceChainRows = async (client: Client, seedIds: string[]): Promise<InvoiceChainRow[]> => {
   const rows = new Map<string, InvoiceChainRow>();
   const seen = new Set(seedIds);
   let frontier = [...seen];

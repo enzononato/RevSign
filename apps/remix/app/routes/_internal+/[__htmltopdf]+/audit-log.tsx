@@ -77,7 +77,8 @@ export async function loader({ request }: Route.LoaderArgs) {
         auditLog.type !== 'REVALLE_COST_CENTER_VALIDATED' &&
         auditLog.type !== 'REVALLE_INVOICE_MOVED_TO_UNIT' &&
         auditLog.type !== 'REVALLE_MOVED_TO_UNIT' &&
-        auditLog.type !== 'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: v.29, "Conferir na Receita"
+        auditLog.type !== 'REVALLE_INVOICE_RECEITA_CHECKED' && // REVALLE: v.29, "Conferir na Receita"
+        auditLog.type !== 'REVALLE_MOVE_REVERTED', // REVALLE: v.30, "Reparar a mudança de 01/12"
     ),
     document: {
       id: mapSecondaryIdToDocumentId(envelope.secondaryId),
