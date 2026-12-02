@@ -405,8 +405,8 @@ export const PersonEditDialog = ({
               <SectionTitle
                 hint={
                   <Trans>
-                    Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira de todos os
-                    times dela.
+                    Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de
+                    lá.
                   </Trans>
                 }
               >

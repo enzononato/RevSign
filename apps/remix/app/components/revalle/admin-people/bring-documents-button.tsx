@@ -136,7 +136,7 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
       </Button>
 
       <AlertDialog open={isOpen} onOpenChange={(value) => !isRunning && setIsOpen(value)}>
-        <AlertDialogContent className="max-h-[92dvh] overflow-y-auto">
+        <AlertDialogContent className="max-h-[92dvh] overflow-y-auto [&>*]:min-w-0">
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Levar os documentos para o time de cada pessoa</Trans>

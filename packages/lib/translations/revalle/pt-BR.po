@@ -6615,9 +6615,6 @@ msgstr "{moved, plural, one {# documento foi do espaço pessoal para a unidade p
 msgid "Tudo o que esta pessoa acessa: unidades, times, papel e perfis. Vale ao salvar."
 msgstr "Tudo o que esta pessoa acessa: unidades, times, papel e perfis. Vale ao salvar."
 
-msgid "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira de todos os times dela."
-msgstr "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira de todos os times dela."
-
 msgid "Nenhuma unidade criada ainda. Crie as unidades em Unidades e times."
 msgstr "Nenhuma unidade criada ainda. Crie as unidades em Unidades e times."
 
@@ -7703,3 +7700,6 @@ msgstr "Webhook para {host}"
 
 msgid "Saem do time antigo: documentos {documentCount}, modelos {templateCount}."
 msgstr "Saem do time antigo: documentos {documentCount}, modelos {templateCount}."
+
+msgid "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de lá."
+msgstr "Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de lá."

@@ -62,7 +62,7 @@ export const OldTeamTokensDialog = ({
 
   return (
     <AlertDialog open={team !== null} onOpenChange={(open) => !isRevoking && onOpenChange(open)}>
-      <AlertDialogContent>
+      <AlertDialogContent className="[&>*]:min-w-0">
         <AlertDialogHeader>
           <AlertDialogTitle>
             <Trans>Tokens e webhooks de {teamName}</Trans>

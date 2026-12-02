@@ -92,6 +92,7 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
       .first()
       .click();
     await page.locator('#person-team').waitFor();
+    await page.waitForTimeout(600);
     await shot(page, `${viewport.name}-07-editar`);
     report(
       ((await page.locator('#person-team').textContent()) ?? '').includes('Vendas'),
@@ -103,6 +104,10 @@ for (const [index, viewport] of VIEWPORTS.entries()) {
     await page.getByRole('alertdialog').waitFor();
     await page.waitForTimeout(400);
     await noOverflow(page, `Levar ${viewport.name}`);
+
+    const inner = await page.getByRole('alertdialog').evaluate((node) => node.scrollWidth - node.clientWidth);
+
+    report(inner <= 1, `Levar ${viewport.name}: o conteúdo cabe no diálogo${inner > 1 ? ` (${inner}px a mais)` : ''}`);
     await shot(page, `${viewport.name}-08-levar`);
     await context.close();
   });
