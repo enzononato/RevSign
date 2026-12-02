@@ -41,6 +41,7 @@ import {
   type SystemAccounts,
 } from './organize-by-hr-where';
 import { withOrganizeLock } from './organize-lock';
+import { loadStandardTeamList } from './standard-team-names';
 
 export { withOrganizeLock } from './organize-lock';
 
@@ -48,7 +49,8 @@ export { withOrganizeLock } from './organize-lock';
  * REVALLE (v.27, Task 4): "Organizar pelo RH" (página Pessoas). Generaliza o "Levar as notas antigas" da v.26.
  *
  * - Passo 1: conta de e-mail da empresa, com CPF vinculado, sem unidade e SEM `RevalleUnitChoice` (também a desativada)
- *   entra como Membro no time do setor da unidade do RH; a unidade principal (origem HR_SYNC, sem confirmação) é essa.
+ *   entra na unidade do RH, que vira a principal (origem HR_SYNC, sem confirmação). v.32: no time, como Membro, só quando o
+ *   setor do RH tem o nome de um time padrão; senão fica sem time, e os documentos do pessoal esperam a pessoa escolher.
  *   Uma escolha já gravada (de qualquer origem) nunca é reescrita, e ninguém volta a ser posto numa unidade: quem o TI
  *   tirou fica de fora, com o motivo. Com o RH fora do ar, o passo 1 inteiro fica para depois (só o código no log).
  * - Quem já está em unidades e ainda não tem escolha ganha a unidade principal (a do RH, se estiver entre elas; senão,
@@ -255,17 +257,18 @@ const loadHrByCpf = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> 
 
 type OrganizeDecisions = {
   hrAvailable: boolean;
-  placements: { userId: number; organisationId: string; teamId: number; setor: string }[];
+  placements: { userId: number; organisationId: string; teamId: number | null; setor: string | null }[];
   primaries: { userId: number; organisationId: string }[];
   left: { userId: number; reason: OrganizeLeftReason }[];
 };
 
 const decideOrganize = async (state: UnitState, system: SystemAccounts): Promise<OrganizeDecisions> => {
   const domains = getAllowedSignupDomains();
-  const [users, choices, links] = await Promise.all([
+  const [users, choices, links, standard] = await Promise.all([
     prisma.user.findMany({ select: { id: true, email: true, roles: true } }),
     prisma.revalleUnitChoice.findMany({ select: { userId: true, source: true } }),
     prisma.revalleEmailLink.findMany({ select: { email: true, cpf: true } }),
+    loadStandardTeamList(),
   ]);
 
   const sourceByUser = new Map(choices.map((choice) => [choice.userId, choice.source]));
@@ -312,6 +315,7 @@ const decideOrganize = async (state: UnitState, system: SystemAccounts): Promise
       hrAvailable,
       records: recordsOf(cpf),
       units: state.units,
+      standardNames: standard.names,
     });
 
     if (decision.status === 'PLACE') {
@@ -825,7 +829,7 @@ const runOrganizeByHrLocked = async ({
       await joinUnitTeams({
         organisationId: placement.organisationId,
         userId: placement.userId,
-        teamIds: [placement.teamId],
+        teamIds: placement.teamId === null ? [] : [placement.teamId],
         allowDisabled: true,
       });
       placed += 1;

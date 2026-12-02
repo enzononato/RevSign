@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 
 import { normalizeCpf } from '../../../revalle/cpf';
+import { splitStandardTeams } from '../../../revalle/standard-teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { teamNameFromHrSetor } from '../units/names';
@@ -26,7 +27,7 @@ export type PersonHr = {
   hrUnitName: string | null;
   /** A unidade do RevSign que casa com a do RH (null: não existe). */
   organisationId: string | null;
-  /** O time com o nome do setor nessa unidade (null: não existe). */
+  /** O time com o nome do setor nessa unidade (v.32: só um dos padrão, depois que eles existem); null: não existe. */
   teamId: number | null;
 };
 
@@ -103,6 +104,8 @@ const loadRecords = async (cpfs: string[]): Promise<Map<string, HrUnitRecord[]> 
 export const loadPeopleHr = async (
   users: { id: number; email: string }[],
   units: UnitForMatch[],
+  /** v.32: os times padrão, ou null antes de o admin os criar (qualquer time com o nome do setor). */
+  standardNames: string[] | null = null,
 ): Promise<PeopleHrResult> => {
   // A tabela de vínculos é pequena (uma linha por colaborador com conta): uma pessoa só busca pelo e-mail, a lista lê
   // tudo de uma vez.
@@ -147,7 +150,9 @@ export const loadPeopleHr = async (
     const unit = matchUnitForHr(record.unidade, units);
     // REVALLE (v.28): o nome do time do setor, com o código da unidade casada (ou, sem ela, o da linha do RH).
     const setor = record.setor?.trim() ? teamNameFromHrSetor(record.setor, unit?.hrUnitName ?? record.unidade) : null;
-    const team = unit && setor ? findSetorTeam(setor, unit.teams, unit.hrUnitName) : null;
+    const candidates =
+      unit && standardNames ? splitStandardTeams(unit.teams, standardNames).standard : (unit?.teams ?? []);
+    const team = unit && setor ? findSetorTeam(setor, candidates, unit.hrUnitName) : null;
 
     result.byUser.set(userId, {
       unidade: record.unidade.trim(),

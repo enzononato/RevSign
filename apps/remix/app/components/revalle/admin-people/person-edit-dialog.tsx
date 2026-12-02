@@ -1,4 +1,4 @@
-import { resolveHrSetorTeamName } from '@documenso/lib/revalle/hr-setor';
+import { findStandardTeamName, standardTeamKey } from '@documenso/lib/revalle/standard-teams';
 import { trpc } from '@documenso/trpc/react';
 import type { TPeopleGetResponse, TPeopleSaveRequest } from '@documenso/trpc/server/revalle-router/people/people.types';
 import { cn } from '@documenso/ui/lib/utils';
@@ -26,18 +26,34 @@ import { SentInvoicesQuestion } from './sent-invoices-question';
 import { formatPeopleDay, usePeopleErrorToast } from './use-people-error';
 
 type Detail = TPeopleGetResponse;
-type TeamRole = 'MEMBER' | 'MANAGER' | 'ADMIN';
+/** O papel da pessoa no time dela. MIXED: um em cada unidade (só muda se o TI escolher); ADMIN não muda aqui. */
+type TeamRole = 'MEMBER' | 'MANAGER' | 'ADMIN' | 'MIXED';
 
-/** Unidades marcadas → times marcados com o papel. ADMIN só aparece para quem já administra o time (não muda aqui). */
-type Membership = Map<string, Map<number, TeamRole>>;
+/** "Sem time": a pessoa fica só nas unidades. */
+const NO_TEAM = '__sem_time__';
 
-const fromDetail = (detail: Detail): Membership =>
-  new Map(
-    detail.person.units.map((unit) => [
-      unit.organisationId,
-      new Map(unit.teams.map((team) => [team.teamId, team.role as TeamRole])),
-    ]),
-  );
+const teamNamesOf = (detail: Detail): string[] => [
+  ...new Map(
+    detail.person.units.flatMap((unit) => unit.teams.map((team) => [standardTeamKey(team.name), team.name] as const)),
+  ).values(),
+];
+
+/** O time de agora: um só vira a escolha; nenhum, "Sem time"; mais de um, o TI precisa escolher. */
+const initialTeam = (detail: Detail): string | null => {
+  const names = teamNamesOf(detail);
+
+  if (names.length > 1) {
+    return null;
+  }
+
+  return names[0] ? (findStandardTeamName(names[0], detail.standardTeams.names) ?? names[0]) : NO_TEAM;
+};
+
+const initialRole = (detail: Detail): TeamRole => {
+  const roles = new Set(detail.person.units.flatMap((unit) => unit.teams.map((team) => team.role)));
+
+  return roles.size === 0 ? 'MEMBER' : roles.size === 1 ? [...roles][0] : 'MIXED';
+};
 
 const SectionTitle = ({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) => (
   <div>
@@ -47,9 +63,9 @@ const SectionTitle = ({ children, hint }: { children: React.ReactNode; hint?: Re
 );
 
 /**
- * REVALLE (v.27, Task 5): o "Editar" da página Pessoas. Num diálogo só: unidade principal, unidades e times (com o
- * papel), perfis Financeiro e Contabilidade e as unidades das notas que acompanha. "Usar o do RH" aqui só preenche (o
- * TI confere e salva).
+ * REVALLE (v.27, Task 5): o "Editar" da página Pessoas. Num diálogo só: unidades (com a principal), o time (v.32: um só,
+ * o mesmo em todas as unidades) com o papel, perfis Financeiro e Contabilidade e as unidades das notas que acompanha.
+ * "Usar o do RH" aqui só preenche (o TI confere e salva).
  */
 export const PersonEditDialog = ({
   userId,
@@ -72,13 +88,13 @@ export const PersonEditDialog = ({
   );
   const { mutateAsync: save, isPending: isSaving } = trpc.revalle.people.save.useMutation();
 
-  const [membership, setMembership] = useState<Membership>(new Map());
+  const [unitIds, setUnitIds] = useState<Set<string>>(new Set());
+  const [teamName, setTeamName] = useState<string | null>(null);
+  const [role, setRole] = useState<TeamRole>('MEMBER');
   const [primary, setPrimary] = useState<string | null>(null);
   const [isFinance, setIsFinance] = useState(false);
   const [isAccounting, setIsAccounting] = useState(false);
   const [scope, setScope] = useState<Set<string>>(new Set());
-  // O setor só vai no pedido quando o TI escolhe outro; sem isso o servidor mantém o gravado.
-  const [setorChoice, setSetorChoice] = useState<string | null>(null);
   // REVALLE (v.30): "Levar também as notas" enviadas por outras unidades (padrão Não; só vale com a principal trocada).
   const [moveSentInvoices, setMoveSentInvoices] = useState(false);
 
@@ -98,12 +114,13 @@ export const PersonEditDialog = ({
       return;
     }
 
-    setMembership(fromDetail(detail));
+    setUnitIds(new Set(detail.person.units.map((unit) => unit.organisationId)));
+    setTeamName(initialTeam(detail));
+    setRole(initialRole(detail));
     setPrimary(detail.person.primaryOrganisationId);
     setIsFinance(detail.person.isFinanceMember);
     setIsAccounting(detail.person.isAccountingMember);
     setScope(new Set(detail.person.scopeOrganisationIds));
-    setSetorChoice(null);
     setMoveSentInvoices(false);
     setFormFor(detail.person.userId);
   }, [open, detail, formFor]);
@@ -126,27 +143,40 @@ export const PersonEditDialog = ({
     [person],
   );
 
-  const checkedUnits = units.filter((unit) => membership.has(unit.organisationId));
-  const checkedTeamCount = [...membership.values()].reduce((total, teams) => total + teams.size, 0);
+  const checkedUnits = units.filter((unit) => unitIds.has(unit.organisationId));
   const primaryUnit = units.find((unit) => unit.organisationId === primary);
-  const primaryCheckedTeams = (primaryUnit?.teams ?? [])
-    .filter((team) => membership.get(primaryUnit?.organisationId ?? '')?.has(team.id))
-    .sort((a, b) => a.id - b.id);
-  const sameName = (a: string | null | undefined, b: string) =>
-    !!a && a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
-  // O mesmo que o servidor grava: o escolhido aqui; senão o gravado, se ainda marcado; senão o time de menor id.
-  // REVALLE (v.28): o gravado é achado pela regra do servidor (`resolveHrSetorTeamName`: sem o sufixo do código).
-  const savedSetorTeamName = resolveHrSetorTeamName(
-    person?.setor,
-    primaryCheckedTeams.map((team) => team.name),
-    primaryUnit?.hrUnitName,
-  );
-  const setorTeam =
-    primaryCheckedTeams.find((team) => sameName(setorChoice, team.name)) ??
-    primaryCheckedTeams.find((team) => team.name === savedSetorTeamName) ??
-    primaryCheckedTeams[0];
-  const needsPrimaryTeam = checkedTeamCount > 0 && primaryCheckedTeams.length === 0;
-  const removedUnits = (person?.units ?? []).filter((unit) => !membership.has(unit.organisationId));
+  const teamIn = (unit: Detail['units'][number], name: string | null) =>
+    name && name !== NO_TEAM
+      ? ([...unit.teams]
+          .sort((a, b) => a.id - b.id)
+          .find((team) => standardTeamKey(team.name) === standardTeamKey(name)) ?? null)
+      : null;
+  const primaryTeam = primaryUnit ? teamIn(primaryUnit, teamName) : null;
+
+  // v.32: os times padrão; antes de eles existirem, todo time que existe em alguma unidade. O time antigo em que a pessoa
+  // está fica na lista para o TI poder mexer noutra coisa sem trocar o time.
+  const currentNames = detail ? teamNamesOf(detail) : [];
+  const standard = detail?.standardTeams;
+  const teamOptions = standard?.active
+    ? standard.names
+    : [
+        ...new Map(
+          units.flatMap((unit) => unit.teams.map((team) => [standardTeamKey(team.name), team.name] as const)),
+        ).values(),
+      ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const oldTeamName =
+    standard?.active && currentNames.length === 1 && !findStandardTeamName(currentNames[0], standard.names)
+      ? currentNames[0]
+      : null;
+  const initialTeamName = detail ? initialTeam(detail) : null;
+  const isTeamChanged = teamName !== null && teamName !== initialTeamName;
+  const wasManager =
+    isTeamChanged && (person?.units.some((unit) => unit.teams.some((team) => team.role !== 'MEMBER')) ?? false);
+  const currentNamesText = currentNames.join(', ');
+  const needsTeamChoice = checkedUnits.length > 0 && teamName === null;
+  const needsPrimaryTeam =
+    checkedUnits.length > 0 && teamName !== null && teamName !== NO_TEAM && primary !== null && primaryTeam === null;
+  const removedUnits = (person?.units ?? []).filter((unit) => !unitIds.has(unit.organisationId));
   const hasProfile = isFinance || isAccounting;
   // REVALLE (v.30): "Levar também as notas" ao trocar a unidade principal, ou quando já há nota enviada parada em outra
   // unidade ("Diferenças com o RH"). O admin do sistema nunca tem as notas levadas (o servidor também não leva).
@@ -158,15 +188,15 @@ export const PersonEditDialog = ({
     (primary !== person.primaryOrganisationId || person.sentInvoicesOutsidePrimary > 0);
 
   const toggleUnit = (organisationId: string, checked: boolean) => {
-    const next = new Map(membership);
+    const next = new Set(unitIds);
 
     if (checked) {
-      next.set(organisationId, next.get(organisationId) ?? new Map());
+      next.add(organisationId);
     } else {
       next.delete(organisationId);
     }
 
-    setMembership(next);
+    setUnitIds(next);
 
     // A principal é sempre uma das marcadas: a primeira marcada vira principal; desmarcar a principal passa para a
     // próxima.
@@ -177,25 +207,10 @@ export const PersonEditDialog = ({
     }
   };
 
-  const toggleTeam = (organisationId: string, teamId: number, checked: boolean) => {
-    const next = new Map(membership);
-    const teams = new Map(next.get(organisationId) ?? []);
-
-    if (checked) {
-      teams.set(teamId, teams.get(teamId) ?? 'MEMBER');
-    } else {
-      teams.delete(teamId);
-    }
-
-    next.set(organisationId, teams);
-    setMembership(next);
-  };
-
-  const setRole = (organisationId: string, teamId: number, role: 'MEMBER' | 'MANAGER') => {
-    const next = new Map(membership);
-
-    next.set(organisationId, new Map(next.get(organisationId) ?? []).set(teamId, role));
-    setMembership(next);
+  // Trocou de time: volta a Membro, para o Gerente do time novo ser uma escolha à vista.
+  const onTeamChange = (value: string) => {
+    setTeamName(value);
+    setRole(value === initialTeamName && detail ? initialRole(detail) : 'MEMBER');
   };
 
   const toggleScope = (organisationId: string, checked: boolean) => {
@@ -210,41 +225,36 @@ export const PersonEditDialog = ({
     setScope(next);
   };
 
-  // "Usar o do RH": marca a unidade e o time do setor do RH (como Membro, se ainda não estava) e faz dela a principal.
+  // "Usar o do RH" (v.32: só a unidade): marca a unidade do RH e faz dela a principal. O time só vem junto quando a pessoa
+  // ainda não tem nenhum e o setor do RH tem o nome de um time padrão.
   const applyHr = () => {
     const hr = person?.hr;
 
-    if (!hr?.organisationId || hr.teamId === null) {
+    if (!hr?.organisationId) {
       return;
     }
 
-    const next = new Map(membership);
-    const teams = new Map(next.get(hr.organisationId) ?? []);
-
-    teams.set(hr.teamId, teams.get(hr.teamId) ?? 'MEMBER');
-    next.set(hr.organisationId, teams);
-    setMembership(next);
+    setUnitIds(new Set([...unitIds, hr.organisationId]));
     setPrimary(hr.organisationId);
-    setSetorChoice(
-      units.find((unit) => unit.organisationId === hr.organisationId)?.teams.find((team) => team.id === hr.teamId)
-        ?.name ?? null,
-    );
+
+    const hrTeam = units
+      .find((unit) => unit.organisationId === hr.organisationId)
+      ?.teams.find((team) => team.id === hr.teamId);
+
+    if (hrTeam && (teamName === null || teamName === NO_TEAM)) {
+      onTeamChange(findStandardTeamName(hrTeam.name, standard?.names ?? []) ?? hrTeam.name);
+    }
   };
 
-  const hrMatchesForm = (() => {
-    const hr = person?.hr;
-
-    return !!hr?.organisationId && hr.teamId !== null && primary === hr.organisationId
-      ? (membership.get(hr.organisationId)?.has(hr.teamId) ?? false)
-      : false;
-  })();
+  const hrMatchesForm = !!person?.hr?.organisationId && primary === person.hr.organisationId;
 
   const canSave =
     !!detail &&
     formFor === detail.person.userId &&
     !isSaving &&
+    !needsTeamChoice &&
     !needsPrimaryTeam &&
-    (checkedUnits.length === 0 || (primary !== null && membership.has(primary)));
+    (checkedUnits.length === 0 || (primary !== null && unitIds.has(primary)));
 
   const onSave = async () => {
     if (!detail) {
@@ -254,14 +264,19 @@ export const PersonEditDialog = ({
     const input: TPeopleSaveRequest = {
       userId: detail.person.userId,
       primaryOrganisationId: checkedUnits.length > 0 ? primary : null,
-      units: [...membership].map(([organisationId, teams]) => ({
-        organisationId,
-        teams: [...teams].map(([teamId, role]) => (role === 'ADMIN' ? { teamId } : { teamId, role })),
-      })),
+      units: checkedUnits.map((unit) => {
+        const team = teamIn(unit, teamName);
+
+        return {
+          organisationId: unit.organisationId,
+          teams: team
+            ? [role === 'MEMBER' || role === 'MANAGER' ? { teamId: team.id, role } : { teamId: team.id }]
+            : [],
+        };
+      }),
       isFinanceMember: isFinance,
       isAccountingMember: isAccounting,
       scopeOrganisationIds: hasProfile ? [...scope] : [],
-      ...(setorChoice && setorTeam && sameName(setorChoice, setorTeam.name) ? { setor: setorTeam.name } : {}),
       moveSentInvoices: canAskSentInvoices && moveSentInvoices,
     };
 
@@ -296,12 +311,27 @@ export const PersonEditDialog = ({
                 other: '# notas enviadas por outras unidades foram para a unidade principal.',
               })}`
             : null;
-      const description = [personalText, invoicesText].filter(Boolean).join(' ');
+      // REVALLE (v.32): os documentos que acompanharam a troca de time.
+      const followed = result.followed;
+      const followFailed = result.followFailed;
+      const followedText =
+        followFailed > 0
+          ? t`${plural(followFailed, {
+              one: '# documento ficou no time antigo. Use "Levar os documentos para o time de cada pessoa".',
+              other: '# documentos ficaram no time antigo. Use "Levar os documentos para o time de cada pessoa".',
+            })}`
+          : followed > 0
+            ? t`${plural(followed, {
+                one: '# documento foi do time antigo para o novo.',
+                other: '# documentos foram do time antigo para o novo.',
+              })}`
+            : null;
+      const description = [followedText, personalText, invoicesText].filter(Boolean).join(' ');
 
       toast({
         title: t`${name} salvo.`,
         description: description || undefined,
-        variant: failed > 0 || invoicesFailed > 0 ? 'destructive' : 'default',
+        variant: failed > 0 || invoicesFailed > 0 || followFailed > 0 ? 'destructive' : 'default',
       });
       onOpenChange(false);
       await onSaved();
@@ -312,7 +342,7 @@ export const PersonEditDialog = ({
 
   const personalCount = detail?.personalDocumentCount ?? 0;
   const primaryName = primaryUnit?.name ?? '';
-  const setorName = setorTeam?.name ?? '';
+  const primaryTeamName = primaryTeam?.name ?? '';
   const removedNames = removedUnits.map((unit) => unit.name).join(', ');
   const allScope = units.length > 0 && units.every((unit) => scope.has(unit.organisationId));
 
@@ -384,7 +414,7 @@ export const PersonEditDialog = ({
               ) : (
                 <>
                   <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                    <Label htmlFor="person-primary-unit" className="shrink-0 font-semibold">
+                    <Label htmlFor="person-primary-unit" className="shrink-0 font-semibold sm:w-32">
                       <Trans>Unidade principal</Trans>
                     </Label>
                     <Select
@@ -392,7 +422,7 @@ export const PersonEditDialog = ({
                       onValueChange={setPrimary}
                       disabled={checkedUnits.length === 0}
                     >
-                      <SelectTrigger id="person-primary-unit" className="h-10 sm:w-64">
+                      <SelectTrigger id="person-primary-unit" className="h-11 sm:w-64">
                         <SelectValue placeholder={t`Marque uma unidade abaixo`} />
                       </SelectTrigger>
                       <SelectContent>
@@ -405,153 +435,133 @@ export const PersonEditDialog = ({
                     </Select>
                   </div>
                   <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                    <Label htmlFor="person-setor" className="shrink-0 font-semibold">
-                      <Trans>Setor (time)</Trans>
+                    <Label htmlFor="person-team" className="shrink-0 font-semibold sm:w-32">
+                      <Trans>Time</Trans>
                     </Label>
-                    <Select
-                      value={setorTeam ? String(setorTeam.id) : undefined}
-                      onValueChange={(value) =>
-                        setSetorChoice(primaryCheckedTeams.find((team) => String(team.id) === value)?.name ?? null)
-                      }
-                      disabled={primaryCheckedTeams.length === 0}
-                    >
-                      <SelectTrigger id="person-setor" className="h-10 sm:w-64">
-                        <SelectValue placeholder={t`Marque um time da unidade principal`} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {primaryCheckedTeams.map((team) => (
-                          <SelectItem key={team.id} value={String(team.id)}>
-                            {team.name}
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Select value={teamName ?? ''} onValueChange={onTeamChange} disabled={checkedUnits.length === 0}>
+                        <SelectTrigger id="person-team" className="h-11 sm:w-64">
+                          <SelectValue placeholder={t`Escolha o time`} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {oldTeamName && (
+                            <SelectItem value={oldTeamName}>
+                              <Trans>{oldTeamName} (time antigo)</Trans>
+                            </SelectItem>
+                          )}
+                          {teamOptions.map((name) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                          <SelectItem value={NO_TEAM}>
+                            <Trans>Sem time</Trans>
                           </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        </SelectContent>
+                      </Select>
+                      {teamName !== null && teamName !== NO_TEAM && role === 'ADMIN' && (
+                        <span className="self-center text-muted-foreground text-sm">
+                          <Trans>Administrador</Trans>
+                        </span>
+                      )}
+                      {teamName !== null && teamName !== NO_TEAM && role !== 'ADMIN' && (
+                        <Select
+                          value={role === 'MIXED' ? '' : role}
+                          onValueChange={(value) => setRole(value as 'MEMBER' | 'MANAGER')}
+                          disabled={checkedUnits.length === 0}
+                        >
+                          <SelectTrigger className="h-11 sm:w-44" aria-label={t`Papel no time`}>
+                            <SelectValue placeholder={t`Um papel por unidade`} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="MEMBER">
+                              <Trans>Membro</Trans>
+                            </SelectItem>
+                            <SelectItem value="MANAGER">
+                              <Trans>Gerente</Trans>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
                   </div>
                   <p className="-mt-1 text-muted-foreground text-xs">
                     <Trans>
-                      É pelo setor da unidade principal que a pessoa envia, e é para ele que vão os documentos do espaço
-                      pessoal. Só muda se você escolher outro.
+                      Um time só, o mesmo em todas as unidades marcadas. Ao trocar, os documentos que a pessoa enviou
+                      vão junto, dentro de cada unidade.
                     </Trans>
                   </p>
 
+                  {needsTeamChoice && (
+                    <p
+                      className="flex items-start gap-1.5 text-sm text-warning-text"
+                      data-testid="person-team-required"
+                    >
+                      <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                      <Trans>Hoje está em mais de um time ({currentNamesText}). Escolha um.</Trans>
+                    </p>
+                  )}
                   {needsPrimaryTeam && (
                     <p
                       className="flex items-start gap-1.5 text-sm text-warning-text"
                       data-testid="person-primary-team-required"
                     >
                       <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                      <Trans>Esse time não existe na unidade principal. Escolha outro time ou outra unidade.</Trans>
+                    </p>
+                  )}
+                  {wasManager && role === 'MEMBER' && (
+                    <p className="flex items-start gap-1.5 text-sm">
+                      <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                       <Trans>
-                        Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos.
+                        Era Gerente de {currentNamesText}. Marque Gerente se precisa ver o time novo inteiro.
                       </Trans>
                     </p>
                   )}
 
-                  <ul className="divide-y rounded-lg border">
-                    {units.map((unit) => {
-                      const teams = membership.get(unit.organisationId);
-                      const checked = teams !== undefined;
-                      const isOwner = ownerOf.has(unit.organisationId);
-                      const unitName = unit.name;
-                      const checkboxId = `person-unit-${unit.organisationId}`;
-                      const teamCount = teams?.size ?? 0;
+                  <fieldset className="m-0 border-0 p-0">
+                    <legend className="mb-2 font-semibold text-sm">
+                      <Trans>Unidades</Trans>
+                    </legend>
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {units.map((unit) => {
+                        const checked = unitIds.has(unit.organisationId);
+                        const isOwner = ownerOf.has(unit.organisationId);
+                        const checkboxId = `person-unit-${unit.organisationId}`;
 
-                      return (
-                        <li key={unit.organisationId} className={cn('p-3', checked && 'bg-accent/30')}>
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
+                        return (
+                          <li key={unit.organisationId} className={cn('rounded-lg border', checked && 'bg-accent/30')}>
+                            <label
+                              htmlFor={checkboxId}
+                              className={cn(
+                                'flex min-h-11 items-center gap-3 px-3 py-2',
+                                isOwner ? 'cursor-default' : 'cursor-pointer',
+                              )}
+                            >
                               <Checkbox
                                 id={checkboxId}
                                 checked={checked}
                                 disabled={isOwner}
                                 onCheckedChange={(value) => toggleUnit(unit.organisationId, value === true)}
                               />
-                              <Label htmlFor={checkboxId} className="truncate font-semibold">
-                                {unit.name}
-                              </Label>
-                              {checked && primary === unit.organisationId && checkedUnits.length > 1 && (
-                                <span className="rounded-full bg-accent px-1.5 py-px font-semibold text-[11px] text-accent-foreground">
-                                  <Trans>principal</Trans>
-                                </span>
-                              )}
-                            </div>
-                            <span className="shrink-0 text-muted-foreground text-xs">
-                              {isOwner ? (
-                                <Trans>criou a unidade</Trans>
-                              ) : checked && administers.has(unit.organisationId) ? (
-                                <Trans>administra a unidade</Trans>
-                              ) : checked ? (
-                                t`${plural(teamCount, { one: '# time', other: '# times' })}`
-                              ) : null}
-                            </span>
-                          </div>
-
-                          {checked && (
-                            <div className="mt-3 pl-7">
-                              {unit.teams.length === 0 ? (
-                                <p className="text-muted-foreground text-sm">
-                                  <Trans>Esta unidade ainda não tem times. Crie em Unidades e times.</Trans>
-                                </p>
-                              ) : (
-                                <ul className="grid max-h-64 gap-x-4 gap-y-1 overflow-y-auto sm:grid-cols-2">
-                                  {unit.teams.map((team) => {
-                                    const role = teams.get(team.id);
-                                    const teamId = `person-team-${team.id}`;
-                                    const teamName = team.name;
-
-                                    return (
-                                      <li key={team.id} className="flex min-h-10 items-center justify-between gap-2">
-                                        <div className="flex min-w-0 items-center gap-2">
-                                          <Checkbox
-                                            id={teamId}
-                                            checked={role !== undefined}
-                                            onCheckedChange={(value) =>
-                                              toggleTeam(unit.organisationId, team.id, value === true)
-                                            }
-                                          />
-                                          <Label htmlFor={teamId} className="truncate font-normal">
-                                            {team.name}
-                                          </Label>
-                                        </div>
-
-                                        {role === 'ADMIN' && (
-                                          <span className="shrink-0 text-muted-foreground text-xs">
-                                            <Trans>Administrador</Trans>
-                                          </span>
-                                        )}
-                                        {(role === 'MEMBER' || role === 'MANAGER') && (
-                                          <Select
-                                            value={role}
-                                            onValueChange={(value) =>
-                                              setRole(unit.organisationId, team.id, value as 'MEMBER' | 'MANAGER')
-                                            }
-                                          >
-                                            <SelectTrigger
-                                              className="h-8 w-28 shrink-0 text-xs"
-                                              aria-label={t`Papel em ${teamName} (${unitName})`}
-                                            >
-                                              <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                              <SelectItem value="MEMBER">
-                                                <Trans>Membro</Trans>
-                                              </SelectItem>
-                                              <SelectItem value="MANAGER">
-                                                <Trans>Gerente</Trans>
-                                              </SelectItem>
-                                            </SelectContent>
-                                          </Select>
-                                        )}
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                              <span className="min-w-0 flex-1 truncate font-medium text-sm">{unit.name}</span>
+                              <span className="shrink-0 text-muted-foreground text-xs">
+                                {checked && primary === unit.organisationId && checkedUnits.length > 1 ? (
+                                  <span className="font-semibold text-brand-text">
+                                    <Trans>principal</Trans>
+                                  </span>
+                                ) : isOwner ? (
+                                  <Trans>criou a unidade</Trans>
+                                ) : checked && administers.has(unit.organisationId) ? (
+                                  <Trans>administra a unidade</Trans>
+                                ) : null}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </fieldset>
 
                   {removedUnits.length > 0 && (
                     <p className="flex items-start gap-1.5 text-sm text-warning-text">
@@ -653,12 +663,12 @@ export const PersonEditDialog = ({
               )}
             </section>
 
-            {canAskSentInvoices && primary && setorTeam && (
+            {canAskSentInvoices && primary && primaryTeam && (
               <SentInvoicesQuestion
                 userId={person.userId}
                 organisationId={primary}
                 unitName={primaryName}
-                teamName={setorName}
+                teamName={primaryTeamName}
                 value={moveSentInvoices}
                 disabled={isSaving}
                 onChange={setMoveSentInvoices}
@@ -668,11 +678,11 @@ export const PersonEditDialog = ({
             {personalCount > 0 && (
               <p className="flex items-start gap-1.5 rounded-lg bg-muted/50 p-3 text-sm">
                 <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                {primary && setorTeam
+                {primary && primaryTeam
                   ? t`${plural(personalCount, {
                       one: '# documento do espaço pessoal vai ao salvar para',
                       other: '# documentos do espaço pessoal vão ao salvar para',
-                    })} ${primaryName} · ${setorName}.`
+                    })} ${primaryName} · ${primaryTeamName}.`
                   : t`${plural(personalCount, {
                       one: '# documento ainda está no espaço pessoal. Ele vai quando a pessoa tiver um time na unidade principal.',
                       other:
@@ -708,7 +718,8 @@ const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolea
 
   const hrUnit = hr ? (unitName(hr.organisationId) ?? hr.unidade ?? '') : '';
   const hrSetor = hr?.setor ?? '';
-  const canApply = !!hr?.organisationId && hr.teamId !== null && !matches;
+  // v.32: depois que a pessoa escolheu, vale a escolha dela.
+  const canApply = !!hr?.organisationId && !matches && !person.hasChosen;
 
   return (
     <section
@@ -747,16 +758,9 @@ const HrPanel = ({ detail, matches, onApply }: { detail: Detail; matches: boolea
                 <Trans>Essa unidade não existe no RevSign.</Trans>
               </p>
             )}
-            {hr.organisationId && hrSetor && hr.teamId === null && (
-              <p className="text-xs">
-                <Trans>
-                  Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times.
-                </Trans>
-              </p>
-            )}
             {matches && (
               <p className="text-success text-xs">
-                <Trans>Igual ao RH.</Trans>
+                <Trans>A unidade principal é a do RH.</Trans>
               </p>
             )}
           </div>

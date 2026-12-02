@@ -1,7 +1,7 @@
 import { router } from '../../trpc';
 import { bringDocumentsRouter } from './bring-documents';
 import { organizeByHrRouter } from './organize-by-hr';
-import { getPersonRoute, listPeopleRoute, savePersonRoute, useHrRoute } from './people';
+import { getPersonRoute, listPeopleRoute, savePersonRoute, setPersonTeamRoute, useHrRoute } from './people';
 import { repairSweepRouter } from './repair-sweep';
 import { sentInvoicesRoute } from './sent-invoices';
 
@@ -13,6 +13,7 @@ export const peopleRouter = router({
   list: listPeopleRoute,
   get: getPersonRoute,
   save: savePersonRoute,
+  setTeam: setPersonTeamRoute, // v.32: o time direto na linha
   useHr: useHrRoute,
   sentInvoices: sentInvoicesRoute, // v.30: "Levar também as notas" no Editar
 });

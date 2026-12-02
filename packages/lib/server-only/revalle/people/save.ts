@@ -2,7 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { OrganisationGroupType, RevalleUnitChoiceSource } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { findStandardTeamName, matchStandardTeams } from '../../../revalle/standard-teams';
+import { findStandardTeamName, matchStandardTeams, standardTeamKey } from '../../../revalle/standard-teams';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { setAccountingMember } from '../accounting/members';
 import { setFinanceMember } from '../finance/members';
@@ -12,7 +12,8 @@ import { moveSentInvoicesToPrimary } from '../units/move-invoice-unit';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
 import { applyPersonTeams, assertSingleTeam } from '../units/person-team';
 import { loadStandardTeamList } from '../units/standard-team-names';
-import { loadPeopleSnapshot, loadPeopleUnits } from './load';
+import { requireActiveStandardTeams } from '../units/standard-teams';
+import { loadPeopleSnapshot, loadPeopleUnits, type PersonView } from './load';
 
 /**
  * REVALLE (v.27, Task 5): o "Editar" da página Pessoas grava tudo de uma vez, e "Usar o do RH" aplica a unidade e o
@@ -89,10 +90,14 @@ const assertAlreadyInTeams = async (userId: number, teamIds: number[]) => {
   });
 
   if (count !== new Set(teamIds).size) {
-    const message = 'Escolha um dos times padrão.';
-
-    throw new AppError('REVALLE_TEAM_NOT_STANDARD', { message, userMessage: message, statusCode: 400 });
+    throw teamNotStandard();
   }
+};
+
+const teamNotStandard = () => {
+  const message = 'Escolha um dos times padrão.';
+
+  return new AppError('REVALLE_TEAM_NOT_STANDARD', { message, userMessage: message, statusCode: 400 });
 };
 
 const invalidBody = (message: string) => new AppError(AppErrorCode.INVALID_BODY, { message });
@@ -107,12 +112,17 @@ const upsertAdminChoice = async ({
   primaryOrganisationId,
   setor,
   noTeam,
+  reviewed = true,
+  lostManagerRole = false,
 }: {
   userId: number;
   actorId: number;
   primaryOrganisationId: string | null;
   setor: string | null;
   noTeam: boolean;
+  /** O TI conferiu a pessoa inteira ("Editar", "Usar o do RH"). A escolha do time na linha não tira de "Revisar papel". */
+  reviewed?: boolean;
+  lostManagerRole?: boolean;
 }) => {
   const data = {
     primaryOrganisationId,
@@ -120,7 +130,8 @@ const upsertAdminChoice = async ({
     noTeam,
     source: RevalleUnitChoiceSource.ADMIN,
     updatedById: actorId,
-    adminSavedAt: new Date(),
+    ...(reviewed ? { adminSavedAt: new Date() } : {}),
+    ...(lostManagerRole ? { managerRoleLostAt: new Date() } : {}),
   };
 
   await prisma.revalleUnitChoice.upsert({
@@ -286,9 +297,91 @@ export const savePerson = async ({
 };
 
 /**
- * "Usar o do RH": a pessoa entra no time do setor do RH na unidade do RH (só soma: os outros times e papéis ficam; o TI
- * tira em "Editar" se precisar), e essa vira a unidade principal. Precisa do vínculo de CPF, do RH no ar, da unidade e
- * do time com o nome do setor.
+ * v.32: escolher o time direto na linha de Pessoas. O time padrão vale em todas as unidades da pessoa; quem ainda não está
+ * em nenhuma precisa de `organisationId`, que vira a principal. Quem muda de time entra como Membro (era Gerente: fica em
+ * "Revisar papel"). Os documentos dela acompanham, e os do espaço pessoal vão para a unidade principal.
+ */
+export const setPersonStandardTeam = async ({
+  userId,
+  teamName,
+  organisationId,
+  actorId,
+  requestMetadata,
+}: {
+  userId: number;
+  teamName: string;
+  organisationId?: string;
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<{ person: PersonView; moved: number; failed: number }> => {
+  const list = await requireActiveStandardTeams();
+  const standardName = findStandardTeamName(teamName, list.names);
+
+  if (!standardName) {
+    throw teamNotStandard();
+  }
+
+  const before = await loadPeopleSnapshot({ userId });
+  const person = before.people[0];
+
+  if (!person) {
+    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Usuário não encontrado.' });
+  }
+
+  const personUnitIds = person.units.map((unit) => unit.organisationId);
+
+  if (personUnitIds.length === 0 && !organisationId) {
+    throw primaryRequired();
+  }
+
+  const unitIds = personUnitIds.length > 0 ? personUnitIds : [organisationId ?? ''];
+  const choices = unitIds.map((id) => {
+    const unit = before.units.find((item) => item.organisationId === id);
+    const team = unit ? matchStandardTeams(unit.teams, [standardName])[0].team : null;
+
+    if (!unit) {
+      throw invalidBody('Unidade não encontrada.');
+    }
+
+    if (!team) {
+      const message = `O time ${standardName} ainda não existe em ${unit.name}. Crie os times que faltam em Unidades e times.`;
+
+      throw new AppError('REVALLE_STANDARD_TEAM_MISSING', { message, userMessage: message, statusCode: 409 });
+    }
+
+    return { organisationId: id, teamId: team.id };
+  });
+
+  if (personUnitIds.length === 0) {
+    await joinUnitTeams({ organisationId: unitIds[0], userId, teamIds: [], allowDisabled: true });
+  }
+
+  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
+
+  await upsertAdminChoice({
+    userId,
+    actorId,
+    primaryOrganisationId: person.primaryOrganisationId ?? unitIds[0],
+    setor: standardName,
+    noTeam: false,
+    reviewed: false,
+    lostManagerRole: followed.lostManagerRole,
+  });
+
+  const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
+  const after = await loadPeopleSnapshot({ userId });
+
+  return {
+    person: after.people[0] ?? person,
+    moved: followed.moved + personal.moved,
+    failed: followed.failed + personal.failed,
+  };
+};
+
+/**
+ * "Usar o do RH" (v.32: o RH só sugere a unidade): a pessoa entra na unidade do RH, que vira a principal; as outras unidades
+ * ficam. O time continua o dela; sem um time só, vale o setor do RH quando tem o nome de um time padrão; senão fica sem time
+ * na unidade até o TI ou ela escolher. Não vale para quem já confirmou as unidades.
  */
 export const applyPersonHr = async ({
   userId,
@@ -298,7 +391,7 @@ export const applyPersonHr = async ({
   userId: number;
   actorId: number;
   requestMetadata?: ApiRequestMetadata;
-}): Promise<{ organisationId: string; teamId: number; moved: number; failed: number }> => {
+}): Promise<{ organisationId: string; teamId: number | null; moved: number; failed: number }> => {
   const snapshot = await loadPeopleSnapshot({ userId });
   const person = snapshot.people[0];
 
@@ -315,28 +408,51 @@ export const applyPersonHr = async ({
 
   const hr = person.hr;
 
-  if (!hr?.organisationId || hr.teamId === null) {
+  if (!hr?.organisationId || person.hasChosen) {
     throw new AppError('REVALLE_HR_NOT_APPLICABLE', {
-      message: 'O RH não tem unidade e setor que existam no RevSign para esta pessoa.',
+      message: 'O RH não tem unidade que exista no RevSign para esta pessoa, ou ela já escolheu a unidade dela.',
       statusCode: 400,
     });
   }
 
-  const { organisationId, teamId } = hr;
-  const teamName = snapshot.units
-    .find((unit) => unit.organisationId === organisationId)
-    ?.teams.find((team) => team.id === teamId)?.name;
+  const { organisationId } = hr;
+  const teamsOf = (id: string) => snapshot.units.find((unit) => unit.organisationId === id)?.teams ?? [];
+  const currentNames = [
+    ...new Map(
+      person.units.flatMap((unit) => unit.teams.map((team) => [standardTeamKey(team.name), team.name] as const)),
+    ).values(),
+  ];
+  const hrTeamName = teamsOf(organisationId).find((team) => team.id === hr.teamId)?.name ?? null;
+  const teamName = currentNames.length === 1 ? currentNames[0] : hrTeamName;
+  const unitIds = [...new Set([...person.units.map((unit) => unit.organisationId), organisationId])];
+  // Em cada unidade, o time com esse nome; a que não tem (time antigo de uma unidade só) fica como está.
+  const choices = teamName
+    ? unitIds.flatMap((id) => {
+        const team = matchStandardTeams(teamsOf(id), [teamName])[0].team;
 
-  await joinUnitTeams({ organisationId, userId, teamIds: [teamId], allowDisabled: true });
+        return team ? [{ organisationId: id, teamId: team.id }] : [];
+      })
+    : [];
+
+  await joinUnitTeams({ organisationId, userId, teamIds: [], allowDisabled: true });
+
+  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
+
   await upsertAdminChoice({
     userId,
     actorId,
     primaryOrganisationId: organisationId,
-    setor: teamName ?? hr.setor,
+    setor: teamName ?? person.setor,
     noTeam: false,
+    lostManagerRole: followed.lostManagerRole,
   });
 
-  const moved = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
+  const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
 
-  return { organisationId, teamId, ...moved };
+  return {
+    organisationId,
+    teamId: choices.find((choice) => choice.organisationId === organisationId)?.teamId ?? null,
+    moved: followed.moved + personal.moved,
+    failed: followed.failed + personal.failed,
+  };
 };

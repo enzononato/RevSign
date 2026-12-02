@@ -7,6 +7,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, PencilIcon, WandSparklesIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
+import { PersonQuickTeam } from './person-quick-team';
 import { formatPeopleDay } from './use-people-error';
 
 export type UnitName = { organisationId: string; name: string };
@@ -37,6 +38,12 @@ export const PersonChips = ({ person }: { person: TPerson }) => {
 
   return (
     <div className="flex flex-wrap gap-1.5">
+      {/* REVALLE (v.32): sem unidade já diz que falta o time */}
+      {flags.noStandardTeam && !flags.noUnit && !flags.noTeam && (
+        <Badge variant="warning" size="small">
+          <Trans>Falta o time padrão</Trans>
+        </Badge>
+      )}
       {flags.noUnit && (
         <Badge variant="warning" size="small">
           <Trans>Sem unidade</Trans>
@@ -161,13 +168,6 @@ export const PersonHrNote = ({
             </Trans>
           ) : (
             <Trans>No RH: {hrUnit}</Trans>
-          )}
-          {hr.organisationId && hrSetor && hr.teamId === null && (
-            <span className="block text-xs">
-              <Trans>
-                Não há o time {hrSetor} em {hrUnit}. Crie o time em Unidades e times.
-              </Trans>
-            </span>
           )}
         </p>
       )}
@@ -301,12 +301,17 @@ export const PersonOrigin = ({ person }: { person: TPerson }) => {
 export const PersonRow = ({
   person,
   units,
+  standardTeamNames,
+  onPlaced,
   onEdit,
   onUseHr,
   usingHr,
 }: {
   person: TPerson;
   units: UnitName[];
+  /** REVALLE (v.32): os times padrão para escolher na linha (null: ainda não existem). */
+  standardTeamNames: string[] | null;
+  onPlaced: (before: TPerson, after: TPerson) => void;
   onEdit: () => void;
   onUseHr: () => void;
   usingHr: boolean;
@@ -350,6 +355,9 @@ export const PersonRow = ({
           <Trans>Unidades e times</Trans>
         </CellLabel>
         <PersonUnits person={person} />
+        {standardTeamNames && person.isCompany && (
+          <PersonQuickTeam person={person} units={units} teamNames={standardTeamNames} onPlaced={onPlaced} />
+        )}
         <PersonHrNote person={person} units={units} onUseHr={onUseHr} usingHr={usingHr} />
       </div>
 

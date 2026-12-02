@@ -227,36 +227,52 @@ describe('matchUnitForHr e findSetorTeam', () => {
   });
 });
 
-describe('decidePlacement', () => {
-  const hr = [{ unidade: 'Juazeiro', setor: 'Recursos Humanos', situacao: 'ativo' }];
+const STANDARD = ['Financeiro', 'Armazém', 'Vendas'];
 
-  it('põe no time do setor da unidade do RH', () => {
-    expect(decidePlacement({ hasCpfLink: true, hrAvailable: true, records: hr, units })).toEqual({
+describe('decidePlacement', () => {
+  const withStandard: UnitForMatch[] = [
+    { ...units[0], teams: [...units[0].teams, { id: 13, name: 'VENDAS', url: 'juazeiro-vendas' }] },
+    units[1],
+  ];
+  const decide = (input: Partial<Parameters<typeof decidePlacement>[0]>) =>
+    decidePlacement({
+      hasCpfLink: true,
+      hrAvailable: true,
+      records: [{ unidade: 'Juazeiro', setor: 'Vendas', situacao: 'ativo' }],
+      units: withStandard,
+      standardNames: STANDARD,
+      ...input,
+    });
+
+  it('põe na unidade do RH; o time só quando o setor tem o nome de um time padrão (v.32)', () => {
+    expect(decide({})).toEqual({ status: 'PLACE', organisationId: 'org-jua', teamId: 13, setor: 'Vendas' });
+
+    // Há um time "Administrativo" na unidade, mas não é padrão: só a unidade.
+    for (const setor of ['Administrativo', 'Logística', null]) {
+      expect(decide({ records: [{ unidade: 'Juazeiro', setor, situacao: null }] }), String(setor)).toEqual({
+        status: 'PLACE',
+        organisationId: 'org-jua',
+        teamId: null,
+        setor: null,
+      });
+    }
+
+    // O time padrão que a unidade ainda não tem: só a unidade.
+    expect(decide({ records: [{ unidade: 'Bonfim', setor: 'Vendas', situacao: null }] })).toEqual({
       status: 'PLACE',
-      organisationId: 'org-jua',
-      teamId: 12,
-      setor: 'Recursos Humanos',
+      organisationId: 'org-bon',
+      teamId: null,
+      setor: null,
     });
   });
 
   it('dá o motivo de quem fica', () => {
-    const decide = (input: Partial<Parameters<typeof decidePlacement>[0]>) =>
-      decidePlacement({ hasCpfLink: true, hrAvailable: true, records: hr, units, ...input });
-
     expect(decide({ hasCpfLink: false, hrAvailable: false })).toEqual({ status: 'LEFT', reason: 'NO_CPF_LINK' });
     expect(decide({ hrAvailable: false })).toEqual({ status: 'LEFT', reason: 'HR_UNAVAILABLE' });
     expect(decide({ records: [] })).toEqual({ status: 'LEFT', reason: 'HR_UNIT_NOT_FOUND' });
-    expect(decide({ records: [{ unidade: 'Recife', setor: 'Comercial', situacao: null }] })).toEqual({
+    expect(decide({ records: [{ unidade: 'Recife', setor: 'Vendas', situacao: null }] })).toEqual({
       status: 'LEFT',
       reason: 'HR_UNIT_NOT_FOUND',
-    });
-    expect(decide({ records: [{ unidade: 'Juazeiro', setor: 'Logística', situacao: null }] })).toEqual({
-      status: 'LEFT',
-      reason: 'SETOR_TEAM_NOT_FOUND',
-    });
-    expect(decide({ records: [{ unidade: 'Juazeiro', setor: null, situacao: null }] })).toEqual({
-      status: 'LEFT',
-      reason: 'SETOR_TEAM_NOT_FOUND',
     });
   });
 });
@@ -267,7 +283,7 @@ describe('decidePlacement pelo código do RH (v.28)', () => {
       organisationId: 'org-jz',
       hrUnitName: 'RV-JZ',
       teams: [
-        { id: 31, name: 'Estágio', url: 'juazeiro-estagio' },
+        { id: 31, name: 'Vendas', url: 'juazeiro-vendas' },
         { id: 32, name: 'ARMAZEM', url: 'juazeiro-armazem' },
       ],
     },
@@ -278,10 +294,11 @@ describe('decidePlacement pelo código do RH (v.28)', () => {
       decidePlacement({
         hasCpfLink: true,
         hrAvailable: true,
-        records: [{ unidade: 'RV-JZ', setor: 'ESTAGIO - JZ', situacao: 'ativo' }],
+        records: [{ unidade: 'RV-JZ', setor: 'VENDAS - JZ', situacao: 'ativo' }],
         units: coded,
+        standardNames: STANDARD,
       }),
-    ).toEqual({ status: 'PLACE', organisationId: 'org-jz', teamId: 31, setor: 'Estágio' });
+    ).toEqual({ status: 'PLACE', organisationId: 'org-jz', teamId: 31, setor: 'Vendas' });
 
     // Time feito à mão em maiúsculas: casa sem renomear; o setor gravado é o nome ajustado.
     expect(
@@ -290,6 +307,7 @@ describe('decidePlacement pelo código do RH (v.28)', () => {
         hrAvailable: true,
         records: [{ unidade: 'RV-JZ', setor: 'ARMAZEM - JZ', situacao: 'ativo' }],
         units: coded,
+        standardNames: STANDARD,
       }),
     ).toEqual({ status: 'PLACE', organisationId: 'org-jz', teamId: 32, setor: 'Armazém' });
   });
@@ -419,7 +437,7 @@ describe('explainLeftPeople', () => {
       explainLeftPeople(
         [
           { userId: 1, reason: 'NO_CPF_LINK' },
-          { userId: 5, reason: 'SETOR_TEAM_NOT_FOUND' },
+          { userId: 5, reason: 'HR_UNIT_NOT_FOUND' },
         ],
         plan,
         new Map([[2, null]]),
@@ -429,7 +447,7 @@ describe('explainLeftPeople', () => {
       { userId: 1, reason: 'NO_CPF_LINK', count: 2 },
       { userId: 4, reason: 'VERSIONS_IN_DIFFERENT_TEAMS', count: 1 },
       { userId: 3, reason: 'NO_PRIMARY_UNIT', count: 1 },
-      { userId: 5, reason: 'SETOR_TEAM_NOT_FOUND', count: 0 },
+      { userId: 5, reason: 'HR_UNIT_NOT_FOUND', count: 0 },
     ]);
   });
 });

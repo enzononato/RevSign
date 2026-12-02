@@ -41,6 +41,7 @@ export function meta() {
 // Filtro no endereço (dá para mandar o link): ?filtro=sem-unidade&unidade=<id>&busca=carla&pagina=2
 const FILTER_SLUGS: Record<TPeopleFilter, string> = {
   ALL: '',
+  NO_STANDARD_TEAM: 'falta-time-padrao',
   NO_UNIT: 'sem-unidade',
   NO_TEAM: 'sem-time',
   HR_DIFF: 'diferencas-rh',
@@ -55,7 +56,21 @@ const filterFromSlug = (slug: string | null): TPeopleFilter =>
 const ALL_UNITS = '__todas__';
 
 // Filtros que pedem ação do TI: a contagem fica em destaque.
-const WARNING_FILTERS = new Set<TPeopleFilter>(['NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'REVIEW_ROLE']);
+const WARNING_FILTERS = new Set<TPeopleFilter>(['NO_STANDARD_TEAM', 'NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'REVIEW_ROLE']);
+
+// REVALLE (v.32): a marca da pessoa que conta em cada filtro (para acertar as contagens sem ler a lista de novo).
+const FILTER_FLAGS: Partial<Record<TPeopleFilter, keyof TPerson['flags']>> = {
+  NO_STANDARD_TEAM: 'noStandardTeam',
+  NO_UNIT: 'noUnit',
+  NO_TEAM: 'noTeam',
+  HR_DIFF: 'hrDiff',
+  SELF: 'self',
+  REVIEW_ROLE: 'reviewRole',
+  PROFILES: 'profiles',
+};
+
+// A lista para colocar muita gente de uma vez: mais linhas por página.
+const PLACING_PER_PAGE = 50;
 
 export default function AdminPessoasPage() {
   const { t } = useLingui();
@@ -112,14 +127,32 @@ export default function AdminPessoasPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  const listInput = {
+    query: query || undefined,
+    filter,
+    organisationId,
+    page,
+    ...(filter === 'NO_STANDARD_TEAM' ? { perPage: PLACING_PER_PAGE } : {}),
+  };
+  const utils = trpc.useUtils();
+  // REVALLE (v.32): pessoas colocadas num time nesta página do filtro "Falta o time padrão" (a linha fica até o TI pedir
+  // as próximas).
+  const [placedCount, setPlacedCount] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+
   const { data, isPending, isError, isFetching, refetch } = trpc.revalle.people.list.useQuery(
-    { query: query || undefined, filter, organisationId, page },
-    { placeholderData: keepPreviousData },
+    listInput,
+    // REVALLE (v.32): voltar para a aba não pode tirar da tela as linhas que o TI está preenchendo.
+    { placeholderData: keepPreviousData, refetchOnWindowFocus: false },
   );
   const { mutateAsync: applyHr } = trpc.revalle.people.useHr.useMutation();
 
   // "Organizar pelo RH" (no topo) muda muita gente: quando qualquer gravação termina, a lista é lida de novo.
-  const mutating = useIsMutating();
+  // REVALLE (v.32): menos o time escolhido na linha, que muda só a linha (`onPlaced`): a lista não pula enquanto o TI coloca
+  // muita gente.
+  const mutating = useIsMutating({
+    predicate: (mutation) => !JSON.stringify(mutation.options.mutationKey ?? []).includes('"setTeam"'),
+  });
   const wasMutating = useRef(false);
 
   useEffect(() => {
@@ -129,6 +162,41 @@ export default function AdminPessoasPage() {
 
     wasMutating.current = mutating > 0;
   }, [mutating]);
+
+  useEffect(() => setPlacedCount(0), [query, filter, organisationId, page]);
+
+  const onPlaced = (before: TPerson, after: TPerson) => {
+    utils.revalle.people.list.setData(listInput, (current) => {
+      if (!current) {
+        return current;
+      }
+
+      const nextCounts = { ...current.counts };
+
+      for (const [name, flag] of Object.entries(FILTER_FLAGS) as [TPeopleFilter, keyof TPerson['flags']][]) {
+        nextCounts[name] += Number(after.flags[flag]) - Number(before.flags[flag]);
+      }
+
+      return {
+        ...current,
+        counts: nextCounts,
+        rows: current.rows.map((row) => (row.userId === after.userId ? after : row)),
+      };
+    });
+
+    if (before.flags.noStandardTeam && !after.flags.noStandardTeam) {
+      setPlacedCount((value) => value + 1);
+    }
+  };
+
+  const onShowNext = async () => {
+    await refetch();
+    setPlacedCount(0);
+    listRef.current?.scrollIntoView({ block: 'start' });
+  };
+
+  const standardTeams = data?.standardTeams;
+  const isPlacing = filter === 'NO_STANDARD_TEAM' && placedCount > 0;
 
   const units = data?.units ?? [];
   const rows = data?.rows ?? [];
@@ -142,6 +210,21 @@ export default function AdminPessoasPage() {
 
   const filters: { value: TPeopleFilter; label: ReactNode; hint?: ReactNode }[] = [
     { value: 'ALL', label: <Trans>Todas</Trans> },
+    // REVALLE (v.32): só depois que os times padrão existem.
+    ...(standardTeams?.active
+      ? [
+          {
+            value: 'NO_STANDARD_TEAM' as const,
+            label: <Trans>Falta o time padrão</Trans>,
+            hint: (
+              <Trans>
+                Escolha o time na própria linha: grava na hora e vale em todas as unidades da pessoa. Os documentos dela
+                vão junto. Use a unidade e a busca para ir por partes.
+              </Trans>
+            ),
+          },
+        ]
+      : []),
     {
       value: 'NO_UNIT',
       label: <Trans>Sem unidade</Trans>,
@@ -159,8 +242,8 @@ export default function AdminPessoasPage() {
       label: <Trans>Diferenças com o RH</Trans>,
       hint: (
         <Trans>
-          Unidade principal ou setor diferente do RH, sem time na unidade principal, ou tentou um setor que não tem
-          time. Corrija com "Usar o do RH" ou em "Editar".
+          Unidade principal diferente da do RH (só de quem ainda não escolheu), sem time na unidade principal, ou com
+          nota enviada por outra unidade. Corrija com "Usar o do RH" ou em "Editar".
         </Trans>
       ),
     },
@@ -174,8 +257,9 @@ export default function AdminPessoasPage() {
       label: <Trans>Revisar papel</Trans>,
       hint: (
         <Trans>
-          Antes viam o time todo; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem
-          precisa ver o time. Depois de salvar em "Editar", a pessoa sai desta lista.
+          Antes viam o time todo, ou eram Gerente e mudaram de time; agora, como Membro, veem só o que enviaram ou
+          receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em "Editar", a pessoa sai desta
+          lista.
         </Trans>
       ),
     },
@@ -203,7 +287,7 @@ export default function AdminPessoasPage() {
       const moved = result.moved;
 
       toast({
-        title: t`${name} agora está na unidade e no setor do RH.`,
+        title: t`${name} agora está na unidade do RH.`,
         description:
           moved > 0
             ? t`${plural(moved, {
@@ -223,10 +307,10 @@ export default function AdminPessoasPage() {
 
   const confirmName = hrToConfirm ? personDisplayName(hrToConfirm) : '';
   const confirmUnit = units.find((unit) => unit.organisationId === hrToConfirm?.hr?.organisationId)?.name ?? '';
-  const confirmSetor = hrToConfirm?.hr?.setor ?? '';
 
   const emptyMessage: Record<TPeopleFilter, ReactNode> = {
     ALL: <Trans>Ninguém aqui ainda.</Trans>,
+    NO_STANDARD_TEAM: <Trans>Todo mundo da empresa já está num time padrão.</Trans>,
     NO_UNIT: <Trans>Todo mundo da empresa já está numa unidade.</Trans>,
     NO_TEAM: <Trans>Todo mundo que está numa unidade tem time.</Trans>,
     HR_DIFF: <Trans>Nenhuma diferença com o RH.</Trans>,
@@ -244,8 +328,8 @@ export default function AdminPessoasPage() {
           </h2>
           <p className="mt-2 max-w-2xl text-muted-foreground text-sm">
             <Trans>
-              Em que unidade e time cada pessoa está, com o papel (Membro vê só o seu; Gerente vê o time) e os perfis
-              Financeiro e Contabilidade. Tudo num "Editar" só.
+              Em que unidade e time cada pessoa está (um time só, o mesmo em todas as unidades), com o papel (Membro vê
+              só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. O time também muda direto na linha.
             </Trans>
           </p>
         </div>
@@ -365,7 +449,10 @@ export default function AdminPessoasPage() {
       {activeFilter?.hint && <p className="mt-3 max-w-3xl text-muted-foreground text-sm">{activeFilter.hint}</p>}
 
       {/* Lista: cartões no celular, colunas no computador */}
-      <div className={cn('mt-4 overflow-hidden rounded-lg border', isFetching && !isPending && 'opacity-70')}>
+      <div
+        ref={listRef}
+        className={cn('mt-4 scroll-mt-24 overflow-hidden rounded-lg border', isFetching && !isPending && 'opacity-70')}
+      >
         <div
           className={cn(
             'hidden bg-muted/60 px-4 py-2.5 font-semibold text-muted-foreground text-xs uppercase tracking-[0.04em] lg:grid',
@@ -445,6 +532,8 @@ export default function AdminPessoasPage() {
                 key={person.userId}
                 person={person}
                 units={units}
+                standardTeamNames={standardTeams?.active ? standardTeams.names : null}
+                onPlaced={onPlaced}
                 onEdit={() => setEditing(person.userId)}
                 onUseHr={() => setHrToConfirm(person)}
                 usingHr={usingHrFor === person.userId}
@@ -454,7 +543,21 @@ export default function AdminPessoasPage() {
         )}
       </div>
 
-      {total > 0 && (
+      {isPlacing && (
+        <div
+          className="sticky bottom-3 z-10 mt-3 flex flex-col gap-3 rounded-lg border bg-card p-3 text-sm shadow-card sm:flex-row sm:items-center sm:justify-between"
+          data-testid="people-placing-bar"
+        >
+          <p className="font-medium">
+            {t`${plural(placedCount, { one: '# pessoa colocada num time.', other: '# pessoas colocadas num time.' })}`}
+          </p>
+          <Button size="sm" className="h-10" loading={isFetching} onClick={() => void onShowNext()}>
+            <Trans>Mostrar quem ainda falta</Trans>
+          </Button>
+        </div>
+      )}
+
+      {total > 0 && !isPlacing && (
         <div className="mt-3 flex items-center justify-between gap-3 text-muted-foreground text-sm">
           <p className="tabular-nums">
             <Trans>
@@ -499,8 +602,8 @@ export default function AdminPessoasPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
-                {confirmName} entra no time {confirmSetor} de {confirmUnit}, que vira a unidade principal. Os outros
-                times continuam (tire em "Editar", se precisar). Os documentos do espaço pessoal vão para lá.
+                {confirmUnit} vira a unidade principal de {confirmName}. O time continua o mesmo (sem time, escolha na
+                linha) e as outras unidades ficam. Os documentos do espaço pessoal vão para lá.
               </Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -47,7 +47,6 @@ export const OrganizeByHrButton = ({
   const reasonLabel: Record<LeftReason, string> = {
     NO_CPF_LINK: t`sem CPF vinculado`,
     HR_UNIT_NOT_FOUND: t`unidade do RH não existe`,
-    SETOR_TEAM_NOT_FOUND: t`setor sem time`,
     HR_UNAVAILABLE: t`RH fora do ar`,
     NO_TEAM_IN_PRIMARY: t`sem time na unidade principal`,
     NO_PRIMARY_UNIT: t`sem unidade principal`,

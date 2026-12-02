@@ -44,6 +44,10 @@ const ZPersonSchema = z.object({
     confirmedAt: z.date().nullable(),
     adminSavedAt: z.date().nullable(),
   }),
+  /** v.32: o time padrão da pessoa (um só, o mesmo em todas as unidades). */
+  standardTeamName: z.string().nullable(),
+  /** v.32: já confirmou as unidades ou escolheu o time (o RH não sugere mais). */
+  hasChosen: z.boolean(),
   setor: z.string().nullable(),
   noTeam: z.boolean(),
   hr: z
@@ -62,6 +66,7 @@ const ZPersonSchema = z.object({
   /** v.30: notas que enviou paradas em outra unidade que não a principal. */
   sentInvoicesOutsidePrimary: z.number(),
   flags: z.object({
+    noStandardTeam: z.boolean(),
     noUnit: z.boolean(),
     noTeam: z.boolean(),
     noTeamInPrimary: z.boolean(),
@@ -73,6 +78,9 @@ const ZPersonSchema = z.object({
   }),
 });
 
+/** v.32: a lista central dos times padrão (`active` false: o admin ainda não os criou). */
+const ZStandardTeamListSchema = z.object({ active: z.boolean(), names: z.array(z.string()) });
+
 export const ZPeopleListResponseSchema = z.object({
   units: z.array(z.object({ organisationId: z.string(), name: z.string() })),
   rows: z.array(ZPersonSchema),
@@ -82,6 +90,7 @@ export const ZPeopleListResponseSchema = z.object({
   pageCount: z.number(),
   counts: z.object({
     ALL: z.number(),
+    NO_STANDARD_TEAM: z.number(),
     NO_UNIT: z.number(),
     NO_TEAM: z.number(),
     HR_DIFF: z.number(),
@@ -90,6 +99,7 @@ export const ZPeopleListResponseSchema = z.object({
     PROFILES: z.number(),
   }),
   hrAvailable: z.boolean(),
+  standardTeams: ZStandardTeamListSchema,
   /** Os avisos que eram da tela Perfis: ninguém no perfil e notas esperando. */
   alerts: z.object({
     financeMemberCount: z.number(),
@@ -113,6 +123,7 @@ export const ZPeopleGetResponseSchema = z.object({
     }),
   ),
   hrAvailable: z.boolean(),
+  standardTeams: ZStandardTeamListSchema,
   personalDocumentCount: z.number(),
 });
 
@@ -157,7 +168,23 @@ export const ZPeopleUseHrRequestSchema = z.object({ userId: ZUserId });
 
 export const ZPeopleUseHrResponseSchema = z.object({
   organisationId: z.string(),
-  teamId: z.number(),
+  /** v.32: null: entrou na unidade, ainda sem time. */
+  teamId: z.number().nullable(),
+  moved: z.number(),
+  failed: z.number(),
+});
+
+/** v.32: escolher o time padrão direto na linha. */
+export const ZPeopleSetTeamRequestSchema = z.object({
+  userId: ZUserId,
+  teamName: z.string().trim().min(1).max(60),
+  /** Só para quem ainda não está em nenhuma unidade. */
+  organisationId: ZOrganisationId.optional(),
+});
+
+export const ZPeopleSetTeamResponseSchema = z.object({
+  /** Como a pessoa ficou (a linha muda sem ler a lista de novo). */
+  person: ZPersonSchema,
   moved: z.number(),
   failed: z.number(),
 });

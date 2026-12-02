@@ -7622,3 +7622,105 @@ msgstr "Preenchemos com o que o TI já fez. Confira a unidade e o time."
 
 msgid "Você sai de {leftTeams}. Os documentos que você enviou por lá vão junto. No time novo você entra como Membro."
 msgstr "Você sai de {leftTeams}. Os documentos que você enviou por lá vão junto. No time novo você entra como Membro."
+
+msgid "{confirmUnit} vira a unidade principal de {confirmName}. O time continua o mesmo (sem time, escolha na linha) e as outras unidades ficam. Os documentos do espaço pessoal vão para lá."
+msgstr "{confirmUnit} vira a unidade principal de {confirmName}. O time continua o mesmo (sem time, escolha na linha) e as outras unidades ficam. Os documentos do espaço pessoal vão para lá."
+
+msgid "{failed, plural, one {# documento ficou no time antigo. Use \"Levar os documentos para o time de cada pessoa\".} other {# documentos ficaram no time antigo. Use \"Levar os documentos para o time de cada pessoa\".}}"
+msgstr "{failed, plural, one {# documento ficou no time antigo. Use \"Levar os documentos para o time de cada pessoa\".} other {# documentos ficaram no time antigo. Use \"Levar os documentos para o time de cada pessoa\".}}"
+
+msgid "{followed, plural, one {# documento foi do time antigo para o novo.} other {# documentos foram do time antigo para o novo.}}"
+msgstr "{followed, plural, one {# documento foi do time antigo para o novo.} other {# documentos foram do time antigo para o novo.}}"
+
+msgid "{followFailed, plural, one {# documento ficou no time antigo. Use \"Levar os documentos para o time de cada pessoa\".} other {# documentos ficaram no time antigo. Use \"Levar os documentos para o time de cada pessoa\".}}"
+msgstr "{followFailed, plural, one {# documento ficou no time antigo. Use \"Levar os documentos para o time de cada pessoa\".} other {# documentos ficaram no time antigo. Use \"Levar os documentos para o time de cada pessoa\".}}"
+
+msgid "{name} agora está na unidade do RH."
+msgstr "{name} agora está na unidade do RH."
+
+msgid "{name} está no time {teamName}."
+msgstr "{name} está no time {teamName}."
+
+msgid "{oldTeamName} (time antigo)"
+msgstr "{oldTeamName} (time antigo)"
+
+msgid "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {primaryTeamName}."
+msgstr "{personalCount, plural, one {# documento do espaço pessoal vai ao salvar para} other {# documentos do espaço pessoal vão ao salvar para}} {primaryName} · {primaryTeamName}."
+
+msgid "{placedCount, plural, one {# pessoa colocada num time.} other {# pessoas colocadas num time.}}"
+msgstr "{placedCount, plural, one {# pessoa colocada num time.} other {# pessoas colocadas num time.}}"
+
+msgid "A unidade principal é a do RH."
+msgstr "A unidade principal é a do RH."
+
+msgid "Antes viam o time todo, ou eram Gerente e mudaram de time; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
+msgstr "Antes viam o time todo, ou eram Gerente e mudaram de time; agora, como Membro, veem só o que enviaram ou receberam. Marque como Gerente quem precisa ver o time. Depois de salvar em \"Editar\", a pessoa sai desta lista."
+
+msgid "Cada pessoa fica num time só, o mesmo em todas as unidades."
+msgstr "Cada pessoa fica num time só, o mesmo em todas as unidades."
+
+msgid "Em que unidade e time cada pessoa está (um time só, o mesmo em todas as unidades), com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. O time também muda direto na linha."
+msgstr "Em que unidade e time cada pessoa está (um time só, o mesmo em todas as unidades), com o papel (Membro vê só o seu; Gerente vê o time) e os perfis Financeiro e Contabilidade. O time também muda direto na linha."
+
+msgid "Era Gerente de {currentNamesText}. Marque Gerente se precisa ver o time novo inteiro."
+msgstr "Era Gerente de {currentNamesText}. Marque Gerente se precisa ver o time novo inteiro."
+
+msgid "Escolha o time na própria linha: grava na hora e vale em todas as unidades da pessoa. Os documentos dela vão junto. Use a unidade e a busca para ir por partes."
+msgstr "Escolha o time na própria linha: grava na hora e vale em todas as unidades da pessoa. Os documentos dela vão junto. Use a unidade e a busca para ir por partes."
+
+msgid "Escolha um dos times padrão."
+msgstr "Escolha um dos times padrão."
+
+msgid "Escolher o time"
+msgstr "Escolher o time"
+
+msgid "Esse time ainda não existe na unidade. Crie os times que faltam em Unidades e times."
+msgstr "Esse time ainda não existe na unidade. Crie os times que faltam em Unidades e times."
+
+msgid "Esse time não existe na unidade principal. Escolha outro time ou outra unidade."
+msgstr "Esse time não existe na unidade principal. Escolha outro time ou outra unidade."
+
+msgid "Falta o time padrão"
+msgstr "Falta o time padrão"
+
+msgid "Hoje está em mais de um time ({currentNamesText}). Escolha um."
+msgstr "Hoje está em mais de um time ({currentNamesText}). Escolha um."
+
+msgid "Mostrar quem ainda falta"
+msgstr "Mostrar quem ainda falta"
+
+msgid "No RH: {hrText}"
+msgstr "No RH: {hrText}"
+
+msgid "O RH não tem unidade que exista no RevSign para esta pessoa, ou ela já escolheu a dela."
+msgstr "O RH não tem unidade que exista no RevSign para esta pessoa, ou ela já escolheu a dela."
+
+msgid "Papel no time"
+msgstr "Papel no time"
+
+msgid "Salvando"
+msgstr "Salvando"
+
+msgid "Salvo"
+msgstr "Salvo"
+
+msgid "Time de {name}"
+msgstr "Time de {name}"
+
+msgid "Todo mundo da empresa já está num time padrão."
+msgstr "Todo mundo da empresa já está num time padrão."
+
+msgid "Um papel por unidade"
+msgstr "Um papel por unidade"
+
+msgid "Um time só, o mesmo em todas as unidades marcadas. Ao trocar, os documentos que a pessoa enviou vão junto, dentro de cada unidade."
+msgstr "Um time só, o mesmo em todas as unidades marcadas. Ao trocar, os documentos que a pessoa enviou vão junto, dentro de cada unidade."
+
+msgid "Unidade de {name}"
+msgstr "Unidade de {name}"
+
+msgid "Unidade principal diferente da do RH (só de quem ainda não escolheu), sem time na unidade principal, ou com nota enviada por outra unidade. Corrija com \"Usar o do RH\" ou em \"Editar\"."
+msgstr "Unidade principal diferente da do RH (só de quem ainda não escolheu), sem time na unidade principal, ou com nota enviada por outra unidade. Corrija com \"Usar o do RH\" ou em \"Editar\"."
+
+msgid "Unidades"
+msgstr "Unidades"

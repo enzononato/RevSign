@@ -7,6 +7,7 @@ import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-con
 import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { defaultUnitOrder } from '../units/names';
+import { loadStandardTeamList, type StandardTeamList } from '../units/standard-team-names';
 import { loadPeopleHr, type PersonHr } from './hr';
 import {
   differsFromHr,
@@ -16,6 +17,7 @@ import {
   type PersonFlags,
   type PersonTeamRole,
   personFlags,
+  singleStandardTeam,
   sortUnitsByFirstTeam,
 } from './status';
 
@@ -111,6 +113,8 @@ const personSelect = {
       source: true,
       confirmedAt: true,
       adminSavedAt: true,
+      standardTeamChosenAt: true,
+      managerRoleLostAt: true,
       updatedAt: true,
     },
   },
@@ -152,6 +156,10 @@ export type PersonView = {
     confirmedAt: Date | null;
     adminSavedAt: Date | null;
   };
+  /** v.32: o time padrão da pessoa (um só, o mesmo em todas as unidades), ou null. */
+  standardTeamName: string | null;
+  /** v.32: a pessoa já confirmou as unidades ou escolheu o time: o RH não sugere mais nada. */
+  hasChosen: boolean;
   /** O setor gravado (o time da unidade principal por onde a pessoa envia) e o "meu setor não aparece". */
   setor: string | null;
   noTeam: boolean;
@@ -168,6 +176,7 @@ export type PeopleSnapshot = {
   units: PeopleUnit[];
   people: PersonView[];
   hrAvailable: boolean;
+  standard: StandardTeamList;
 };
 
 const buildPerson = ({
@@ -179,6 +188,7 @@ const buildPerson = ({
   attempts,
   v27At,
   sentInvoicesByUnit,
+  standardNames,
 }: {
   record: PersonRecord;
   units: PeopleUnit[];
@@ -189,6 +199,8 @@ const buildPerson = ({
   v27At: Date | null;
   /** v.30: notas enviadas pela pessoa (não excluídas) em cada unidade. */
   sentInvoicesByUnit: ReadonlyMap<string, number>;
+  /** v.32: null antes de o admin criar os times padrão. */
+  standardNames: string[] | null;
 }): PersonView => {
   const unitById = new Map(units.map((unit) => [unit.organisationId, unit]));
   const teamName = new Map(units.flatMap((unit) => unit.teams.map((team) => [team.id, team.name] as const)));
@@ -242,7 +254,8 @@ const buildPerson = ({
   const adminSavedAt = choice?.adminSavedAt ?? null;
   const attemptsView = attempts.map((attempt) => ({
     ...attempt,
-    resolved: !isAttemptPending(attempt.createdAt, adminSavedAt),
+    // v.32: com os times padrão, todo time existe em todas as unidades: as tentativas antigas são só histórico.
+    resolved: standardNames !== null || !isAttemptPending(attempt.createdAt, adminSavedAt),
   }));
   const isSystemAdmin = record.roles.includes(Role.ADMIN);
   const chosenPrimary = choice?.primaryOrganisationId ?? null;
@@ -268,9 +281,12 @@ const buildPerson = ({
           source: choice.source,
           confirmedAt: choice.confirmedAt,
           adminSavedAt,
+          standardTeamChosenAt: choice.standardTeamChosenAt,
+          managerRoleLostAt: choice.managerRoleLostAt,
         }
       : null,
-    hr: hr ? { organisationId: hr.organisationId, setor: hr.setor, hrUnitName: hr.hrUnitName } : null,
+    hr: hr ? { organisationId: hr.organisationId } : null,
+    standardTeamNames: standardNames,
     attemptCount: attemptsView.filter((attempt) => !attempt.resolved).length,
     ownOnly: record.revalleVisibility?.ownOnly ?? false,
     v27At,
@@ -303,11 +319,18 @@ const buildPerson = ({
     scopeOrganisationIds: record.revalleUnitScopes
       .map((scope) => scope.organisationId)
       .filter((organisationId) => unitById.has(organisationId)),
-    origin: { source: choice?.source ?? null, confirmedAt: choice?.confirmedAt ?? null, adminSavedAt },
+    origin: {
+      source: choice?.source ?? null,
+      // v.32: a escolha do time padrão é a mais nova.
+      confirmedAt: choice?.standardTeamChosenAt ?? choice?.confirmedAt ?? null,
+      adminSavedAt,
+    },
+    standardTeamName: standardNames ? singleStandardTeam(ordered, standardNames) : null,
+    hasChosen: !!choice?.confirmedAt || !!choice?.standardTeamChosenAt,
     setor: choice?.setor ?? null,
     noTeam: choice?.noTeam ?? false,
-    // "Usar o do RH" só quando a unidade e o time do setor existem e ainda há diferença.
-    hr: hr ? { ...hr, canApply: hr.teamId !== null && differsFromHr(facts) } : null,
+    // "Usar o do RH" (v.32: só a unidade) quando a unidade existe e ainda há diferença.
+    hr: hr ? { ...hr, canApply: differsFromHr(facts) } : null,
     hasCpfLink,
     attempts: attemptsView,
     sentInvoicesOutsidePrimary,
@@ -358,7 +381,7 @@ const loadSentInvoicesByUnit = async (userId: number | undefined): Promise<Map<n
 };
 
 export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): Promise<PeopleSnapshot> => {
-  const [units, records, attemptRows, v27At, sentInvoices] = await Promise.all([
+  const [units, records, attemptRows, v27At, sentInvoices, standard] = await Promise.all([
     loadPeopleUnits(),
     prisma.user.findMany({ where: { id: userId, ...excludeServiceAccounts(userId) }, select: personSelect }),
     prisma.revalleUnitTeamAttempt.findMany({
@@ -368,11 +391,14 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
     }),
     findV27At(),
     loadSentInvoicesByUnit(userId),
+    loadStandardTeamList(),
   ]);
+  const standardNames = standard.active ? standard.names : null;
 
   const hr = await loadPeopleHr(
     records.map((record) => ({ id: record.id, email: record.email })),
     units,
+    standardNames,
   );
   const domains = getAllowedSignupDomains();
 
@@ -395,8 +421,9 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
       attempts: attemptsByUser.get(record.id) ?? [],
       v27At,
       sentInvoicesByUnit: sentInvoices.get(record.id) ?? new Map(),
+      standardNames,
     }),
   );
 
-  return { units, people, hrAvailable: hr.hrAvailable };
+  return { units, people, hrAvailable: hr.hrAvailable, standard };
 };

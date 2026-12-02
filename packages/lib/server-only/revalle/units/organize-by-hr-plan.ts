@@ -1,5 +1,6 @@
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
+import { findStandardTeamName, matchStandardTeams } from '../../../revalle/standard-teams';
 import { foldTeamName } from '../../../revalle/unit-choice';
 import { foldName, hrSetorKey, matchesHrUnit, teamNameFromHrSetor } from './names';
 
@@ -7,8 +8,9 @@ import { foldName, hrSetorKey, matchesHrUnit, teamNameFromHrSetor } from './name
  * REVALLE (v.27, Task 4): o plano de "Organizar pelo RH", sem banco. Generaliza o plano da v.26 ("Levar as notas
  * antigas"): agora vale para TODO documento e modelo do espaço pessoal, não só nota fiscal.
  *
- * - Passo 1 (pôr na unidade): a unidade e o setor do RH viram a unidade (pelo casamento de nomes da v.26) e o time
- *   (nome do setor). Quem não dá para pôr fica, com o motivo.
+ * - Passo 1 (pôr na unidade): a unidade do RH vira a unidade (pelo casamento de nomes da v.26). v.32: o time só entra se o
+ *   setor do RH tiver o nome de um time padrão; sem time, os documentos do pessoal esperam a pessoa escolher. Quem não dá
+ *   para pôr fica, com o motivo.
  * - Unidade principal de quem já está em unidades e ainda não tem escolha: a do RH, se estiver entre elas; senão, a
  *   primeira (a do time de menor id).
  * - Passo 2 (levar): uma nota e as versões dela (nova versão do Financeiro ou da Contabilidade) andam sempre juntas:
@@ -187,7 +189,7 @@ export const countByOwner = (chains: EnvelopeChain[]): { userId: number; count: 
 /**
  * Por que a pessoa ficou de fora (ou por que documentos dela ficam no espaço pessoal). Toda pessoa com documento que
  * fica tem um motivo. Só o código vai para log.
- * - Passo 1: `NO_CPF_LINK`, `HR_UNIT_NOT_FOUND`, `SETOR_TEAM_NOT_FOUND`, `HR_UNAVAILABLE`.
+ * - Passo 1: `NO_CPF_LINK`, `HR_UNIT_NOT_FOUND`, `HR_UNAVAILABLE`.
  * - `NO_TEAM_IN_PRIMARY`: tem unidade principal, mas não está em time de unidade nenhum.
  * - `NO_PRIMARY_UNIT`: sem unidade principal e fora do passo 1 (e-mail de fora da empresa, escolha já gravada sem
  *   unidade, o admin do sistema).
@@ -196,7 +198,6 @@ export const countByOwner = (chains: EnvelopeChain[]): { userId: number; count: 
 export const ORGANIZE_LEFT_REASONS = [
   'NO_CPF_LINK',
   'HR_UNIT_NOT_FOUND',
-  'SETOR_TEAM_NOT_FOUND',
   'HR_UNAVAILABLE',
   'NO_TEAM_IN_PRIMARY',
   'NO_PRIMARY_UNIT',
@@ -265,24 +266,27 @@ export const findSetorTeam = <T extends UnitTeamForMatch>(
 };
 
 export type PlacementDecision =
-  | { status: 'PLACE'; organisationId: string; teamId: number; setor: string }
+  | { status: 'PLACE'; organisationId: string; teamId: number | null; setor: string | null }
   | { status: 'LEFT'; reason: OrganizeLeftReason };
 
 /**
  * Passo 1 para uma pessoa sem unidade. Sem vínculo de CPF: `NO_CPF_LINK` (sabido sem o RH). Com vínculo e o RH fora
- * do ar: `HR_UNAVAILABLE`. Sem linha no RH, ou unidade do RH que não existe no RevSign: `HR_UNIT_NOT_FOUND`. Sem setor,
- * ou setor sem time com o mesmo nome na unidade: `SETOR_TEAM_NOT_FOUND`.
+ * do ar: `HR_UNAVAILABLE`. Sem linha no RH, ou unidade do RH que não existe no RevSign: `HR_UNIT_NOT_FOUND`. v.32: o RH só
+ * sugere a unidade; o time (e o setor gravado) só vêm junto quando o setor do RH tem o nome de um time padrão que existe na
+ * unidade (`standardNames`).
  */
 export const decidePlacement = ({
   hasCpfLink,
   hrAvailable,
   records,
   units,
+  standardNames,
 }: {
   hasCpfLink: boolean;
   hrAvailable: boolean;
   records: HrUnitRecord[];
   units: UnitForMatch[];
+  standardNames: readonly string[];
 }): PlacementDecision => {
   if (!hasCpfLink) {
     return { status: 'LEFT', reason: 'NO_CPF_LINK' };
@@ -299,15 +303,22 @@ export const decidePlacement = ({
     return { status: 'LEFT', reason: 'HR_UNIT_NOT_FOUND' };
   }
 
-  // v.28: o setor do RH vira o nome do time ("ESTAGIO - JZ" → "Estágio"); é esse nome que fica gravado na escolha.
+  // v.28: o setor do RH sem o código da unidade ("FROTA - JZ" → "Frota"); é o nome do time padrão que fica na escolha.
   const setor = record.setor?.trim() ? teamNameFromHrSetor(record.setor, unit.hrUnitName) : '';
-  const team = setor ? findSetorTeam(setor, unit.teams, unit.hrUnitName) : null;
+  const standardName = findStandardTeamName(setor, standardNames);
+  const team = standardName
+    ? matchStandardTeams(
+        unit.teams.filter((item) => !isCollaboratorContractTeamUrl(item.url)),
+        [standardName],
+      )[0].team
+    : null;
 
-  if (!team) {
-    return { status: 'LEFT', reason: 'SETOR_TEAM_NOT_FOUND' };
-  }
-
-  return { status: 'PLACE', organisationId: unit.organisationId, teamId: team.id, setor };
+  return {
+    status: 'PLACE',
+    organisationId: unit.organisationId,
+    teamId: team?.id ?? null,
+    setor: team ? standardName : null,
+  };
 };
 
 export type PrimaryDecision =

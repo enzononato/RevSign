@@ -60,6 +60,7 @@ export const listPeople = async ({
     pageCount,
     counts,
     hrAvailable: snapshot.hrAvailable,
+    standardTeams: snapshot.standard,
   };
 };
 
@@ -94,6 +95,7 @@ export const getPerson = async ({ userId }: { userId: number }) => {
       teams: unit.teams.map((team) => ({ id: team.id, name: team.name })),
     })),
     hrAvailable: snapshot.hrAvailable,
+    standardTeams: snapshot.standard,
     personalDocumentCount,
   };
 };

@@ -91,31 +91,21 @@ describe('people status', () => {
     ).toBe('org_juazeiro');
   });
 
-  it('diferenças com o RH: unidade, setor ou tentativa', () => {
+  it('diferenças com o RH: unidade (de quem não confirmou), sem time, tentativa ou nota fora', () => {
     const inJuazeiroCompras = { units: [juazeiro([compras(1)])] };
 
-    expect(
-      personFlags(facts({ ...inJuazeiroCompras, hr: { organisationId: 'org_juazeiro', setor: 'compras' } })).hrDiff,
-    ).toBe(false);
-    expect(
-      personFlags(facts({ ...inJuazeiroCompras, hr: { organisationId: 'org_bonfim', setor: 'Compras' } })).hrDiff,
-    ).toBe(true);
-    expect(
-      personFlags(facts({ ...inJuazeiroCompras, hr: { organisationId: 'org_juazeiro', setor: 'Entrega' } })).hrDiff,
-    ).toBe(true);
+    const diff = (overrides: Partial<PersonFacts>) => personFlags(facts({ ...inJuazeiroCompras, ...overrides })).hrDiff;
+
+    // v.32: só a unidade é comparada; o setor do RH nunca acusa diferença.
+    expect(diff({ hr: { organisationId: 'org_juazeiro' } })).toBe(false);
+    expect(diff({ hr: { organisationId: 'org_bonfim' } })).toBe(true);
     // Unidade do RH que não existe no RevSign: nada a comparar.
-    expect(personFlags(facts({ ...inJuazeiroCompras, hr: { organisationId: null, setor: 'Entrega' } })).hrDiff).toBe(
-      false,
-    );
-    // v.28: setor do RH e time comparados sem o sufixo do código da unidade.
-    expect(
-      personFlags(
-        facts({
-          units: [juazeiro([{ teamId: 2, name: 'Estágio - JZ', role: 'MEMBER' }])],
-          hr: { organisationId: 'org_juazeiro', setor: 'Estágio', hrUnitName: 'RV-JZ' },
-        }),
-      ).hrDiff,
-    ).toBe(false);
+    expect(diff({ hr: { organisationId: null } })).toBe(false);
+    // v.32: quem já confirmou as unidades ou escolheu o time: vale a escolha dela.
+    expect(diff({ hr: { organisationId: 'org_bonfim' }, choice: choice({ confirmedAt: BEFORE }) })).toBe(false);
+    expect(diff({ hr: { organisationId: 'org_bonfim' }, choice: choice({ standardTeamChosenAt: AFTER }) })).toBe(false);
+    // Posta pelo TI ou pelo RH, sem ter confirmado: ainda mostra.
+    expect(diff({ hr: { organisationId: 'org_bonfim' }, choice: choice({ source: 'ADMIN' }) })).toBe(true);
     expect(personFlags(facts({ ...inJuazeiroCompras, attemptCount: 1 })).hrDiff).toBe(true);
     // Unidade principal gravada e nenhum time nela (o NO_TEAM_IN_PRIMARY do "Organizar pelo RH"): os documentos não têm
     // para onde ir. v.30: um time em outra unidade não serve (nada vai para fora da unidade principal).
@@ -150,7 +140,7 @@ describe('people status', () => {
       false,
     );
     // Sem unidade e com unidade do RH que existe: diferença (o "Usar o do RH" resolve).
-    expect(personFlags(facts({ hr: { organisationId: 'org_juazeiro', setor: 'Compras' } })).hrDiff).toBe(true);
+    expect(personFlags(facts({ hr: { organisationId: 'org_juazeiro' } })).hrDiff).toBe(true);
   });
 
   it('tentativas: só as feitas depois do último "Editar" do TI contam', () => {
@@ -178,6 +168,40 @@ describe('people status', () => {
     expect(personFlags(facts({ ...old, disabled: true })).reviewRole).toBe(false);
     // Sem a data da v.27 (banco sem o histórico), toda entrada conta como anterior.
     expect(personFlags(facts({ units: [juazeiro([compras(1)], AFTER)], v27At: null })).reviewRole).toBe(true);
+  });
+
+  it('revisar papel: era Gerente e entrou como Membro noutro time (v.32)', () => {
+    const units = [juazeiro([compras(1)], AFTER)];
+    const review = (overrides: Partial<Choice>) =>
+      personFlags(facts({ units, choice: choice({ managerRoleLostAt: AFTER, ...overrides }) })).reviewRole;
+
+    expect(review({})).toBe(true);
+    expect(review({ adminSavedAt: BEFORE })).toBe(true);
+    // O TI conferiu em "Editar" depois.
+    expect(review({ adminSavedAt: new Date('2026-12-03T00:00:00Z') })).toBe(false);
+    expect(review({ managerRoleLostAt: null })).toBe(false);
+  });
+
+  it('falta o time padrão (v.32): um só, o mesmo em todas as unidades', () => {
+    const missing = (overrides: Partial<PersonFacts>) =>
+      personFlags(facts({ standardTeamNames: ['Vendas', 'Logística'], ...overrides })).noStandardTeam;
+    const team = (teamId: number, name: string) => ({ teamId, name, role: 'MEMBER' as const });
+
+    expect(missing({ units: [juazeiro([team(1, 'VENDAS')]), bonfim([team(2, 'Vendas')])] })).toBe(false);
+    expect(missing({ units: [juazeiro([team(1, 'Vendas')]), bonfim([team(2, 'Logistica')])] })).toBe(true);
+    expect(missing({ units: [juazeiro([team(1, 'Vendas')]), bonfim([])] })).toBe(true);
+    expect(missing({ units: [juazeiro([team(1, 'Vendas'), compras(3)])] })).toBe(true);
+    expect(missing({ units: [juazeiro([compras(1)])] })).toBe(true);
+    expect(missing({})).toBe(true);
+    expect(missing({ isCompany: false })).toBe(false);
+    expect(missing({ disabled: true, units: [juazeiro([compras(1)])] })).toBe(false);
+    // Quem só administra unidades (o dono) não precisa de time; a unidade que ele administra não conta.
+    expect(missing({ units: [{ ...juazeiro([]), organisationRole: 'ADMIN' }] })).toBe(false);
+    expect(missing({ units: [juazeiro([team(1, 'Vendas')]), { ...bonfim([]), organisationRole: 'ADMIN' }] })).toBe(
+      false,
+    );
+    // Antes de o admin criar os times padrão, o filtro não pega ninguém.
+    expect(missing({ standardTeamNames: null, units: [juazeiro([compras(1)])] })).toBe(false);
   });
 
   it('filtros e busca', () => {

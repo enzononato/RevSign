@@ -3,7 +3,7 @@ import { countFinanceMembers } from '@documenso/lib/server-only/revalle/finance/
 import { countInvoicesAwaitingApproval } from '@documenso/lib/server-only/revalle/finance/seal-hold';
 import { countInvoicesPendingAccounting } from '@documenso/lib/server-only/revalle/invoice/pending-counts';
 import { getPerson, listPeople } from '@documenso/lib/server-only/revalle/people/list';
-import { applyPersonHr, savePerson } from '@documenso/lib/server-only/revalle/people/save';
+import { applyPersonHr, savePerson, setPersonStandardTeam } from '@documenso/lib/server-only/revalle/people/save';
 
 import { financeAdminProcedure } from '../finance/admin-procedure';
 import {
@@ -13,6 +13,8 @@ import {
   ZPeopleListResponseSchema,
   ZPeopleSaveRequestSchema,
   ZPeopleSaveResponseSchema,
+  ZPeopleSetTeamRequestSchema,
+  ZPeopleSetTeamResponseSchema,
   ZPeopleUseHrRequestSchema,
   ZPeopleUseHrResponseSchema,
 } from './people.types';
@@ -50,6 +52,15 @@ export const savePersonRoute = financeAdminProcedure
   .input(ZPeopleSaveRequestSchema)
   .output(ZPeopleSaveResponseSchema)
   .mutation(async ({ input, ctx }) => await savePerson({ input, actorId: ctx.user.id, requestMetadata: ctx.metadata }));
+
+// v.32: o time padrão escolhido direto na linha.
+export const setPersonTeamRoute = financeAdminProcedure
+  .input(ZPeopleSetTeamRequestSchema)
+  .output(ZPeopleSetTeamResponseSchema)
+  .mutation(
+    async ({ input, ctx }) =>
+      await setPersonStandardTeam({ ...input, actorId: ctx.user.id, requestMetadata: ctx.metadata }),
+  );
 
 export const useHrRoute = financeAdminProcedure
   .input(ZPeopleUseHrRequestSchema)

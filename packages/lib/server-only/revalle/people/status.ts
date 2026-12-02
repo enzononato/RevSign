@@ -1,11 +1,21 @@
-import { foldName, hrSetorKey } from '../units/names';
+import { findStandardTeamName } from '../../../revalle/standard-teams';
+import { foldName } from '../units/names';
 
 /**
  * REVALLE (v.27, Task 5): as marcas de cada pessoa na página Pessoas, sem banco. Uma regra só para a lista, os filtros e
  * as contagens dos filtros.
  */
 
-export const PEOPLE_FILTERS = ['ALL', 'NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'SELF', 'REVIEW_ROLE', 'PROFILES'] as const;
+export const PEOPLE_FILTERS = [
+  'ALL',
+  'NO_STANDARD_TEAM',
+  'NO_UNIT',
+  'NO_TEAM',
+  'HR_DIFF',
+  'SELF',
+  'REVIEW_ROLE',
+  'PROFILES',
+] as const;
 
 export type PeopleFilter = (typeof PEOPLE_FILTERS)[number];
 
@@ -26,6 +36,10 @@ export type PersonChoiceFacts = {
   confirmedAt: Date | null;
   /** Quando o TI salvou a pessoa na página Pessoas (só o TI grava). */
   adminSavedAt: Date | null;
+  /** v.32: quando a pessoa escolheu o time padrão na tela "Suas unidades". */
+  standardTeamChosenAt?: Date | null;
+  /** v.32: quando deixou de ser Gerente por trocar de time (na tela ou pela escolha na linha). */
+  managerRoleLostAt?: Date | null;
 };
 
 export type PersonFacts = {
@@ -37,13 +51,10 @@ export type PersonFacts = {
   /** Unidades da pessoa, na ordem do time de menor id (as sem time no fim). */
   units: PersonUnitFacts[];
   choice: PersonChoiceFacts | null;
-  /** A unidade (do RevSign) e o setor do RH, quando a base respondeu e a pessoa tem CPF vinculado com unidade. */
-  hr: {
-    organisationId: string | null;
-    setor: string | null;
-    /** v.28: a "Unidade no RH" da unidade casada (o setor e o time se comparam sem o sufixo do código). */
-    hrUnitName?: string | null;
-  } | null;
+  /** A unidade (do RevSign) do RH, quando a base respondeu e a pessoa tem CPF vinculado com unidade. */
+  hr: { organisationId: string | null } | null;
+  /** v.32: os nomes dos times padrão, ou null antes de o admin os criar. */
+  standardTeamNames?: string[] | null;
   /** Tentativas de setor sem time depois do último "Editar" do TI (as anteriores ficam como histórico). */
   attemptCount: number;
   /** A marca "ver só o seu" da v.26 (só leitura). */
@@ -58,6 +69,8 @@ export type PersonFacts = {
 };
 
 export type PersonFlags = {
+  /** v.32: conta ativa da empresa que ainda não está num time padrão só, o mesmo em todas as unidades dela. */
+  noStandardTeam: boolean;
   noUnit: boolean;
   noTeam: boolean;
   /**
@@ -98,25 +111,30 @@ export const effectivePrimaryUnit = (facts: Pick<PersonFacts, 'units' | 'choice'
 };
 
 /**
- * A unidade principal ou o setor não são os do RH. Só quando a unidade do RH existe no RevSign (sem isso não há o que
- * comparar); o setor conta quando o RH tem setor: a pessoa precisa estar num time com esse nome na unidade principal.
+ * A unidade principal não é a do RH. Só quando a unidade do RH existe no RevSign (sem isso não há o que comparar) e a pessoa
+ * ainda não confirmou: o RH só sugere a unidade; depois que a pessoa escolheu, vale a escolha dela (v.32). O setor do RH não
+ * é comparado.
  */
-export const differsFromHr = (facts: Pick<PersonFacts, 'units' | 'choice' | 'hr'>): boolean => {
-  if (!facts.hr?.organisationId) {
-    return false;
-  }
+export const differsFromHr = (facts: Pick<PersonFacts, 'units' | 'choice' | 'hr'>): boolean =>
+  !!facts.hr?.organisationId &&
+  !facts.choice?.confirmedAt &&
+  !facts.choice?.standardTeamChosenAt &&
+  effectivePrimaryUnit(facts) !== facts.hr.organisationId;
 
-  const primary = effectivePrimaryUnit(facts);
+/**
+ * v.32: o time padrão da pessoa, quando ela está num só, com o mesmo nome em todas as unidades (a unidade que ela administra
+ * inteira não precisa de time). Senão null.
+ */
+export const singleStandardTeam = (
+  units: Pick<PersonUnitFacts, 'organisationRole' | 'teams'>[],
+  standardNames: string[],
+): string | null => {
+  const relevant = units.filter((unit) => unit.teams.length > 0 || unit.organisationRole === 'MEMBER');
+  const names = relevant.map((unit) => (unit.teams.length === 1 ? unit.teams[0].name : null));
 
-  if (primary !== facts.hr.organisationId) {
-    return true;
-  }
-
-  const hrUnitName = facts.hr.hrUnitName ?? null;
-  const setor = facts.hr.setor ? hrSetorKey(facts.hr.setor, hrUnitName) : '';
-  const primaryTeams = facts.units.find((unit) => unit.organisationId === primary)?.teams ?? [];
-
-  return setor !== '' && !primaryTeams.some((team) => hrSetorKey(team.name, hrUnitName) === setor);
+  return names.length > 0 && names.every((name) => name !== null && foldName(name) === foldName(names[0] ?? ''))
+    ? findStandardTeamName(names[0], standardNames)
+    : null;
 };
 
 /** As tentativas de setor sem time que ainda contam: as feitas depois do último "Editar" do TI. */
@@ -146,25 +164,37 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
 
   const invoicesOutsidePrimary = (facts.sentInvoicesOutsidePrimary ?? 0) > 0;
 
-  // Diferença com o RH: tentou um setor sem time, está sem time na unidade principal, a unidade principal/o setor não
-  // são os do RH, ou (v.30) tem nota enviada parada em outra unidade.
+  // Diferença com o RH: tentou um setor sem time, está sem time na unidade principal, a unidade principal não é a do RH (só
+  // para quem ainda não confirmou), ou (v.30) tem nota enviada parada em outra unidade.
   const hrDiff = facts.attemptCount > 0 || noTeamInPrimary || differsFromHr(facts) || invoicesOutsidePrimary;
+
+  const onlyAdministers = facts.units.length > 0 && teamCount === 0 && administersUnit;
+  const noStandardTeam =
+    !!facts.standardTeamNames &&
+    facts.isCompany &&
+    !facts.disabled &&
+    !onlyAdministers &&
+    singleStandardTeam(facts.units, facts.standardTeamNames) === null;
 
   const self = facts.choice?.source === 'SELF';
 
   // Revisar papel: na v.26 via o time todo (sem a marca "só o seu"), já estava na unidade antes da v.27 e hoje é Membro
   // em algum time (agora vê só o seu). Some quando o TI salva a pessoa (`adminSavedAt`), e confirmar a tela "Suas
   // unidades" não a traz de volta. Conta desativada não precisa de revisão.
-  const reviewRole =
-    !facts.disabled &&
+  const wasTeamViewer =
     !facts.ownOnly &&
     !facts.choice?.adminSavedAt &&
     facts.units.some(
       (unit) =>
         (facts.v27At === null || unit.joinedAt < facts.v27At) && unit.teams.some((team) => team.role === 'MEMBER'),
     );
+  // v.32: era Gerente do time antigo e entrou como Membro no novo. O "Editar" do TI depois disso resolve.
+  const lostAt = facts.choice?.managerRoleLostAt ?? null;
+  const lostManagerRole = lostAt !== null && (!facts.choice?.adminSavedAt || lostAt > facts.choice.adminSavedAt);
+  const reviewRole = !facts.disabled && (wasTeamViewer || lostManagerRole);
 
   return {
+    noStandardTeam,
     noUnit,
     noTeam,
     noTeamInPrimary,
@@ -178,6 +208,8 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
 
 export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): boolean => {
   switch (filter) {
+    case 'NO_STANDARD_TEAM':
+      return flags.noStandardTeam;
     case 'NO_UNIT':
       return flags.noUnit;
     case 'NO_TEAM':
