@@ -1,13 +1,16 @@
-# Unidades, pessoas e acesso (v.28)
+# Unidades, pessoas e acesso (v.32)
 
 Para quem: TI e administradores do RevSign. Explica como as pessoas ficam nas unidades e nos setores, quem vê o quê,
 a tela "Suas unidades", a página Pessoas, a inativação pela folha e o app autenticador na assinatura. O deploy da
-versão está em `deploy.md`, seções "Antes de atualizar (unidade do colaborador, v.27)" e "Antes de atualizar (unidade
-ligada ao código do RH, v.28)".
+versão está em `deploy.md`, seções "Antes de atualizar (unidade do colaborador, v.27)", "Antes de atualizar (unidade
+ligada ao código do RH, v.28)" e "Antes de atualizar (times padrão, v.32)".
+
+Na v.32: os **mesmos times em todas as unidades** (os times padrão) e **um time por pessoa**, o mesmo em todas as unidades
+dela. Os documentos acompanham a pessoa que troca de time. O RH só sugere a **unidade**. Ver "Times padrão", "Documentos
+acompanham a pessoa" e "Levar os documentos para o time de cada pessoa".
 
 Na v.28: cada unidade fica ligada ao valor de unidade da base do RH, o código (ex.: "RV-JZ"), no campo **Unidade no
-RH**; e o nome do time sai do setor do RH ajustado ("ESTAGIO - JZ" → "Estágio"). Ver "Unidade no RH" e "Nome do time a
-partir do setor do RH".
+RH**. Ver "Unidade no RH".
 
 O que mudou da v.26 para a v.27, em resumo:
 
@@ -24,9 +27,9 @@ O que mudou da v.26 para a v.27, em resumo:
 Faça logo depois do deploy, como admin, de preferência fora do horário de trabalho. A ordem importa.
 
 0. **Ligue cada unidade ao código do RH** (v.28). Em **Admin → Unidades e times**, abra cada unidade, em **Unidade no
-   RH** clique em **Trocar**, escolha o código na lista (ex.: "RV-JZ · 364 pessoas") e salve. Depois clique em **Criar
-   times a partir dos setores do RH**. Sem isso, o RevSign não acha ninguém do RH na unidade. Detalhes em "Unidade no
-   RH".
+   RH** clique em **Trocar**, escolha o código na lista (ex.: "RV-JZ · 364 pessoas") e salve. Sem isso, o RevSign não
+   acha ninguém do RH na unidade. Detalhes em "Unidade no RH". Depois (v.32), no bloco **Times padrão** de **Unidades e
+   times**, clique em **Criar os times padrão**.
 1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado ainda). Depois clique em
    **Organizar**. Detalhes em "Organizar pelo RH".
 2. Na mesma página, abra os filtros **Sem unidade** e **Diferenças com o RH**. Corrija cada pessoa com **Usar o do RH**
@@ -46,14 +49,63 @@ Faça logo depois do deploy, como admin, de preferência fora do horário de tra
 
 - **Unidade** é uma organização marcada como unidade da Revalle. Começam 7: Juazeiro, Bonfim, Petrolina, Ribeira do
   Pombal, Paulo Afonso, Alagoinhas e Serrinha. O admin pode criar outras.
-- **Time** é um setor da unidade (Administrativo, Logística…). Os documentos ficam no time pelo qual foram enviados.
-  O documento é da unidade, não de quem enviou.
+- **Time** é um dos times padrão (Financeiro, Logística, Vendas…), o mesmo em todas as unidades. Os documentos ficam no
+  time pelo qual foram enviados e acompanham a pessoa quando ela troca de time. O documento é da unidade, não de quem
+  enviou.
 - Cada pessoa tem uma **unidade principal**. É por ela que o envio abre. Ela pode estar em outras unidades também.
-- O **setor** da pessoa é um só. Ela entra no time com o nome do setor em cada unidade marcada.
+- Cada pessoa fica num **time só**, com o mesmo nome em cada unidade dela. O servidor recusa mais de um.
+- **Time não é permissão.** Estar no Financeiro, na Contabilidade ou no TI não dá perfil, notas, Gerente nem admin.
 - O admin do sistema vê tudo.
 
 O painel de unidades fica em **Admin → Unidades e times**. O painel de pessoas fica em **Admin → Pessoas**. Só o admin
 abre os dois.
+
+## Times padrão
+
+A lista central fica em **Admin → Unidades e times**, no bloco **Times padrão**. Ela começa com 14 nomes: Financeiro,
+Contabilidade, Departamento Pessoal, Gente, Segurança, Cultura e Marketing, Distribuição, Armazém, Frota, Logística,
+Vendas, Controle, Puxada e TI. Não existe time que só uma unidade tenha.
+
+- **Criar os times padrão:** até alguém clicar, nada muda para ninguém. A prévia mostra por unidade quantos times são novos
+  e quantos são aproveitados (mesmo nome, sem contar acento nem maiúsculas; só a grafia é acertada). Pessoas e documentos
+  ficam onde estão. Pode clicar de novo: só faz o que falta. Se faltar algum time em alguma unidade, o bloco avisa e o botão
+  vira **Criar os que faltam**.
+- **Adicionar time** cria em todas as unidades. **Renomear** muda em todas (o endereço de cada time continua o mesmo).
+  **Remover** só funciona sem pessoas, documentos, modelos e tokens de API em **todas**.
+- Uma **unidade nova** já nasce com todos.
+- Nas configurações do próprio time, o nome e a remoção do time padrão são recusados (só por esta lista).
+- Uma mudança por vez: criar, adicionar, renomear, remover, juntar, organizar, reparar e levar documentos usam a mesma
+  trava. Se outra está em andamento, a tela avisa e não faz nada.
+
+### Times antigos e "Juntar em…"
+
+Na página da unidade, os times fora da lista aparecem em **Times antigos**, com pessoas e documentos.
+
+- **Juntar em…** escolhe um time padrão da mesma unidade. A prévia mostra quantas pessoas, documentos e modelos. Ao
+  confirmar: quem sobrou no time antigo entra no escolhido **com o papel que tinha**, e os documentos da pessoa vão junto;
+  quem já tem outro time padrão fica com ele e só sai do antigo; o resto do time (documentos e modelos de quem já saiu) vai
+  para o escolhido. A pessoa fica com o mesmo time em todas as unidades dela.
+- Documento de uso do sistema fica. Se algo falhar, o aviso diz quantos; junte de novo.
+- **Remover** aparece quando o time está vazio. Com **token de API**, o botão "N tokens de API" mostra quais são e quando
+  foram usados; só depois de **Tirar os tokens** dá para remover o time. O sistema que usa o token para de funcionar: crie
+  antes um token no time padrão.
+- Antes de juntar, coloque as pessoas nos times certos e use **Levar os documentos para o time de cada pessoa**: assim cada
+  documento vai com o dono.
+
+## Documentos acompanham a pessoa
+
+Quando a pessoa troca de time (pela tela "Suas unidades", na linha ou no **Editar** de Pessoas, por **Usar o do RH** ou por
+**Juntar em…**), os documentos de que ela é dona vão do time antigo para o novo, **dentro da mesma unidade**.
+
+- Em qualquer situação, com todas as versões da nota, sem pasta. O histórico ganha "Levado do time … para o time … da
+  unidade …" (fora do PDF).
+- **Modelos** só vão junto se o time antigo não é padrão. Entre times padrão, o modelo fica com o time.
+- Nunca: documento de outra pessoa, de outra unidade, ou de uso do sistema (contratos para colaboradores e Patrimônio).
+- Uma cadeia por vez, com o dono conferido de novo na hora de gravar. O que falhar fica no time antigo e a tela avisa:
+  **Levar os documentos para o time de cada pessoa** leva depois.
+- Pôr a pessoa em **Sem time** ou tirá-la da unidade não move documento. Quando ela tiver time, use **Levar os documentos**.
+- Um link antigo do painel com o endereço do time antigo não abre mais para quem saiu dele: abra pela lista do time novo. O
+  link de quem assina não muda.
 
 ## Sem espaço pessoal
 
@@ -120,7 +172,9 @@ O papel vem do papel da pessoa no time.
 
 ### Quem vê
 
-- Toda conta **de e-mail da empresa** que ainda não confirmou as unidades. Aparece antes de qualquer outra página
+- Toda conta **de e-mail da empresa** que ainda não escolheu o **time padrão** nela. Quem já tinha confirmado as unidades
+  vê a tela **de novo, uma vez**, só depois que os times padrão existem em todas as unidades (botão **Criar os times
+  padrão**). Até lá, só quem nunca confirmou. Aparece antes de qualquer outra página
   logada, mesmo para quem já estava logado (na próxima página que abrir).
 - Quem se cadastra cai nela logo depois de confirmar o e-mail.
 - O admin também. Ele continua abrindo o **Admin** sem confirmar.
@@ -141,30 +195,24 @@ A tela já vem marcada, nesta ordem:
 
 1. **O que o TI já fez.** Se a pessoa já está em unidades e times (posta pelo TI ou pelo Organizar pelo RH), a tela
    mostra isso: "Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar."
-2. **O RH.** Senão, a unidade e o setor do RH, pelo CPF vinculado: "Preenchemos com a sua unidade e o seu setor no RH.
-   Confira antes de salvar."
+2. **O RH.** Senão, a unidade do RH, pelo CPF vinculado: "Preenchemos com a sua unidade no RH. Confira e escolha o seu
+   time." O time só vem marcado se o setor do RH tiver o mesmo nome de um time padrão.
 3. **Vazio.** Sem CPF vinculado ou com a base do RH fora do ar, a pessoa escolhe: "Não conseguimos consultar o RH
    agora. Escolha a sua unidade e o seu setor."
 
 ### Regras
 
 - **Unidade principal** é obrigatória. **Outras unidades** são opcionais. No mínimo uma no total.
-- **Setor (time)** é um só e vale para todas as unidades marcadas. A lista mostra os times que existem.
-- "Todas" marca todas as unidades.
-- Cada unidade marcada precisa ter um time com o nome do setor. Se não tiver, aparece ao lado dela:
-
-  > Não existe o time {setor} na unidade {unidade}. Se notar algum erro, fale com o TI.
-
-  O **Salvar** fica bloqueado até a pessoa desmarcar a unidade ou trocar o setor. A tentativa fica registrada para o
-  TI (sem CPF) e aparece em **Diferenças com o RH**.
-- **Meu setor não aparece na lista:** a pessoa escolhe só as unidades e fica sem time. Até o TI pôr no time certo, ela
-  só assina (não envia). Ela aparece no filtro **Sem time**. Os documentos do espaço pessoal dela ficam onde estão, e
-  ela não os vê até o TI pôr num time (salvar em **Pessoas** leva os documentos).
+- **Time** é obrigatório: um dos padrão, o mesmo em todas as unidades marcadas. "Meu setor não aparece na lista" saiu: todos
+  os times existem em todas as unidades.
+- "Todas" marca todas as unidades. Quem já estava em unidades continua nelas (só o TI tira), com o time novo.
+- Antes de o admin criar os times padrão, a tela funciona como na v.27 para quem nunca confirmou.
 - Quem é do **Financeiro** ou da **Contabilidade** vê um bloco à parte: **Notas fiscais que você acompanha**. Ali marca
   as unidades das notas que confere. Não precisa ter time nessas unidades.
-- **Salvar só soma.** A pessoa entra como Membro no time do setor de cada unidade marcada. Times, papéis (Gerente) e
-  unidades do Financeiro que ela já tinha continuam. O que ela já tem aparece marcado e travado.
-- Ao salvar, os documentos do espaço pessoal dela vão para o time da unidade principal. Fica registrado "escolhido
+- **Ao salvar,** a pessoa entra no time escolhido e sai dos outros, em todas as unidades dela, e os documentos que enviou
+  vão junto. Quem muda de time entra como **Membro**, mesmo que fosse Gerente do antigo (o TI a vê em **Revisar papel**);
+  quem fica no mesmo time mantém o papel. As unidades do Financeiro que ela já acompanhava continuam.
+- Os documentos do espaço pessoal dela também vão para o time da unidade principal. Fica registrado "escolhido
   pela pessoa em {data}".
 - **Depois de salvo, só o TI muda.** A tela não volta. As unidades aparecem só para leitura no perfil da pessoa
   (**Configurações → Perfil**), com "Para mudar, fale com o TI".
@@ -188,29 +236,35 @@ Contabilidade e a origem ("escolhido pela pessoa em {data}", "ainda não escolhe
 RH"). Tem busca (nome ou e-mail, sem acento), seletor de unidade e 25 pessoas por página. A conta de serviço do
 Patrimônio não aparece.
 
-No topo ficam o botão **Organizar pelo RH** e os avisos de Financeiro ou Contabilidade sem ninguém marcado.
+Depois que os times padrão existem, cada linha tem a escolha do **time**: grava na hora, vale em todas as unidades da pessoa
+e leva os documentos dela junto. Quem ainda não tem unidade ganha também a escolha da unidade, já com a do RH. Quem era
+Gerente entra como Membro no time novo e aparece em **Revisar papel**. No filtro **Falta o time padrão** a lista mostra 50
+por página, as linhas prontas ficam no lugar e **Mostrar quem ainda falta** traz as próximas.
+
+No topo ficam os botões **Reparar**, **Organizar pelo RH** e **Levar os documentos para o time de cada pessoa**, e os avisos de Financeiro ou Contabilidade sem ninguém marcado.
 
 ### Filtros
 
 | Filtro | Quem aparece | O que fazer |
 |---|---|---|
+| **Falta o time padrão** | Conta ativa da empresa que não está num time padrão só, o mesmo em todas as unidades dela | Escolha o time na linha |
 | **Sem unidade** | Conta da empresa que não está em nenhuma unidade. Não envia até entrar numa | **Usar o do RH** ou **Editar** |
-| **Sem time** | Está numa unidade, mas em nenhum time (inclui "Meu setor não aparece na lista"). Só assina | Ponha no time do setor em **Editar**. Se o time não existe, crie em **Unidades e times** |
-| **Diferenças com o RH** | Unidade principal ou setor diferente do RH; tem unidade principal mas nenhum time nela; tentou um setor que não tem time (com a unidade, o setor e a data); ou (v.30) tem nota que enviou parada em outra unidade que não a principal ("{n} notas que enviou estão em outra unidade") | **Usar o do RH** ou **Editar** (em **Editar**, "Levar também as notas") |
+| **Sem time** | Está numa unidade, mas em nenhum time (inclui "Meu setor não aparece na lista"). Só assina | Escolha o time na linha ou em **Editar** |
+| **Diferenças com o RH** | Unidade principal diferente da do RH, só de quem ainda não confirmou (o setor não é comparado; depois que a pessoa escolheu, vale a escolha dela); tem unidade principal mas nenhum time nela; ou (v.30) tem nota que enviou parada em outra unidade que não a principal ("{n} notas que enviou estão em outra unidade") | **Usar o do RH** ou **Editar** (em **Editar**, "Levar também as notas") |
 | **Escolhido pela pessoa** | Quem salvou a tela "Suas unidades" | Confira se está certo |
-| **Revisar papel** | Membro de algum time numa unidade em que já estava antes da v.27, sem a chave "ver só o seu" da v.26, com a conta ativa, que o TI ainda não salvou. Antes via o time todo; agora vê só o seu | Marque Gerente quem precisa ver o time. Salvar em **Editar** tira da lista |
+| **Revisar papel** | Membro de algum time numa unidade em que já estava antes da v.27, sem a chave "ver só o seu" da v.26, com a conta ativa, que o TI ainda não salvou. Antes via o time todo; agora vê só o seu. E (v.32) quem era Gerente e entrou como Membro noutro time | Marque Gerente quem precisa ver o time. Salvar em **Editar** tira da lista |
 | **Financeiro e Contabilidade** | Quem tem um desses perfis, com as unidades das notas que acompanha | Confira as unidades |
 
 ### Editar
 
 **Editar** abre um diálogo só (no celular, uma folha de baixo para cima):
 
-- o que o RH diz da pessoa ("No RH: Juazeiro · Compras") e as tentativas de setor sem time;
+- o que o RH diz da pessoa ("No RH: Juazeiro · Compras") e as tentativas antigas de setor sem time (histórico);
 - **Unidade principal**, entre as unidades marcadas;
-- **Setor (time)**, entre os times marcados da unidade principal. É por ele que a pessoa envia e para ele vão os
-  documentos do espaço pessoal;
-- todas as unidades, com caixa de marcar. A unidade marcada mostra os times, com o papel **Membro** ou **Gerente**.
-  O papel **Administrador** do time aparece só para leitura. Quem criou a unidade não pode ser desmarcado;
+- **Time** (um só: um dos padrão, ou "Sem time") e o papel, **Membro** ou **Gerente**. Valem em todas as unidades marcadas.
+  Trocar de time volta o papel para Membro, à vista. O papel **Administrador** do time aparece só para leitura. Quem ainda
+  está num time antigo pode continuar nele enquanto o TI muda outra coisa; quem está em mais de um precisa de uma escolha;
+- as **Unidades**, com caixa de marcar. Quem criou a unidade não pode ser desmarcado;
 - **Financeiro** e **Contabilidade** (interruptores) e **Notas fiscais que acompanha**, com "Todas";
 - quantos documentos do espaço pessoal vão ao salvar, e para onde.
 
@@ -220,7 +274,8 @@ Ao salvar:
 - a origem vira "ajustado pelo TI". A pessoa sai de **Revisar papel**, e as tentativas antigas ficam como "(já visto
   pelo TI)";
 - desligar Financeiro e Contabilidade apaga as unidades das notas da pessoa;
-- com algum time marcado, a unidade principal precisa ter time. Senão o Salvar fica bloqueado;
+- mais de um time, nomes diferentes entre as unidades ou um time fora da lista: o servidor recusa;
+- ao trocar de time, os documentos que a pessoa enviou vão junto, em cada unidade;
 - os documentos do espaço pessoal vão para a unidade principal;
 - tirar a pessoa de uma unidade tira de todos os times de lá: "Sai de {unidade}: perde o acesso pelos times de lá. O
   que enviou ou recebeu para assinar continua com a pessoa." Os documentos que ela enviou pelo time ficam no time. O
@@ -247,14 +302,39 @@ enviou para {unidade} · {time}?", com a lista (título e onde está hoje, até 
 
 ### Usar o do RH
 
-Na linha da pessoa, **Usar o do RH** põe a pessoa no time do setor do RH, na unidade do RH, que vira a unidade
-principal. Pede confirmação. **Só soma:** os outros times continuam (tire em **Editar**, se precisar). Os documentos do
-espaço pessoal vão junto.
+Na linha da pessoa, **Usar o do RH** faz da unidade do RH a principal (v.32: o RH só sugere a unidade). Pede confirmação. As
+outras unidades ficam e o time continua o mesmo; sem time, vale o setor do RH se tiver o nome de um time padrão, senão
+escolha na linha. Os documentos do espaço pessoal vão junto. Depois que a pessoa confirmou "Suas unidades", o botão some e
+o servidor recusa.
 
 Dentro do **Editar**, o mesmo botão só preenche o formulário. Nada é gravado até **Salvar**.
 
-Não funciona quando a base do RH está fora do ar, quando a pessoa não tem CPF vinculado, ou quando a unidade e o setor
-do RH não existem no RevSign.
+Não funciona quando a base do RH está fora do ar, quando a pessoa não tem CPF vinculado, ou quando a unidade do RH
+não existe no RevSign.
+
+## Levar os documentos para o time de cada pessoa
+
+Botão no topo de **Admin → Pessoas** (v.32). Leva o que já foi enviado para o time padrão do dono. Use enquanto ajusta os
+times, quantas vezes quiser, com as pessoas usando o sistema. Primeiro a prévia, sem gravar; depois **Levar**.
+
+| Onde está o documento | Para onde vai |
+|---|---|
+| Numa unidade em que o dono está | O time dele naquela unidade |
+| Numa unidade em que o dono não está, ou no espaço pessoal | O time dele na unidade principal |
+
+Fica onde está:
+
+- o que o TI mudou à mão (**Mudar de unidade**) para uma unidade em que o dono não está (e o "Levar também as notas" de
+  antes da v.32, que não dá para distinguir);
+- modelos que estão num time padrão; documentos de uso do sistema; o espaço pessoal do admin; o que está fora das unidades;
+- os documentos de quem ainda não tem um time padrão para onde ir. A prévia conta e lista essas pessoas.
+
+A prévia mostra **à parte as notas fiscais que mudam de unidade**, com origem, destino e a lista: muda qual Financeiro as vê.
+
+A decisão é por cadeia (a nota e as versões dela) e pelo **dono**. Na hora de gravar, o RevSign confere de novo, com as linhas
+travadas, o dono, o time de origem, as versões e se o dono ainda está no time de destino. O que mudou no meio conta como
+falha ou é pulado, e vai na próxima vez. Rodar de novo sem nada novo leva 0. O histórico ganha a linha da mudança (fora do
+PDF). Rotas: `revalle.people.bringDocuments.{preview,run}` (só o admin). No log, só contagens e códigos.
 
 ## Organizar pelo RH
 
@@ -263,8 +343,9 @@ Botão no topo de **Admin → Pessoas**. Primeiro mostra a prévia, sem gravar n
 O que faz:
 
 1. **Põe na unidade quem ainda não está.** Para cada conta de e-mail da empresa, com CPF vinculado, que não está em
-   nenhuma unidade e nunca escolheu: procura no RH a unidade e o setor. Se a unidade existe no RevSign e tem um time
-   com o nome do setor, a pessoa entra nele como Membro. Essa unidade vira a principal. Contas desativadas também
+   nenhuma unidade e nunca escolheu: procura a unidade no RH. Se ela existe no RevSign, a pessoa entra nela e essa vira a
+   principal. v.32: o time só entra junto se o setor do RH tiver o nome de um time padrão. Sem time, os documentos do
+   pessoal esperam a pessoa (ou o TI) escolher. Contas desativadas também
    entram, para os documentos delas irem para a unidade.
 2. **Dá a unidade principal a quem já está em unidades.** Uma unidade só: essa. Várias: a do RH, se estiver entre elas;
    senão, a primeira.
@@ -278,9 +359,8 @@ quantos ficam. Quem fica de fora aparece pelo nome, com o motivo:
 |---|---|---|
 | sem CPF vinculado | O RH não diz a unidade da pessoa | Ponha a pessoa numa unidade em **Editar** |
 | unidade do RH não existe | A unidade do RH não bate com nenhuma do RevSign | Confira o nome da unidade (veja "Como o nome da unidade do RH bate") |
-| setor sem time | A unidade existe, mas não tem time com o nome do setor | Crie o time em **Unidades e times** e rode de novo |
 | RH fora do ar | A base do RH não respondeu | Rode de novo mais tarde |
-| sem time na unidade principal | Tem unidade principal, mas nenhum time (código `NO_TEAM_IN_PRIMARY`). Os documentos não têm para onde ir | Ponha a pessoa num time em **Editar** |
+| sem time na unidade principal | Tem unidade principal, mas nenhum time (código `NO_TEAM_IN_PRIMARY`). Os documentos não têm para onde ir | Escolha o time na linha ou em **Editar** |
 | sem unidade principal | Conta de fora, escolha sem unidade, admin do sistema | Admin: confirme a tela "Suas unidades". Os outros: **Editar** |
 | versões em times diferentes | As versões de uma nota já estão em times de unidade diferentes | Resolva à mão |
 
@@ -385,11 +465,8 @@ order by inicio;
 ### Criar as 7 unidades
 
 Em **Admin → Unidades e times**, na primeira vez a lista está vazia e mostra o botão **Criar as 7 unidades**. Ele cria
-as 7 de uma vez, cada uma com os times dos setores do RH. Pode clicar de novo: o que já existe não se repete. Se faltar
+as 7 de uma vez, cada uma com os times padrão (se o admin já os criou). Pode clicar de novo: o que já existe não se repete. Se faltar
 alguma, o botão vira **Criar as que faltam (N)**.
-
-Se a base do RH não responder, as unidades são criadas sem times. A tela avisa. Depois use **Criar times a partir dos
-setores do RH** em cada unidade.
 
 Quem cria a unidade vira dono dela e administra todos os times. Essa pessoa não pode sair da unidade.
 
@@ -398,7 +475,8 @@ unidade, **Ver as pessoas de {unidade}** abre a página Pessoas já filtrada.
 
 ### Outra unidade
 
-Clique em **Nova unidade**, dê o nome e escolha a **Unidade no RH** na lista, para os times virem dos setores dela.
+Clique em **Nova unidade**, dê o nome e escolha a **Unidade no RH** na lista, para o RH sugerir a unidade das pessoas.
+A unidade já nasce com os times padrão.
 Sem escolha, vale o nome da unidade.
 
 **Renomear** muda só o nome que aparece; a Unidade no RH continua a mesma.
@@ -412,7 +490,7 @@ na página da unidade ("Unidade no RH: …"). Para trocar:
 2. A lista mostra os valores de unidade da base do RH, cada um com quantas pessoas ativas tem (afastado conta), ex.:
    "RV-JZ · 364 pessoas". Digite para filtrar. Acima da lista aparece a escolhida; se ela não estiver na base do RH
    (ex.: a unidade ainda com o nome "Juazeiro"), a tela avisa. Na **Nova unidade**, **Limpar** volta a valer o nome.
-3. Escolha e clique em **Salvar**. Depois clique em **Criar times a partir dos setores do RH**.
+3. Escolha e clique em **Salvar**.
 
 - Duas unidades não podem usar o mesmo valor (sem acento nem maiúsculas). O que outra unidade já usa aparece como
   "Usada por …" e não dá para escolher; se alguém tentar mesmo assim, a tela recusa e diz qual unidade usa.
@@ -432,10 +510,10 @@ A coluna `unidade` da base do RH bate com a unidade do RevSign quando, sem acent
 
 Exemplos: "Senhor do Bonfim" é a unidade **Bonfim**. "Juazeiro do Norte" **não** é **Juazeiro**.
 
-### Nome do time a partir do setor do RH
+### Setor do RH e time padrão
 
-O setor do RH vira o nome do time por uma regra só, usada em todo lugar que liga setor a time (criar os times, "Suas
-unidades", Organizar pelo RH, Usar o do RH, Diferenças com o RH e o time onde o envio abre):
+Na v.32 os times não vêm mais dos setores do RH. O setor só serve para **sugerir** um time padrão de mesmo nome ("Suas
+unidades", Organizar pelo RH e Usar o do RH), depois de ajustado por uma regra só:
 
 - sai o código da unidade no fim: " - JZ", "-JZ" ou " – JZ" quando é o código inteiro (também "RV - JZ") ou a
   última parte dele ("RV-JZ" → "JZ" e "RV-JZ"). Outro sufixo fica ("ESTAGIO - PE" numa unidade "RV-JZ" continua com o
@@ -447,26 +525,7 @@ unidades", Organizar pelo RH, Usar o do RH, Diferenças com o RH e o time onde o
 - acento nas palavras comuns de setor (estágio, armazém, logística, administração, manutenção, operação, segurança,
   serviços, crédito, cobrança e outras).
 
-A comparação entre setor e time continua sem acento e sem maiúsculas: um time feito à mão "ESTAGIO" já é o "Estágio".
-
-### Criar times a partir dos setores do RH
-
-Abra a unidade e clique em **Criar times a partir dos setores do RH**. O RevSign lê na base do RH (só leitura) os
-setores distintos dessa unidade e cria um time por setor.
-
-- Time que já existe (mesmo nome, sem acento, sem maiúsculas e sem o código da unidade no fim) não se repete. Pode clicar de novo depois que o RH criar
-  um setor.
-- Setor que só tem pessoas desligadas não vira time.
-- O nome do time segue "Nome do time a partir do setor do RH" ("ESTAGIO - JZ" → "Estágio").
-- Se a tela disser que a base do RH não tem setores para a unidade, confira a Unidade no RH.
-
-Também dá para criar um time à mão (**Novo time**), **Renomear** e **Remover**.
-
-- O nome do time é o nome do setor (ajustado). A tela "Suas unidades" e o Organizar pelo RH procuram o time por esse
-  nome (sem acento, sem maiúsculas e sem o código da unidade no fim).
-- Renomear muda só o nome. O endereço do time continua o mesmo.
-- Só dá para remover time **sem documentos**. As pessoas saem do time, continuam na unidade e recebem um e-mail
-  avisando. Não dá para desfazer.
+A comparação entre setor e time é sem acento e sem maiúsculas.
 
 ### Papéis no time
 

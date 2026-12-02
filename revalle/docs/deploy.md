@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.31`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.31`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.32`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.32`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.31`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.32`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.31` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.32` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -925,3 +925,40 @@ mais curta). Nada muda no que é gravado.
    os arquivos e cada aba mostra só o PDF e os cartões daquela nota. Na lista, clique em **Corrigir conta** de uma nota que
    não seja a primeira: a página abre nela, com o diálogo (feche sem gravar). Confira também no celular.
 4. **Voltar à imagem anterior.** Sem cuidado especial: basta a tag da v.30.
+
+## Antes de atualizar (times padrão, v.32)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.32` (e `revsign-backup` com a mesma tag). Funcionamento:
+`unidades-e-acesso.md` ("Times padrão", "Documentos acompanham a pessoa" e "Levar os documentos para o time de cada
+pessoa").
+
+O que muda: os mesmos 14 times em todas as unidades e **um time por pessoa**, o mesmo em todas as unidades dela. **Nada
+muda sozinho no deploy:** ninguém vê a tela "Suas unidades" de novo, e nenhum documento sai do lugar, até o admin agir.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Migração** (`20261202200000_revalle_times_padrao`, roda sozinha no start): uma tabela nova (`RevalleStandardTeam`,
+   vazia) e duas colunas novas, nulas, em `RevalleUnitChoice`. Nenhuma linha existente muda.
+3. **Variáveis.** Nenhuma.
+4. **Reparar primeiro, se ainda faltar.** Em **Admin → Pessoas → Reparar a mudança de 01/12**: se a prévia ainda mostra
+   documentos, repare e organize **antes** de criar os times padrão e de mexer nos times das pessoas.
+5. **Criar os times padrão.** Em **Admin → Unidades e times**, no bloco **Times padrão**, clique em **Criar os times
+   padrão**. A prévia mostra, por unidade, quantos são novos e quantos são aproveitados (mesmo nome, sem contar acento nem
+   maiúsculas). Confirme. Pode levar cerca de um minuto. Depois, o bloco mostra a lista com pessoas e documentos e nenhum
+   aviso de time faltando.
+   - **A partir daqui cada pessoa da empresa vê a tela "Suas unidades" de novo, uma vez**, para escolher o time. Avise
+     antes: "Escolha a sua unidade e o seu time. Depois de salvo, só o TI muda."
+6. **Colocar as pessoas.** Em **Admin → Pessoas**, filtro **Falta o time padrão**: escolha o time direto na linha (grava
+   na hora). Quem ainda não tem unidade ganha também a escolha da unidade. Use a unidade e a busca para ir por partes, e
+   **Mostrar quem ainda falta** para as próximas. Quem o TI já colocou vê a tela preenchida e só confirma.
+7. **Levar os documentos.** Ainda em Pessoas, **Levar os documentos para o time de cada pessoa**: leia a prévia (as notas
+   que mudam de unidade aparecem à parte) e confirme. Repita quando quiser, enquanto ajusta os times.
+8. **Revisar papel.** No filtro **Revisar papel** aparece quem era Gerente e trocou de time. Marque **Gerente** em
+   **Editar** quem precisa ver o time novo inteiro.
+9. **Times antigos.** Na página de cada unidade, **Times antigos → Juntar em…** leva quem sobrou e o resto dos documentos
+   e modelos para um time padrão. Depois, remova o time vazio. Se ele tem **token de API**, crie um token no time padrão,
+   troque no sistema que o usa e só então tire o antigo.
+10. **Conferência de primeiro uso.** Entre com uma conta comum: a tela aparece uma vez, salva e some; o documento que a
+    pessoa enviou antes abre no time novo. Um link antigo do painel, com o endereço do time antigo, deixa de abrir para
+    quem saiu dele: abra pela lista de documentos.
+11. **Voltar à imagem anterior (v.31).** Basta a tag: a v.31 ignora a tabela e as colunas novas. Os times criados, os times
+    das pessoas e os documentos ficam como estão. Na v.31 o painel volta a aceitar mais de um time por pessoa.

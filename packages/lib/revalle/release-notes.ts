@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.32',
+    tag: 'v2.21.1-revalle.32',
+    date: '2026-12-02',
+    title: 'Os mesmos times em todas as unidades',
+    changes: [
+      'Todas as unidades passam a ter os mesmos times, e cada pessoa fica num time só.',
+      'A tela "Suas unidades" aparece mais uma vez, para cada pessoa escolher o time. Depois de salvo, só o TI muda.',
+      'Ao trocar de time, os documentos que a pessoa enviou vão junto, dentro da mesma unidade.',
+      'O TI escolhe o time de cada pessoa direto na lista de Pessoas e pode levar os documentos já enviados para o time certo.',
+      'Os times antigos podem ser juntados num dos novos, com as pessoas e os documentos.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.31',
     tag: 'v2.21.1-revalle.31',
     date: '2026-12-02',
