@@ -290,6 +290,7 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | Pessoas → "Reparar a mudança de 01/12" (v.30) | Prévia → reparar → "Organizar pelo RH agora"; devolve ao pessoal do dono o que a varrida levou para fora da unidade principal; evento `REVALLE_MOVE_REVERTED` fora do PDF; idempotente | Reparo da varrida | v.30 |
 | `apps/remix/app/routes/_authenticated+/admin+/_layout.tsx` (v.30) | Ícone `Gauge` e item "Farol mensal" (`/admin/farol-mensal`) | Painel do farol mensal | v.30 |
 | `apps/remix/app/components/general/org-menu-switcher.tsx`, `app-nav-mobile.tsx` (v.30) | Item "Novidades" (`/novidades`) na coluna de configurações do menu da conta; no celular, link "Novidades" no fim do menu azul (a coluna fica escondida no celular) | Página Novidades | v.30 |
+| `apps/remix/app/routes/_authenticated+/notas-fiscais.$envelopeId._index.tsx`, `packages/lib/server-only/revalle/finance/invoice-view.ts`, `apps/remix/app/components/revalle/invoice/invoice-check-block.tsx` (v.31) | Título na linha dele, um só "Baixar", seletor de notas (PDF e cartões só da escolhida, `#nota-…`), cartões depois do PDF no celular, "Conferência da nota" curta; a visão traz `sentAt`, `documents[].status` e `check.hasAccessKey` (arquivos só da Revalle) | Página da nota com 7 arquivos ilegível | v.31 |
 
 ## Arquivos novos (não conflitam com o upstream)
 
@@ -625,6 +626,9 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `apps/remix/app/routes/_authenticated+/admin+/farol-mensal.{_index,csv}.tsx`, `apps/remix/app/routes/_authenticated+/novidades.tsx`, `apps/remix/app/components/revalle/farol/farol-blocks.tsx` (v.30) | Página do farol (mês, unidade, retrato, Recalcular, planilha `/admin/farol-mensal/csv?mes=&unidade=`, impressão só do farol), blocos com a comparação, ranking com barras e as versões; página Novidades | v.30 |
 | `scripts/revalle/tests/farol.test.mjs` (v.30) | Integração: admin vê a página e o retrato, não admin 403, números batem com um envio, uma nota aprovada e um login, job do dia 1 grava, Recalcular, planilha sem dado pessoal, Novidades lista as versões | v.30 |
 | `revalle/docs/{farol,deploy}.md`, `revalle/backup/restore-test.sh` (v.30) | O que cada número quer dizer, retrato e Novidades; seção do deploy da v.30 e tag `v2.21.1-revalle.30` | v.30 |
+| `apps/remix/app/components/revalle/invoice/invoice-{note-switcher,download-menu}.tsx`, `packages/lib/revalle/invoice/note-status{,.test}.ts` (v.31) | Seletor de notas (abas, teclado, âncora), menu "Baixar", situação e nome curto de cada nota (puros, com Vitest) | v.31 |
+| `scripts/revalle/tests/browser/invoice-page.browser.mjs` (v.31) | Página da nota no navegador, chamado por `finance-multi.test.mjs` | v.31 |
+| `revalle/docs/{notas-fiscais,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/translations/revalle/pt-BR.po` (v.31) | Seletor de notas, seção do deploy da v.31, tag `v2.21.1-revalle.31` e textos novos | v.31 |
 
 ## Checklist de atualização do upstream
 

@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.31',
+    tag: 'v2.21.1-revalle.31',
+    date: '2026-12-02',
+    title: 'Página da nota fiscal mais fácil de ler',
+    changes: [
+      'O título da nota tem a linha dele, e um só botão "Baixar" lista os arquivos do envio.',
+      'Envio com várias notas: escolha a nota no alto da página e veja só o PDF e os cartões dela.',
+      'Cada nota mostra ali se aguarda o Financeiro ou a Contabilidade, se está aprovada e se a conferência pede atenção.',
+      'A "Conferência da nota" ficou mais curta: sem chave de acesso, uma frase só, com o botão para conferir.',
+      'No celular, os cartões ficam depois do PDF.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.30',
     tag: 'v2.21.1-revalle.30',
     date: '2026-12-02',

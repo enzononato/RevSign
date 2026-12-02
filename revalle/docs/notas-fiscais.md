@@ -559,8 +559,10 @@ esperando, a tela do admin mostra um alerta.
   pessoa na tela "Suas unidades" (v.26/v.27; veja `unidades-e-acesso.md`), começando pelo filtro **Aguardando o
   Financeiro**.
 - Nos documentos comuns dos times, o Financeiro é como qualquer Membro: vê só o que enviou ou recebeu para assinar.
-- Clicando no título, a **página da NF**, só de leitura: o PDF (com o botão **Baixar PDF**, que baixa o arquivo; depois
-  de concluída, com `_signed` no nome), o título, o remetente, quem assina e a situação de cada um, as versões (link
+- Clicando no título, a **página da NF**, só de leitura: no alto, o título (numa linha só; o nome inteiro aparece ao
+  passar o mouse), a situação, a versão e "Enviada por {nome} em {data}"; o PDF (com o botão **Baixar PDF**, que baixa o
+  arquivo, ou **Baixar**, com a lista dos arquivos, quando o envio tem mais de um; depois de concluída, com `_signed` no
+  nome), quem assina e a situação de cada um, as versões (link
   para a anterior e a nova, quando houver) e o cartão **Financeiro**, com:
   - a conta atual e a situação;
   - o centro de custo, só de leitura (quem corrige é a Contabilidade);
@@ -660,6 +662,15 @@ Botão **Aprovar conta** (pede confirmação). A NF fica aprovada e:
 
 Quem é do Financeiro pode aprovar uma NF que ele mesmo enviou ou assina; o log de auditoria e o certificado registram
 quem aprovou.
+
+**Seletor de notas (v.31).** Num envio com várias notas, o alto da página tem uma aba por nota: "Nota 2", o nome curto do
+arquivo (sem o começo que todos repetem) e a situação, com ícone e texto: **Aguardando o Financeiro**, **Aguardando a
+Contabilidade** (falta validar o centro) ou **Aprovada** (nada mais falta nela); embaixo, quando houver, **Atenção na
+conferência** ou **Problema na conferência**. Escolher uma aba mostra só o PDF daquela nota (à esquerda) e só os cartões
+dela (à direita). Os cartões do envio (Destinatários, Boletos, Versões, Informações) ficam sempre, e o PDF do boleto fica
+embaixo do PDF da nota. A nota escolhida vai para a URL (`#nota-…`): dá para copiar o link, e os links da lista (inclusive
+**Corrigir conta**) abrem já nela. No teclado: setas, Home e End. No celular, a faixa das abas rola de lado e os cartões
+ficam depois do PDF. Com uma nota só, não há seletor.
 
 **Envio com várias notas (Fase 9).** A página da NF mostra uma seção por nota ("Nota 2 de 3 · nf-b.pdf"; a lista leva
 até ela por `#nota-…`), com a conta, o centro, o que a IA leu, as duplicadas daquela nota e os cartões do Financeiro e
@@ -820,6 +831,12 @@ Cada nota (cada arquivo de nota do envio) ganha o bloco **"Conferência da nota"
 | CNPJ do emitente na Receita | "Fornecedor ativo na Receita: {razão social}" | "CNPJ {situação} na Receita" (baixada, suspensa, inapta, nula) ou "CNPJ … não encontrado na consulta pública da Receita" | "Não foi possível consultar agora" (sem resposta em 5 s, erro), consulta desligada, sem chave, ou "Emitente pessoa física: sem consulta na Receita" |
 | Fornecedor × razão social | o fornecedor lido confere com a razão social ou com o nome fantasia | "O fornecedor lido não parece ser o dono do CNPJ da chave" | sem fornecedor lido ou sem resposta da Receita |
 | Revalle como destinatária | "Destinatária: Revalle ({cnpj})" | "Nenhum CNPJ da Revalle aparece na nota" | "Configure os CNPJs da Revalle" (lista vazia), ou nota sem texto (escaneada) |
+
+**O que a página mostra (v.31).** A tabela é o que fica gravado e o que decide o resultado da nota; a página esconde o que
+não se aplica. **Sem chave de acesso**: uma frase só ("Sem chave de acesso: confira no site da prefeitura"), o botão
+**Conferir na Receita**, a marcação e, se houver, só as linhas com ⚠ (ex.: "Nenhum CNPJ da Revalle aparece na nota").
+**Com chave**: as conferências da tabela, menos o "—" de fornecedor × razão social quando a linha do CNPJ já diz o porquê
+(sem resposta, desligada, não encontrado, pessoa física).
 
 - **Chave de acesso**: a que o RevSign já lê do texto do PDF (a primeira chave válida de cada página, Fase 8) ou, na nota
   escaneada, a que a IA leu. O número da nota fica nas posições 26 a 34 da chave (sem os zeros à esquerda).
