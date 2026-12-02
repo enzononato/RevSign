@@ -6,6 +6,7 @@
 //   - abrir `/t/<pessoal>/documents` leva ao time da unidade principal (documento que já está na unidade: o mesmo
 //     caminho; que ainda está no pessoal: a lista); sem unidade, à tela "Suas unidades"; o admin do sistema continua
 //     abrindo o próprio pessoal;
+//   - v.33: `/o/<pessoal>` e o que fica abaixo levam ao mesmo lugar (o admin do sistema abre) e as páginas da conta abrem;
 //   - conta externa e quem já escolheu e ficou sem time de unidade vão à Caixa de entrada, pela página
 //     inicial e pelo endereço do pessoal (nunca à tela "Suas unidades", que não é para elas);
 //   - o time "Contratos para colaboradores" do admin (organização pessoal dele) continua criando;
@@ -348,6 +349,56 @@ sessionTest('endereço do pessoal leva ao time da unidade principal; sem unidade
   const asAdmin = await page(fx.adminCookie, `/t/${adminPersonal.url}/documents`);
 
   assert.equal(asAdmin.status, 200, `admin: ${asAdmin.status} ${asAdmin.location}`);
+});
+
+// v.33: a organização pessoal, como o time dela; as páginas da conta não dependem dela.
+sessionTest('endereço da organização pessoal leva à unidade; as páginas da conta abrem', async () => {
+  const personalOrgUrl = (userId) =>
+    db(`select url from "Organisation" where type = 'PERSONAL' and "ownerUserId" = ${Number(userId)} limit 1`);
+  const orgUrl = personalOrgUrl(fx.userId);
+  const sections = ['', '/settings/general', '/settings/teams', '/settings/members', '/analytics'];
+
+  assert.ok(orgUrl, 'REVSIGN_USER não tem organização pessoal');
+
+  for (const section of sections) {
+    const res = await page(fx.userCookie, `/o/${orgUrl}${section}`);
+
+    assert.ok([301, 302, 303, 307].includes(res.status), `${section}: ${res.status}`);
+    assert.equal(locationPath(res.location), `/t/${fx.unitTeam.url}/documents`, section);
+  }
+
+  // Sem unidade: o mesmo destino do time pessoal.
+  for (const [account, target] of [
+    [fx.fresh, '/suas-unidades'],
+    [fx.external, '/inbox'],
+    [fx.noTeam, '/inbox'],
+  ]) {
+    const res = await page(account.cookie, `/o/${personalOrgUrl(account.id)}/settings/general`);
+
+    assert.equal(locationPath(res.location), target, `${account.email}: ${res.status} ${res.location}`);
+  }
+
+  // A organização da unidade segue abrindo, e o admin do sistema abre a pessoal dele.
+  const unitOrgUrl = db(`select url from "Organisation" where id = '${fx.unitTeam.organisationId}'`);
+
+  assert.equal((await page(fx.userCookie, `/o/${unitOrgUrl}`)).status, 200, 'a organização da unidade não abriu');
+
+  for (const section of ['', '/settings/general']) {
+    const res = await page(fx.adminCookie, `/o/${personalOrgUrl(fx.adminId)}${section}`);
+
+    assert.equal(res.status, 200, `admin ${section}: ${res.status} ${res.location}`);
+  }
+
+  for (const route of [
+    '/settings/profile',
+    '/settings/security',
+    '/settings/security/sessions',
+    '/settings/organisations',
+  ]) {
+    const res = await page(fx.userCookie, route);
+
+    assert.equal(res.status, 200, `${route}: ${res.status} ${res.location}`);
+  }
 });
 
 sessionTest(

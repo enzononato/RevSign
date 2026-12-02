@@ -2,9 +2,10 @@
 //
 // A suíte vê como o app está configurado (`revalle.content.me`) e roda os testes daquele modo; os do outro modo são pulados:
 //   - LIGADO: o app subiu com NEXT_PRIVATE_REVALLE_CONTENT_OWNERS igual ao REVSIGN_ADMIN_EMAIL (a conta do admin da suíte).
-//     Com outro e-mail na variável, a suíte falha logo no começo e diz o valor certo.
+//     Com outro dono na variável, a suíte falha logo no começo e diz o valor certo.
+//   - INVÁLIDO: preenchida sem nenhum e-mail de admin ativo (use "invalido"): a proteção vale e ninguém é dono.
 //   - DESLIGADO: variável vazia ou ausente.
-// Para cobrir tudo, rode uma vez em cada modo. O `compose.test.yml` já repassa a variável do terminal:
+// Para cobrir tudo, rode uma vez em cada um dos três modos. O `compose.test.yml` já repassa a variável do terminal:
 //   NEXT_PRIVATE_REVALLE_CONTENT_OWNERS="$REVSIGN_ADMIN_EMAIL" docker compose -f … -f revalle/deploy/compose.test.yml … up -d
 //
 // Nos dois modos:
@@ -21,6 +22,10 @@
 //   - o e-mail de um dono, o papel dele e a conta dele não mudam por outro admin; o e-mail de um destinatário não vai para um
 //     admin sem a permissão, e a troca fica registrada;
 //   - o admin que se põe como Gerente em Pessoas fica registrado.
+//   - quem tem a permissão e é só Membro lê (com registro e sem link de assinatura) e não muda nada;
+//   - virar admin já sendo Gerente, excluir quem tem a permissão e reativar o dono.
+// INVÁLIDO: 403 para todo admin no conteúdo, e o aviso no painel, sem o valor.
+// Todos: e-mail com `_` ou `%` não vale como coringa; admin desativado não baixa a planilha; o período é o do primeiro envio.
 // DESLIGADO: ninguém tem a permissão (403 também para o admin no conteúdo), o admin só Membro continua vendo o time inteiro
 // (v.27) e nada é registrado.
 //
@@ -54,15 +59,18 @@ assertNoPaidGeminiCalls();
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const EXTRA = `x${RUN.split('').reverse().join('')}`;
 const PASSWORD = `AdminDocs-${RUN}-Senha1`;
 const IP = '203.0.113.77';
+const WARNING = 'content-owners-warning';
 const FORBIDDEN = 'O conteúdo só abre para quem tem a permissão Ver o conteúdo de todos os documentos.';
 
 const data = (res) => res.body?.result?.data?.json;
 
 let adminCookie;
 let adminId;
-let controlled = false;
+/** Como o app subiu: OFF (variável vazia), ON (o admin da suíte é o dono) ou INVALID (preenchida sem nenhum dono). */
+let mode = 'OFF';
 let organisationId;
 let teamId;
 /** Quem envia (Membro), o admin sem a permissão (Membro do time), o admin de fora do time e uma conta comum. */
@@ -71,6 +79,7 @@ let limited;
 let outsider;
 let common;
 const docs = {};
+const extras = [];
 
 const ok = async (promise) => {
   const res = await promise;
@@ -166,7 +175,14 @@ const logCount = (where) => Number(db(`select count(*) from "RevalleContentAcces
 const listRows = async (filters, cookie = adminCookie) =>
   await ok(trpcAs(cookie, 'query', 'revalle.adminDocuments.find', { query: RUN, perPage: 100, ...filters }));
 
-const sessionTest = (name, fn, mode) =>
+const SKIP_REASON = {
+  ON: () => `suba o app com ${admin.email} em NEXT_PRIVATE_REVALLE_CONTENT_OWNERS`,
+  OFF: () => 'suba o app com NEXT_PRIVATE_REVALLE_CONTENT_OWNERS vazia',
+  INVALID: () => 'suba o app com NEXT_PRIVATE_REVALLE_CONTENT_OWNERS="invalido"',
+};
+
+/** `modes`: os modos da variável em que o teste vale (ausente: todos). */
+const sessionTest = (name, fn, modes) =>
   test(name, { timeout: 300_000 }, async (t) => {
     if (!adminCookie) {
       t.skip('credenciais de sessão não informadas');
@@ -174,11 +190,12 @@ const sessionTest = (name, fn, mode) =>
       return;
     }
 
-    if (mode && (mode === 'ON') !== controlled) {
+    if (modes && ![modes].flat().includes(mode)) {
       t.skip(
-        mode === 'ON'
-          ? `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS vazia no app: suba com ${admin.email} para rodar este teste`
-          : 'NEXT_PRIVATE_REVALLE_CONTENT_OWNERS preenchida no app: suba sem ela para rodar este teste',
+        [modes]
+          .flat()
+          .map((wanted) => SKIP_REASON[wanted]())
+          .join(' ou '),
       );
 
       return;
@@ -197,12 +214,17 @@ before(async () => {
 
   const me = await ok(trpcAs(adminCookie, 'query', 'revalle.content.me', undefined));
 
-  controlled = me.controlled;
+  mode = !me.controlled ? 'OFF' : me.isOwner ? 'ON' : 'INVALID';
 
-  assert.ok(
-    !me.controlled || me.isOwner,
-    `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida no app com outro e-mail. Use ${admin.email} (REVSIGN_ADMIN_EMAIL) ou deixe vazia.`,
-  );
+  // Preenchida e sem ser do admin: só vale o valor sem dono nenhum (o painel avisa). Outro admin ativo como dono, não.
+  if (mode === 'INVALID') {
+    const panel = await get('/admin/documents', { cookie: adminCookie });
+
+    assert.ok(
+      panel.text.includes(WARNING),
+      `NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida no app com outro dono. Use ${admin.email} (REVSIGN_ADMIN_EMAIL), "invalido" ou deixe vazia.`,
+    );
+  }
 
   const name = `Unidade Documentos ${RUN}`;
 
@@ -288,7 +310,7 @@ before(async () => {
 });
 
 after(() => {
-  for (const account of [sender, limited, outsider, common]) {
+  for (const account of [sender, limited, outsider, common, ...extras]) {
     if (account?.id) {
       db(`delete from "RevalleContentGrant" where "userId" = ${account.id}`);
       setAdmin(account, false);
@@ -432,70 +454,66 @@ sessionTest('a página do documento e a lista antiga não levam o token de quem 
   }
 });
 
-sessionTest(
-  'LIGADO: admin sem a permissão recebe 403 em toda rota de conteúdo, Membro do time ou fora dele',
-  async () => {
-    const before = logCount('true');
+sessionTest('LIGADO ou INVÁLIDO: admin sem a permissão recebe 403 em toda rota de conteúdo, Membro do time ou fora dele', async () => {
+  const before = logCount('true');
 
-    for (const account of [limited, outsider]) {
-      for (const doc of [docs.older, docs.draft]) {
-        for (const path of sessionPaths(doc)) {
-          const res = await get(path, { cookie: account.cookie });
+  for (const account of [limited, outsider]) {
+    for (const doc of [docs.older, docs.draft]) {
+      for (const path of sessionPaths(doc)) {
+        const res = await get(path, { cookie: account.cookie });
 
-          assert.equal(res.status, 403, `${account.email} ${path}: ${res.status}`);
-          assert.ok(!res.isPdf, path);
-        }
+        assert.equal(res.status, 403, `${account.email} ${path}: ${res.status}`);
+        assert.ok(!res.isPdf, path);
       }
-
-      const page = await get(`/admin/documents/${docs.older.id}`, { cookie: account.cookie });
-
-      assert.ok(page.text.includes(FORBIDDEN), 'faltou o aviso na página do documento');
-      assert.ok(!page.text.includes(`${docs.older.id}/conteudo/`), 'a página mostrou o botão de abrir');
     }
 
-    // API com o token do admin Membro do time.
-    for (const path of apiPaths(docs.older)) {
-      const res = await get(path, { apiToken: limited.token });
+    const page = await get(`/admin/documents/${docs.older.id}`, { cookie: account.cookie });
 
-      assert.equal(res.status, 403, `${path}: ${res.status} ${res.text.slice(0, 200)}`);
-      assert.ok(!res.isPdf, path);
-    }
+    assert.ok(page.text.includes(FORBIDDEN), 'faltou o aviso na página do documento');
+    assert.ok(!page.text.includes(`${docs.older.id}/conteudo/`), 'a página mostrou o botão de abrir');
+  }
 
-    // O PDF também sai no corpo do tRPC, na cópia e na nota fiscal.
-    const header = { 'x-team-id': String(teamId) };
-    const denied = [
-      ['query', 'document.get', { documentId: docs.older.number }],
-      ['query', 'envelope.item.getMany', { envelopeId: docs.older.id }],
-      ['query', 'envelope.get', { envelopeId: docs.older.id }],
-      ['mutation', 'envelope.duplicate', { envelopeId: docs.older.id }],
-      ['mutation', 'revalle.invoice.markAsInvoice', { envelopeId: docs.older.id }],
-      ['query', 'revalle.invoice.get', { envelopeId: docs.older.id }],
-      ['mutation', 'revalle.collaboratorContract.createFromEnvelope', { envelopeId: docs.older.id, teamId }],
-      [
-        'mutation',
-        'revalle.collaboratorContract.page.saveDraft',
-        { data: { title: `docs ${RUN}`, documentDataId: docs.older.dataId } },
-      ],
-    ];
+  // API com o token do admin Membro do time.
+  for (const path of apiPaths(docs.older)) {
+    const res = await get(path, { apiToken: limited.token });
 
-    for (const [kind, procedure, input] of denied) {
-      const res = await trpcAs(limited.cookie, kind, procedure, input, header);
+    assert.equal(res.status, 403, `${path}: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.ok(!res.isPdf, path);
+  }
 
-      assert.ok(res.status >= 400 && res.status < 500, `${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
-      assert.ok(!res.text.includes('JVBERi0'), `${procedure} levou o PDF`);
-    }
+  // O PDF também sai no corpo do tRPC, na cópia e na nota fiscal.
+  const header = { 'x-team-id': String(teamId) };
+  const denied = [
+    ['query', 'document.get', { documentId: docs.older.number }],
+    ['query', 'envelope.item.getMany', { envelopeId: docs.older.id }],
+    ['query', 'envelope.get', { envelopeId: docs.older.id }],
+    ['mutation', 'envelope.duplicate', { envelopeId: docs.older.id }],
+    ['mutation', 'revalle.invoice.markAsInvoice', { envelopeId: docs.older.id }],
+    ['query', 'revalle.invoice.get', { envelopeId: docs.older.id }],
+    ['mutation', 'revalle.collaboratorContract.createFromEnvelope', { envelopeId: docs.older.id, teamId }],
+    [
+      'mutation',
+      'revalle.collaboratorContract.page.saveDraft',
+      { data: { title: `docs ${RUN}`, documentDataId: docs.older.dataId } },
+    ],
+  ];
 
-    // O dele continua abrindo, pela sessão e pela API.
-    const ownFile = await get(sessionPaths(docs.mine)[2], { cookie: limited.cookie });
-    const ownApi = await get(apiPaths(docs.mine)[0], { apiToken: limited.token });
+  for (const [kind, procedure, input] of denied) {
+    const res = await trpcAs(limited.cookie, kind, procedure, input, header);
 
-    assert.ok(ownFile.status === 200 && ownFile.isPdf, `o próprio documento: ${ownFile.status}`);
-    assert.ok(ownApi.status === 200 && ownApi.isPdf, `o próprio documento pela API: ${ownApi.status}`);
+    assert.ok(res.status >= 400 && res.status < 500, `${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.ok(!res.text.includes('JVBERi0'), `${procedure} levou o PDF`);
+  }
 
-    assert.equal(logCount('true'), before, 'uma recusa (ou o próprio documento) entrou no registro');
-  },
-  'ON',
-);
+  // O dele continua abrindo, pela sessão e pela API.
+  const ownFile = await get(sessionPaths(docs.mine)[2], { cookie: limited.cookie });
+  const ownApi = await get(apiPaths(docs.mine)[0], { apiToken: limited.token });
+
+  assert.ok(ownFile.status === 200 && ownFile.isPdf, `o próprio documento: ${ownFile.status}`);
+  assert.ok(ownApi.status === 200 && ownApi.isPdf, `o próprio documento pela API: ${ownApi.status}`);
+
+  assert.equal(logCount('true'), before, 'uma recusa (ou o próprio documento) entrou no registro');
+}, ['ON', 'INVALID']);
 
 sessionTest(
   'LIGADO: o dono abre e baixa, com tudo registrado; sem o registro, o arquivo não abre',
@@ -742,6 +760,398 @@ sessionTest(
   'OFF',
 );
 
+// Contas e documentos destes testes usam outro código (EXTRA): não entram nas contagens da lista por RUN.
+const extraAccount = (label, name = `Extra ${label}`) =>
+  createConfirmedAccount({ email: `docs-${label}-${EXTRA}@revalle.com.br`, name, password: PASSWORD });
+
+const joinTeam = (account, role) =>
+  ok(
+    trpcAs(adminCookie, 'mutation', 'revalle.units.addMember', {
+      organisationId,
+      userId: account.id,
+      teams: [{ teamId, role }],
+    }),
+  );
+
+const teamHeader = () => ({ 'x-team-id': String(teamId) });
+
+sessionTest('e-mail com _ ou %: literal, para o Membro comum e para o admin', async () => {
+  const owner = await extraAccount('dona');
+  const underscore = await extraAccount('a_b', 'Extra Sublinhado');
+  const other = await extraAccount('axb', 'Extra Outro');
+
+  for (const account of [owner, underscore, other]) {
+    await joinTeam(account, 'MEMBER');
+  }
+
+  extras.push(owner, underscore, other);
+
+  const ownerToken = await tokenFor(owner);
+  const toOther = await newEnvelope(`[TESTE] para axb ${EXTRA}`, {
+    apiToken: ownerToken,
+    recipients: [{ email: other.email, name: 'Extra Outro' }],
+  });
+  const toUnderscore = await newEnvelope(`[TESTE] para a_b ${EXTRA}`, {
+    apiToken: ownerToken,
+    recipients: [{ email: underscore.email, name: 'Extra Sublinhado' }],
+  });
+
+  for (const doc of [toOther, toUnderscore]) {
+    await distribute(doc.id, { apiToken: ownerToken });
+  }
+
+  // O e-mail do destinatário gravado em maiúsculas continua sendo da pessoa.
+  db(`update "Recipient" set email = upper(email) where "envelopeId" = '${toUnderscore.id}'`);
+
+  const access = async (account) => {
+    const opened = {};
+
+    for (const [key, doc] of Object.entries({ toOther, toUnderscore })) {
+      const file = await get(sessionPaths(doc)[2], { cookie: account.cookie });
+      const envelope = await trpcAs(
+        account.cookie,
+        'query',
+        'envelope.get',
+        { envelopeId: doc.id },
+        { 'x-team-id': String(teamId) },
+      );
+
+      opened[key] = [file.status, envelope.status];
+    }
+
+    const found = await trpcAs(account.cookie, 'query', 'document.search', { query: EXTRA });
+
+    assert.equal(found.status, 200, found.text);
+    opened.search = data(found)
+      .map((row) => row.title)
+      .sort();
+
+    return opened;
+  };
+
+  const mine = { toOther: [403, 404], toUnderscore: [200, 200], search: [toUnderscore.title] };
+
+  assert.deepEqual(await access(underscore), mine, 'o Membro com _ no e-mail');
+
+  // O mesmo com o papel de admin e sem a permissão (com a variável vazia, o admin vê o time todo, como na v.27).
+  if (mode === 'OFF') {
+    return;
+  }
+
+  setAdmin(underscore, true);
+  assert.deepEqual(await access(underscore), mine, 'o admin sem a permissão com _ no e-mail');
+
+  // `%` casaria com todo destinatário da empresa.
+  db(`update "User" set email = '%${EXTRA}@revalle.com.br' where id = ${underscore.id}`);
+  assert.deepEqual(
+    await access(underscore),
+    { toOther: [403, 404], toUnderscore: [403, 404], search: [] },
+    'o admin sem a permissão com % no e-mail',
+  );
+});
+
+sessionTest('LIGADO ou INVÁLIDO: 403 exato também no tRPC e na API v1 que levam conteúdo', async () => {
+  const calls = [
+    ['query', 'envelope.item.getMany', { envelopeId: docs.older.id }],
+    ['query', 'document.downloadBeta', { documentId: docs.older.number, version: 'original' }],
+    ['mutation', 'document.downloadCertificate', { envelopeId: docs.older.id }],
+  ];
+
+  for (const [kind, procedure, input] of calls) {
+    const res = await trpcAs(limited.cookie, kind, procedure, input, teamHeader());
+
+    assert.equal(res.status, 403, `${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
+  }
+
+  const v1 = await get(`/api/v1/documents/${docs.older.number}`, { apiToken: limited.token });
+
+  assert.equal(v1.status, 403, v1.text.slice(0, 200));
+
+  // O próprio documento continua abrindo nas mesmas rotas.
+  assert.equal((await get(`/api/v1/documents/${docs.mine.number}`, { apiToken: limited.token })).status, 200);
+  await ok(trpcAs(limited.cookie, 'query', 'envelope.item.getMany', { envelopeId: docs.mine.id }, teamHeader()));
+}, ['ON', 'INVALID']);
+
+sessionTest(
+  'LIGADO: quem tem a permissão e é só Membro lê com registro, sem link de assinatura, e não muda nada',
+  async () => {
+    const doc = docs.older;
+    const secrets = db(
+      `select token from "Recipient" where "envelopeId" = '${doc.id}' union select "qrToken" from "Envelope" where id = '${doc.id}' and "qrToken" is not null`,
+    ).split('\n');
+    const own = `"actorId" = ${limited.id} and "envelopeId" = '${doc.id}'`;
+    const call = (kind, procedure, input) => trpcAs(limited.cookie, kind, procedure, input, teamHeader());
+
+    await ok(trpcAs(adminCookie, 'mutation', 'revalle.content.setPermission', { userId: limited.id, allowed: true }));
+
+    try {
+      // Leituras: abrem, e nenhuma leva token de quem assina nem o do QR.
+      const reads = [
+        ['envelope.get', { envelopeId: doc.id }, 0],
+        ['document.get', { documentId: doc.number }, 1],
+        ['envelope.item.getMany', { envelopeId: doc.id }, 1],
+        ['envelope.field.getSignatures', { envelopeId: doc.id }, 1],
+        ['envelope.auditLog.find', { envelopeId: doc.id }, 0],
+        ['document.findDocumentsInternal', { perPage: 100, query: RUN }, 0],
+        ['document.find', { perPage: 100, query: RUN }, 0],
+        ['envelope.find', { perPage: 100, query: RUN }, 0],
+      ];
+
+      for (const [procedure, input, recorded] of reads) {
+        const before = logCount(own);
+        const res = await call('query', procedure, input);
+
+        assert.equal(res.status, 200, `${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
+        assert.ok(
+          res.text.includes(doc.id) ||
+            procedure === 'envelope.item.getMany' ||
+            procedure === 'envelope.field.getSignatures',
+          `${procedure} não trouxe o documento`,
+        );
+
+        for (const secret of secrets) {
+          assert.ok(!res.text.includes(secret), `${procedure} levou um token`);
+        }
+
+        assert.equal(logCount(own), before + recorded, `${procedure}: registros`);
+      }
+
+      for (const route of ['/document?perPage=100', '/envelope?perPage=100', `/envelope/${doc.id}`]) {
+        const res = await get(`/api/v2-beta${route}`, { apiToken: limited.token });
+
+        assert.equal(res.status, 200, `${route}: ${res.status}`);
+
+        for (const secret of secrets) {
+          assert.ok(!res.text.includes(secret), `API ${route} levou um token`);
+        }
+      }
+
+      // Recusadas: editores, leituras com token e toda gravação. Nada muda no documento.
+      const state = () =>
+        db(
+          `select e.title, e.status, e."deletedAt" is null, e."updatedAt", (select count(*) from "Recipient" r where r."envelopeId" = e.id), (select string_agg(r.email || r.token, ',' order by r.id) from "Recipient" r where r."envelopeId" = e.id), (select count(*) from "DocumentAuditLog" l where l."envelopeId" = e.id) from "Envelope" e where e.id = '${doc.id}'`,
+        );
+      const before = state();
+      const recipientId = Number(
+        db(
+          `select id from "Recipient" where "envelopeId" = '${doc.id}' and "signingStatus" = 'NOT_SIGNED' and role = 'SIGNER' limit 1`,
+        ),
+      );
+      const refused = [
+        ['query', 'envelope.editor.get', { envelopeId: doc.id }],
+        ['query', 'envelope.recipient.get', { recipientId }],
+        ['query', 'envelope.attachment.find', { envelopeId: doc.id }],
+        ['mutation', 'document.share', { documentId: doc.number }],
+        ['mutation', 'envelope.update', { envelopeId: doc.id, data: { title: 'trocado' } }],
+        ['mutation', 'envelope.redistribute', { envelopeId: doc.id, recipients: [recipientId] }],
+        ['mutation', 'envelope.cancel', { envelopeId: doc.id }],
+        ['mutation', 'envelope.delete', { envelopeId: doc.id }],
+        [
+          'mutation',
+          'envelope.recipient.createMany',
+          { envelopeId: doc.id, data: [{ email: limited.email, name: 'Eu', role: 'SIGNER' }] },
+        ],
+      ];
+
+      for (const [kind, procedure, input] of refused) {
+        const res = await call(kind, procedure, input);
+
+        assert.ok(res.status >= 400 && res.status < 500, `${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
+      }
+
+      for (const procedure of ['envelope.bulk.delete', 'envelope.bulk.cancel']) {
+        await call('mutation', procedure, { envelopeIds: [doc.id] });
+      }
+
+      const many = await call('query', 'envelope.getMany', { ids: { type: 'envelopeId', ids: [doc.id] } });
+
+      assert.ok(!many.text.includes(doc.title), 'envelope.getMany trouxe o documento');
+      assert.equal((await get(`/api/v1/documents/${doc.number}`, { apiToken: limited.token })).status, 404);
+      assert.equal(state(), before, 'uma recusa mudou o documento');
+    } finally {
+      await ok(
+        trpcAs(adminCookie, 'mutation', 'revalle.content.setPermission', { userId: limited.id, allowed: false }),
+      );
+    }
+  },
+  'ON',
+);
+
+sessionTest(
+  'LIGADO: a permissão não marca o documento dos outros como nota fiscal, no time ou fora dele',
+  async () => {
+    const holders = [limited, outsider];
+    const state = (doc) =>
+      db(
+        `select coalesce((select "isInvoice"::text || ' ' || coalesce("flagChangedById"::text, '-') from "RevalleInvoiceClassification" where "envelopeId" = '${doc.id}'), 'sem linha')`,
+      );
+    const before = [docs.older, docs.draft].map(state);
+
+    for (const account of holders) {
+      await ok(trpcAs(adminCookie, 'mutation', 'revalle.content.setPermission', { userId: account.id, allowed: true }));
+    }
+
+    try {
+      for (const account of holders) {
+        for (const [procedure, input] of [
+          ['revalle.invoice.markAsInvoice', { envelopeId: docs.older.id }],
+          ['revalle.invoice.setInvoiceFlag', { envelopeId: docs.older.id, isInvoice: true }],
+          ['revalle.invoice.setInvoiceFlag', { envelopeId: docs.draft.id, isInvoice: true }],
+          ['revalle.invoice.classify', { envelopeId: docs.draft.id }],
+        ]) {
+          const res = await trpcAs(account.cookie, 'mutation', procedure, input, teamHeader());
+
+          assert.equal(res.status, 404, `${account.email} ${procedure}: ${res.status} ${res.text.slice(0, 200)}`);
+        }
+      }
+
+      assert.deepEqual([docs.older, docs.draft].map(state), before, 'a recusa mudou a classificação');
+
+      // O que a pessoa enviou continua com ela.
+      await ok(trpcAs(limited.cookie, 'query', 'revalle.invoice.get', { envelopeId: docs.mine.id }, teamHeader()));
+    } finally {
+      for (const account of holders) {
+        await ok(
+          trpcAs(adminCookie, 'mutation', 'revalle.content.setPermission', { userId: account.id, allowed: false }),
+        );
+      }
+    }
+  },
+  'ON',
+);
+
+sessionTest(
+  'LIGADO: virar admin já sendo Gerente fica registrado numa linha; sem time, nenhuma',
+  async () => {
+    const boss = await extraAccount('chefe');
+    const plain = await extraAccount('sem-time');
+
+    extras.push(boss, plain);
+    await joinTeam(boss, 'MANAGER');
+
+    const gained = (account) => `kind = 'TEAM_ROLE_GAINED' and "targetUserId" = ${account.id}`;
+    const promote = (account) =>
+      ok(trpcAs(adminCookie, 'mutation', 'admin.user.update', { id: account.id, roles: ['USER', 'ADMIN'] }));
+
+    assert.equal(logCount(gained(boss)), 0, 'virar Gerente sem ser admin não entra no registro');
+
+    await promote(boss);
+    await promote(plain);
+
+    assert.equal(logCount(gained(boss)), 1);
+    assert.ok(db(`select detail from "RevalleContentAccessLog" where ${gained(boss)}`).includes('Time Documentos'));
+    assert.equal(logCount(gained(plain)), 0, 'o espaço pessoal da própria pessoa entrou no registro');
+  },
+  'ON',
+);
+
+sessionTest(
+  'LIGADO: excluir quem tem a permissão registra a saída; o dono só é reativado por outro dono',
+  async () => {
+    const holder = await extraAccount('sai');
+
+    setAdmin(holder, true);
+    await ok(trpcAs(adminCookie, 'mutation', 'revalle.content.setPermission', { userId: holder.id, allowed: true }));
+    await ok(trpcAs(adminCookie, 'mutation', 'admin.user.delete', { id: holder.id }));
+    assert.equal(db(`select count(*) from "User" where id = ${holder.id}`), '0');
+    assert.equal(
+      logCount(
+        `kind = 'PERMISSION_REVOKED' and "actorId" = ${adminId} and "targetUserId" = ${holder.id} and "targetEmail" = '${holder.email}'`,
+      ),
+      1,
+    );
+
+    db(`update "User" set disabled = true where id = ${adminId}`);
+
+    try {
+      for (const [procedure, input] of [
+        ['admin.user.enable', { id: adminId }],
+        ['admin.user.revalle.reactivate', { userId: adminId }],
+      ]) {
+        const res = await trpcAs(limited.cookie, 'mutation', procedure, input);
+
+        assert.equal(res.status, 403, `${procedure}: ${res.text}`);
+      }
+
+      assert.equal(db(`select disabled from "User" where id = ${adminId}`), 't', 'o dono foi reativado');
+    } finally {
+      db(`update "User" set disabled = false where id = ${adminId}`);
+    }
+
+    // Quem já assinou não muda: a recusa não deixa linha.
+    const signedId = Number(
+      db(`select id from "Recipient" where "envelopeId" = '${docs.older.id}' and "signingStatus" = 'SIGNED' limit 1`),
+    );
+    const changes = `kind = 'RECIPIENT_EMAIL_CHANGED' and "envelopeId" = '${docs.older.id}'`;
+    const refused = await trpcAs(limited.cookie, 'mutation', 'admin.recipient.update', {
+      id: signedId,
+      email: `docs-nao-${EXTRA}@revalle.com.br`,
+    });
+
+    assert.notEqual(refused.status, 200, refused.text);
+    assert.equal(logCount(changes), 0, 'a troca recusada entrou no registro');
+  },
+  'ON',
+);
+
+sessionTest('admin desativado com a sessão aberta: nem a planilha nem o painel', async () => {
+  db(`update "User" set disabled = true where id = ${outsider.id}`);
+
+  try {
+    const csv = await get('/admin/documents/csv', { cookie: outsider.cookie });
+
+    assert.equal(csv.status, 403, `${csv.status} ${csv.headers.get('location') ?? ''}`);
+    assert.notEqual((await get('/admin/documents', { cookie: outsider.cookie })).status, 200, 'o painel abriu');
+  } finally {
+    db(`update "User" set disabled = false where id = ${outsider.id}`);
+  }
+});
+
+sessionTest('período: vale a data do primeiro envio, a mesma da lista', async () => {
+  const id = `rsadmdocsent_${EXTRA}`;
+  const inDay = async (day) => (await listRows({ query: docs.newer.id, from: day, to: day })).count;
+
+  db(
+    `insert into "DocumentAuditLog" (id, "envelopeId", "createdAt", type, data) select '${id}', "envelopeId", '2026-03-05 12:00:00', type, data from "DocumentAuditLog" where "envelopeId" = '${docs.newer.id}' and type = 'DOCUMENT_SENT' limit 1`,
+  );
+
+  try {
+    assert.equal(await inDay('2026-01-20'), 1, 'não achou pelo primeiro envio');
+    assert.equal(await inDay('2026-03-05'), 0, 'achou pelo segundo envio');
+  } finally {
+    db(`delete from "DocumentAuditLog" where id = '${id}'`);
+  }
+});
+
+sessionTest(
+  'INVÁLIDO: a proteção vale, ninguém é dono e o painel avisa sem mostrar o valor',
+  async () => {
+    const before = logCount('true');
+    const me = await ok(trpcAs(adminCookie, 'query', 'revalle.content.me', undefined));
+
+    assert.deepEqual(me, { controlled: true, isOwner: false, canView: false });
+
+    for (const cookie of [adminCookie, limited.cookie, outsider.cookie]) {
+      assert.equal((await get(contentPath(docs.older), { cookie })).status, 403);
+      assert.equal((await trpcAs(cookie, 'query', 'revalle.content.accesses', {})).status, 403);
+      assert.equal(
+        (await trpcAs(cookie, 'mutation', 'revalle.content.setPermission', { userId: limited.id, allowed: true }))
+          .status,
+        403,
+      );
+
+      const page = await get('/admin/documents', { cookie });
+
+      assert.equal(page.status, 200);
+      assert.ok(page.text.includes(WARNING), 'faltou o aviso no painel');
+      assert.ok(!/invalido/i.test(page.text), 'o painel mostrou o valor da variável');
+    }
+
+    assert.equal(logCount('true'), before);
+  },
+  'INVALID',
+);
+
 sessionTest('telas a 1280 e 390 px', async (t) => {
   if (!hasPlaywrightImage()) {
     t.skip('sem a imagem do Playwright');
@@ -756,7 +1166,12 @@ sessionTest('telas a 1280 e 390 px', async (t) => {
       adminCookie,
       limitedCookie: limited.cookie,
       limitedEmail: limited.email,
-      controlled,
+      mode,
+      senderCookie: sender.cookie,
+      unitName: `Unidade Documentos ${RUN}`,
+      personalUrl: db(
+        `select url from "Organisation" where type = 'PERSONAL' and "ownerUserId" = ${sender.id} limit 1`,
+      ),
       run: RUN,
       envelopeId: docs.older.id,
       title: docs.older.title,

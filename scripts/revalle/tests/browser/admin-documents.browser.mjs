@@ -3,7 +3,8 @@
 // Editar. Sem rolagem horizontal da página.
 import { finish, openAs, payload, report, section, shot } from './shared.mjs';
 
-const { baseUrl, adminCookie, limitedCookie, limitedEmail, controlled, run, envelopeId, title, forbidden } = payload;
+const { baseUrl, adminCookie, limitedCookie, limitedEmail, mode, run, envelopeId, title, forbidden } = payload;
+const { senderCookie, unitName, personalUrl } = payload;
 
 const VIEWPORTS = [
   { name: '1280', width: 1280, height: 900 },
@@ -55,7 +56,35 @@ for (const viewport of VIEWPORTS) {
     await context.close();
   });
 
-  if (!controlled) {
+  await section(`aviso e organizações ${viewport.name}`, async () => {
+    const admin = await openAs(adminCookie, size);
+
+    await visit(admin.page, '/admin/documents');
+
+    const warnings = await admin.page.getByTestId('content-owners-warning').count();
+
+    report(warnings === (mode === 'INVALID' ? 1 : 0), `${viewport.name}: aviso da variável (${mode}): ${warnings}`);
+    await noOverflow(admin.page, `Painel ${viewport.name}`);
+
+    if (mode === 'INVALID') {
+      await shot(admin.page, `${viewport.name}-07-aviso`);
+    }
+
+    await admin.context.close();
+
+    const { context, page } = await openAs(senderCookie, size);
+
+    await visit(page, '/settings/organisations');
+    await page.getByText(unitName).first().waitFor();
+    report(
+      (await page.locator(`a[href^="/o/${personalUrl}"]`).count()) === 0,
+      `${viewport.name}: Configurações → Organizações sem a pessoal`,
+    );
+    await shot(page, `${viewport.name}-08-organizacoes`);
+    await context.close();
+  });
+
+  if (mode !== 'ON') {
     continue;
   }
 
