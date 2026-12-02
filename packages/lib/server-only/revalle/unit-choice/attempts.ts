@@ -87,7 +87,8 @@ export const recordUnitChoiceAttempt = async ({
   const context = await loadUnitChoiceContext(userId);
   const clean = cleanSetor(rawSetor);
 
-  if (!context.isCompanyAccount || context.choice?.confirmedAt || !clean) {
+  // v.32: com os times padrão, todo time existe em todas as unidades: não há tentativa para registrar.
+  if (context.standard.active || !context.isCompanyAccount || context.choice?.confirmedAt || !clean) {
     return { recorded: 0 };
   }
 

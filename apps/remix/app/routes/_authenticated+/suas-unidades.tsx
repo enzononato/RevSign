@@ -19,7 +19,8 @@ import type { Route } from './+types/suas-unidades';
 /**
  * REVALLE (v.27, Task 3): tela obrigatória "Suas unidades" (o portão está no layout logado, `unit-choice.ts`). Conta de
  * fora da empresa nunca fica aqui (vai para a Caixa de entrada). Quem já confirmou vai para o time da unidade principal
- * (sem time, a Caixa de entrada): depois de salva, a tela não volta.
+ * (sem time, a Caixa de entrada): depois de salva, a tela não volta. v.32: volta uma vez, para escolher o time padrão,
+ * depois que o admin os criou em todas as unidades.
  */
 export function meta() {
   return appMetaTags(msg`Suas unidades`);
@@ -61,7 +62,7 @@ export default function SuasUnidadesPage() {
           <Trans>Suas unidades</Trans>
         </h1>
         <p className="mt-2 text-[15px] text-muted-foreground">
-          <Trans>Diga de qual unidade você é. Depois de salvar, só o TI muda.</Trans>
+          <Trans>Diga de qual unidade e de qual time você é. Depois de salvar, só o TI muda.</Trans>
         </p>
       </div>
 

@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { RevalleUnitChoiceSource } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { findStandardTeamName, matchStandardTeams } from '../../../revalle/standard-teams';
 import {
   cleanSetor,
   findUnitsMissingSetor,
@@ -16,6 +17,7 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { revalleErrorCode } from '../error-code';
 import { joinUnitTeams } from '../units/members';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
+import { applyPersonTeams } from '../units/person-team';
 import { getPrimaryUnitTeamUrl } from '../visibility/unit-team';
 import { recordUnitTeamAttempts } from './attempts';
 import { loadUnitChoiceContext, type UnitChoiceContextUnit } from './form';
@@ -26,6 +28,12 @@ import { isPatrimonioServiceEmail } from './gate';
  * setor de cada unidade marcada, acrescenta as unidades cujas notas acompanha (Financeiro/Contabilidade) e grava a
  * escolha (origem SELF, confirmada agora). Nunca tira time, papel nem unidade acompanhada. Depois de confirmada, só o TI
  * muda (403 `UNIT_CHOICE_LOCKED`). Os documentos e modelos do espaço pessoal vão para a unidade principal em seguida.
+ *
+ * v.32, com os times padrão criados (`context.standard.active`): a pessoa escolhe UM time padrão, que vale na unidade
+ * principal, nas outras marcadas e em todas em que ela já estava (só o TI tira de unidade). Ela sai dos outros times e os
+ * documentos dela vão junto (`applyPersonTeams`). Entra como Membro, mesmo que fosse Gerente do time antigo (fica em
+ * "Revisar papel"); mantém o papel só se continua no mesmo time. Nada aqui dá perfil, Gerente ou admin. Quem já tinha
+ * confirmado as unidades escolhe uma vez (`standardTeamChosenAt`); o `confirmedAt` gravado não muda.
  *
  * Duas abas salvando ao mesmo tempo: a linha da escolha fica travada (`FOR UPDATE`) enquanto a confirmação é gravada; a
  * segunda espera a primeira confirmar e recebe o 403. Os documentos andam uma vez só.
@@ -79,25 +87,37 @@ export const saveUnitChoice = async ({
     });
   }
 
-  if (context.choice?.confirmedAt) {
+  const isStandard = context.standard.active;
+
+  if (isStandard ? context.choice?.standardTeamChosenAt : context.choice?.confirmedAt) {
     throw lockedError();
   }
 
   const unitsById = new Map(context.units.map((unit) => [unit.organisationId, unit]));
-  const organisationIds = [...new Set([input.primaryOrganisationId, ...input.organisationIds])];
+  const organisationIds = [
+    ...new Set([
+      input.primaryOrganisationId,
+      ...input.organisationIds,
+      // v.32: quem já tinha unidades continua nelas, com o time novo.
+      ...(isStandard ? context.units.filter((unit) => unit.isMember).map((unit) => unit.organisationId) : []),
+    ]),
+  ];
 
   if (organisationIds.some((organisationId) => !unitsById.has(organisationId))) {
     throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Unidade não encontrada.', statusCode: 400 });
   }
 
-  const setor = input.noTeam ? null : cleanSetor(input.setor);
+  const noTeam = input.noTeam && !isStandard;
+  const setor = noTeam
+    ? null
+    : isStandard
+      ? findStandardTeamName(input.setor, context.standard.names)
+      : cleanSetor(input.setor);
 
-  if (!input.noTeam && !setor) {
-    throw new AppError(AppErrorCode.INVALID_BODY, {
-      message: 'Escolha o setor.',
-      userMessage: 'Escolha o setor.',
-      statusCode: 400,
-    });
+  if (!noTeam && !setor) {
+    const message = isStandard ? 'Escolha o time.' : 'Escolha o setor.';
+
+    throw new AppError(AppErrorCode.INVALID_BODY, { message, userMessage: message, statusCode: 400 });
   }
 
   const missing = findUnitsMissingSetor({
@@ -105,12 +125,15 @@ export const saveUnitChoice = async ({
     organisationIds,
     primaryOrganisationId: input.primaryOrganisationId,
     setor,
-    noTeam: input.noTeam,
+    noTeam,
+    everyUnit: isStandard,
   });
 
   if (setor && missing.length > 0) {
-    // Registro para o TI ("Diferenças com o RH"), com o mesmo dedupe e teto da tela.
-    await recordUnitTeamAttempts({ userId, setor, organisationIds: missing.map((unit) => unit.organisationId) });
+    if (!isStandard) {
+      // Registro para o TI ("Diferenças com o RH"), com o mesmo dedupe e teto da tela.
+      await recordUnitTeamAttempts({ userId, setor, organisationIds: missing.map((unit) => unit.organisationId) });
+    }
 
     const message = unitTeamNotFoundMessage(setor, missing[0].name);
 
@@ -136,16 +159,21 @@ export const saveUnitChoice = async ({
   // ("Meu setor não aparece"): só a unidade, sem time.
   const joins = organisationIds.map((organisationId) => {
     const unit = unitsById.get(organisationId);
-    const teamId = unit && setor ? setorTeamIn(unit, setor) : null;
+    const teamId =
+      unit && setor
+        ? isStandard
+          ? (matchStandardTeams(unit.teams, [setor])[0].team?.id ?? null)
+          : setorTeamIn(unit, setor)
+        : null;
 
-    return { organisationId, teamIds: teamId === null ? [] : [teamId] };
+    return { organisationId, teamId };
   });
 
   // 1) Confirma numa transação curta, com a linha da escolha travada (`FOR UPDATE`; ela nasce aqui se ainda não
   // existe). A segunda aba espera e vê a escolha já confirmada (403). A transação não segura a conexão enquanto a
   // pessoa entra nos times: o ajudante de unidades usa outras conexões do pool, e várias gravações ao mesmo tempo
   // (primeira manhã depois do deploy) esgotariam o pool esperando umas pelas outras.
-  const confirmedAt = new Date();
+  const savedAt = new Date();
 
   const claim = await prisma.$transaction(
     async (tx) => {
@@ -157,16 +185,17 @@ export const saveUnitChoice = async ({
       const [row] = await tx.$queryRaw<
         {
           confirmedAt: Date | null;
+          standardTeamChosenAt: Date | null;
           primaryOrganisationId: string | null;
           setor: string | null;
           noTeam: boolean;
           source: RevalleUnitChoiceSource;
         }[]
       >`
-        SELECT "confirmedAt", "primaryOrganisationId", "setor", "noTeam", "source"::text AS "source"
+        SELECT "confirmedAt", "standardTeamChosenAt", "primaryOrganisationId", "setor", "noTeam", "source"::text AS "source"
         FROM "RevalleUnitChoice" WHERE "userId" = ${userId} FOR UPDATE`;
 
-      if (row?.confirmedAt) {
+      if (isStandard ? row?.standardTeamChosenAt : row?.confirmedAt) {
         throw lockedError();
       }
 
@@ -175,9 +204,11 @@ export const saveUnitChoice = async ({
         data: {
           primaryOrganisationId: input.primaryOrganisationId,
           setor,
-          noTeam: input.noTeam,
+          noTeam,
           source: RevalleUnitChoiceSource.SELF,
-          confirmedAt,
+          // v.32: quem já tinha confirmado mantém a data da confirmação.
+          confirmedAt: row?.confirmedAt ?? savedAt,
+          ...(isStandard ? { standardTeamChosenAt: savedAt } : {}),
           // updatedById fica com o TI: é o que tira a pessoa de "Revisar papel" na página Pessoas.
         },
       });
@@ -192,7 +223,19 @@ export const saveUnitChoice = async ({
   // para tentar de novo (só se ninguém mexeu na linha desde então).
   try {
     for (const join of joins) {
-      await joinUnitTeams({ organisationId: join.organisationId, userId, teamIds: join.teamIds });
+      await joinUnitTeams({
+        organisationId: join.organisationId,
+        userId,
+        teamIds: isStandard || join.teamId === null ? [] : [join.teamId],
+      });
+    }
+
+    if (isStandard) {
+      const { lostManagerRole } = await applyPersonTeams({ userId, units: joins, actorId: userId, requestMetadata });
+
+      if (lostManagerRole) {
+        await prisma.revalleUnitChoice.updateMany({ where: { userId }, data: { managerRoleLostAt: new Date() } });
+      }
     }
 
     if (financeOrganisationIds.length > 0) {
@@ -202,17 +245,20 @@ export const saveUnitChoice = async ({
       });
     }
   } catch (error) {
+    // Só a gravação desta chamada (a data dela) é desfeita.
+    const mine = isStandard ? { userId, standardTeamChosenAt: savedAt } : { userId, confirmedAt: savedAt };
     const undo =
       claim.created || !claim.previous
-        ? prisma.revalleUnitChoice.deleteMany({ where: { userId, confirmedAt } })
+        ? prisma.revalleUnitChoice.deleteMany({ where: mine })
         : prisma.revalleUnitChoice.updateMany({
-            where: { userId, confirmedAt },
+            where: mine,
             data: {
               primaryOrganisationId: claim.previous.primaryOrganisationId,
               setor: claim.previous.setor,
               noTeam: claim.previous.noTeam,
               source: claim.previous.source,
-              confirmedAt: null,
+              confirmedAt: claim.previous.confirmedAt,
+              standardTeamChosenAt: claim.previous.standardTeamChosenAt,
             },
           });
 

@@ -1,17 +1,18 @@
 import { prisma } from '@documenso/prisma';
-import { RevalleUnitChoiceSource } from '@prisma/client';
+import { OrganisationGroupType, RevalleUnitChoiceSource } from '@prisma/client';
 
 import { getAllowedSignupDomains } from '../../../constants/auth';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { findStandardTeamName } from '../../../revalle/standard-teams';
 import { distinctSetores, matchSetor, type UnitChoiceUnit, unitHasSetorTeam } from '../../../revalle/unit-choice';
-import { buildTeamWhereQuery } from '../../../utils/teams';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
-import { defaultUnitOrder, resolveHrSetorTeamName } from '../units/names';
+import { defaultUnitOrder, resolveHrSetorTeamName, teamNameFromHrSetor } from '../units/names';
 import { matchUnitForHr, pickHrRecord } from '../units/organize-by-hr-plan';
+import { loadStandardTeamList, type StandardTeamList } from '../units/standard-team-names';
 
 /**
  * REVALLE (v.27, Task 3): o que a tela "Suas unidades" precisa. Nada de nome, e-mail ou CPF em log: só códigos.
@@ -34,6 +35,8 @@ export type UnitChoiceFormUnit = UnitChoiceUnit & {
 export type UnitChoiceForm = {
   /** Conta de e-mail da empresa. As de fora não passam pela tela (o resto vem vazio). */
   isCompanyAccount: boolean;
+  /** v.32: o admin já criou os times padrão. O "setor" é um deles, obrigatório, e vale em todas as unidades. */
+  standardTeams: boolean;
   confirmedAt: Date | null;
   source: RevalleUnitChoiceSource | null;
   /** De onde veio o preenchimento. */
@@ -65,12 +68,14 @@ export type UnitChoiceContextUnit = UnitChoiceUnit & {
 export type UnitChoiceContext = {
   user: { id: number; email: string; disabled: boolean };
   isCompanyAccount: boolean;
+  standard: StandardTeamList;
   choice: {
     primaryOrganisationId: string | null;
     setor: string | null;
     noTeam: boolean;
     source: RevalleUnitChoiceSource;
     confirmedAt: Date | null;
+    standardTeamChosenAt: Date | null;
   } | null;
   units: UnitChoiceContextUnit[];
   setores: string[];
@@ -88,7 +93,14 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
       email: true,
       disabled: true,
       revalleUnitChoice: {
-        select: { primaryOrganisationId: true, setor: true, noTeam: true, source: true, confirmedAt: true },
+        select: {
+          primaryOrganisationId: true,
+          setor: true,
+          noTeam: true,
+          source: true,
+          confirmedAt: true,
+          standardTeamChosenAt: true,
+        },
       },
       revalleFinanceMember: { select: { userId: true } },
       revalleAccountingMember: { select: { userId: true } },
@@ -96,7 +108,7 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
     },
   });
 
-  const [units, myTeams, myOrgs] = await Promise.all([
+  const [units, myTeams, myOrgs, standard] = await Promise.all([
     prisma.revalleUnit.findMany({
       select: {
         organisationId: true,
@@ -104,10 +116,18 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
         organisation: { select: { name: true, teams: { select: { id: true, name: true, url: true } } } },
       },
     }),
+    // v.32: só os times em que a pessoa foi posta (quem administra a unidade alcança todos, mas não está em nenhum deles).
     prisma.team.findMany({
       where: {
-        ...buildTeamWhereQuery({ teamId: undefined, userId }),
         organisation: { revalleUnit: { isNot: null } },
+        teamGroups: {
+          some: {
+            organisationGroup: {
+              type: OrganisationGroupType.INTERNAL_TEAM,
+              organisationGroupMembers: { some: { organisationMember: { userId } } },
+            },
+          },
+        },
       },
       select: { id: true },
     }),
@@ -115,6 +135,7 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
       where: { userId, organisation: { revalleUnit: { isNot: null } } },
       select: { organisationId: true },
     }),
+    loadStandardTeamList(),
   ]);
 
   const myTeamIds = new Set(myTeams.map((team) => team.id));
@@ -146,9 +167,10 @@ export const loadUnitChoiceContext = async (userId: number): Promise<UnitChoiceC
   return {
     user: { id: user.id, email: user.email, disabled: user.disabled },
     isCompanyAccount: isRevalleCompanyEmail(user.email, getAllowedSignupDomains()),
+    standard,
     choice: user.revalleUnitChoice,
     units: contextUnits,
-    setores: distinctSetores(contextUnits.flatMap((unit) => unit.teamNames)),
+    setores: standard.active ? standard.names : distinctSetores(contextUnits.flatMap((unit) => unit.teamNames)),
     isFinance: user.revalleFinanceMember !== null,
     isAccounting: user.revalleAccountingMember !== null,
     coverageOrganisationIds: user.revalleUnitScopes
@@ -194,6 +216,12 @@ const lookupHr = async (email: string): Promise<HrLookup> => {
 const hrUnitOf = (hr: HrLookup, units: UnitChoiceContextUnit[]) =>
   hr.status === 'FOUND' && hr.unidade ? matchUnitForHr(hr.unidade, units) : null;
 
+/** v.32: o time padrão com o nome do setor do RH (sem o código da unidade no fim), ou null. */
+const hrStandardTeamName = (hr: HrLookup, units: UnitChoiceContextUnit[], standardNames: string[]): string | null =>
+  hr.status === 'FOUND' && hr.setor
+    ? findStandardTeamName(teamNameFromHrSetor(hr.setor, hrUnitOf(hr, units)?.hrUnitName ?? hr.unidade), standardNames)
+    : null;
+
 /** Tela "Suas unidades": o que mostrar e o preenchimento (ver o topo do arquivo). */
 export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm> => {
   const context = await loadUnitChoiceContext(userId);
@@ -211,6 +239,7 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
     'prefillFrom' | 'hrAvailable' | 'primaryOrganisationId' | 'setor' | 'noTeam' | 'organisationIds'
   >): UnitChoiceForm => ({
     isCompanyAccount: context.isCompanyAccount,
+    standardTeams: context.standard.active,
     confirmedAt: choice?.confirmedAt ?? null,
     source: choice?.source ?? null,
     prefillFrom,
@@ -279,6 +308,26 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
     }
 
     const primaryUnit = units.find((unit) => unit.organisationId === primary);
+
+    // v.32: o time padrão em que o TI a colocou; senão, o setor do RH quando tem o nome de um time padrão; senão, vazio.
+    if (context.standard.active) {
+      const placed =
+        (primaryUnit?.currentTeams ?? [])
+          .map((team) => findStandardTeamName(team.name, setores))
+          .find((name) => name !== null) ?? null;
+
+      return toForm({
+        prefillFrom: 'CURRENT',
+        hrAvailable,
+        primaryOrganisationId: primary,
+        setor: placed ?? hrStandardTeamName(await lookupHr(context.user.email), units, setores),
+        noTeam: false,
+        organisationIds: [...new Set([primary, ...memberUnits.map((unit) => unit.organisationId)])].filter(
+          (id): id is string => id !== null,
+        ),
+      });
+    }
+
     // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ"): vale o time da
     // unidade principal pela mesma regra do servidor (`resolveHrSetorTeamName`).
     const setor =
@@ -311,7 +360,9 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
       primaryOrganisationId: hrUnit.organisationId,
       // REVALLE (v.28): o time da unidade do RH para o setor do RH (sem o sufixo do código dos dois lados; a mesma regra
       // de "Organizar pelo RH" e Pessoas).
-      setor: matchSetor(resolveHrSetorTeamName(hr.setor, hrUnit.teamNames, hrUnit.hrUnitName), setores),
+      setor: context.standard.active
+        ? hrStandardTeamName(hr, units, setores)
+        : matchSetor(resolveHrSetorTeamName(hr.setor, hrUnit.teamNames, hrUnit.hrUnitName), setores),
       noTeam: false,
       organisationIds: [hrUnit.organisationId],
     });

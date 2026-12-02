@@ -82,6 +82,8 @@ export const unitHasSetorTeam = (unit: Pick<UnitChoiceUnit, 'teamNames'>, setor:
  * de fora da conta as unidades em que a pessoa já está num time, e as outras unidades (não a principal) de que ela já é
  * da organização sem time: salvar só soma, essas não podem ser desmarcadas, e lá a pessoa continua como está. A
  * principal sempre conta, porque dá para trocá-la.
+ *
+ * v.32 (`everyUnit`): com os times padrão, o time escolhido vale em todas as unidades marcadas, sem exceção.
  */
 export const findUnitsMissingSetor = <U extends UnitChoiceUnit>({
   units,
@@ -89,12 +91,14 @@ export const findUnitsMissingSetor = <U extends UnitChoiceUnit>({
   primaryOrganisationId,
   setor,
   noTeam,
+  everyUnit = false,
 }: {
   units: U[];
   organisationIds: string[];
   primaryOrganisationId: string | null;
   setor: string | null;
   noTeam: boolean;
+  everyUnit?: boolean;
 }): U[] => {
   if (noTeam) {
     return [];
@@ -105,8 +109,7 @@ export const findUnitsMissingSetor = <U extends UnitChoiceUnit>({
   return units.filter(
     (unit) =>
       wanted.has(unit.organisationId) &&
-      !unit.inTeam &&
-      !(unit.isMember && unit.organisationId !== primaryOrganisationId) &&
+      (everyUnit || (!unit.inTeam && !(unit.isMember && unit.organisationId !== primaryOrganisationId))) &&
       !unitHasSetorTeam(unit, setor),
   );
 };

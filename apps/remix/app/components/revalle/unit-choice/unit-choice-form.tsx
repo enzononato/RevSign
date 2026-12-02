@@ -88,6 +88,9 @@ const toggle = (set: Set<string>, id: string, on: boolean) => {
  * REVALLE (v.27, Task 3): a tela "Suas unidades". Unidade principal, setor (um só, vale para todas as unidades marcadas),
  * outras unidades e, para o Financeiro e a Contabilidade, as unidades cujas notas acompanha. Salvar só soma: o que a
  * pessoa já tem aparece marcado e travado. Unidade marcada sem o time do setor mostra o aviso ao lado e bloqueia Salvar.
+ *
+ * REVALLE (v.32): com os times padrão (`data.standardTeams`), o campo é "Time" (um dos padrão, obrigatório) e vale em todas
+ * as unidades; some "Meu setor não aparece na lista". As unidades que já eram da pessoa continuam travadas.
  */
 export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetResponse; onRefetch: () => unknown }) => {
   const { t } = useLingui();
@@ -95,7 +98,8 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
 
   const [primaryId, setPrimaryId] = useState<string | null>(data.primaryOrganisationId);
   const [setorValue, setSetorValue] = useState<string | null>(data.setor);
-  const [noTeam, setNoTeam] = useState(data.noTeam);
+  const isStandard = data.standardTeams;
+  const [noTeam, setNoTeam] = useState(data.noTeam && !isStandard);
   const [others, setOthers] = useState<Set<string>>(() => new Set(data.organisationIds));
   const [finance, setFinance] = useState<Set<string>>(() => new Set(data.coverageOrganisationIds));
   const [serverError, setServerError] = useState<string | null>(null);
@@ -130,6 +134,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
     primaryOrganisationId: primaryId,
     setor,
     noTeam,
+    everyUnit: isStandard,
   });
   const missingIds = new Set(missing.map((unit) => unit.organisationId));
   const missingKey = missing.map((unit) => unit.organisationId).join(',');
@@ -138,7 +143,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   // visita, depois de um instante parado (passar pelas opções do setor não registra cada uma). Erro aqui não atrapalha a
   // tela.
   useEffect(() => {
-    if (!setor || missingKey === '') {
+    if (isStandard || !setor || missingKey === '') {
       return;
     }
 
@@ -159,7 +164,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [setor, missingKey, primaryId]);
+  }, [isStandard, setor, missingKey, primaryId]);
 
   const warningFor = (unit: Unit) => {
     if (!setor || !missingIds.has(unit.organisationId)) {
@@ -180,7 +185,8 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
 
   // Setores: primeiro os times que existem na unidade principal, depois o resto.
   const primaryUnitName = primary?.name ?? '';
-  const setoresInPrimary = primary ? data.setores.filter((name) => unitHasSetorTeam(primary, name)) : [];
+  // v.32: os times padrão são os mesmos em todas: uma lista só.
+  const setoresInPrimary = primary && !isStandard ? data.setores.filter((name) => unitHasSetorTeam(primary, name)) : [];
   const setoresElsewhere = data.setores.filter((name) => !setoresInPrimary.includes(name));
 
   const isHrPrefill = data.prefillFrom === 'HR';
@@ -190,9 +196,13 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   const blockReason = !primaryId
     ? t`Escolha a unidade principal.`
     : !noTeam && !setorValue
-      ? t`Escolha o setor ou marque "Meu setor não aparece na lista".`
+      ? isStandard
+        ? t`Escolha o seu time.`
+        : t`Escolha o setor ou marque "Meu setor não aparece na lista".`
       : missing.length > 0
-        ? t`Desmarque as unidades com aviso ou troque o setor para salvar.`
+        ? isStandard
+          ? t`Os times desta unidade ainda estão sendo criados. Tente de novo em alguns minutos.`
+          : t`Desmarque as unidades com aviso ou troque o setor para salvar.`
         : null;
 
   // O que fica depois de salvar: unidade e time (o do setor, ou o que a pessoa já tinha, ou sem time).
@@ -203,10 +213,23 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
       return [];
     }
 
-    const teams = [...new Set([...unit.currentTeamNames, ...(setor && unitHasSetorTeam(unit, setor) ? [setor] : [])])];
+    const teams = [
+      ...new Set([
+        ...(isStandard ? [] : unit.currentTeamNames),
+        ...(setor && unitHasSetorTeam(unit, setor) ? [setor] : []),
+      ]),
+    ];
 
     return [{ organisationId, name: unit.name, teams, isPrimary: organisationId === primaryId }];
   });
+
+  // v.32: os times de que a pessoa sai ao salvar.
+  const leftTeams =
+    isStandard && setor
+      ? [...new Set(data.units.flatMap((unit) => unit.currentTeamNames))]
+          .filter((name) => foldTeamName(name) !== foldTeamName(setor))
+          .join(', ')
+      : '';
 
   const onSave = async () => {
     if (!primaryId || blockReason || isSaved) {
@@ -254,8 +277,15 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
     }
   };
 
-  const prefillNote =
-    data.prefillFrom === 'HR'
+  const prefillNote = isStandard
+    ? data.confirmedAt
+      ? t`Os times mudaram. Escolha o seu time: ele vale em todas as suas unidades.`
+      : data.prefillFrom === 'HR'
+        ? t`Preenchemos com a sua unidade no RH. Confira e escolha o seu time.`
+        : data.prefillFrom === 'CURRENT'
+          ? t`Preenchemos com o que o TI já fez. Confira a unidade e o time.`
+          : t`Escolha a sua unidade e o seu time.`
+    : data.prefillFrom === 'HR'
       ? t`Preenchemos com a sua unidade e o seu setor no RH. Confira antes de salvar.`
       : data.prefillFrom === 'CURRENT'
         ? t`Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar.`
@@ -304,7 +334,11 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
           )}
         </FieldRow>
 
-        <FieldRow label={<Trans>Setor (time)</Trans>} htmlFor="unit-choice-setor" hint={setorFromHr && <HrPill />}>
+        <FieldRow
+          label={isStandard ? <Trans>Time</Trans> : <Trans>Setor (time)</Trans>}
+          htmlFor="unit-choice-setor"
+          hint={setorFromHr && <HrPill />}
+        >
           <Select
             value={setorValue ?? undefined}
             disabled={noTeam}
@@ -314,7 +348,9 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
             }}
           >
             <SelectTrigger id="unit-choice-setor" className="md:max-w-sm" data-testid="unit-choice-setor">
-              <SelectValue placeholder={noTeam ? t`Sem time por enquanto` : t`Escolha o setor`} />
+              <SelectValue
+                placeholder={isStandard ? t`Escolha o time` : noTeam ? t`Sem time por enquanto` : t`Escolha o setor`}
+              />
             </SelectTrigger>
             <SelectContent>
               {setoresInPrimary.length > 0 && primary && (
@@ -344,21 +380,32 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
             </SelectContent>
           </Select>
 
-          <label
-            htmlFor="unit-choice-no-team"
-            className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-3 text-[14px]"
-          >
-            <Checkbox
-              id="unit-choice-no-team"
-              checked={noTeam}
-              onCheckedChange={(value) => {
-                setNoTeam(value === true);
-                setServerError(null);
-              }}
-              data-testid="unit-choice-no-team"
-            />
-            <Trans>Meu setor não aparece na lista</Trans>
-          </label>
+          {isStandard && leftTeams && (
+            <p className="mt-2 text-[13px] text-muted-foreground leading-snug" data-testid="unit-choice-left-teams">
+              <Trans>
+                Você sai de {leftTeams}. Os documentos que você enviou por lá vão junto. No time novo você entra como
+                Membro.
+              </Trans>
+            </p>
+          )}
+
+          {!isStandard && (
+            <label
+              htmlFor="unit-choice-no-team"
+              className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-3 text-[14px]"
+            >
+              <Checkbox
+                id="unit-choice-no-team"
+                checked={noTeam}
+                onCheckedChange={(value) => {
+                  setNoTeam(value === true);
+                  setServerError(null);
+                }}
+                data-testid="unit-choice-no-team"
+              />
+              <Trans>Meu setor não aparece na lista</Trans>
+            </label>
+          )}
 
           {noTeam && (
             <p className="text-[13px] text-muted-foreground leading-snug">
@@ -388,7 +435,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
                 {otherUnits.map((unit) => {
                   const locked = isLockedUnit(unit);
                   const checked = locked || others.has(unit.organisationId);
-                  const teams = unit.currentTeamNames.join(', ');
+                  const teams = isStandard ? '' : unit.currentTeamNames.join(', ');
 
                   return (
                     <UnitTile

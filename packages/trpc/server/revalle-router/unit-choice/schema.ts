@@ -5,6 +5,8 @@ const ZUnitChoiceSourceSchema = z.enum(['SELF', 'ADMIN', 'HR_SYNC']);
 
 export const ZUnitChoiceGetResponseSchema = z.object({
   isCompanyAccount: z.boolean(),
+  /** v.32: os times padrão existem: `setor` é um deles (obrigatório) e `noTeam` não vale. */
+  standardTeams: z.boolean(),
   confirmedAt: z.date().nullable(),
   source: ZUnitChoiceSourceSchema.nullable(),
   prefillFrom: z.enum(['CURRENT', 'HR', 'NONE']),

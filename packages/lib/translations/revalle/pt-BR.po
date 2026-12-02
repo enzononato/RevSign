@@ -7598,3 +7598,27 @@ msgstr "Ver as notas"
 
 msgid "versões de mais de uma pessoa"
 msgstr "versões de mais de uma pessoa"
+
+msgid "Diga de qual unidade e de qual time você é. Depois de salvar, só o TI muda."
+msgstr "Diga de qual unidade e de qual time você é. Depois de salvar, só o TI muda."
+
+msgid "Escolha a sua unidade e o seu time."
+msgstr "Escolha a sua unidade e o seu time."
+
+msgid "Escolha o seu time."
+msgstr "Escolha o seu time."
+
+msgid "Os times desta unidade ainda estão sendo criados. Tente de novo em alguns minutos."
+msgstr "Os times desta unidade ainda estão sendo criados. Tente de novo em alguns minutos."
+
+msgid "Os times mudaram. Escolha o seu time: ele vale em todas as suas unidades."
+msgstr "Os times mudaram. Escolha o seu time: ele vale em todas as suas unidades."
+
+msgid "Preenchemos com a sua unidade no RH. Confira e escolha o seu time."
+msgstr "Preenchemos com a sua unidade no RH. Confira e escolha o seu time."
+
+msgid "Preenchemos com o que o TI já fez. Confira a unidade e o time."
+msgstr "Preenchemos com o que o TI já fez. Confira a unidade e o time."
+
+msgid "Você sai de {leftTeams}. Os documentos que você enviou por lá vão junto. No time novo você entra como Membro."
+msgstr "Você sai de {leftTeams}. Os documentos que você enviou por lá vão junto. No time novo você entra como Membro."
