@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.29`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.29`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.30`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.30`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.29`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.30`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.29` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.30` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -857,6 +857,36 @@ conferência e o filtro "Com atenção na conferência"; na planilha, a coluna `
    As notas de antes da v.29 são conferidas na primeira vez que alguém abre a página delas.
 6. **Voltar à imagem anterior.** A v.28 ignora as tabelas novas. A planilha volta a terminar em `possivel_duplicada`.
    As marcações ficam guardadas e voltam a aparecer na v.29.
+
+## Antes de atualizar (farol mensal, v.30)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.30` (e `revsign-backup` com a mesma tag). Funcionamento: `farol.md`
+(farol e Novidades) e `notas-fiscais.md` ("Corrigir a conta").
+
+O que muda: a página **Admin → Farol mensal** (o resumo do mês, comparado com o mês anterior, com planilha e impressão),
+a página **Novidades** (menu da conta: o que mudou em cada versão) e o botão **Corrigir conta** (antes "Trocar conta"),
+que agora também aparece na lista **Notas fiscais**.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Migração.** `20261202100000_revalle_farol` roda sozinha na subida e só ACRESCENTA (a tabela
+   `RevalleFarolSnapshot` e o tipo `RevalleFarolSource`). Nada existente é alterado.
+3. **Variáveis.** Nenhuma nova. Confira que o serviço `revsign` tem `TZ=America/Bahia` (já pedido na v.26): a tarefa
+   nova segue o fuso do container.
+4. **Tarefa nova.** `internal.revalle-farol-monthly`, no dia 1 de cada mês às 06:00, grava o retrato do mês que fechou
+   (todas as unidades e cada uma). Ela nasce com o app. Sem `TZ`, roda às 06:00 UTC (03:00 na Bahia), ainda no dia 1,
+   e grava o mesmo mês. Retrato já gravado não muda se ela rodar de novo.
+5. **Meses anteriores.** Não há retrato de meses antes da v.30: a página calcula na hora e avisa "Mês fechado sem
+   retrato gravado". Para congelar novembro de 2026, abra o mês e clique em **Recalcular** (uma vez em "Todas as
+   unidades" e, se quiser, em cada unidade).
+6. **Desativar conta.** A partir desta versão, o "Desativar conta" de **Admin → Usuários** fica no histórico da conta
+   (conta em "Contas inativadas à mão" no farol). As desativações à mão de antes não aparecem no farol.
+7. **Conferência de primeiro uso.** Como admin, abra **Admin → Farol mensal**: o mês padrão é o último fechado. Troque
+   para o mês corrente ("parcial") e confira que os números batem com o uso conhecido (documentos enviados, notas
+   enviadas). Clique em **Baixar planilha (.csv)** e abra no Excel; clique em **Imprimir / PDF** e confira que só o
+   farol sai. No menu da conta, abra **Novidades** e confira a v.30 no topo. No dia 2 do mês seguinte, abra o mês que
+   fechou e confira "Retrato gravado em … 06:00".
+8. **Voltar à imagem anterior.** A v.29 ignora a tabela nova (só acrescentada). Os retratos ficam guardados e voltam a
+   aparecer na v.30.
 
 ## Atualizar a versão depois
 
