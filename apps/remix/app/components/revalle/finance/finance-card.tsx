@@ -607,7 +607,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             <>
               <DialogHeader>
                 <DialogTitle>
-                  <Trans>Trocar a conta?</Trans>
+                  <Trans>Corrigir a conta?</Trans>
                 </DialogTitle>
                 <DialogDescription className="break-words">
                   <Trans>

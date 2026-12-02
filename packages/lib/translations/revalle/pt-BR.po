@@ -4678,8 +4678,8 @@ msgstr "Sugestão da IA"
 msgid "Todos vão assinar de novo uma nova versão. A versão atual deixa de valer, e o remetente e quem assina recebem um aviso com o motivo."
 msgstr "Todos vão assinar de novo uma nova versão. A versão atual deixa de valer, e o remetente e quem assina recebem um aviso com o motivo."
 
-msgid "Trocar a conta?"
-msgstr "Trocar a conta?"
+msgid "Corrigir a conta?"
+msgstr "Corrigir a conta?"
 
 msgid "Corrigir conta"
 msgstr "Corrigir conta"
