@@ -7385,3 +7385,6 @@ msgstr "Enviada por {senderName} em {sentAt}"
 
 msgid "Sem chave de acesso: confira no site da prefeitura"
 msgstr "Sem chave de acesso: confira no site da prefeitura"
+
+msgid "Ir para os dados da nota"
+msgstr "Ir para os dados da nota"

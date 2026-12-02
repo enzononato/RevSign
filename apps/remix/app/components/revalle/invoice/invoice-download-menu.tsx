@@ -45,7 +45,10 @@ export const InvoiceDownloadMenu = ({
           <ChevronDownIcon className="ml-1.5 h-4 w-4 shrink-0" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[min(24rem,calc(100vw-2rem))]">
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+      >
         {items.map((item) => (
           <DropdownMenuItem key={item.id} asChild className="min-h-11 cursor-pointer">
             <a href={downloadHref(envelopeId, item.id)} data-testid="invoice-view-download">

@@ -7,7 +7,7 @@ import {
   RevalleInvoiceFileKind,
   RevalleInvoiceStatus,
   type RevalleSupersedeKind,
-  type SigningStatus,
+  SigningStatus,
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
@@ -413,7 +413,10 @@ export const getInvoiceView = async ({
     nfs,
     positions: invoicePositions(files),
     envelopeFinanceStatus: invoice.financeStatus,
-    envelopeStatus: envelope.status,
+    // A recusa de alguém já encerra a nota, mesmo antes de o envio virar REJECTED (os cartões e as filas fazem igual).
+    envelopeStatus: envelope.recipients.some((recipient) => recipient.signingStatus === SigningStatus.REJECTED)
+      ? DocumentStatus.REJECTED
+      : envelope.status,
     isDeleted: envelope.deletedAt !== null,
     duplicatesOf: (file) => (noteDuplicates.byFile.get(file.id) ?? []).map(toViewDuplicate),
     showFullCheck,
@@ -529,6 +532,7 @@ const toViewDocuments = async ({
       status: invoiceNoteStatus({
         financeStatus,
         envelopeStatus,
+        isDeleted,
         accountingState: accountingValidationState({
           costCenterCode: file.costCenterCode,
           costCenterValidatedAt: file.costCenterValidatedAt,

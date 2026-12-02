@@ -209,7 +209,8 @@ export const AccountingCard = ({
         duration: 7500,
       });
       setDialog(null);
-      void navigate(invoiceViewPath(newEnvelopeId));
+      // v.31: a nova versão abre na mesma nota (pela posição: os ids dos arquivos são outros).
+      void navigate(`${invoiceViewPath(newEnvelopeId)}${isMulti ? `#nota-${card.position.index}` : ''}`);
     } catch (err) {
       // Falha de verdade: o diálogo continua aberto com o centro e o motivo digitado, para tentar de novo ou cancelar.
       await showError(err);

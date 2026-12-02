@@ -528,12 +528,12 @@ export const hasCheckedAccessKey = (items: readonly InvoiceCheckItem[]): boolean
 
 /**
  * v.31: as conferências que a página mostra. Sem chave, número, CNPJ e fornecedor não se aplicam (a página diz uma vez
- * "Sem chave de acesso") e só um ⚠ continua visível. Com chave, o fornecedor sem comparação sai quando a linha do CNPJ já
+ * "Sem chave de acesso"); ficam só o ⚠ e o aviso da nota sem texto, que não depende da chave. Com chave, o fornecedor sem comparação sai quando a linha do CNPJ já
  * explica por quê (consulta desligada, sem resposta, pessoa física). O que sobra com "—" diz algo útil.
  */
 export const visibleInvoiceCheckItems = (items: readonly InvoiceCheckItem[]): InvoiceCheckItem[] => {
   if (!hasCheckedAccessKey(items)) {
-    return items.filter((item) => item.code !== 'ACCESS_KEY' && item.result === 'WARN');
+    return items.filter((item) => item.result === 'WARN' || (item.code === 'RECIPIENT' && item.reason === 'NO_TEXT'));
   }
 
   const issuer = items.find((item) => item.code === 'ISSUER');

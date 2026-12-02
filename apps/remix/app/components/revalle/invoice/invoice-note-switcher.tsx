@@ -3,7 +3,7 @@ import { shortNoteTitles } from '@documenso/lib/revalle/invoice/note-status';
 import { cn } from '@documenso/ui/lib/utils';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon, ClockIcon, TriangleAlertIcon } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
 /**
@@ -21,21 +21,43 @@ export type InvoiceNoteTab = {
 
 const NOTE_HASH_PREFIX = '#nota-';
 
-/** O id da seção (e da âncora) dos cartões da nota. */
-export const notePanelId = (envelopeItemId: string) => `nota-${envelopeItemId}`;
+/**
+ * Nenhum elemento tem o id da âncora (`nota-{envelopeItemId}`), de propósito: o roteador procura esse id ao abrir a página
+ * pela lista e, com ele num painel escondido, deixava a rolagem da lista. Sem ele, a página abre sempre no alto.
+ */
+export const notePanelId = (envelopeItemId: string) => `nota-painel-${envelopeItemId}`;
 export const notePdfPanelId = (envelopeItemId: string) => `nota-pdf-${envelopeItemId}`;
 export const noteTabId = (envelopeItemId: string) => `nota-aba-${envelopeItemId}`;
 
-const noteFromHash = (hash: string, ids: readonly string[]) =>
-  ids.find((id) => hash === `${NOTE_HASH_PREFIX}${id}`) ?? null;
+/** `#nota-{envelopeItemId}`, ou `#nota-2` (a posição): a nova versão tem os mesmos arquivos, com outros ids. */
+const noteFromHash = (hash: string, ids: readonly string[]) => {
+  const target = hash.startsWith(NOTE_HASH_PREFIX) ? hash.slice(NOTE_HASH_PREFIX.length) : '';
+
+  if (/^\d+$/.test(target)) {
+    return ids[Number(target) - 1] ?? null;
+  }
+
+  return ids.includes(target) ? target : null;
+};
+
+const subscribeToNothing = () => () => undefined;
+
+/** Falso no servidor e na hidratação; verdadeiro desde a primeira renderização numa navegação dentro do app. */
+const useIsHydrated = () =>
+  useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
 
 /**
- * A nota escolhida. O servidor não recebe o `#`, então a primeira renderização é sempre a da primeira nota (a mesma no
- * servidor e no navegador) e a do `#nota-…` entra logo depois. A troca grava o `#` com `replaceState`, fora do roteador:
+ * A nota escolhida. O servidor não recebe o `#`, então a hidratação usa a primeira nota (a mesma do servidor) e a do
+ * `#nota-…` entra logo depois; vindo da lista, a nota certa já é a da primeira renderização. A troca grava o `#` com `replaceState`, fora do roteador:
  * uma navegação com `#` faria o roteador rolar a página até a seção.
  */
 export const useSelectedNote = (ids: readonly string[]) => {
   const location = useLocation();
+  const isHydrated = useIsHydrated();
   const [selected, setSelected] = useState<string | null>(null);
   const idsKey = ids.join(',');
 
@@ -71,7 +93,8 @@ export const useSelectedNote = (ids: readonly string[]) => {
     );
   };
 
-  const current = selected && ids.includes(selected) ? selected : (ids[0] ?? null);
+  const fromLocation = isHydrated ? noteFromHash(location.hash, ids) : null;
+  const current = selected && ids.includes(selected) ? selected : (fromLocation ?? ids[0] ?? null);
 
   return [current, select] as const;
 };

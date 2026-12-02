@@ -340,6 +340,11 @@ describe('conferências visíveis na página (v.31)', () => {
     const noKeyWithoutRevalle = buildInvoiceCheckItems(input({ accessKeys: [], pages: ['NFS-e sem a Revalle'] }));
 
     expect(codesOf(visibleInvoiceCheckItems(noKeyWithoutRevalle))).toEqual(['RECIPIENT:WARN']);
+
+    const scanned = buildInvoiceCheckItems(input({ accessKeys: [], isSparse: true, pages: [] }));
+
+    expect(codesOf(visibleInvoiceCheckItems(scanned))).toEqual(['RECIPIENT:NONE']);
+    expect(visibleInvoiceCheckItems(buildInvoiceCheckItems(input({ accessKeys: [], companyCnpjs: [] })))).toEqual([]);
   });
 
   it('com chave: todas, salvo o fornecedor sem comparação quando a linha do CNPJ já explica', () => {

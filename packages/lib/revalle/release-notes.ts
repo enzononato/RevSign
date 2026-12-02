@@ -27,7 +27,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       'Envio com várias notas: escolha a nota no alto da página e veja só o PDF e os cartões dela.',
       'Cada nota mostra ali se aguarda o Financeiro ou a Contabilidade, se está aprovada e se a conferência pede atenção.',
       'A "Conferência da nota" ficou mais curta: sem chave de acesso, uma frase só, com o botão para conferir.',
-      'No celular, os cartões ficam depois do PDF.',
+      'No celular, os cartões ficam depois do PDF, com um botão que leva direto a eles.',
     ],
     later: [],
   },

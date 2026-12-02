@@ -12,7 +12,7 @@ import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro'; // REVALLE: useLingui, Fase 9
 import { RecipientRole, SigningStatus } from '@prisma/client';
-import { ChevronLeft, ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react';
+import { ArrowDownIcon, ChevronLeft, ExternalLinkIcon, TriangleAlertIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react'; // REVALLE: v.29
 import { isRouteErrorResponse, Link, useRevalidator } from 'react-router';
 
@@ -236,7 +236,7 @@ const InvoiceNoteSection = ({
       role="tabpanel"
       aria-labelledby={noteTabId(note.envelopeItemId)}
       hidden={!isSelected}
-      className={cn('scroll-mt-4 flex-col gap-4', isSelected ? 'flex' : 'hidden')}
+      className={cn('scroll-mt-20 flex-col gap-4 lg:scroll-mt-4', isSelected ? 'flex' : 'hidden')}
       data-testid="invoice-view-note"
     >
       <InvoiceCard title={heading}>
@@ -355,6 +355,8 @@ const InvoicePdfCard = ({
 
 /** REVALLE (v.29): quantas vezes a página se atualiza sozinha enquanto a conferência está em andamento. */
 const MAX_CHECK_REFRESHES = 12;
+
+const CARDS_COLUMN_ID = 'cartoes-da-nota';
 
 export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   const { view, sendSteps } = loaderData;
@@ -479,10 +481,26 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
         </div>
       )}
 
+      {/* REVALLE (v.31): no celular os cartões (e as ações) ficam depois do PDF; este botão leva direto a eles. */}
+      <Button
+        type="button"
+        variant="outline"
+        className={cn('h-11 w-full lg:hidden', isMulti ? 'mt-3' : 'mt-6')}
+        onClick={() =>
+          document
+            .getElementById(isMulti && selectedNoteId ? notePanelId(selectedNoteId) : CARDS_COLUMN_ID)
+            ?.scrollIntoView()
+        }
+        data-testid="invoice-view-go-to-cards"
+      >
+        <ArrowDownIcon className="mr-2 h-4 w-4 shrink-0" aria-hidden />
+        <Trans>Ir para os dados da nota</Trans>
+      </Button>
+
       <div
         className={cn(
           'grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8',
-          isMulti ? 'mt-4' : 'mt-6',
+          isMulti ? 'mt-4' : 'mt-4 lg:mt-6',
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
@@ -510,7 +528,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
           ))}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
+        <div id={CARDS_COLUMN_ID} className="flex min-w-0 scroll-mt-20 flex-col gap-4">
           {finance.status === 'SUPERSEDED' && (
             <InvoiceCard tone="warning" testId="invoice-view-superseded">
               <p className="font-semibold text-warning-text">

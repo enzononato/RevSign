@@ -5,6 +5,7 @@ import { invoiceNoteStatus, shortNoteTitles } from './note-status';
 const base = {
   financeStatus: 'PENDING_APPROVAL' as const,
   envelopeStatus: 'PENDING',
+  isDeleted: false,
   accountingState: 'WAITING' as const,
   checkMark: 'OK' as const,
 };
@@ -38,12 +39,28 @@ describe('estado da nota no seletor (v.31)', () => {
     );
   });
 
-  it('rascunho, recusada ou substituída não aguardam ninguém', () => {
+  it('antiga (sem aprovação): só a Contabilidade; marcada como nota depois, sem situação: igual', () => {
+    for (const financeStatus of ['LEGACY', null] as const) {
+      expect(invoiceNoteStatus({ ...base, financeStatus }).stage).toBe('AWAITING_ACCOUNTING');
+      expect(invoiceNoteStatus({ ...base, financeStatus, accountingState: 'VALIDATED' }).stage).toBeNull();
+    }
+  });
+
+  it('rascunho, recusada, substituída ou excluída não aguardam ninguém', () => {
     const closed = { ...base, accountingState: 'NO_VALIDATION' as const };
 
     expect(invoiceNoteStatus({ ...base, envelopeStatus: 'DRAFT' }).stage).toBeNull();
     expect(invoiceNoteStatus({ ...closed, envelopeStatus: 'REJECTED' }).stage).toBeNull();
     expect(invoiceNoteStatus({ ...closed, financeStatus: 'SUPERSEDED' }).stage).toBeNull();
+    expect(
+      invoiceNoteStatus({
+        ...base,
+        financeStatus: 'SUPERSEDED',
+        envelopeStatus: 'COMPLETED',
+        accountingState: 'VALIDATED',
+      }).stage,
+    ).toBeNull();
+    expect(invoiceNoteStatus({ ...closed, isDeleted: true }).stage).toBeNull();
   });
 });
 

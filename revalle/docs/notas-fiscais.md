@@ -669,8 +669,9 @@ Contabilidade** (falta validar o centro) ou **Aprovada** (nada mais falta nela);
 conferência** ou **Problema na conferência**. Escolher uma aba mostra só o PDF daquela nota (à esquerda) e só os cartões
 dela (à direita). Os cartões do envio (Destinatários, Boletos, Versões, Informações) ficam sempre, e o PDF do boleto fica
 embaixo do PDF da nota. A nota escolhida vai para a URL (`#nota-…`): dá para copiar o link, e os links da lista (inclusive
-**Corrigir conta**) abrem já nela. No teclado: setas, Home e End. No celular, a faixa das abas rola de lado e os cartões
-ficam depois do PDF. Com uma nota só, não há seletor.
+**Corrigir conta**) abrem já nela. No teclado: setas, Home e End. Depois de
+corrigir a conta ou o centro de uma nota, a nova versão abre na mesma nota. No celular, a faixa das abas rola de lado e os
+cartões ficam depois do PDF (o botão **Ir para os dados da nota** leva direto a eles). Com uma nota só, não há seletor.
 
 **Envio com várias notas (Fase 9).** A página da NF mostra uma seção por nota ("Nota 2 de 3 · nf-b.pdf"; a lista leva
 até ela por `#nota-…`), com a conta, o centro, o que a IA leu, as duplicadas daquela nota e os cartões do Financeiro e
@@ -834,7 +835,8 @@ Cada nota (cada arquivo de nota do envio) ganha o bloco **"Conferência da nota"
 
 **O que a página mostra (v.31).** A tabela é o que fica gravado e o que decide o resultado da nota; a página esconde o que
 não se aplica. **Sem chave de acesso**: uma frase só ("Sem chave de acesso: confira no site da prefeitura"), o botão
-**Conferir na Receita**, a marcação e, se houver, só as linhas com ⚠ (ex.: "Nenhum CNPJ da Revalle aparece na nota").
+**Conferir na Receita**, a marcação e, se houver, só as linhas com ⚠ (ex.: "Nenhum CNPJ da Revalle aparece na nota") e,
+na nota escaneada, "Nota sem texto: confira o destinatário no PDF".
 **Com chave**: as conferências da tabela, menos o "—" de fornecedor × razão social quando a linha do CNPJ já diz o porquê
 (sem resposta, desligada, não encontrado, pessoa física).
 
