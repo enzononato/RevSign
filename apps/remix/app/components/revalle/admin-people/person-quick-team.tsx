@@ -1,3 +1,4 @@
+import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import { trpc } from '@documenso/trpc/react';
 import type { TPerson } from '@documenso/trpc/server/revalle-router/people/people.types';
 import { cn } from '@documenso/ui/lib/utils';
@@ -29,7 +30,10 @@ export const PersonQuickTeam = ({
   const { t } = useLingui();
   const { toast } = useToast();
   const showError = usePeopleErrorToast();
-  const { mutateAsync: setTeam, isPending } = trpc.revalle.people.setTeam.useMutation();
+  // Sem reler a lista ao gravar (o padrão do app): a linha muda no lugar e as outras não pulam.
+  const { mutateAsync: setTeam, isPending } = trpc.revalle.people.setTeam.useMutation({
+    ...DO_NOT_INVALIDATE_QUERY_ON_MUTATION,
+  });
 
   const needsUnit = person.units.length === 0;
   const [unitId, setUnitId] = useState<string | undefined>(person.hr?.organisationId ?? undefined);

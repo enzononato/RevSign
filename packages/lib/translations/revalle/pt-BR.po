@@ -7566,9 +7566,6 @@ msgstr "Unidade principal diferente da do RH (só de quem ainda não escolheu), 
 msgid "Unidades"
 msgstr "Unidades"
 
-msgid "{documentCount, plural, one {# documento} other {# documentos}} e {templateCount, plural, one {# modelo saem} other {# modelos saem}} do time antigo."
-msgstr "{documentCount, plural, one {# documento} other {# documentos}} e {templateCount, plural, one {# modelo saem} other {# modelos saem}} do time antigo."
-
 msgid "{failed, plural, one {# item não foi levado. Junte de novo para tentar outra vez.} other {# itens não foram levados. Junte de novo para tentar outra vez.}}"
 msgstr "{failed, plural, one {# item não foi levado. Junte de novo para tentar outra vez.} other {# itens não foram levados. Junte de novo para tentar outra vez.}}"
 
@@ -7703,3 +7700,6 @@ msgstr "Tokens e webhooks de {teamName} tirados."
 
 msgid "Webhook para {host}"
 msgstr "Webhook para {host}"
+
+msgid "Saem do time antigo: documentos {documentCount}, modelos {templateCount}."
+msgstr "Saem do time antigo: documentos {documentCount}, modelos {templateCount}."

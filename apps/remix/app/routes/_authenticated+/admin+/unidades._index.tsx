@@ -149,13 +149,13 @@ export default function AdminUnidadesPage() {
       {units.length > 0 && <StandardTeamsBlock onChanged={refetch} />}
 
       {units.length > 0 && (
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {units.map((unit) => {
             const teamCount = unit.teamCount;
             const memberCount = unit.memberCount;
 
             return (
-              <li key={unit.organisationId}>
+              <li key={unit.organisationId} className="min-w-0">
                 <Link
                   to={`/admin/unidades/${unit.organisationId}`}
                   className="flex items-center justify-between gap-3 rounded-lg border bg-card p-4 transition-colors hover:bg-accent/60"

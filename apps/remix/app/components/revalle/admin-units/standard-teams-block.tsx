@@ -225,7 +225,7 @@ export const StandardTeamsBlock = ({ onChanged }: { onChanged: () => unknown }) 
             return (
               <li
                 key={team.name}
-                className="flex items-center justify-between gap-2 border-b px-4 py-2.5 last:border-b-0 sm:odd:border-r"
+                className="flex items-center justify-between gap-2 border-b px-4 py-2.5 last:border-b-0 sm:odd:border-r sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
                 data-testid="standard-team-row"
               >
                 <div className="min-w-0">

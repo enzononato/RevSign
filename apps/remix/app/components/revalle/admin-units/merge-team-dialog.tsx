@@ -166,7 +166,9 @@ export const MergeTeamDialog = ({
               </li>
             )}
             <li>
-              {t`${plural(documentCount, { one: '# documento', other: '# documentos' })} e ${plural(templateCount, { one: '# modelo saem', other: '# modelos saem' })} do time antigo.`}
+              <Trans>
+                Saem do time antigo: documentos {documentCount}, modelos {templateCount}.
+              </Trans>
             </li>
             {folderCount > 0 && (
               <li className="text-muted-foreground">

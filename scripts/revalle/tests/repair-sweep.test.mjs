@@ -239,13 +239,13 @@ const holdOrganizeLock = async (seconds) => {
   throw new Error('a trava de teste não foi presa');
 };
 
-// I3: uma sessão do psql à parte trava a linha de `heldId`, espera `seconds` e só então liga `nextId` como versão nova
+// I3: uma sessão do psql à parte trava a classificação de `heldId` (a primeira trava da nova versão), espera `seconds` e só então liga `nextId` como versão nova
 // dela (como uma "Corrigir conta" no meio do reparo). Devolve quando a sessão já está esperando.
 const raceNewVersion = async (heldId, nextId, seconds) => {
   const marker = `rsrep-race-${RUN}`;
   const sql = [
     `/* ${marker} */ begin`,
-    `select id from "Envelope" where id = '${heldId}' for update`,
+    `select "envelopeId" from "RevalleInvoiceClassification" where "envelopeId" = '${heldId}' for update`,
     `select pg_sleep(${seconds})`,
     `update "RevalleInvoiceClassification" set "supersededByEnvelopeId" = '${nextId}' where "envelopeId" = '${heldId}'`,
     `update "RevalleInvoiceClassification" set "previousEnvelopeId" = '${heldId}', version = 3 where "envelopeId" = '${nextId}'`,

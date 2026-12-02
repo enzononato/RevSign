@@ -321,7 +321,7 @@ export default function AdminPessoasPage() {
 
   return (
     <div>
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-4">
         <div>
           <h2 className="font-black font-display text-[26px] leading-tight tracking-[-0.03em]">
             <Trans>Pessoas</Trans>
@@ -334,7 +334,7 @@ export default function AdminPessoasPage() {
           </p>
         </div>
         {/* REVALLE (v.30): o reparo da mudança de 01/12 ao lado do "Organizar pelo RH" (que ele pode abrir no fim) */}
-        <div className="flex flex-wrap gap-2 md:max-w-md md:justify-end">
+        <div className="flex flex-wrap gap-2">
           <RepairSweepButton
             className="w-fit"
             onOrganize={() => setOrganizeRequest((value) => value + 1)}

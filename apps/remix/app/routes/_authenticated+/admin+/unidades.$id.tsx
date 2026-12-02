@@ -206,7 +206,10 @@ export default function AdminUnidadePage() {
         ) : (
           <ul className="mt-4 grid overflow-hidden rounded-lg border sm:grid-cols-2">
             {mainTeams.map((team) => (
-              <li key={team.id} className="border-b px-4 py-2.5 last:border-b-0 sm:odd:border-r">
+              <li
+                key={team.id}
+                className="border-b px-4 py-2.5 last:border-b-0 sm:odd:border-r sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+              >
                 <TeamSummary team={team} />
               </li>
             ))}

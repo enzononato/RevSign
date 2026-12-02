@@ -38,12 +38,6 @@ export const PersonChips = ({ person }: { person: TPerson }) => {
 
   return (
     <div className="flex flex-wrap gap-1.5">
-      {/* REVALLE (v.32): sem unidade já diz que falta o time */}
-      {flags.noStandardTeam && !flags.noUnit && !flags.noTeam && (
-        <Badge variant="warning" size="small">
-          <Trans>Falta o time padrão</Trans>
-        </Badge>
-      )}
       {flags.noUnit && (
         <Badge variant="warning" size="small">
           <Trans>Sem unidade</Trans>
