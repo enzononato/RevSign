@@ -1021,7 +1021,9 @@ que só existe com a variável do passo 3.
       Documentos**, clique em **Ver o PDF** e confira a linha em **Acessos ao conteúdo**, com o seu nome e o IP.
    2. Com outro administrador: a lista aparece, e a página do documento diz que o conteúdo só abre para quem tem a permissão.
    3. Para dar a permissão: **Admin → Pessoas → Editar**, na conta do administrador.
-6. **Também muda.** O endereço da organização pessoal (`/o/...`) e das configurações dela leva aos documentos do time da unidade,
+6. **Também muda, mesmo com a variável vazia** (lista completa em `admin-documentos.md`). A conta desativada não abre mais o
+   painel do admin, nem com a sessão aberta. O painel não recebe mais tokens de assinatura nem o desenho da assinatura salva. O
+   endereço da organização pessoal (`/o/...`) e das configurações dela leva aos documentos do time da unidade,
    como o do time pessoal já fazia (o admin do sistema continua abrindo). E um e-mail com `_` (ex.: `a_b@`) deixa de casar com
    outro parecido (`axb@`): antes, quem tinha `_` no e-mail podia ver documentos recebidos por outra pessoa.
 7. **Voltar à imagem anterior (v.32).** Basta a tag: ela ignora as tabelas novas e a variável. Nela, todo admin Membro de um

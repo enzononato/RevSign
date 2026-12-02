@@ -306,6 +306,7 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `organisation/accept-organisation-invitation.ts`, `user/forgot-password.ts`, `_unauthenticated+/organisation.invite.$token.tsx`, `admin-router/find-admin-organisations.ts` (v.33, revisão) | `insensitiveEquals` no lugar de `equals` + `insensitive` (o ILIKE do Prisma trata `_` e `%` como coringa); o convite aceito sem sessão também passa pelo vigia dos papéis | Comparação literal de e-mail | v.33 |
 | `admin-router/{enable-user,get-user}.ts`, `apps/remix/app/middleware/admin.ts` (v.33, revisão) | Dono reativado só por outro dono; sem o desenho da assinatura; conta desativada não abre o painel | Revisão de segurança | v.33 |
 | `apps/remix/app/routes/_authenticated+/o.$orgUrl._layout.tsx`, `apps/remix/app/components/tables/user-organisations-table.tsx` (v.33, revisão) | Organização pessoal aberta pelo endereço leva ao time da unidade; some da lista de organizações | Espaço pessoal escondido | v.33 |
+| `packages/lib/server-only/document/{resend,send}-document.ts` (v.33, revisão) | "Document not found" como `AppError` `NOT_FOUND` (404, era 500) | Recusa com o código certo | v.33 |
 
 ## Arquivos novos (não conflitam com o upstream)
 

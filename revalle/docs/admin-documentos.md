@@ -56,12 +56,21 @@ aviso (sem o valor da variável), e o início do app escreve um aviso no log. S�
 | Admin que é Gerente ou Administrador do time, ou administra a unidade | Vê o time | Vê o time (pelo papel) |
 | Notas fiscais | Admin vê todas | Admin vê todas |
 | Contratos para colaboradores | Igual | Igual |
-| Marcar como nota fiscal o documento de outra pessoa | Qualquer admin | Só quem já alcança o documento (senão, marcar abriria o PDF) |
+| Marcar como nota fiscal o documento de outra pessoa | Qualquer admin | Só pelo papel no time, também para quem tem a permissão (marcar abriria o PDF a todo admin, sem registro) |
 | Trocar o e-mail de um destinatário em Admin → Documentos | Livre | Registrado, e nunca para o e-mail de um admin sem a permissão |
 | Acessos ao conteúdo | Nada é registrado | Registrado |
 
-Vale nos dois casos: a página do documento e a lista não mandam mais ao navegador os tokens de assinatura nem o do QR, e o
-rascunho de contrato para colaboradores não aceita o arquivo de um documento.
+Vale nos dois casos, também com a variável vazia:
+
+- a página do documento e a lista não mandam mais ao navegador os tokens de assinatura, o do QR nem os valores de formulário;
+- o rascunho de contrato para colaboradores não aceita o arquivo de um documento;
+- o painel não recebe mais o desenho da assinatura salva da pessoa;
+- a conta desativada não abre o painel do admin nem a planilha, mesmo com a sessão aberta;
+- a comparação de e-mail é literal: `_` e `%` não valem como coringa;
+- a organização pessoal aberta pelo endereço (`/o/...`) leva ao time da unidade, e some de **Configurações → Organizações** (o
+  admin do sistema continua vendo);
+- se sobrou uma permissão gravada de quando a variável estava preenchida, excluir a conta ou tirar o papel de admin registra a
+  saída dela.
 
 ## Acessos ao conteúdo (só os donos)
 
@@ -94,7 +103,8 @@ A proteção real é ter **poucos administradores**.
 - **Uma conta comum que vira Gerente não é registrada**, só a de um administrador. Um admin que controle uma segunda conta
   pode usá-la assim.
 - **Excluir uma conta** passa os documentos dela para quem criou a unidade, e **Juntar em…** leva os documentos de um time
-  para outro. Não entram em "Acessos ao conteúdo".
+  para outro. Trocar o time de uma pessoa, ou **Levar os documentos**, também leva os documentos dela para o time novo, onde o
+  Gerente vê. Não entram em "Acessos ao conteúdo".
 - **E-mail e webhooks:** um admin muda o servidor de e-mail das organizações (Transportes de e-mail), por onde passam links de
   assinatura e cópias assinadas.
 - **Quem tem acesso ao servidor, ao banco ou ao backup** alcança os arquivos, e quem muda as variáveis no EasyPanel muda os
