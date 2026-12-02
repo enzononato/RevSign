@@ -887,6 +887,22 @@ que agora também aparece na lista **Notas fiscais**.
    fechou e confira "Retrato gravado em … 06:00".
 8. **Voltar à imagem anterior.** A v.29 ignora a tabela nova (só acrescentada). Os retratos ficam guardados e voltam a
    aparecer na v.30.
+9. **Reparar a mudança de 01/12 (obrigatório nesta versão).** Na v.27–v.29, o "Organizar pelo RH" (e salvar uma pessoa
+   ou a tela "Suas unidades") podia levar o espaço pessoal de TODAS as pessoas para o time de uma só, quando havia
+   contrato para colaboradores gravado. Em produção, em 01/12 04:29, quase tudo foi para Juazeiro · Estágio.
+   1. Conferência (só leitura, no `psql` do `revsign-db`):
+      `select count(*) from "RevalleCollaboratorContract" where "representativeEnvelopeId" is not null;` (mais que 0).
+   2. **Admin → Pessoas → Reparar a mudança de 01/12.** Leia a prévia: "Onde estão agora" deve mostrar sobretudo
+      Juazeiro · Estágio; em "De quem são", veja se há pessoas cuja unidade principal o TI mudou depois de 01/12 (os
+      documentos delas também voltam e seguem para a unidade nova). Clique em **Reparar**.
+   3. No resultado, clique em **Organizar pelo RH agora**, leia a prévia e confirme. Quem aparecer "sem time na unidade
+      principal": ponha num time pelo **Editar** e rode o Organizar de novo.
+   4. Confira: os documentos do ti3.csc em Serrinha · ADM; o Financeiro de Juazeiro sem notas de outras unidades.
+   5. Rodar o reparo de novo mostra "Nada a reparar". Nota ainda em outra unidade: **Pessoas → Diferenças com o RH →
+      Editar → Levar também as notas**, ou **Mudar de unidade** na página da nota.
+10. **Mudar nota de unidade.** Na página da nota (admin): **Mudar de unidade** escolhe unidade e time; a nota vai com as
+    versões e o motivo fica no histórico. Em **Pessoas → Editar**, ao mudar a unidade principal, o sistema pergunta se
+    leva as notas já enviadas (padrão: Não).
 
 ## Atualizar a versão depois
 

@@ -21,8 +21,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     version: 'v.30',
     tag: 'v2.21.1-revalle.30',
     date: '2026-12-02',
-    title: 'Farol mensal, Novidades e "Corrigir conta" na lista',
+    title: 'Farol mensal, Novidades, "Corrigir conta" e mudar nota de unidade',
     changes: [
+      'Correção: o "Organizar pelo RH" de 01/12 levou documentos de várias pessoas para um só time (Juazeiro · Estágio). Admin → Pessoas → "Reparar a mudança de 01/12" devolve cada um e o "Organizar pelo RH" os põe na unidade certa.',
+      'Documentos agora só vão para um time da unidade principal da pessoa; sem time lá, ficam e aparecem para o TI.',
+      'Página da nota: "Mudar de unidade" (admin), com as versões e o motivo no histórico.',
+      'Pessoas → Editar: "Levar também as notas" que a pessoa enviou por outra unidade; quem tem nota fora da unidade aparece em "Diferenças com o RH".',
       'Admin → Farol mensal: o resumo do mês (pessoas, documentos, notas fiscais, erros e as unidades e times que mais usaram), comparado com o mês anterior.',
       'No dia 1, às 06:00, o RevSign grava o retrato do mês que fechou. O admin pode recalcular, baixar a planilha e imprimir.',
       'Página Novidades (menu da conta): o que mudou em cada versão, a mais recente primeiro.',

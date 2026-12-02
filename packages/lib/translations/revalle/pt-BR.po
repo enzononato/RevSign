@@ -7113,3 +7113,248 @@ msgstr "Conferência: incompleta"
 
 msgid "Não foi possível fazer a conferência agora. Use \"Conferir de novo\"."
 msgstr "Não foi possível fazer a conferência agora. Use \"Conferir de novo\"."
+
+# v.30 — farol mensal e novidades
+msgid "Farol mensal"
+msgstr "Farol mensal"
+
+msgid "O resumo do mês: quem acessou, documentos e notas fiscais, erros e as unidades que mais usaram, comparado com o mês anterior. No dia 1, às 06:00, o retrato do mês que fechou fica gravado."
+msgstr "O resumo do mês: quem acessou, documentos e notas fiscais, erros e as unidades que mais usaram, comparado com o mês anterior. No dia 1, às 06:00, o retrato do mês que fechou fica gravado."
+
+msgid "Mês"
+msgstr "Mês"
+
+msgid "{optionLabel} (parcial)"
+msgstr "{optionLabel} (parcial)"
+
+msgid "Baixar planilha (.csv)"
+msgstr "Baixar planilha (.csv)"
+
+msgid "Imprimir / PDF"
+msgstr "Imprimir / PDF"
+
+msgid "Não foi possível carregar o farol."
+msgstr "Não foi possível carregar o farol."
+
+msgid "Mês corrente: parcial, números até agora."
+msgstr "Mês corrente: parcial, números até agora."
+
+msgid "Mês fechado. Retrato gravado em {generatedAt}."
+msgstr "Mês fechado. Retrato gravado em {generatedAt}."
+
+msgid "Mês fechado. Retrato recalculado pelo admin em {generatedAt}."
+msgstr "Mês fechado. Retrato recalculado pelo admin em {generatedAt}."
+
+msgid "Mês fechado sem retrato gravado: números calculados agora. \"Recalcular\" grava o retrato."
+msgstr "Mês fechado sem retrato gravado: números calculados agora. \"Recalcular\" grava o retrato."
+
+msgid "Recalcular"
+msgstr "Recalcular"
+
+msgid "Limites do mês no horário de Brasília. Só contagens: nenhum nome, e-mail ou CPF."
+msgstr "Limites do mês no horário de Brasília. Só contagens: nenhum nome, e-mail ou CPF."
+
+msgid "Retrato de {monthLabel} recalculado e gravado."
+msgstr "Retrato de {monthLabel} recalculado e gravado."
+
+msgid "Não foi possível recalcular. Tente de novo."
+msgstr "Não foi possível recalcular. Tente de novo."
+
+msgid "Uso principal. A conferência conta as notas enviadas no mês."
+msgstr "Uso principal. A conferência conta as notas enviadas no mês."
+
+msgid "Quando existe a lista correspondente, o número leva até ela."
+msgstr "Quando existe a lista correspondente, o número leva até ela."
+
+msgid "Sem número do mês anterior."
+msgstr "Sem número do mês anterior."
+
+msgid "Em {previousLabel}: {previousText}"
+msgstr "Em {previousLabel}: {previousText}"
+
+msgid "Ver a lista"
+msgstr "Ver a lista"
+
+msgid "{documentsSent} documentos · {invoicesSent} notas · {peopleSignedIn} pessoas acessaram"
+msgstr "{documentsSent} documentos · {invoicesSent} notas · {peopleSignedIn} pessoas acessaram"
+
+msgid "Ver só os 10 primeiros"
+msgstr "Ver só os 10 primeiros"
+
+msgid "Ver todos ({total})"
+msgstr "Ver todos ({total})"
+
+msgid "5. Unidades e setores que mais usaram"
+msgstr "5. Unidades e setores que mais usaram"
+
+msgid "Pela quantidade de documentos enviados no mês. Só nomes de unidade e time, nunca de pessoas."
+msgstr "Pela quantidade de documentos enviados no mês. Só nomes de unidade e time, nunca de pessoas."
+
+msgid "Por unidade"
+msgstr "Por unidade"
+
+msgid "Por time (setor)"
+msgstr "Por time (setor)"
+
+msgid "Nenhuma unidade cadastrada."
+msgstr "Nenhuma unidade cadastrada."
+
+msgid "Nenhum time usou o RevSign neste mês."
+msgstr "Nenhum time usou o RevSign neste mês."
+
+msgid "Ficou para depois"
+msgstr "Ficou para depois"
+
+msgid "6. O que mudou no mês"
+msgstr "6. O que mudou no mês"
+
+msgid "Todas as novidades"
+msgstr "Todas as novidades"
+
+msgid "Nenhuma versão publicada neste mês."
+msgstr "Nenhuma versão publicada neste mês."
+
+msgid "Novidades"
+msgstr "Novidades"
+
+msgid "O que mudou no RevSign em cada versão, a mais recente primeiro."
+msgstr "O que mudou no RevSign em cada versão, a mais recente primeiro."
+
+# v.30 — mudar de unidade e reparo
+msgid "Mudado da unidade {fromUnit} (time {fromTeam}) para a unidade {unit} (time {team})"
+msgstr "Mudado da unidade {fromUnit} (time {fromTeam}) para a unidade {unit} (time {team})"
+
+msgid "Mudado da unidade {fromUnit} (time {fromTeam}) para a unidade {unit} (time {team}). Motivo: {reason}"
+msgstr "Mudado da unidade {fromUnit} (time {fromTeam}) para a unidade {unit} (time {team}). Motivo: {reason}"
+
+msgid "Levado do espaço pessoal para o time {team} da unidade {unit}. Motivo: {reason}"
+msgstr "Levado do espaço pessoal para o time {team} da unidade {unit}. Motivo: {reason}"
+
+msgid "Mudar de unidade"
+msgstr "Mudar de unidade"
+
+msgid "A nota e as versões dela vão para o time escolhido. O Financeiro e a Contabilidade da unidade nova passam a ver a nota; os da unidade atual deixam de ver. Assinaturas e comprovantes não mudam."
+msgstr "A nota e as versões dela vão para o time escolhido. O Financeiro e a Contabilidade da unidade nova passam a ver a nota; os da unidade atual deixam de ver. Assinaturas e comprovantes não mudam."
+
+msgid "Unidade: {currentUnit} · time {currentTeam}"
+msgstr "Unidade: {currentUnit} · time {currentTeam}"
+
+msgid "Espaço pessoal · time {currentTeam}"
+msgstr "Espaço pessoal · time {currentTeam}"
+
+msgid "{versionCount, plural, one {# versão vai junto.} other {# versões vão juntas.}}"
+msgstr "{versionCount, plural, one {# versão vai junto.} other {# versões vão juntas.}}"
+
+msgid "Time"
+msgstr "Time"
+
+msgid "Escolha o time"
+msgstr "Escolha o time"
+
+msgid "Motivo (opcional)"
+msgstr "Motivo (opcional)"
+
+msgid "Fica no histórico da nota."
+msgstr "Fica no histórico da nota."
+
+msgid "Modelo não muda de unidade."
+msgstr "Modelo não muda de unidade."
+
+msgid "Escolha um time de uma unidade (nunca um time pessoal ou de fora das unidades)."
+msgstr "Escolha um time de uma unidade (nunca um time pessoal ou de fora das unidades)."
+
+msgid "Documento do Patrimônio ou do contrato para colaboradores não muda de unidade."
+msgstr "Documento do Patrimônio ou do contrato para colaboradores não muda de unidade."
+
+msgid "A nota mudou agora (nova versão ou outra mudança). Tente de novo."
+msgstr "A nota mudou agora (nova versão ou outra mudança). Tente de novo."
+
+msgid "Não foi possível mudar a nota de unidade. Tente de novo."
+msgstr "Não foi possível mudar a nota de unidade. Tente de novo."
+
+msgid "Nota levada para {toUnit} · {toTeam}."
+msgstr "Nota levada para {toUnit} · {toTeam}."
+
+msgid "{total, plural, one {Levar também a # nota que esta pessoa já enviou para} other {Levar também as # notas que esta pessoa já enviou para}} {unitName} · {teamName}?"
+msgstr "{total, plural, one {Levar também a # nota que esta pessoa já enviou para} other {Levar também as # notas que esta pessoa já enviou para}} {unitName} · {teamName}?"
+
+msgid "(hoje em {fromUnit} · {fromTeam})"
+msgstr "(hoje em {fromUnit} · {fromTeam})"
+
+msgid "e mais {more}"
+msgstr "e mais {more}"
+
+msgid "Sim, levar as notas"
+msgstr "Sim, levar as notas"
+
+msgid "Não, deixar onde estão"
+msgstr "Não, deixar onde estão"
+
+msgid "As versões de cada nota vão juntas. O Financeiro da unidade nova passa a ver as notas; o da unidade antiga deixa de ver."
+msgstr "As versões de cada nota vão juntas. O Financeiro da unidade nova passa a ver as notas; o da unidade antiga deixa de ver."
+
+msgid "Não deu para ver as notas que esta pessoa enviou. Elas ficam onde estão."
+msgstr "Não deu para ver as notas que esta pessoa enviou. Elas ficam onde estão."
+
+msgid "{invoicesFailed, plural, one {# nota enviada por outra unidade não foi levada. Salve de novo para tentar outra vez.} other {# notas enviadas por outras unidades não foram levadas. Salve de novo para tentar outra vez.}}"
+msgstr "{invoicesFailed, plural, one {# nota enviada por outra unidade não foi levada. Salve de novo para tentar outra vez.} other {# notas enviadas por outras unidades não foram levadas. Salve de novo para tentar outra vez.}}"
+
+msgid "{invoicesMoved, plural, one {# nota enviada por outra unidade foi para a unidade principal.} other {# notas enviadas por outras unidades foram para a unidade principal.}}"
+msgstr "{invoicesMoved, plural, one {# nota enviada por outra unidade foi para a unidade principal.} other {# notas enviadas por outras unidades foram para a unidade principal.}}"
+
+msgid "{outsideCount, plural, one {# nota que enviou está em outra unidade, não na principal. Em Editar, leve para a unidade principal.} other {# notas que enviou estão em outra unidade, não na principal. Em Editar, leve para a unidade principal.}}"
+msgstr "{outsideCount, plural, one {# nota que enviou está em outra unidade, não na principal. Em Editar, leve para a unidade principal.} other {# notas que enviou estão em outra unidade, não na principal. Em Editar, leve para a unidade principal.}}"
+
+msgid "Devolvido ao espaço pessoal: estava por engano no time {team} da unidade {unit}"
+msgstr "Devolvido ao espaço pessoal: estava por engano no time {team} da unidade {unit}"
+
+msgid "Reparar a mudança de 01/12"
+msgstr "Reparar a mudança de 01/12"
+
+msgid "O reparo ou o Organizar pelo RH já está em andamento. Espere terminar e atualize a página."
+msgstr "O reparo ou o Organizar pelo RH já está em andamento. Espere terminar e atualize a página."
+
+msgid "{reverted, plural, one {# documento voltou ao espaço pessoal do dono.} other {# documentos voltaram ao espaço pessoal dos donos.}}"
+msgstr "{reverted, plural, one {# documento voltou ao espaço pessoal do dono.} other {# documentos voltaram ao espaço pessoal dos donos.}}"
+
+msgid "{failed, plural, one {# documento não voltou. Rode o reparo de novo.} other {# documentos não voltaram. Rode o reparo de novo.}}"
+msgstr "{failed, plural, one {# documento não voltou. Rode o reparo de novo.} other {# documentos não voltaram. Rode o reparo de novo.}}"
+
+msgid "Agora rode o Organizar pelo RH: ele leva cada documento para a unidade principal certa de cada pessoa."
+msgstr "Agora rode o Organizar pelo RH: ele leva cada documento para a unidade principal certa de cada pessoa."
+
+msgid "Até a v.29, levar o espaço pessoal de uma pessoa podia levar o de outras para o time dela. O reparo devolve ao espaço pessoal do dono o que está numa unidade que não é a principal dele. Depois, o Organizar pelo RH leva cada documento para o lugar certo."
+msgstr "Até a v.29, levar o espaço pessoal de uma pessoa podia levar o de outras para o time dela. O reparo devolve ao espaço pessoal do dono o que está numa unidade que não é a principal dele. Depois, o Organizar pelo RH leva cada documento para o lugar certo."
+
+msgid "Nada a reparar."
+msgstr "Nada a reparar."
+
+msgid "{revertCount, plural, one {# documento volta} other {# documentos voltam}} ao espaço pessoal de {ownerCount, plural, one {# pessoa} other {# pessoas}}."
+msgstr "{revertCount, plural, one {# documento volta} other {# documentos voltam}} ao espaço pessoal de {ownerCount, plural, one {# pessoa} other {# pessoas}}."
+
+msgid "{humanMoved, plural, one {# documento fica: alguém o mudou de unidade depois.} other {# documentos ficam: alguém os mudou de unidade depois.}}"
+msgstr "{humanMoved, plural, one {# documento fica: alguém o mudou de unidade depois.} other {# documentos ficam: alguém os mudou de unidade depois.}}"
+
+msgid "{held, plural, one {# documento fica: as versões dele estão num lugar certo, ou ele mudou de time depois.} other {# documentos ficam: as versões deles estão num lugar certo, ou eles mudaram de time depois.}}"
+msgstr "{held, plural, one {# documento fica: as versões dele estão num lugar certo, ou ele mudou de time depois.} other {# documentos ficam: as versões deles estão num lugar certo, ou eles mudaram de time depois.}}"
+
+msgid "Onde estão agora"
+msgstr "Onde estão agora"
+
+msgid "De quem são"
+msgstr "De quem são"
+
+msgid "{restOwners, plural, one {e mais # pessoa} other {e mais # pessoas}}"
+msgstr "{restOwners, plural, one {e mais # pessoa} other {e mais # pessoas}}"
+
+msgid "Fechar"
+msgstr "Fechar"
+
+msgid "Organizar pelo RH agora"
+msgstr "Organizar pelo RH agora"
+
+msgid "Reparar"
+msgstr "Reparar"
+
+msgid "{0, plural, one {# documento} other {# documentos}}"
+msgstr "{0, plural, one {# documento} other {# documentos}}"
