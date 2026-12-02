@@ -36,6 +36,10 @@ services:
     environment:
       GEMINI_API_KEY: test-key
       NEXT_PRIVATE_REVALLE_GEMINI_BASE_URL: http://fake-gemini:8787/v1beta
+      # v.29: a conferência da nota fala com o CNPJ FALSO (o mesmo servidor); sem isto as suítes de NF param, para nunca
+      # consultar a BrasilAPI de verdade. O CNPJ da Revalle é um de teste, válido.
+      NEXT_PRIVATE_REVALLE_CNPJ_LOOKUP_URL: http://fake-gemini:8787/cnpj/v1
+      NEXT_PRIVATE_REVALLE_COMPANY_CNPJS: 11.222.333/0001-81
       # Patrimônio: valores SÓ de teste. PATRIMONIO_TEST_API_KEY vazio (não ausente) desliga a integração (o teste usa
       # isso para conferir o 404). A conta remetente é a do ensaio.
       NEXT_PRIVATE_REVALLE_PATRIMONIO_API_KEY: ${PATRIMONIO_TEST_API_KEY-test-only-patrimonio-api-key-not-a-secret}
