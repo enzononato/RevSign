@@ -20,6 +20,9 @@ export const ZBringDocumentsPreviewResponseSchema = z.object({
       toUnitName: z.string(),
     }),
   ),
+  leaveFolderCount: z.number(),
+  maybeHumanMoved: z.array(z.object({ envelopeId: z.string(), title: z.string(), ownerName: z.string() })),
+  repairPendingCount: z.number(),
   stayByReason: z.record(ZBringStayReasonSchema, z.number()),
   peopleWithoutTeamCount: z.number(),
   peopleWithoutTeam: z.array(
@@ -31,6 +34,11 @@ export const ZBringDocumentsPreviewResponseSchema = z.object({
       count: z.number(),
     }),
   ),
+});
+
+export const ZBringDocumentsRunRequestSchema = z.object({
+  /** Quantas notas mudam de unidade na prévia que o admin confirmou. */
+  confirmedInvoiceUnitChanges: z.number().int().min(0),
 });
 
 export const ZBringDocumentsRunResponseSchema = z.object({

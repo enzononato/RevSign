@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error';
 import { trpc } from '@documenso/trpc/react';
 import type { TBringDocumentsPreviewResponse } from '@documenso/trpc/server/revalle-router/people/bring-documents.types';
 import { cn } from '@documenso/ui/lib/utils';
@@ -16,6 +17,7 @@ import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangleIcon, FolderInputIcon } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { useUnitsErrorToast } from '../admin-units/use-units-error';
 
@@ -51,6 +53,7 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
     NO_TEAM_IN_UNIT: t`sem time na unidade do documento`,
     NO_TEAM_IN_PRIMARY: t`sem time na unidade principal`,
     HUMAN_MOVED: t`mudados à mão pelo TI para outra unidade`,
+    MAYBE_HUMAN_MOVED: t`notas que podem ter sido mudadas à mão antes da v.32`,
     STANDARD_TEMPLATE: t`modelos que são do time`,
     SYSTEM: t`uso do sistema (contratos para colaboradores e Patrimônio)`,
     ADMIN_PERSONAL: t`espaço pessoal do admin do sistema`,
@@ -61,6 +64,10 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
   const moveCount = data?.moveCount ?? 0;
   const movePeopleCount = data?.movePeopleCount ?? 0;
   const unitChangeCount = data?.invoiceUnitChangeCount ?? 0;
+  const repairPending = data?.repairPendingCount ?? 0;
+  const leaveFolderCount = data?.leaveFolderCount ?? 0;
+  const maybeHuman = data?.maybeHumanMoved ?? [];
+  const maybeHumanCount = data?.stayByReason.MAYBE_HUMAN_MOVED ?? 0;
   const people = data?.peopleWithoutTeam ?? [];
   const peopleCount = data?.peopleWithoutTeamCount ?? 0;
   const restPeople = peopleCount - people.length;
@@ -83,7 +90,7 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
 
   const onRun = async () => {
     try {
-      const result = await run();
+      const result = await run({ confirmedInvoiceUnitChanges: unitChangeCount });
       const { moved, failed } = result;
 
       if (result.busy) {
@@ -108,6 +115,11 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
       setIsOpen(false);
     } catch (error) {
       showError(error);
+
+      // A prévia mudou no meio: mostra os números de agora antes de confirmar de novo.
+      if (AppError.parseError(error).code === 'REVALLE_BRING_PREVIEW_CHANGED') {
+        await refetch();
+      }
     }
   };
 
@@ -136,6 +148,27 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
             </AlertDialogDescription>
           </AlertDialogHeader>
 
+          {repairPending > 0 && (
+            <p
+              className="rounded-lg bg-danger-bg p-3 font-semibold text-destructive text-sm"
+              data-testid="bring-repair-pending"
+            >
+              {t`${plural(repairPending, {
+                one: 'Primeiro use "Reparar a mudança de 01/12": ainda há # documento para devolver.',
+                other: 'Primeiro use "Reparar a mudança de 01/12": ainda há # documentos para devolver.',
+              })}`}
+            </p>
+          )}
+
+          {leaveFolderCount > 0 && (
+            <p className="text-sm">
+              {t`${plural(leaveFolderCount, {
+                one: '# deles sai da pasta em que está (a pasta é do time). O histórico guarda o nome dela.',
+                other: '# deles saem da pasta em que estão (a pasta é do time). O histórico guarda o nome dela.',
+              })}`}
+            </p>
+          )}
+
           {data && unitChangeCount > 0 && (
             <section
               className="rounded-lg bg-warning-bg p-3 text-sm text-warning-text"
@@ -163,6 +196,12 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
                   </li>
                 ))}
               </ul>
+              <p className="mt-2 text-xs">
+                <Trans>
+                  Inclui as que ficaram na unidade antiga sem marcar "Levar também as notas". Para uma nota ficar onde
+                  está, use "Mudar de unidade" na página dela.
+                </Trans>
+              </p>
               <details className="mt-2">
                 <summary className="cursor-pointer py-1 underline underline-offset-4">
                   <Trans>Ver as notas</Trans>
@@ -199,7 +238,7 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
                   const count = person.count;
 
                   return (
-                    <li key={person.userId} className="flex justify-between gap-3">
+                    <li key={person.userId} className="flex flex-col sm:flex-row sm:justify-between sm:gap-3">
                       <span className="min-w-0 truncate">{person.name?.trim() || person.email}</span>
                       <span className="shrink-0 text-muted-foreground">
                         {stayLabel[person.reason]} ·{' '}
@@ -214,6 +253,31 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
                   {t`${plural(restPeople, { one: 'e mais # pessoa', other: 'e mais # pessoas' })}`}
                 </p>
               )}
+            </section>
+          )}
+
+          {maybeHumanCount > 0 && (
+            <section className="text-sm" data-testid="bring-maybe-human">
+              <p className="font-semibold">
+                {t`${plural(maybeHumanCount, {
+                  one: '# nota pode ter sido mudada à mão antes da v.32 e fica onde está. Se o lugar certo é o time do dono, use "Mudar de unidade":',
+                  other:
+                    '# notas podem ter sido mudadas à mão antes da v.32 e ficam onde estão. Se o lugar certo é o time do dono, use "Mudar de unidade":',
+                })}`}
+              </p>
+              <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
+                {maybeHuman.map((invoice) => (
+                  <li key={invoice.envelopeId} className="truncate">
+                    <Link
+                      to={`/notas-fiscais/${invoice.envelopeId}`}
+                      className="text-brand-text underline-offset-4 hover:underline"
+                    >
+                      {invoice.title}
+                    </Link>
+                    <span className="text-muted-foreground"> · {invoice.ownerName}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -237,7 +301,7 @@ export const BringDocumentsButton = ({ className }: { className?: string }) => {
             <AlertDialogCancel disabled={isRunning}>
               <Trans>Cancelar</Trans>
             </AlertDialogCancel>
-            <Button loading={isRunning} disabled={moveCount === 0} onClick={() => void onRun()}>
+            <Button loading={isRunning} disabled={moveCount === 0 || repairPending > 0} onClick={() => void onRun()}>
               <Trans>Levar</Trans>
             </Button>
           </AlertDialogFooter>

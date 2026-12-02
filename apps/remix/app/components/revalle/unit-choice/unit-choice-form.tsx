@@ -99,7 +99,8 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   const [primaryId, setPrimaryId] = useState<string | null>(data.primaryOrganisationId);
   const [setorValue, setSetorValue] = useState<string | null>(data.setor);
   const isStandard = data.standardTeams;
-  const [noTeam, setNoTeam] = useState(data.noTeam && !isStandard);
+  const [noTeamChecked, setNoTeam] = useState(data.noTeam);
+  const noTeam = noTeamChecked && !isStandard;
   const [others, setOthers] = useState<Set<string>>(() => new Set(data.organisationIds));
   const [finance, setFinance] = useState<Set<string>>(() => new Set(data.coverageOrganisationIds));
   const [serverError, setServerError] = useState<string | null>(null);
@@ -113,10 +114,14 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
   const unitsById = useMemo(() => new Map(data.units.map((unit) => [unit.organisationId, unit])), [data.units]);
   const isLockedUnit = (unit: Unit) => unit.isMember || unit.inTeam;
   const lockedCoverage = useMemo(() => new Set(data.coverageOrganisationIds), [data.coverageOrganisationIds]);
+  // v.32: quem já confirmou uma vez só vê as notas que acompanha; mudar, só o TI.
+  const isCoverageLocked = data.confirmedAt !== null;
   const showFinance = data.isFinance || data.isAccounting;
 
   const primary = primaryId ? (unitsById.get(primaryId) ?? null) : null;
-  const setor = noTeam ? null : setorValue;
+  // Relida a lista (M7), um nome que não está mais nela não vale.
+  const chosenSetor = setorValue !== null && data.setores.includes(setorValue) ? setorValue : null;
+  const setor = noTeam ? null : chosenSetor;
 
   const otherUnits = data.units.filter((unit) => unit.organisationId !== primaryId);
   const selectedIds = [
@@ -195,7 +200,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
 
   const blockReason = !primaryId
     ? t`Escolha a unidade principal.`
-    : !noTeam && !setorValue
+    : !noTeam && !chosenSetor
       ? isStandard
         ? t`Escolha o seu time.`
         : t`Escolha o setor ou marque "Meu setor não aparece na lista".`
@@ -241,12 +246,13 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
     try {
       const result = await save({
         primaryOrganisationId: primaryId,
-        setor: noTeam ? null : setorValue,
+        setor,
         noTeam,
         organisationIds: selectedIds,
-        financeOrganisationIds: showFinance
-          ? [...finance].filter((id) => !lockedCoverage.has(id) && unitsById.has(id))
-          : undefined,
+        financeOrganisationIds:
+          showFinance && !isCoverageLocked
+            ? [...finance].filter((id) => !lockedCoverage.has(id) && unitsById.has(id))
+            : undefined,
       });
 
       setIsSaved(true);
@@ -269,6 +275,14 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
       if (code === UNIT_CHOICE_LOCKED_CODE) {
         toast({ title: t`Para mudar, fale com o TI`, description: t`Suas unidades já estavam salvas.` });
         window.location.assign('/');
+
+        return;
+      }
+
+      // A lista de times mudou com a tela aberta (o TI acabou de criar os times padrão): mostra o motivo e lê de novo.
+      if (userMessage) {
+        setServerError(userMessage);
+        void onRefetch();
 
         return;
       }
@@ -340,7 +354,7 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
           hint={setorFromHr && <HrPill />}
         >
           <Select
-            value={setorValue ?? undefined}
+            value={chosenSetor ?? ''}
             disabled={noTeam}
             onValueChange={(value) => {
               setSetorValue(value);
@@ -469,14 +483,18 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
               <Trans>Notas fiscais que você acompanha</Trans>
             </h2>
             <p className="mt-1.5 text-[14px] text-muted-foreground leading-snug">
-              <Trans>
-                As unidades cujas notas fiscais você confere. Não precisa ter time nelas. As que você já acompanha
-                continuam.
-              </Trans>
+              {isCoverageLocked ? (
+                <Trans>As unidades cujas notas fiscais você confere. Para mudar, fale com o TI.</Trans>
+              ) : (
+                <Trans>
+                  As unidades cujas notas fiscais você confere. Não precisa ter time nelas. As que você já acompanha
+                  continuam.
+                </Trans>
+              )}
             </p>
           </div>
 
-          {editableFinance.length > 0 && (
+          {!isCoverageLocked && editableFinance.length > 0 && (
             <AllToggle
               id="unit-choice-finance-all"
               checked={allFinanceChecked}
@@ -487,21 +505,28 @@ export const UnitChoiceForm = ({ data, onRefetch }: { data: TUnitChoiceGetRespon
           )}
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {data.units.map((unit) => {
-              const locked = lockedCoverage.has(unit.organisationId);
+            {isCoverageLocked && lockedCoverage.size === 0 && (
+              <p className="text-[14px]" data-testid="unit-choice-no-coverage">
+                <Trans>Nenhuma unidade por enquanto.</Trans>
+              </p>
+            )}
+            {data.units
+              .filter((unit) => !isCoverageLocked || lockedCoverage.has(unit.organisationId))
+              .map((unit) => {
+                const locked = lockedCoverage.has(unit.organisationId);
 
-              return (
-                <UnitTile
-                  key={unit.organisationId}
-                  id={`unit-choice-finance-${unit.organisationId}`}
-                  name={unit.name}
-                  checked={locked || finance.has(unit.organisationId)}
-                  locked={locked}
-                  note={locked ? t`Você já acompanha` : undefined}
-                  onCheckedChange={(on) => setFinance((current) => toggle(current, unit.organisationId, on))}
-                />
-              );
-            })}
+                return (
+                  <UnitTile
+                    key={unit.organisationId}
+                    id={`unit-choice-finance-${unit.organisationId}`}
+                    name={unit.name}
+                    checked={locked || finance.has(unit.organisationId)}
+                    locked={locked}
+                    note={locked ? t`Você já acompanha` : undefined}
+                    onCheckedChange={(on) => setFinance((current) => toggle(current, unit.organisationId, on))}
+                  />
+                );
+              })}
           </div>
         </section>
       )}

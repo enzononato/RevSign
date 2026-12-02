@@ -17,7 +17,7 @@ import { useUnitsErrorToast } from './use-units-error';
 const formatDay = (value: Date) =>
   new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' }).format(new Date(value));
 
-/** REVALLE (v.32): o aviso dos tokens de API de um time antigo. Só depois de tirar dá para remover o time. */
+/** REVALLE (v.32): o aviso dos tokens de API e webhooks de um time antigo. Só depois de tirar dá para remover o time. */
 export const OldTeamTokensDialog = ({
   team,
   onOpenChange,
@@ -38,6 +38,7 @@ export const OldTeamTokensDialog = ({
   const { mutateAsync: revoke, isPending: isRevoking } = trpc.revalle.units.oldTeams.revokeTokens.useMutation();
 
   const tokens = data?.tokens ?? [];
+  const webhooks = data?.webhooks ?? [];
   const teamName = team?.name ?? '';
 
   const onRevoke = async () => {
@@ -46,8 +47,12 @@ export const OldTeamTokensDialog = ({
     }
 
     try {
-      await revoke({ teamId: team.id, tokenIds: tokens.map((token) => token.id) });
-      toast({ title: t`Tokens de API de ${teamName} tirados.` });
+      await revoke({
+        teamId: team.id,
+        tokenIds: tokens.map((token) => token.id),
+        webhookIds: webhooks.map((webhook) => webhook.id),
+      });
+      toast({ title: t`Tokens e webhooks de ${teamName} tirados.` });
       onOpenChange(false);
       await onRevoked();
     } catch (error) {
@@ -60,12 +65,12 @@ export const OldTeamTokensDialog = ({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            <Trans>Tokens de API de {teamName}</Trans>
+            <Trans>Tokens e webhooks de {teamName}</Trans>
           </AlertDialogTitle>
           <AlertDialogDescription>
             <Trans>
-              Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes,
-              crie um token no time padrão e troque lá. Não dá para desfazer.
+              Outro sistema pode estar usando isto para enviar documentos ou receber avisos. Ao tirar, ele para de
+              funcionar: antes, crie o token ou o webhook no time padrão e troque lá. Não dá para desfazer.
             </Trans>
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -86,6 +91,20 @@ export const OldTeamTokensDialog = ({
                 </li>
               );
             })}
+            {webhooks.map((webhook) => {
+              const host = webhook.host;
+
+              return (
+                <li key={webhook.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="min-w-0 truncate font-medium">
+                    <Trans>Webhook para {host}</Trans>
+                  </span>
+                  <span className="shrink-0 text-muted-foreground text-xs">
+                    {webhook.enabled ? <Trans>ligado</Trans> : <Trans>desligado</Trans>}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
 
@@ -96,10 +115,10 @@ export const OldTeamTokensDialog = ({
           <Button
             variant="destructive"
             loading={isRevoking}
-            disabled={tokens.length === 0}
+            disabled={tokens.length + webhooks.length === 0}
             onClick={() => void onRevoke()}
           >
-            <Trans>Tirar os tokens</Trans>
+            <Trans>Tirar todos</Trans>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

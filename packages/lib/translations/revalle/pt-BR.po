@@ -6339,9 +6339,6 @@ msgstr "Já existe uma unidade com essa Unidade no RH."
 msgid "Já existe um time com esse nome nesta unidade."
 msgstr "Já existe um time com esse nome nesta unidade."
 
-msgid "Este time tem documentos e não pode ser removido."
-msgstr "Este time tem documentos e não pode ser removido."
-
 msgid "Quem criou a unidade não pode sair dela."
 msgstr "Quem criou a unidade não pode sair dela."
 
@@ -7356,9 +7353,6 @@ msgstr "Renomear {name}"
 msgid "Renomear time padrão"
 msgstr "Renomear time padrão"
 
-msgid "Só dá para remover sem pessoas e sem documentos em todas as unidades."
-msgstr "Só dá para remover sem pessoas e sem documentos em todas as unidades."
-
 msgid "Time {name} criado em todas as unidades."
 msgstr "Time {name} criado em todas as unidades."
 
@@ -7590,9 +7584,6 @@ msgstr "{peopleToTarget, plural, one {# pessoa entra} other {# pessoas entram}} 
 msgid "{systemCount, plural, one {# documento fica: uso do sistema.} other {# documentos ficam: uso do sistema.}}"
 msgstr "{systemCount, plural, one {# documento fica: uso do sistema.} other {# documentos ficam: uso do sistema.}}"
 
-msgid "{tokenCount, plural, one {# token de API} other {# tokens de API}}"
-msgstr "{tokenCount, plural, one {# token de API} other {# tokens de API}}"
-
 msgid "As pessoas que sobraram vão com o papel delas, e todos os documentos e modelos do time vão junto. Se ainda vai colocar gente noutros times, faça isso antes e use \"Levar os documentos para o time de cada pessoa\" em Pessoas."
 msgstr "As pessoas que sobraram vão com o papel delas, e todos os documentos e modelos do time vão junto. Se ainda vai colocar gente noutros times, faça isso antes e use \"Levar os documentos para o time de cada pessoa\" em Pessoas."
 
@@ -7611,9 +7602,6 @@ msgstr "Juntar em…"
 msgid "Junte um time antigo num time padrão da mesma unidade."
 msgstr "Junte um time antigo num time padrão da mesma unidade."
 
-msgid "O time tem token de API: ele continua no time antigo até você tirar."
-msgstr "O time tem token de API: ele continua no time antigo até você tirar."
-
 msgid "Pessoas: {people} · Documentos e modelos: {moved}"
 msgstr "Pessoas: {people} · Documentos e modelos: {moved}"
 
@@ -7623,17 +7611,95 @@ msgstr "sem registro de uso"
 msgid "Time padrão"
 msgstr "Time padrão"
 
-msgid "Tirar os tokens"
-msgstr "Tirar os tokens"
-
-msgid "Tokens de API de {teamName}"
-msgstr "Tokens de API de {teamName}"
-
-msgid "Tokens de API de {teamName} tirados."
-msgstr "Tokens de API de {teamName} tirados."
-
-msgid "Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes, crie um token no time padrão e troque lá. Não dá para desfazer."
-msgstr "Um sistema pode estar usando estes tokens para enviar documentos. Ao tirar, ele para de funcionar: antes, crie um token no time padrão e troque lá. Não dá para desfazer."
-
 msgid "usado em {lastUsed}"
 msgstr "usado em {lastUsed}"
+
+msgid "{folderCount, plural, one {# pasta vai junto.} other {# pastas vão junto.}}"
+msgstr "{folderCount, plural, one {# pasta vai junto.} other {# pastas vão junto.}}"
+
+msgid "{leaveFolderCount, plural, one {# deles sai da pasta em que está (a pasta é do time). O histórico guarda o nome dela.} other {# deles saem da pasta em que estão (a pasta é do time). O histórico guarda o nome dela.}}"
+msgstr "{leaveFolderCount, plural, one {# deles sai da pasta em que está (a pasta é do time). O histórico guarda o nome dela.} other {# deles saem da pasta em que estão (a pasta é do time). O histórico guarda o nome dela.}}"
+
+msgid "{managers, plural, one {# delas entra como Gerente e passa a ver todos os documentos do time.} other {# delas entram como Gerente e passam a ver todos os documentos do time.}}"
+msgstr "{managers, plural, one {# delas entra como Gerente e passa a ver todos os documentos do time.} other {# delas entram como Gerente e passam a ver todos os documentos do time.}}"
+
+msgid "{maybeHumanCount, plural, one {# nota pode ter sido mudada à mão antes da v.32 e fica onde está. Se o lugar certo é o time do dono, use \"Mudar de unidade\":} other {# notas podem ter sido mudadas à mão antes da v.32 e ficam onde estão. Se o lugar certo é o time do dono, use \"Mudar de unidade\":}}"
+msgstr "{maybeHumanCount, plural, one {# nota pode ter sido mudada à mão antes da v.32 e fica onde está. Se o lugar certo é o time do dono, use \"Mudar de unidade\":} other {# notas podem ter sido mudadas à mão antes da v.32 e ficam onde estão. Se o lugar certo é o time do dono, use \"Mudar de unidade\":}}"
+
+msgid "{repairPending, plural, one {Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há # documento para devolver.} other {Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há # documentos para devolver.}}"
+msgstr "{repairPending, plural, one {Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há # documento para devolver.} other {Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há # documentos para devolver.}}"
+
+msgid "{repairPending, plural, one {Primeiro use \"Reparar a mudança de 01/12\": ainda há # documento para devolver.} other {Primeiro use \"Reparar a mudança de 01/12\": ainda há # documentos para devolver.}}"
+msgstr "{repairPending, plural, one {Primeiro use \"Reparar a mudança de 01/12\": ainda há # documento para devolver.} other {Primeiro use \"Reparar a mudança de 01/12\": ainda há # documentos para devolver.}}"
+
+msgid "{tokenCount, plural, one {# token ou webhook} other {# tokens e webhooks}}"
+msgstr "{tokenCount, plural, one {# token ou webhook} other {# tokens e webhooks}}"
+
+msgid "A prévia mudou: agora mais notas mudariam de unidade. Confira de novo antes de levar."
+msgstr "A prévia mudou: agora mais notas mudariam de unidade. Confira de novo antes de levar."
+
+msgid "Abrir Unidades e times"
+msgstr "Abrir Unidades e times"
+
+msgid "As unidades cujas notas fiscais você confere. Para mudar, fale com o TI."
+msgstr "As unidades cujas notas fiscais você confere. Para mudar, fale com o TI."
+
+msgid "desligado"
+msgstr "desligado"
+
+msgid "Esse time não existe em {unitsWithoutTeam}: lá a pessoa fica sem time."
+msgstr "Esse time não existe em {unitsWithoutTeam}: lá a pessoa fica sem time."
+
+msgid "Este time tem documentos ou modelos (também os excluídos) e não pode ser removido."
+msgstr "Este time tem documentos ou modelos (também os excluídos) e não pode ser removido."
+
+msgid "Este time tem pastas e não pode ser removido. Use \"Juntar em…\": as pastas vão junto."
+msgstr "Este time tem pastas e não pode ser removido. Use \"Juntar em…\": as pastas vão junto."
+
+msgid "Este time tem webhook. Tire o webhook antes de remover."
+msgstr "Este time tem webhook. Tire o webhook antes de remover."
+
+msgid "Fale com o TI."
+msgstr "Fale com o TI."
+
+msgid "Inclui as que ficaram na unidade antiga sem marcar \"Levar também as notas\". Para uma nota ficar onde está, use \"Mudar de unidade\" na página dela."
+msgstr "Inclui as que ficaram na unidade antiga sem marcar \"Levar também as notas\". Para uma nota ficar onde está, use \"Mudar de unidade\" na página dela."
+
+msgid "ligado"
+msgstr "ligado"
+
+msgid "Nas unidades, o nome e a exclusão dos times são do administrador do sistema, em Unidades e times."
+msgstr "Nas unidades, o nome e a exclusão dos times são do administrador do sistema, em Unidades e times."
+
+msgid "Nenhuma unidade por enquanto."
+msgstr "Nenhuma unidade por enquanto."
+
+msgid "notas que podem ter sido mudadas à mão antes da v.32"
+msgstr "notas que podem ter sido mudadas à mão antes da v.32"
+
+msgid "O time escolhido vale em todas as unidades dessas pessoas, e os documentos delas vão junto em cada uma."
+msgstr "O time escolhido vale em todas as unidades dessas pessoas, e os documentos delas vão junto em cada uma."
+
+msgid "O time tem token de API ou webhook: eles não vão junto. O webhook deixa de avisar sobre o que sair daqui."
+msgstr "O time tem token de API ou webhook: eles não vão junto. O webhook deixa de avisar sobre o que sair daqui."
+
+msgid "Outro sistema pode estar usando isto para enviar documentos ou receber avisos. Ao tirar, ele para de funcionar: antes, crie o token ou o webhook no time padrão e troque lá. Não dá para desfazer."
+msgstr "Outro sistema pode estar usando isto para enviar documentos ou receber avisos. Ao tirar, ele para de funcionar: antes, crie o token ou o webhook no time padrão e troque lá. Não dá para desfazer."
+
+msgid "Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há documentos para devolver."
+msgstr "Primeiro use \"Reparar a mudança de 01/12\" em Pessoas: ainda há documentos para devolver."
+
+msgid "Só dá para remover sem pessoas, documentos, pastas, tokens e webhooks em todas as unidades."
+msgstr "Só dá para remover sem pessoas, documentos, pastas, tokens e webhooks em todas as unidades."
+
+msgid "Tirar todos"
+msgstr "Tirar todos"
+
+msgid "Tokens e webhooks de {teamName}"
+msgstr "Tokens e webhooks de {teamName}"
+
+msgid "Tokens e webhooks de {teamName} tirados."
+msgstr "Tokens e webhooks de {teamName} tirados."
+
+msgid "Webhook para {host}"
+msgstr "Webhook para {host}"

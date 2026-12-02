@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { EnvelopeType, OrganisationType, Prisma, RevalleInvoiceStatus, Role } from '@prisma/client';
+import { EnvelopeType, OrganisationType, RevalleInvoiceStatus, Role } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
@@ -7,13 +7,8 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { revalleErrorCode } from '../error-code';
 import { loadPeopleUnits } from '../people/load';
 import { assertNotPersonalTeam, getPrimaryUnitTeamForMove } from '../visibility/unit-team';
-import {
-  chainHead,
-  type InvoiceChainRow,
-  nextChainFrontier,
-  normalizeMoveReason,
-  planChainMove,
-} from './move-invoice-unit-plan';
+import { loadInvoiceChainRows, lockChain, MOVE_TX_OPTIONS } from './chain-lock';
+import { chainHead, type InvoiceChainRow, normalizeMoveReason, planChainMove } from './move-invoice-unit-plan';
 import { type Actor, loadActor, loadSystemAccounts, type MoveOrigin, moveChainToTeamInTx } from './organize-by-hr';
 import { groupEnvelopeChains } from './organize-by-hr-plan';
 import { chainEnvelopeWhere, isSystemAccount, type SystemAccounts, systemEnvelopeWhere } from './organize-by-hr-where';
@@ -32,77 +27,8 @@ import { chainEnvelopeWhere, isSystemAccount, type SystemAccounts, systemEnvelop
  * título em log: só contagens e códigos.
  */
 
-/** O cliente de fora ou o da transação (a cadeia é lida de novo com as linhas travadas). */
-type Client = Prisma.TransactionClient | typeof prisma;
-
 /** Quantas notas a página Pessoas lista no diálogo (o resto só conta). */
 export const SENT_INVOICES_LIST_LIMIT = 10;
-
-/** Proteção contra uma cadeia ligada em círculo por dado errado (uma cadeia real tem poucas versões). */
-const MAX_CHAIN_ROUNDS = 50;
-
-const chainRowSelect = {
-  id: true,
-  userId: true,
-  createdAt: true,
-  teamId: true,
-  deletedAt: true,
-  revalleInvoice: { select: { previousEnvelopeId: true, supersededByEnvelopeId: true } },
-} satisfies Prisma.EnvelopeSelect;
-
-/**
- * Todas as versões ligadas às notas dadas (anterior e seguinte, nos dois sentidos), estejam no time que estiverem e
- * também as excluídas (a versão substituída fica escondida): levar só parte de uma cadeia separaria as versões.
- */
-export const loadInvoiceChainRows = async (client: Client, seedIds: string[]): Promise<InvoiceChainRow[]> => {
-  const rows = new Map<string, InvoiceChainRow>();
-  const seen = new Set(seedIds);
-  let frontier = [...seen];
-
-  for (let round = 0; frontier.length > 0 && round < MAX_CHAIN_ROUNDS; round++) {
-    const found = await client.envelope.findMany({
-      where: {
-        OR: [
-          { id: { in: frontier } },
-          { revalleInvoice: { is: { previousEnvelopeId: { in: frontier } } } },
-          { revalleInvoice: { is: { supersededByEnvelopeId: { in: frontier } } } },
-        ],
-      },
-      select: chainRowSelect,
-    });
-
-    const fresh = found
-      .filter((envelope) => !rows.has(envelope.id))
-      .map((envelope) => ({
-        id: envelope.id,
-        userId: envelope.userId,
-        createdAt: envelope.createdAt,
-        teamId: envelope.teamId,
-        deletedAt: envelope.deletedAt,
-        previousEnvelopeId: envelope.revalleInvoice?.previousEnvelopeId ?? null,
-        supersededByEnvelopeId: envelope.revalleInvoice?.supersededByEnvelopeId ?? null,
-      }));
-
-    for (const row of fresh) {
-      rows.set(row.id, row);
-      seen.add(row.id);
-    }
-
-    frontier = nextChainFrontier(fresh, seen);
-
-    for (const id of frontier) {
-      seen.add(id);
-    }
-  }
-
-  return [...rows.values()];
-};
-
-const sameIds = (a: string[], b: string[]) => {
-  const set = new Set(a);
-
-  return a.length === b.length && b.every((id) => set.has(id));
-};
 
 /**
  * Leva a cadeia das notas `seedIds` para `toTeamId` numa transação só. Com as linhas travadas, a cadeia é lida de novo:
@@ -123,28 +49,17 @@ const moveInvoiceChain = async ({
   system: SystemAccounts;
   actor: Actor;
   reason: string | null;
-  /** v.32: ausente em "Mudar de unidade" (escolha à mão do admin, que "Levar os documentos…" respeita). */
-  origin?: MoveOrigin;
+  /** v.32: MANUAL em "Mudar de unidade" (escolha à mão do admin, que "Levar os documentos…" respeita). */
+  origin: MoveOrigin;
   requestMetadata: ApiRequestMetadata | undefined;
 }): Promise<number> =>
   await prisma.$transaction(async (tx) => {
-    const ids = (await loadInvoiceChainRows(tx, seedIds)).map((row) => row.id);
+    // A cadeia inteira travada (também contra "Corrigir conta" em andamento) e lida de novo.
+    const lockedRows = await lockChain(tx, seedIds);
+    const ids = lockedRows.map((row) => row.id);
 
     if (ids.length === 0) {
       return 0;
-    }
-
-    await tx.$queryRaw`SELECT id FROM "Envelope" WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`;
-
-    const lockedRows = await loadInvoiceChainRows(tx, seedIds);
-
-    if (
-      !sameIds(
-        ids,
-        lockedRows.map((row) => row.id),
-      )
-    ) {
-      throw new AppError('REVALLE_MOVE_RACE');
     }
 
     const [templates, systemCount] = await Promise.all([
@@ -171,7 +86,7 @@ const moveInvoiceChain = async ({
       reason,
       origin,
     });
-  });
+  }, MOVE_TX_OPTIONS);
 
 const invoiceNotFound = () => new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota fiscal não encontrada.' });
 
@@ -184,6 +99,10 @@ const MOVE_ERRORS: Record<string, { message: string; statusCode: number }> = {
   REVALLE_MOVE_SYSTEM_DOCUMENT: {
     message: 'Documento do Patrimônio ou do contrato para colaboradores não muda de unidade.',
     statusCode: 400,
+  },
+  REVALLE_MOVE_VERSION_IN_PROGRESS: {
+    message: 'A conta ou o centro de custo desta nota está sendo corrigido agora. Espere terminar e tente de novo.',
+    statusCode: 409,
   },
   REVALLE_MOVE_RACE: { message: 'A nota mudou agora (nova versão ou outra mudança). Tente de novo.', statusCode: 409 },
 };
@@ -330,6 +249,7 @@ export const moveInvoiceToUnit = async ({
       system,
       actor,
       reason: normalizeMoveReason(reason),
+      origin: 'MANUAL',
       requestMetadata,
     });
   } catch (error) {

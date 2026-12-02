@@ -1,8 +1,6 @@
-import { assertNotStandardTeam } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
+import { assertUnitTeamNameChange } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
 import { updateTeam } from '@documenso/lib/server-only/team/update-team';
 import { updateTeamPublicProfile } from '@documenso/lib/server-only/team/update-team-public-profile';
-
-import { prisma } from '@documenso/prisma'; // REVALLE:
 
 import { authenticatedProcedure } from '../trpc';
 import { ZUpdateTeamRequestSchema, ZUpdateTeamResponseSchema } from './update-team.types';
@@ -22,10 +20,8 @@ export const updateTeamRoute = authenticatedProcedure
       },
     });
 
-    // REVALLE: (v.32) o nome do time padrão só muda em "Unidades e times" (em todas as unidades). Trocar só o endereço passa.
-    if (name && (await prisma.team.count({ where: { id: teamId, name } })) === 0) {
-      await assertNotStandardTeam(teamId);
-    }
+    // REVALLE: (v.32) numa unidade, só o admin do sistema renomeia time, e nunca com o nome de um time padrão.
+    await assertUnitTeamNameChange({ userId: ctx.user.id, teamId, name, url });
 
     if (name || url) {
       await updateTeam({

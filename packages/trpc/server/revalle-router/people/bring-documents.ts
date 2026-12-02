@@ -2,7 +2,11 @@ import { previewBringDocuments, runBringDocuments } from '@documenso/lib/server-
 
 import { router } from '../../trpc';
 import { financeAdminProcedure } from '../finance/admin-procedure';
-import { ZBringDocumentsPreviewResponseSchema, ZBringDocumentsRunResponseSchema } from './bring-documents.types';
+import {
+  ZBringDocumentsPreviewResponseSchema,
+  ZBringDocumentsRunRequestSchema,
+  ZBringDocumentsRunResponseSchema,
+} from './bring-documents.types';
 
 /**
  * REVALLE (v.32): `revalle.people.bringDocuments.{preview,run}`, "Levar os documentos para o time de cada pessoa". Só o
@@ -14,6 +18,10 @@ export const bringDocumentsRouter = router({
     .query(async () => await previewBringDocuments()),
 
   run: financeAdminProcedure
+    .input(ZBringDocumentsRunRequestSchema)
     .output(ZBringDocumentsRunResponseSchema)
-    .mutation(async ({ ctx }) => await runBringDocuments({ actorId: ctx.user.id, requestMetadata: ctx.metadata })),
+    .mutation(
+      async ({ input, ctx }) =>
+        await runBringDocuments({ ...input, actorId: ctx.user.id, requestMetadata: ctx.metadata }),
+    ),
 });

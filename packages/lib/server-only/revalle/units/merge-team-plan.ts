@@ -4,6 +4,8 @@ import { groupEnvelopeChains } from './organize-by-hr-plan';
 /** REVALLE (v.32): o plano de "Juntar em…", sem banco. */
 
 export type MergePersonFacts = {
+  /** O time padrão que ela escolheu na tela e ainda está sendo gravado (a escolha já está confirmada), ou null. */
+  chosen?: string | null;
   /** O nome do time padrão em que já está nesta unidade (o de menor id), ou null. */
   standardHere: string | null;
   /** O nome do time padrão dela em outra unidade, ou null. */
@@ -11,17 +13,17 @@ export type MergePersonFacts = {
 };
 
 /**
- * Para onde vai a pessoa que sobrou no time antigo: o time padrão que ela já tem (aqui ou em outra unidade: um time só, com
- * o mesmo nome em todas) vence; senão o escolhido pelo admin. O papel só acompanha quem vai para o escolhido e ainda não
+ * Para onde vai a pessoa que sobrou no time antigo: o time padrão que ela já tem (aqui, em outra unidade ou recém-escolhido na
+ * tela: um time só, com o mesmo nome em todas) vence e nunca muda; senão o escolhido pelo admin. O papel só acompanha quem vai para o escolhido e ainda não
  * está nele (nos outros, o papel é o que o TI ou a pessoa já definiu lá; quem entra é Membro).
  */
 export const decideMergePerson = (
   facts: MergePersonFacts,
   targetName: string,
-): { teamName: string; keepsOldRole: boolean } => {
-  const teamName = facts.standardHere ?? facts.standardElsewhere ?? targetName;
+): { teamName: string; keepsOldRole: boolean; hasStandardTeam: boolean } => {
+  const own = facts.standardHere ?? facts.standardElsewhere ?? facts.chosen ?? null;
 
-  return { teamName, keepsOldRole: facts.standardHere === null && teamName === targetName };
+  return { teamName: own ?? targetName, keepsOldRole: own === null, hasStandardTeam: own !== null };
 };
 
 export type MergeChain = {

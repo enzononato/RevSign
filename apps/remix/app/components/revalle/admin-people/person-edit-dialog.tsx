@@ -176,6 +176,14 @@ export const PersonEditDialog = ({
   const needsTeamChoice = checkedUnits.length > 0 && teamName === null;
   const needsPrimaryTeam =
     checkedUnits.length > 0 && teamName !== null && teamName !== NO_TEAM && primary !== null && primaryTeam === null;
+  // Antes dos times padrão, o time pode não existir em todas as unidades marcadas.
+  const unitsWithoutTeam =
+    teamName !== null && teamName !== NO_TEAM
+      ? checkedUnits
+          .filter((unit) => unit.organisationId !== primary && teamIn(unit, teamName) === null)
+          .map((unit) => unit.name)
+          .join(', ')
+      : '';
   const removedUnits = (person?.units ?? []).filter((unit) => !unitIds.has(unit.organisationId));
   const hasProfile = isFinance || isAccounting;
   // REVALLE (v.30): "Levar também as notas" ao trocar a unidade principal, ou quando já há nota enviada parada em outra
@@ -508,6 +516,12 @@ export const PersonEditDialog = ({
                     >
                       <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
                       <Trans>Esse time não existe na unidade principal. Escolha outro time ou outra unidade.</Trans>
+                    </p>
+                  )}
+                  {unitsWithoutTeam && (
+                    <p className="flex items-start gap-1.5 text-sm text-warning-text">
+                      <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                      <Trans>Esse time não existe em {unitsWithoutTeam}: lá a pessoa fica sem time.</Trans>
                     </p>
                   )}
                   {wasManager && role === 'MEMBER' && (

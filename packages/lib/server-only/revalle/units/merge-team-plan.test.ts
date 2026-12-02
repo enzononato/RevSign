@@ -19,6 +19,7 @@ describe('decideMergePerson', () => {
     expect(decideMergePerson({ standardHere: null, standardElsewhere: null }, 'Vendas')).toEqual({
       teamName: 'Vendas',
       keepsOldRole: true,
+      hasStandardTeam: false,
     });
   });
 
@@ -26,12 +27,21 @@ describe('decideMergePerson', () => {
     expect(decideMergePerson({ standardHere: 'Frota', standardElsewhere: null }, 'Vendas')).toEqual({
       teamName: 'Frota',
       keepsOldRole: false,
+      hasStandardTeam: true,
     });
     expect(decideMergePerson({ standardHere: null, standardElsewhere: 'Frota' }, 'Vendas')).toEqual({
       teamName: 'Frota',
       keepsOldRole: false,
+      hasStandardTeam: true,
     });
     expect(decideMergePerson({ standardHere: 'Vendas', standardElsewhere: null }, 'Vendas').keepsOldRole).toBe(false);
+    // Acabou de escolher na tela: a escolha vale, mesmo antes de ela entrar no time.
+    expect(decideMergePerson({ standardHere: null, standardElsewhere: null, chosen: 'Frota' }, 'Vendas')).toMatchObject(
+      { teamName: 'Frota', keepsOldRole: false },
+    );
+    expect(
+      decideMergePerson({ standardHere: null, standardElsewhere: null, chosen: 'Vendas' }, 'Vendas').keepsOldRole,
+    ).toBe(false);
   });
 });
 

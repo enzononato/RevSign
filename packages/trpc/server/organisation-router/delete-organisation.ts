@@ -1,6 +1,7 @@
 import { ORGANISATION_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/organisations';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { deleteOrganisation } from '@documenso/lib/server-only/organisation/delete-organisation';
+import { assertUnitMembershipByAdmin } from '@documenso/lib/server-only/revalle/units/membership-lock'; // REVALLE:
 import { buildOrganisationWhereQuery } from '@documenso/lib/utils/organisations';
 import { prisma } from '@documenso/prisma';
 
@@ -52,6 +53,8 @@ export const deleteOrganisationRoute = authenticatedProcedure
         message: 'You are not authorized to delete this organisation',
       });
     }
+
+    await assertUnitMembershipByAdmin({ userId: user.id, target: { organisationId } }); // REVALLE: (v.32) unidade: só o admin
 
     await deleteOrganisation({ organisation });
   });

@@ -855,7 +855,7 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       const fromUnit = data.fromUnitName;
       const reason = data.reason;
       // REVALLE: (v.32) de um time para outro da mesma unidade.
-      const isSameUnit = fromUnit === unit && data.origin !== undefined;
+      const isSameUnit = fromUnit === unit && data.origin !== undefined && data.origin !== 'MANUAL';
       const text = isSameUnit
         ? msg`Levado do time ${fromTeam} para o time ${team} da unidade ${unit}`
         : fromUnit

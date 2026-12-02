@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { deleteOrganisation } from '../organisation/delete-organisation';
+import { assertUnitOrganisationsRemovable } from '../revalle/units/standard-teams'; // REVALLE:
 
 export type DeleteUserOptions = {
   id: number;
@@ -49,6 +50,9 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
       message: `User with ID ${id} not found`,
     });
   }
+
+  // REVALLE: (v.32) antes de apagar qualquer coisa: quem criou uma unidade com documentos não pode ser excluído.
+  await assertUnitOrganisationsRemovable(user.ownedOrganisations.map((organisation) => organisation.id));
 
   // Get team IDs from organisations the user is a member of (but not owner).
   const memberTeams = user.organisationMember

@@ -1,13 +1,15 @@
 import { prisma } from '@documenso/prisma';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { matchStandardTeams, standardTeamKey } from '../../../revalle/standard-teams';
+import { findStandardTeamName, matchStandardTeams, standardTeamKey } from '../../../revalle/standard-teams';
+import { isAdmin } from '../../../utils/is-admin';
 import { revalleErrorCode } from '../error-code';
 import { getUnitOrThrow } from './get-unit';
 import { defaultUnitOrder } from './names';
 import { withOrganizeLock } from './organize-lock';
 import { loadStandardTeamList } from './standard-team-names';
 import {
+  assertTeamsEmptyInTx,
   createTeamInUnit,
   deleteEmptyTeamsInTx,
   getUnitTeamOrThrow,
@@ -74,6 +76,8 @@ export type StandardTeamsOverview = {
     memberCount: number;
     envelopeCount: number;
     apiTokenCount: number;
+    webhookCount: number;
+    folderCount: number;
     /** Unidades em que o time ainda não existe. */
     missingUnits: string[];
   }[];
@@ -100,7 +104,7 @@ export const getStandardTeamsOverview = async (): Promise<StandardTeamsOverview>
 
   const teams = list.names.map((name, index) => {
     const found = byUnit.flatMap(({ matches }) => matches[index].team ?? []);
-    const total = (key: 'memberCount' | 'envelopeCount' | 'apiTokenCount') =>
+    const total = (key: 'memberCount' | 'envelopeCount' | 'apiTokenCount' | 'webhookCount' | 'folderCount') =>
       found.reduce((sum, team) => sum + team[key], 0);
 
     return {
@@ -109,6 +113,8 @@ export const getStandardTeamsOverview = async (): Promise<StandardTeamsOverview>
       memberCount: total('memberCount'),
       envelopeCount: total('envelopeCount'),
       apiTokenCount: total('apiTokenCount'),
+      webhookCount: total('webhookCount'),
+      folderCount: total('folderCount'),
       missingUnits: byUnit.flatMap(({ unit, matches }) => (matches[index].team ? [] : [unit.name])),
     };
   });
@@ -425,16 +431,124 @@ export const isStandardTeam = async (teamId: number): Promise<boolean> => {
   );
 };
 
+const loadUnitTeam = async (teamId: number) =>
+  await prisma.team.findFirst({
+    where: { id: teamId, organisation: { revalleUnit: { isNot: null } } },
+    select: { id: true, name: true, url: true, organisationId: true },
+  });
+
+const forbidden = (message: string) =>
+  new AppError(AppErrorCode.FORBIDDEN, { message, userMessage: message, statusCode: 403 });
+
+const assertSystemAdmin = async (userId: number) => {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { roles: true } });
+
+  if (!user || !isAdmin(user)) {
+    throw forbidden('Nas unidades, só o administrador do sistema cria, renomeia ou exclui times. Fale com o TI.');
+  }
+};
+
 /**
- * O nome e a remoção de um time padrão são de "Unidades e times" (valem em todas as unidades). As configurações do time no
- * upstream recusam, para todos: 403.
+ * REVALLE (v.32): numa unidade, criar, renomear (nome ou endereço) e excluir time pelas rotas do upstream é só do admin do
+ * sistema. O nome de um time padrão só muda na lista central; e nenhum outro time pode ganhar um nome da lista (o time padrão é
+ * achado pelo nome: um time antigo renomeado tomaria o lugar dele). Fora das unidades, segue o upstream.
  */
-export const assertNotStandardTeam = async (teamId: number): Promise<void> => {
-  if (!(await isStandardTeam(teamId))) {
+export const assertUnitTeamNameChange = async ({
+  userId,
+  teamId,
+  name,
+  url,
+}: {
+  userId: number;
+  teamId: number;
+  name?: string;
+  url?: string;
+}): Promise<void> => {
+  const team = await loadUnitTeam(teamId);
+  const isNameChange = name !== undefined && name !== team?.name;
+
+  if (!team || (!isNameChange && (url === undefined || url === team.url))) {
     return;
   }
 
-  const message = 'Time padrão: só o administrador do sistema renomeia ou remove, em Unidades e times.';
+  await assertSystemAdmin(userId);
 
-  throw new AppError(AppErrorCode.FORBIDDEN, { message, userMessage: message, statusCode: 403 });
+  if (!isNameChange) {
+    return;
+  }
+
+  if (await isStandardTeam(teamId)) {
+    throw forbidden('Time padrão: renomeie em Unidades e times (vale em todas as unidades).');
+  }
+
+  await assertNameOutsideList(name);
+};
+
+const assertNameOutsideList = async (name: string | undefined) => {
+  const list = await loadStandardTeamList();
+
+  // Também antes do clique: os 14 nomes de partida são aproveitados pelo botão.
+  if (findStandardTeamName(name, list.names)) {
+    throw forbidden('Esse nome é de um time padrão. Use "Times padrão" em Unidades e times.');
+  }
+};
+
+export const assertUnitTeamCreate = async ({
+  userId,
+  organisationId,
+  name,
+}: {
+  userId: number;
+  organisationId: string;
+  name: string;
+}): Promise<void> => {
+  if ((await prisma.revalleUnit.count({ where: { organisationId } })) === 0) {
+    return;
+  }
+
+  await assertSystemAdmin(userId);
+  await assertNameOutsideList(name);
+};
+
+/**
+ * "Excluir time" do upstream numa unidade: só o admin do sistema, e pela mesma regra de Unidades e times (time antigo e
+ * vazio), nunca a exclusão com os documentos nem a transferência em massa. Devolve false fora das unidades (segue o upstream).
+ */
+export const deleteUnitTeamFromUpstream = async ({
+  userId,
+  teamId,
+}: {
+  userId: number;
+  teamId: number;
+}): Promise<boolean> => {
+  if (!(await loadUnitTeam(teamId))) {
+    return false;
+  }
+
+  await assertSystemAdmin(userId);
+  await deleteOldTeam({ teamId });
+
+  return true;
+};
+
+/**
+ * Excluir a organização de uma unidade (configurações da organização, painel do admin, exclusão da conta do dono) só com
+ * todos os times dela sem documentos, modelos, pastas, tokens e webhooks (409). Devolve os ids dos times de unidade (vazio:
+ * organização comum, segue o upstream); quem apaga confere de novo na transação (`assertTeamsEmptyInTx`).
+ */
+export const assertUnitOrganisationsRemovable = async (organisationIds: string[]): Promise<number[]> => {
+  const teams = await prisma.team.findMany({
+    where: { organisationId: { in: organisationIds }, organisation: { revalleUnit: { isNot: null } } },
+    select: { id: true },
+  });
+
+  await prisma.$transaction(
+    async (tx) =>
+      await assertTeamsEmptyInTx(
+        tx,
+        teams.map((team) => team.id),
+      ),
+  );
+
+  return teams.map((team) => team.id);
 };

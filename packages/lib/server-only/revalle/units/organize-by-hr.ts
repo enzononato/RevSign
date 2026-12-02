@@ -13,6 +13,7 @@ import { env } from '../../../utils/env';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { getPrimaryUnitTeamForMove } from '../visibility/unit-team';
+import { isInTeam, lockChain, lockPersonTeams, MOVE_RACE_CODE, MOVE_TX_OPTIONS } from './chain-lock';
 import { joinUnitTeams } from './members';
 import {
   decidePlacement,
@@ -410,12 +411,12 @@ export const loadActor = async (actorId: number): Promise<Actor> =>
 /** A versão gravada em todo evento REVALLE_MOVED_TO_UNIT desde a v.30 (`data.v`). */
 export const MOVE_EVENT_VERSION = 30;
 
-/** v.32: o que levou o documento de um time para outro (ausente: escolha à mão do admin, ou saída do espaço pessoal). */
-export type MoveOrigin = 'FOLLOW_PERSON' | 'BRING_TO_TEAM' | 'MERGE_TEAM';
+/** v.32: o que levou o documento (os eventos de antes da v.32 não têm). MANUAL: escolha à mão do admin. */
+export type MoveOrigin = 'MANUAL' | 'ORGANIZE' | 'FOLLOW_PERSON' | 'BRING_TO_TEAM' | 'MERGE_TEAM';
 
 /**
  * Leva uma cadeia (os `envelopeIds` que ainda casam com `where`) para o time de unidade `toTeamId`, dentro da transação de
- * quem chama: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por envelope (fora do PDF). Trava as
+ * quem chama: muda o time, tira da pasta do time antigo e grava um evento por envelope (fora do PDF). Trava as
  * linhas antes de ler: quem chegar ao mesmo tempo (outra aba, a tela e o botão) espera e, ao ler, já vê o time novo; a
  * cadeia só sai do lugar uma vez e ganha um evento só. Devolve quantos envelopes saíram.
  *
@@ -474,6 +475,7 @@ export const moveChainToTeamInTx = async (
     where: chainWhere,
     select: {
       id: true,
+      folder: { select: { id: true, name: true, teamId: true } },
       team: { select: { id: true, name: true, organisation: { select: { name: true, type: true } } } },
     },
   });
@@ -487,7 +489,7 @@ export const moveChainToTeamInTx = async (
       envelopes.map((envelope) => envelope.id),
       where,
     ),
-    data: { teamId: toTeam.id, folderId: null },
+    data: { teamId: toTeam.id },
   });
 
   // Outra chamada ao mesmo tempo já levou a cadeia: nada a registrar. Só parte dela: desfaz (rodar de novo resolve).
@@ -497,6 +499,17 @@ export const moveChainToTeamInTx = async (
 
   if (count !== envelopes.length) {
     throw new AppError('REVALLE_MOVE_RACE');
+  }
+
+  // Sai da pasta do time antigo. v.32: fica na pasta que já é do time de destino ("Juntar em…" leva as pastas antes), e o
+  // histórico guarda a pasta de onde saiu.
+  const leavingFolder = envelopes.filter((envelope) => envelope.folder && envelope.folder.teamId !== toTeam.id);
+
+  if (leavingFolder.length > 0) {
+    await tx.envelope.updateMany({
+      where: { id: { in: leavingFolder.map((envelope) => envelope.id) } },
+      data: { folderId: null },
+    });
   }
 
   await tx.documentAuditLog.createMany({
@@ -517,6 +530,9 @@ export const moveChainToTeamInTx = async (
           movedByUserId: actor.id,
           ...(reason ? { reason } : {}),
           ...(origin ? { origin } : {}),
+          ...(envelope.folder && envelope.folder.teamId !== toTeam.id
+            ? { fromFolderId: envelope.folder.id, fromFolderName: envelope.folder.name }
+            : {}),
           // v.30: a marca da versão. O reparo de 01/12 nunca mexe num evento com ela (ver `repair-sweep.ts`).
           v: MOVE_EVENT_VERSION,
         },
@@ -527,6 +543,61 @@ export const moveChainToTeamInTx = async (
   });
 
   return envelopes.length;
+};
+
+/**
+ * Uma cadeia do espaço pessoal, com a pessoa, as notas e os envelopes travados (`chain-lock.ts`). v.32: recusa se a cadeia
+ * ganhou versão no pessoal desde o plano, se há nova versão em andamento ou se o dono não está mais no time de destino (trocou
+ * de time no meio; só vale sem estar nele quando outra versão da nota já está lá).
+ */
+const movePersonalChain = async (
+  tx: Prisma.TransactionClient,
+  {
+    chain,
+    system,
+    actor,
+    requestMetadata,
+  }: {
+    chain: PersonalMovePlan['moves'][number];
+    system: SystemAccounts;
+    actor: Actor;
+    requestMetadata: ApiRequestMetadata | undefined;
+  },
+): Promise<number> => {
+  await lockPersonTeams(tx, chain.ownerUserId);
+
+  const rows = await lockChain(tx, chain.envelopeIds);
+  const inPersonal = await tx.envelope.findMany({
+    where: chainEnvelopeWhere(
+      rows.map((row) => row.id),
+      personalEnvelopeWhere(system),
+    ),
+    select: { id: true },
+  });
+
+  // Outra chamada já levou: nada a fazer.
+  if (inPersonal.length === 0) {
+    return 0;
+  }
+
+  const planned = new Set(chain.envelopeIds);
+  const hasVersionThere = rows.some((row) => row.teamId === chain.toTeamId);
+
+  if (
+    inPersonal.some((envelope) => !planned.has(envelope.id)) ||
+    (!hasVersionThere && !(await isInTeam(tx, chain.ownerUserId, chain.toTeamId)))
+  ) {
+    throw new AppError(MOVE_RACE_CODE);
+  }
+
+  return await moveChainToTeamInTx(tx, {
+    envelopeIds: chain.envelopeIds,
+    toTeamId: chain.toTeamId,
+    where: personalEnvelopeWhere(system),
+    actor,
+    requestMetadata,
+    origin: 'ORGANIZE',
+  });
 };
 
 /**
@@ -544,14 +615,8 @@ const executeMoves = async (
   for (const chain of moves) {
     try {
       result.moved += await prisma.$transaction(
-        async (tx) =>
-          await moveChainToTeamInTx(tx, {
-            envelopeIds: chain.envelopeIds,
-            toTeamId: chain.toTeamId,
-            where: personalEnvelopeWhere(system),
-            actor,
-            requestMetadata,
-          }),
+        async (tx) => await movePersonalChain(tx, { chain, system, actor, requestMetadata }),
+        MOVE_TX_OPTIONS,
       );
     } catch (error) {
       result.failed += chain.envelopeIds.length;

@@ -1048,10 +1048,13 @@ export const ZDocumentAuditLogEventRevalleMovedToUnitSchema = z.object({
     reason: z.string().optional(),
     // REVALLE: (v.30) a versão que gravou o evento: o reparo de 01/12 só olha os eventos sem ela (de antes da v.30).
     v: z.number().optional(),
-    // REVALLE: (v.32) quem levou: o documento acompanhou a pessoa que trocou de time, "Levar os documentos para o time de
-    // cada pessoa" (e "Levar também as notas" do Editar) ou "Juntar em…". Ausente: "Mudar de unidade" (com `fromUnitName`,
-    // uma escolha à mão do admin), a saída do espaço pessoal e os eventos de antes da v.32.
-    origin: z.enum(['FOLLOW_PERSON', 'BRING_TO_TEAM', 'MERGE_TEAM']).optional(),
+    // REVALLE: (v.32) quem levou: MANUAL é "Mudar de unidade" (escolha à mão do admin); ORGANIZE, a saída do espaço pessoal;
+    // os outros, o documento que acompanhou a pessoa, "Levar os documentos…" (e "Levar também as notas") e "Juntar em…".
+    // Ausente nos eventos de antes da v.32.
+    origin: z.enum(['MANUAL', 'ORGANIZE', 'FOLLOW_PERSON', 'BRING_TO_TEAM', 'MERGE_TEAM']).optional(),
+    // REVALLE: (v.32) a pasta do time antigo de onde saiu (a pasta é do time).
+    fromFolderId: z.string().optional(),
+    fromFolderName: z.string().optional(),
   }),
 });
 

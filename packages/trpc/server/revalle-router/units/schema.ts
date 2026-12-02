@@ -78,6 +78,8 @@ export const ZUnitsGetResponseSchema = z.object({
       memberCount: z.number(),
       envelopeCount: z.number(),
       apiTokenCount: z.number(),
+      webhookCount: z.number(),
+      folderCount: z.number(),
       /** v.32: está na lista central (o resto são os times antigos). */
       isStandard: z.boolean(),
     }),
@@ -111,6 +113,8 @@ export const ZStandardTeamsOverviewResponseSchema = z.object({
       memberCount: z.number(),
       envelopeCount: z.number(),
       apiTokenCount: z.number(),
+      webhookCount: z.number(),
+      folderCount: z.number(),
       missingUnits: z.array(z.string()),
     }),
   ),
@@ -151,18 +155,25 @@ export const ZOldTeamsMergePreviewResponseSchema = z.object({
   templateCount: z.number(),
   systemCount: z.number(),
   apiTokenCount: z.number(),
+  webhookCount: z.number(),
+  managersToTarget: z.number(),
+  folderCount: z.number(),
+  repairPendingCount: z.number(),
 });
 
 export const ZOldTeamsMergeResponseSchema = z.object({ people: z.number(), moved: z.number(), failed: z.number() });
 
 export const ZOldTeamsTokensResponseSchema = z.object({
   tokens: z.array(z.object({ id: z.number(), name: z.string(), createdAt: z.date(), lastUsedAt: z.date().nullable() })),
+  /** Só o servidor do webhook (o endereço inteiro pode ter segredo). */
+  webhooks: z.array(z.object({ id: z.string(), host: z.string(), enabled: z.boolean(), createdAt: z.date() })),
 });
 
 export const ZOldTeamsRevokeTokensRequestSchema = z.object({
   teamId: z.number().int().positive(),
-  /** Os tokens que o admin viu. */
-  tokenIds: z.array(z.number().int().positive()).min(1).max(200),
+  /** Os tokens e webhooks que o admin viu. */
+  tokenIds: z.array(z.number().int().positive()).max(200),
+  webhookIds: z.array(z.string().min(1).max(64)).max(200).default([]),
 });
 
 export const ZOldTeamsRevokeTokensResponseSchema = z.object({ revoked: z.number() });

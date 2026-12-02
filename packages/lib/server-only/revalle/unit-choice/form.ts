@@ -226,6 +226,13 @@ const hrStandardTeamName = (hr: HrLookup, units: UnitChoiceContextUnit[], standa
 export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm> => {
   const context = await loadUnitChoiceContext(userId);
   const { choice, units, setores } = context;
+  // Uma consulta ao RH por carga da tela (fora do ar, cada uma esperaria o tempo-limite).
+  let hrLookup: Promise<HrLookup> | null = null;
+  const getHr = async () => {
+    hrLookup ??= lookupHr(context.user.email);
+
+    return await hrLookup;
+  };
 
   const toForm = ({
     prefillFrom,
@@ -297,7 +304,7 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
 
     if (!primary) {
       // Regra 4 da passagem: a do RH, se estiver entre elas; senão, a primeira.
-      const hr = await lookupHr(context.user.email);
+      const hr = await getHr();
       const hrUnit = hrUnitOf(hr, units);
 
       hrAvailable = hr.status !== 'UNAVAILABLE';
@@ -320,7 +327,7 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
         prefillFrom: 'CURRENT',
         hrAvailable,
         primaryOrganisationId: primary,
-        setor: placed ?? hrStandardTeamName(await lookupHr(context.user.email), units, setores),
+        setor: placed ?? hrStandardTeamName(await getHr(), units, setores),
         noTeam: false,
         organisationIds: [...new Set([primary, ...memberUnits.map((unit) => unit.organisationId)])].filter(
           (id): id is string => id !== null,
@@ -350,7 +357,7 @@ export const getUnitChoiceForm = async (userId: number): Promise<UnitChoiceForm>
   }
 
   // 2. O RH.
-  const hr = await lookupHr(context.user.email);
+  const hr = await getHr();
   const hrUnit = hrUnitOf(hr, units);
 
   if (hr.status === 'FOUND' && hrUnit) {

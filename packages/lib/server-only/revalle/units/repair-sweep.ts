@@ -8,7 +8,7 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { revalleErrorCode } from '../error-code';
 import { getPrimaryUnitTeamForMove } from '../visibility/unit-team';
-import { loadInvoiceChainRows } from './move-invoice-unit';
+import { loadInvoiceChainRows, lockChain, MOVE_TX_OPTIONS } from './chain-lock';
 import { type Actor, loadActor, loadSystemAccounts, MOVE_EVENT_VERSION, withOrganizeLock } from './organize-by-hr';
 import { chainEnvelopeWhere, systemEnvelopeWhere } from './organize-by-hr-where';
 import { findSweptEventIds, type LastMoveEvent, planSweepRepair, type RepairPlan } from './repair-sweep-plan';
@@ -217,6 +217,27 @@ const listOwners = async (chains: RepairPlan['chains']): Promise<{ total: number
   };
 };
 
+/** v.32: quantos envelopes o reparo ainda devolveria. "Juntar em…" e "Levar os documentos…" esperam ele chegar a zero. */
+export const countPendingRepair = async (): Promise<number> => countEnvelopes((await loadRepairPlan()).plan);
+
+export const REPAIR_PENDING_CODE = 'REVALLE_REPAIR_PENDING';
+
+/**
+ * v.32: um documento da varrida levado por "Juntar em…" ou "Levar" deixaria de ser visto pelo reparo: primeiro o reparo.
+ * 409, com a quantidade.
+ */
+export const assertNoPendingRepair = async (): Promise<void> => {
+  const pending = await countPendingRepair();
+
+  if (pending === 0) {
+    return;
+  }
+
+  const message = `Primeiro use "Reparar a mudança de 01/12" em Pessoas: ele ainda tem ${pending} documento(s) para devolver.`;
+
+  throw new AppError(REPAIR_PENDING_CODE, { message, userMessage: message, statusCode: 409 });
+};
+
 export type RepairSweepPreview = {
   /** Envelopes que voltam ao espaço pessoal. */
   revertCount: number;
@@ -283,14 +304,7 @@ const revertChain = async (
 
     // Trava a cadeia inteira e a lê de novo: uma versão nova no meio ("Corrigir conta") recusa, para não separar as
     // versões (rodar de novo refaz o plano).
-    await tx.$queryRaw`SELECT id FROM "Envelope" WHERE id IN (${Prisma.join(chain.chainIds)}) FOR UPDATE`;
-
-    const locked = (await loadInvoiceChainRows(tx, chain.chainIds)).map((row) => row.id);
-    const planned = new Set(chain.chainIds);
-
-    if (locked.length !== planned.size || locked.some((id) => !planned.has(id))) {
-      throw new AppError('REVALLE_MOVE_RACE');
-    }
+    await lockChain(tx, chain.chainIds, { expectedIds: chain.chainIds });
 
     const current = await tx.envelope.findMany({
       where: chainEnvelopeWhere(ids, {}),
@@ -341,7 +355,7 @@ const revertChain = async (
     });
 
     return current.length;
-  });
+  }, MOVE_TX_OPTIONS);
 
 export type RepairSweepResult = {
   /** Outra execução (do reparo ou do "Organizar pelo RH") está em andamento: esta não fez nada. */

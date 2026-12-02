@@ -3,6 +3,8 @@ import { prisma } from '@documenso/prisma';
 import { ORGANISATION_USER_ACCOUNT_TYPE } from '../../constants/organisations';
 import { jobs } from '../../jobs/client';
 import { orphanEnvelopes } from '../envelope/orphan-envelopes';
+import { assertUnitOrganisationsRemovable } from '../revalle/units/standard-teams'; // REVALLE:
+import { assertTeamsEmptyInTx } from '../revalle/units/teams'; // REVALLE:
 
 export type DeleteOrganisationOptions = {
   organisation: {
@@ -25,10 +27,18 @@ export type DeleteOrganisationOptions = {
  * the organisation delete route, the admin delete-organisation job, and account deletion.
  */
 export const deleteOrganisation = async ({ organisation }: DeleteOrganisationOptions) => {
+  // REVALLE: (v.32) a organização de uma unidade só sai com todos os times vazios.
+  const unitTeamIds = await assertUnitOrganisationsRemovable([organisation.id]);
+
   // Orphan all envelopes to get rid of foreign key constraints.
-  await Promise.all(organisation.teams.map(async (team) => orphanEnvelopes({ teamId: team.id })));
+  // REVALLE: nunca numa unidade (os times estão vazios; um documento criado agora recusa na transação abaixo).
+  if (unitTeamIds.length === 0) {
+    await Promise.all(organisation.teams.map(async (team) => orphanEnvelopes({ teamId: team.id })));
+  }
 
   await prisma.$transaction(async (tx) => {
+    await assertTeamsEmptyInTx(tx, unitTeamIds); // REVALLE:
+
     await tx.account.deleteMany({
       where: {
         type: ORGANISATION_USER_ACCOUNT_TYPE,

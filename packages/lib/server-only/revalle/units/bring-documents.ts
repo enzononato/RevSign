@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, OrganisationGroupType, OrganisationType, RevalleInvoiceStatus, Role } from '@prisma/client';
 
+import { AppError } from '../../../errors/app-error';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { standardTeamIds } from '../../../revalle/standard-teams';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -17,6 +18,7 @@ import { loadActor, loadSystemAccounts } from './organize-by-hr';
 import { type SystemAccounts, systemEnvelopeWhere } from './organize-by-hr-where';
 import { withOrganizeLock } from './organize-lock';
 import { moveOwnerChains } from './person-documents';
+import { assertNoPendingRepair, countPendingRepair } from './repair-sweep';
 import { requireActiveStandardTeams } from './standard-teams';
 
 /**
@@ -32,19 +34,34 @@ export const BRING_LIST_LIMIT = 30;
 type LoadedPlan = { plan: BringPlan; system: SystemAccounts; unitNames: Map<string, string> };
 
 /**
- * Os envelopes cuja última mudança de unidade foi uma escolha à mão do admin ("Mudar de unidade" ou "Levar também as
- * notas"): de uma unidade para outra, sem `origin`. Uma mudança dentro da mesma unidade depois não conta.
+ * Pela última mudança de unidade de cada envelope (a mudança de time dentro da mesma unidade depois não conta):
+ * - `human`: escolha à mão do admin. MANUAL desde a v.32; antes, de uma unidade para outra sem `origin` ("Mudar de unidade" e
+ *   "Levar também as notas") ou com motivo escrito (só "Mudar de unidade" tem);
+ * - `maybe`: saiu do espaço pessoal na v.30 ou v.31 (tem `v`, sem `origin` nem motivo), por outra pessoa que não o dono: o evento
+ *   de "Mudar de unidade" e o do "Organizar" são iguais. A varrida (sem `v`) e a própria pessoa ao salvar a tela não entram.
  */
-const loadHumanMovedIds = async (): Promise<Set<string>> => {
+const loadHumanMoves = async (): Promise<{ human: Set<string>; maybe: Set<string> }> => {
   const rows = await prisma.$queryRaw<
-    { envelopeId: string; type: string; from: string | null; origin: string | null }[]
+    {
+      envelopeId: string;
+      type: string;
+      from: string | null;
+      origin: string | null;
+      reason: string | null;
+      version: string | null;
+      isOwner: boolean;
+    }[]
   >`
     SELECT DISTINCT ON (l."envelopeId")
       l."envelopeId" AS "envelopeId",
       l.type AS type,
       l.data->>'fromUnitName' AS "from",
-      l.data->>'origin' AS origin
+      l.data->>'origin' AS origin,
+      l.data->>'reason' AS reason,
+      l.data->>'v' AS version,
+      coalesce(l."userId", 0) = e."userId" AS "isOwner"
     FROM "DocumentAuditLog" l
+    JOIN "Envelope" e ON e.id = l."envelopeId"
     WHERE l.type IN (
         ${DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT},
         ${DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_MOVED_TO_UNIT},
@@ -53,14 +70,22 @@ const loadHumanMovedIds = async (): Promise<Set<string>> => {
       AND l.data->>'fromUnitName' IS DISTINCT FROM l.data->>'toUnitName'
     ORDER BY l."envelopeId", l."createdAt" DESC, l.id DESC
   `;
+  const human = new Set<string>();
+  const maybe = new Set<string>();
 
-  return new Set(
-    rows
-      .filter(
-        (row) => row.type === DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT && row.from !== null && row.origin === null,
-      )
-      .map((row) => row.envelopeId),
-  );
+  for (const row of rows) {
+    if (row.type !== DOCUMENT_AUDIT_LOG_TYPE.REVALLE_MOVED_TO_UNIT) {
+      continue;
+    }
+
+    if (row.origin === 'MANUAL' || (row.origin === null && (row.from !== null || row.reason !== null))) {
+      human.add(row.envelopeId);
+    } else if (row.origin === null && row.version !== null && !row.isOwner) {
+      maybe.add(row.envelopeId);
+    }
+  }
+
+  return { human, maybe };
 };
 
 const loadPeople = async (standardIds: ReadonlySet<number>): Promise<Map<number, BringPerson>> => {
@@ -115,7 +140,7 @@ const loadPeople = async (standardIds: ReadonlySet<number>): Promise<Map<number,
 const loadPlan = async (): Promise<LoadedPlan> => {
   const list = await requireActiveStandardTeams();
   const system = await loadSystemAccounts();
-  const [teams, envelopes, systemRows, humanMovedIds] = await Promise.all([
+  const [teams, envelopes, systemRows, humanMoves] = await Promise.all([
     prisma.team.findMany({
       select: {
         id: true,
@@ -137,7 +162,7 @@ const loadPlan = async (): Promise<LoadedPlan> => {
       },
     }),
     prisma.envelope.findMany({ where: systemEnvelopeWhere(system), select: { id: true } }),
-    loadHumanMovedIds(),
+    loadHumanMoves(),
   ]);
 
   const isUnitTeam = (team: (typeof teams)[number]) =>
@@ -184,7 +209,8 @@ const loadPlan = async (): Promise<LoadedPlan> => {
     teams: teamById,
     people: await loadPeople(standardIds),
     systemIds: new Set(systemRows.map((row) => row.id)),
-    humanMovedIds,
+    humanMovedIds: humanMoves.human,
+    maybeHumanMovedIds: humanMoves.maybe,
   });
 
   return {
@@ -192,6 +218,20 @@ const loadPlan = async (): Promise<LoadedPlan> => {
     system,
     unitNames: new Map(unitTeams.map((team) => [team.organisationId, team.organisation.name])),
   };
+};
+
+/** Só leitura: conta em blocos, para não passar do limite de parâmetros do banco. */
+const countLeavingFolder = async (plan: BringPlan): Promise<number> => {
+  const ids = plan.chains.flatMap((chain) => chain.moves.map((move) => move.id));
+  let total = 0;
+
+  for (let index = 0; index < ids.length; index += 5000) {
+    total += await prisma.envelope.count({
+      where: { id: { in: ids.slice(index, index + 5000) }, folderId: { not: null } },
+    });
+  }
+
+  return total;
 };
 
 const countMoves = (plan: BringPlan) => plan.chains.reduce((total, chain) => total + chain.moves.length, 0);
@@ -210,6 +250,12 @@ export type BringDocumentsPreview = {
     fromUnitName: string | null;
     toUnitName: string;
   }[];
+  /** Dos que vão, quantos saem de uma pasta do time antigo (a pasta é do time; o histórico guarda qual era). */
+  leaveFolderCount: number;
+  /** Notas que podem ter sido mudadas à mão antes da v.32: ficam, e o admin decide em "Mudar de unidade". */
+  maybeHumanMoved: { envelopeId: string; title: string; ownerName: string }[];
+  /** Documentos que o reparo de 01/12 ainda devolveria: com algum, levar é recusado. */
+  repairPendingCount: number;
   /** Envelopes que ficam, por motivo. */
   stayByReason: Record<BringStayReason, number>;
   /** Quem ainda não tem um time padrão para onde os documentos possam ir (só na tela do admin). */
@@ -261,15 +307,18 @@ export const previewBringDocuments = async (): Promise<BringDocumentsPreview> =>
   const shownPeople = [...withoutTeam]
     .sort((a, b) => b[1].count - a[1].count || a[0] - b[0])
     .slice(0, BRING_LIST_LIMIT);
-  const [envelopes, users] = await Promise.all([
+  const shownMaybe = plan.stays.filter((stay) => stay.reason === 'MAYBE_HUMAN_MOVED').slice(0, BRING_LIST_LIMIT);
+  const [envelopes, users, leaveFolderCount, repairPendingCount] = await Promise.all([
     prisma.envelope.findMany({
-      where: { id: { in: shownChanges.map((change) => change.envelopeId) } },
+      where: { id: { in: [...shownChanges, ...shownMaybe].map((item) => item.envelopeId) } },
       select: { id: true, title: true, user: { select: { name: true, email: true } } },
     }),
     prisma.user.findMany({
       where: { id: { in: shownPeople.map(([userId]) => userId) } },
       select: { id: true, name: true, email: true },
     }),
+    countLeavingFolder(plan),
+    countPendingRepair(),
   ]);
   const envelopeById = new Map(envelopes.map((envelope) => [envelope.id, envelope]));
   const userById = new Map(users.map((user) => [user.id, user]));
@@ -294,6 +343,21 @@ export const previewBringDocuments = async (): Promise<BringDocumentsPreview> =>
           ]
         : [];
     }),
+    leaveFolderCount,
+    maybeHumanMoved: shownMaybe.flatMap((stay) => {
+      const envelope = envelopeById.get(stay.envelopeId);
+
+      return envelope
+        ? [
+            {
+              envelopeId: envelope.id,
+              title: envelope.title,
+              ownerName: envelope.user.name?.trim() || envelope.user.email,
+            },
+          ]
+        : [];
+    }),
+    repairPendingCount,
     stayByReason,
     peopleWithoutTeamCount: withoutTeam.size,
     peopleWithoutTeam: shownPeople.flatMap(([userId, { reason, count }]) => {
@@ -313,17 +377,34 @@ export type BringDocumentsResult = {
   failed: number;
 };
 
+export const BRING_PREVIEW_CHANGED_CODE = 'REVALLE_BRING_PREVIEW_CHANGED';
+
+/**
+ * Leva. Recusa (409) enquanto o reparo de 01/12 tiver algo a devolver, e quando mais notas mudariam de unidade do que a prévia
+ * confirmada mostrou (`confirmedInvoiceUnitChanges`): o admin vê a prévia de novo.
+ */
 export const runBringDocuments = async ({
+  confirmedInvoiceUnitChanges,
   actorId,
   requestMetadata,
 }: {
+  confirmedInvoiceUnitChanges: number;
   actorId: number;
   requestMetadata?: ApiRequestMetadata;
 }): Promise<BringDocumentsResult> =>
   await withOrganizeLock<BringDocumentsResult>(
     async () => {
+      await assertNoPendingRepair();
+
       const { plan, system } = await loadPlan();
-      const result = await moveOwnerChains({
+
+      if (plan.invoiceUnitChanges.length > confirmedInvoiceUnitChanges) {
+        const message = 'A prévia mudou: agora mais notas mudariam de unidade. Confira de novo antes de levar.';
+
+        throw new AppError(BRING_PREVIEW_CHANGED_CODE, { message, userMessage: message, statusCode: 409 });
+      }
+
+      const { moved, failed } = await moveOwnerChains({
         chains: plan.chains,
         system,
         actor: await loadActor(actorId),
@@ -332,7 +413,7 @@ export const runBringDocuments = async ({
         logLabel: 'Levar os documentos para o time de cada pessoa',
       });
 
-      return { busy: false, ...result };
+      return { busy: false, moved, failed };
     },
     { busy: true, moved: 0, failed: 0 },
     'Levar os documentos para o time de cada pessoa',

@@ -1,7 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { orphanEnvelopes } from '@documenso/lib/server-only/envelope/orphan-envelopes';
 import { transferTeamEnvelopes } from '@documenso/lib/server-only/envelope/transfer-team-envelopes';
-import { assertNotStandardTeam } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
+import { deleteUnitTeamFromUpstream } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
 import { deleteTeam } from '@documenso/lib/server-only/team/delete-team';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { TeamMemberRole } from '@prisma/client';
@@ -17,6 +17,11 @@ export const deleteTeamRoute = authenticatedProcedure
     const { teamId, transferTeamId } = input;
     const { user } = ctx;
 
+    // REVALLE: (v.32) time de unidade: só o admin do sistema, e só antigo e vazio (nunca com documentos nem transferência).
+    if (await deleteUnitTeamFromUpstream({ userId: user.id, teamId })) {
+      return;
+    }
+
     const team = await getTeamById({ userId: user.id, teamId });
 
     if (team.currentTeamRole !== TeamMemberRole.ADMIN) {
@@ -30,8 +35,6 @@ export const deleteTeamRoute = authenticatedProcedure
         teamId,
       },
     });
-
-    await assertNotStandardTeam(teamId); // REVALLE: (v.32) o time padrão sai pela lista central, vazio em todas as unidades
 
     const transferTeam = transferTeamId
       ? await getTeamById({ userId: user.id, teamId: transferTeamId }).catch(() => {

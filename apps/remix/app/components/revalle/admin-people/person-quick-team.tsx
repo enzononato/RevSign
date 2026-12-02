@@ -6,7 +6,7 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon, LoaderIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { usePeopleErrorToast } from './use-people-error';
 
@@ -35,6 +35,8 @@ export const PersonQuickTeam = ({
   const [unitId, setUnitId] = useState<string | undefined>(person.hr?.organisationId ?? undefined);
   const [chosen, setChosen] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  // Com a lista fechada, o campo em foco escolhe ao digitar uma letra: só grava o que foi escolhido com a lista aberta.
+  const wasOpened = useRef(false);
 
   const name = person.name?.trim() || person.email;
   const value = isPending && chosen ? chosen : (person.standardTeamName ?? '');
@@ -43,9 +45,11 @@ export const PersonQuickTeam = ({
   const hrText = [hrUnit, person.hr?.setor].filter(Boolean).join(' · ');
 
   const onChoose = async (teamName: string) => {
-    if (!teamName || teamName === person.standardTeamName) {
+    if (!teamName || teamName === person.standardTeamName || !wasOpened.current) {
       return;
     }
+
+    wasOpened.current = false;
 
     setChosen(teamName);
     setJustSaved(false);
@@ -99,6 +103,11 @@ export const PersonQuickTeam = ({
         <Select
           value={value}
           onValueChange={(next) => void onChoose(next)}
+          onOpenChange={(open) => {
+            if (open) {
+              wasOpened.current = true;
+            }
+          }}
           disabled={isPending || (needsUnit && !unitId)}
         >
           <SelectTrigger

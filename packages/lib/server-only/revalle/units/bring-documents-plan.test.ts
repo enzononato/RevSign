@@ -43,7 +43,15 @@ const row = (id: string, teamId: number, overrides: Partial<BringRow> = {}): Bri
 });
 
 const plan = (rows: BringRow[], overrides: Partial<Parameters<typeof planBringDocuments>[0]> = {}) =>
-  planBringDocuments({ rows, teams, people, systemIds: new Set(), humanMovedIds: new Set(), ...overrides });
+  planBringDocuments({
+    rows,
+    teams,
+    people,
+    systemIds: new Set(),
+    humanMovedIds: new Set(),
+    maybeHumanMovedIds: new Set(),
+    ...overrides,
+  });
 
 const targets = (result: ReturnType<typeof plan>) =>
   Object.fromEntries(result.chains.flatMap((chain) => chain.moves.map((move) => [move.id, chain.toTeamId])));
@@ -54,7 +62,7 @@ describe('planBringDocuments', () => {
 
     expect(targets(result)).toEqual({ a: 11, b: 12 });
     expect(result.chains.every((chain) => chain.chainIds.length === 1)).toBe(true);
-    expect(result.stays).toEqual([{ ownerUserId: 3, reason: 'NO_STANDARD_TEAM', count: 1 }]);
+    expect(result.stays).toEqual([{ ownerUserId: 3, reason: 'NO_STANDARD_TEAM', count: 1, envelopeId: 'c' }]);
   });
 
   it('na unidade em que está: o time dela naquela unidade; fora dela ou no pessoal: a principal', () => {
@@ -102,6 +110,9 @@ describe('planBringDocuments', () => {
     const admin = new Map([[1, person({ isSystemAdmin: true })]]);
 
     expect(reasonOf([row('x', 20)], { humanMovedIds: new Set(['x']) })).toBe('HUMAN_MOVED');
+    expect(reasonOf([row('x', 20, { isInvoice: true })], { maybeHumanMovedIds: new Set(['x']) })).toBe(
+      'MAYBE_HUMAN_MOVED',
+    );
     expect(reasonOf([row('x', 12, { isTemplate: true })])).toBe('STANDARD_TEMPLATE');
     expect(reasonOf([row('x', 10)], { systemIds: new Set(['x']) })).toBe('SYSTEM');
     expect(reasonOf([row('x', 90)], { people: admin })).toBe('ADMIN_PERSONAL');
@@ -115,6 +126,13 @@ describe('planBringDocuments', () => {
     expect(reasonOf([row('x', 20)], { people: new Map([[1, person({ unitIds: new Set(['A', 'B']) })]]) })).toBe(
       'NO_TEAM_IN_UNIT',
     );
+  });
+
+  it('a saída antiga do pessoal só segura nota em unidade alheia', () => {
+    const maybe = { maybeHumanMovedIds: new Set(['x']) };
+
+    expect(targets(plan([row('x', 20)], maybe))).toEqual({ x: 11 });
+    expect(targets(plan([row('x', 10, { isInvoice: true })], maybe))).toEqual({ x: 11 });
   });
 
   it('a mão do admin dentro de uma unidade dela não segura; uma versão mudada à mão segura a cadeia', () => {

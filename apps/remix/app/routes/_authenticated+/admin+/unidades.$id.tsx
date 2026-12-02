@@ -227,8 +227,9 @@ export default function AdminUnidadePage() {
           </p>
           <ul className="mt-4 divide-y rounded-lg border">
             {oldTeams.map((team) => {
-              const isEmpty = team.memberCount === 0 && team.envelopeCount === 0;
-              const tokenCount = team.apiTokenCount;
+              const isEmpty = team.memberCount + team.envelopeCount + team.folderCount === 0;
+              // Tokens de API e webhooks: um sistema pode depender deles.
+              const tokenCount = team.apiTokenCount + team.webhookCount;
 
               return (
                 <li key={team.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -243,7 +244,7 @@ export default function AdminUnidadePage() {
                     {tokenCount > 0 && (
                       <Button variant="outline" size="sm" onClick={() => setTeamWithTokens(team)}>
                         <KeyRoundIcon className="mr-1.5 h-4 w-4" />
-                        {t`${plural(tokenCount, { one: '# token de API', other: '# tokens de API' })}`}
+                        {t`${plural(tokenCount, { one: '# token ou webhook', other: '# tokens e webhooks' })}`}
                       </Button>
                     )}
                     {isEmpty && tokenCount === 0 && (

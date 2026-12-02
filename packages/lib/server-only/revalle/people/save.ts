@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { OrganisationGroupType, RevalleUnitChoiceSource } from '@prisma/client';
+import { OrganisationGroupType, type Prisma, RevalleUnitChoiceSource } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { findStandardTeamName, matchStandardTeams, standardTeamKey } from '../../../revalle/standard-teams';
@@ -114,7 +114,10 @@ const upsertAdminChoice = async ({
   noTeam,
   reviewed = true,
   lostManagerRole = false,
+  tx,
 }: {
+  /** A transação que troca o time: a escolha gravada e o time nunca discordam. */
+  tx: Prisma.TransactionClient;
   userId: number;
   actorId: number;
   primaryOrganisationId: string | null;
@@ -134,7 +137,7 @@ const upsertAdminChoice = async ({
     ...(lostManagerRole ? { managerRoleLostAt: new Date() } : {}),
   };
 
-  await prisma.revalleUnitChoice.upsert({
+  await tx.revalleUnitChoice.upsert({
     where: { userId },
     create: { userId, ...data, confirmedAt: null },
     update: data,
@@ -248,7 +251,22 @@ export const savePerson = async ({
     await joinUnitTeams({ organisationId, userId, teamIds: [], allowDisabled: true });
   }
 
-  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
+  const followed = await applyPersonTeams({
+    userId,
+    units: choices,
+    onApplied: async (tx) => {
+      await upsertAdminChoice({
+        tx,
+        userId,
+        actorId,
+        primaryOrganisationId: primary,
+        setor,
+        noTeam: wanted.size > 0 && teamName === null,
+      });
+    },
+    actorId,
+    requestMetadata,
+  });
 
   for (const organisationId of toRemove) {
     await removeUnitMember({ organisationId, userId });
@@ -260,14 +278,6 @@ export const savePerson = async ({
     userId,
     organisationIds: input.isFinanceMember || input.isAccountingMember ? input.scopeOrganisationIds : [],
     actorId,
-  });
-
-  await upsertAdminChoice({
-    userId,
-    actorId,
-    primaryOrganisationId: primary,
-    setor,
-    noTeam: wanted.size > 0 && teamName === null,
   });
 
   if (!primary) {
@@ -355,16 +365,23 @@ export const setPersonStandardTeam = async ({
     await joinUnitTeams({ organisationId: unitIds[0], userId, teamIds: [], allowDisabled: true });
   }
 
-  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
-
-  await upsertAdminChoice({
+  const followed = await applyPersonTeams({
     userId,
+    units: choices,
+    onApplied: async (tx, { lostManagerRole }) => {
+      await upsertAdminChoice({
+        tx,
+        userId,
+        actorId,
+        primaryOrganisationId: person.primaryOrganisationId ?? unitIds[0],
+        setor: standardName,
+        noTeam: false,
+        reviewed: false,
+        lostManagerRole,
+      });
+    },
     actorId,
-    primaryOrganisationId: person.primaryOrganisationId ?? unitIds[0],
-    setor: standardName,
-    noTeam: false,
-    reviewed: false,
-    lostManagerRole: followed.lostManagerRole,
+    requestMetadata,
   });
 
   const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
@@ -435,15 +452,22 @@ export const applyPersonHr = async ({
 
   await joinUnitTeams({ organisationId, userId, teamIds: [], allowDisabled: true });
 
-  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
-
-  await upsertAdminChoice({
+  const followed = await applyPersonTeams({
     userId,
+    units: choices,
+    onApplied: async (tx, { lostManagerRole }) => {
+      await upsertAdminChoice({
+        tx,
+        userId,
+        actorId,
+        primaryOrganisationId: organisationId,
+        setor: teamName ?? person.setor,
+        noTeam: false,
+        lostManagerRole,
+      });
+    },
     actorId,
-    primaryOrganisationId: organisationId,
-    setor: teamName ?? person.setor,
-    noTeam: false,
-    lostManagerRole: followed.lostManagerRole,
+    requestMetadata,
   });
 
   const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });

@@ -143,6 +143,12 @@ export const saveUnitChoice = async ({
   const financeOrganisationIds = [...new Set(input.financeOrganisationIds ?? [])];
 
   if (financeOrganisationIds.length > 0) {
+    // v.32: quem já confirmou uma vez não acrescenta notas que acompanha ao escolher o time: depois de salvo, só o TI muda
+    // (conferido de novo com a linha travada).
+    if (context.choice?.confirmedAt) {
+      throw lockedError();
+    }
+
     if (!context.isFinance && !context.isAccounting) {
       throw new AppError(AppErrorCode.FORBIDDEN, {
         message: 'Só o Financeiro e a Contabilidade escolhem as notas que acompanham.',
@@ -195,7 +201,10 @@ export const saveUnitChoice = async ({
         SELECT "confirmedAt", "standardTeamChosenAt", "primaryOrganisationId", "setor", "noTeam", "source"::text AS "source"
         FROM "RevalleUnitChoice" WHERE "userId" = ${userId} FOR UPDATE`;
 
-      if (isStandard ? row?.standardTeamChosenAt : row?.confirmedAt) {
+      if (
+        (isStandard ? row?.standardTeamChosenAt : row?.confirmedAt) ||
+        (financeOrganisationIds.length > 0 && row?.confirmedAt)
+      ) {
         throw lockedError();
       }
 
@@ -231,11 +240,17 @@ export const saveUnitChoice = async ({
     }
 
     if (isStandard) {
-      const { lostManagerRole } = await applyPersonTeams({ userId, units: joins, actorId: userId, requestMetadata });
-
-      if (lostManagerRole) {
-        await prisma.revalleUnitChoice.updateMany({ where: { userId }, data: { managerRoleLostAt: new Date() } });
-      }
+      await applyPersonTeams({
+        userId,
+        units: joins,
+        onApplied: async (tx, { lostManagerRole }) => {
+          if (lostManagerRole) {
+            await tx.revalleUnitChoice.updateMany({ where: { userId }, data: { managerRoleLostAt: new Date() } });
+          }
+        },
+        actorId: userId,
+        requestMetadata,
+      });
     }
 
     if (financeOrganisationIds.length > 0) {

@@ -330,6 +330,8 @@ export const getUnitDetail = async ({ organisationId }: { organisationId: string
     memberCount: team.memberCount,
     envelopeCount: team.envelopeCount,
     apiTokenCount: team.apiTokenCount,
+    webhookCount: team.webhookCount,
+    folderCount: team.folderCount,
     isStandard,
   });
   const teamRows = [...split.standard.map((team) => toRow(team, true)), ...split.old.map((team) => toRow(team, false))];

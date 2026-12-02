@@ -160,7 +160,8 @@ export const PersonHrNote = ({
 
   return (
     <div className="mt-2 rounded-lg border border-warning/40 bg-warning-bg/60 p-2.5 text-sm text-warning-text">
-      {hr && (
+      {/* v.32: depois que a pessoa escolheu, o RH não aponta mais nada */}
+      {hr && !person.hasChosen && (
         <p>
           {hrSetor ? (
             <Trans>

@@ -1,3 +1,4 @@
+import { assertUnitTeamCreate } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
 import { createTeam } from '@documenso/lib/server-only/team/create-team';
 
 import { authenticatedProcedure } from '../trpc';
@@ -16,6 +17,9 @@ export const createTeamRoute = authenticatedProcedure
         organisationId,
       },
     });
+
+    // REVALLE: (v.32) numa unidade, só o admin do sistema, e nunca com o nome de um time padrão.
+    await assertUnitTeamCreate({ userId: user.id, organisationId, name: teamName });
 
     return await createTeam({
       userId: user.id,

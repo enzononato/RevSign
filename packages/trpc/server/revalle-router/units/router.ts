@@ -160,7 +160,7 @@ export const unitsRouter = router({
     tokens: procedure
       .input(ZUnitsDeleteTeamRequestSchema)
       .output(ZOldTeamsTokensResponseSchema)
-      .query(async ({ input }) => ({ tokens: await listOldTeamTokens(input) })),
+      .query(async ({ input }) => await listOldTeamTokens(input)),
 
     revokeTokens: procedure
       .input(ZOldTeamsRevokeTokensRequestSchema)

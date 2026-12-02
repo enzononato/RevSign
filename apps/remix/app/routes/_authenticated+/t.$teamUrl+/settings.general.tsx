@@ -1,4 +1,5 @@
 import { getSession } from '@documenso/auth/server/lib/utils/get-session';
+import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation'; // REVALLE:
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/teams';
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { extractInitials } from '@documenso/lib/utils/recipient-formatter';
@@ -25,6 +26,7 @@ import { TeamEmailUpdateDialog } from '~/components/dialogs/team-email-update-di
 import { AvatarImageForm } from '~/components/forms/avatar-image';
 import { TeamUpdateForm } from '~/components/forms/team-update-form';
 import { SettingsHeader } from '~/components/general/settings-header';
+import { UnitTeamLockedNotice } from '~/components/revalle/unit-membership-locked'; // REVALLE:
 import { useCurrentTeam } from '~/providers/team';
 import type { Route } from './+types/settings.general';
 
@@ -89,6 +91,7 @@ export default function TeamsSettingsPage({ loaderData }: Route.ComponentProps) 
   const { teamEmail, emailVerification } = loaderData;
 
   const team = useCurrentTeam();
+  const isUnitTeam = useCurrentOrganisation().revalleIsUnit; // REVALLE: (v.32) nome e exclusão só em Unidades e times
 
   const { mutateAsync: resendEmailVerification, isPending: isResendingEmailVerification } =
     trpc.team.email.verification.resend.useMutation({
@@ -115,7 +118,12 @@ export default function TeamsSettingsPage({ loaderData }: Route.ComponentProps) 
 
       <AvatarImageForm team={team} className="mb-8" />
 
-      <TeamUpdateForm teamId={team.id} teamName={team.name} teamUrl={team.url} />
+      {/* REVALLE: */}
+      {isUnitTeam ? (
+        <UnitTeamLockedNotice />
+      ) : (
+        <TeamUpdateForm teamId={team.id} teamName={team.name} teamUrl={team.url} />
+      )}
 
       <section className="mt-6 space-y-6">
         {(teamEmail || emailVerification) && (
@@ -258,7 +266,7 @@ export default function TeamsSettingsPage({ loaderData }: Route.ComponentProps) 
           </Alert>
         )}
 
-        {canExecuteTeamAction('MANAGE_TEAM', team.currentTeamRole) && (
+        {!isUnitTeam && canExecuteTeamAction('MANAGE_TEAM', team.currentTeamRole) && (
           <Alert className="flex flex-col justify-between p-6 sm:flex-row sm:items-center" variant="neutral">
             <div className="mb-4 sm:mb-0">
               <AlertTitle>

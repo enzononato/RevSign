@@ -90,19 +90,57 @@ export const getUnitTeamOrThrow = async (teamId: number) => {
 export const TEAM_HAS_DOCUMENTS_CODE = 'REVALLE_TEAM_HAS_DOCUMENTS';
 export const TEAM_HAS_PEOPLE_CODE = 'REVALLE_TEAM_HAS_PEOPLE';
 export const TEAM_HAS_API_TOKENS_CODE = 'REVALLE_TEAM_HAS_API_TOKENS';
+export const TEAM_HAS_FOLDERS_CODE = 'REVALLE_TEAM_HAS_FOLDERS';
+export const TEAM_HAS_WEBHOOKS_CODE = 'REVALLE_TEAM_HAS_WEBHOOKS';
+
+const refusal = (code: string, message: string) =>
+  new AppError(code, { message, userMessage: message, statusCode: 409 });
 
 /**
- * REVALLE (v.32): remove times vazios, todos ou nenhum, dentro da transação de quem chama. Apagar um time apaga em cascata
- * os envelopes e os tokens dele, então as linhas dos times ficam travadas (`FOR UPDATE`: quem estiver criando ou levando um
- * documento para o time espera e depois falha) antes de contar. Com documento ou modelo (até na lixeira), pessoa ou token
- * de API em algum deles: recusa e nada sai. Sem o e-mail de "time removido" do upstream: não há ninguém nele.
+ * REVALLE (v.32): apagar um time apaga em cascata os envelopes, as pastas, os tokens de API e os webhooks dele. Recusa (409)
+ * se algum dos times tiver documento ou modelo (qualquer situação, também os excluídos), pasta, token ou webhook. Trava as
+ * linhas dos times antes de contar (`FOR UPDATE`: quem estiver criando ou levando algo para o time espera e depois falha),
+ * então precisa rodar na transação que apaga.
+ */
+export const assertTeamsEmptyInTx = async (tx: Prisma.TransactionClient, teamIds: number[]): Promise<void> => {
+  if (teamIds.length === 0) {
+    return;
+  }
+
+  await tx.$queryRaw`SELECT id FROM "Team" WHERE id IN (${Prisma.join(teamIds)}) ORDER BY id FOR UPDATE`;
+
+  const where = { teamId: { in: teamIds } };
+
+  if ((await tx.envelope.count({ where })) > 0) {
+    throw refusal(
+      TEAM_HAS_DOCUMENTS_CODE,
+      'Time com documentos ou modelos (também os excluídos) não pode ser removido.',
+    );
+  }
+
+  if ((await tx.folder.count({ where })) > 0) {
+    throw refusal(TEAM_HAS_FOLDERS_CODE, 'Time com pastas não pode ser removido.');
+  }
+
+  if ((await tx.apiToken.count({ where })) > 0) {
+    throw refusal(TEAM_HAS_API_TOKENS_CODE, 'Time com token de API não pode ser removido.');
+  }
+
+  if ((await tx.webhook.count({ where })) > 0) {
+    throw refusal(TEAM_HAS_WEBHOOKS_CODE, 'Time com webhook não pode ser removido.');
+  }
+};
+
+/**
+ * REVALLE (v.32): remove times vazios, todos ou nenhum, dentro da transação de quem chama (`assertTeamsEmptyInTx` e, além
+ * disso, sem pessoas). Sem o e-mail de "time removido" do upstream: não há ninguém nele.
  */
 export const deleteEmptyTeamsInTx = async (tx: Prisma.TransactionClient, teamIds: number[]): Promise<void> => {
   if (teamIds.length === 0) {
     return;
   }
 
-  await tx.$queryRaw`SELECT id FROM "Team" WHERE id IN (${Prisma.join(teamIds)}) ORDER BY id FOR UPDATE`;
+  await assertTeamsEmptyInTx(tx, teamIds);
 
   const groups = await tx.organisationGroup.findMany({
     where: { type: OrganisationGroupType.INTERNAL_TEAM, teamGroups: { some: { teamId: { in: teamIds } } } },
@@ -115,28 +153,8 @@ export const deleteEmptyTeamsInTx = async (tx: Prisma.TransactionClient, teamIds
     await tx.$queryRaw`SELECT id FROM "OrganisationGroup" WHERE id IN (${Prisma.join(groupIds)}) ORDER BY id FOR UPDATE`;
   }
 
-  const [envelopes, people, tokens] = await Promise.all([
-    tx.envelope.count({ where: { teamId: { in: teamIds } } }),
-    tx.organisationGroupMember.count({ where: { groupId: { in: groupIds } } }),
-    tx.apiToken.count({ where: { teamId: { in: teamIds } } }),
-  ]);
-
-  if (envelopes > 0) {
-    throw new AppError(TEAM_HAS_DOCUMENTS_CODE, {
-      message: 'Time com documentos não pode ser removido.',
-      statusCode: 409,
-    });
-  }
-
-  if (people > 0) {
-    throw new AppError(TEAM_HAS_PEOPLE_CODE, { message: 'Time com pessoas não pode ser removido.', statusCode: 409 });
-  }
-
-  if (tokens > 0) {
-    throw new AppError(TEAM_HAS_API_TOKENS_CODE, {
-      message: 'Time com token de API não pode ser removido.',
-      statusCode: 409,
-    });
+  if ((await tx.organisationGroupMember.count({ where: { groupId: { in: groupIds } } })) > 0) {
+    throw refusal(TEAM_HAS_PEOPLE_CODE, 'Time com pessoas não pode ser removido.');
   }
 
   await tx.team.deleteMany({ where: { id: { in: teamIds } } });
@@ -153,6 +171,8 @@ export type UnitTeamStats = {
   /** Documentos e modelos, também os da lixeira. */
   envelopeCount: number;
   apiTokenCount: number;
+  webhookCount: number;
+  folderCount: number;
 };
 
 /** Os times das unidades (ou de uma só), sem o "Contratos para colaboradores", com o que cada um tem. */
@@ -165,7 +185,7 @@ export const loadUnitTeamStats = async (organisationId?: string): Promise<UnitTe
       name: true,
       url: true,
       organisationId: true,
-      _count: { select: { envelopes: true, apiTokens: true } },
+      _count: { select: { envelopes: true, apiTokens: true, webhooks: true, folders: true } },
       teamGroups: {
         where: { organisationGroup: { type: OrganisationGroupType.INTERNAL_TEAM } },
         select: {
@@ -189,5 +209,7 @@ export const loadUnitTeamStats = async (organisationId?: string): Promise<UnitTe
       ).size,
       envelopeCount: team._count.envelopes,
       apiTokenCount: team._count.apiTokens,
+      webhookCount: team._count.webhooks,
+      folderCount: team._count.folders,
     }));
 };

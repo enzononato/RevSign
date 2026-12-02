@@ -53,6 +53,9 @@ export const MergeTeamDialog = ({
   const documentCount = data?.documentCount ?? 0;
   const templateCount = data?.templateCount ?? 0;
   const systemCount = data?.systemCount ?? 0;
+  const managers = data?.managersToTarget ?? 0;
+  const folderCount = data?.folderCount ?? 0;
+  const repairPending = data?.repairPendingCount ?? 0;
 
   const onConfirm = async () => {
     if (!team || targetId === null) {
@@ -137,6 +140,22 @@ export const MergeTeamDialog = ({
         {data && !preview.isFetching && (
           <ul className="space-y-1 rounded-lg border p-3 text-sm" data-testid="merge-team-preview">
             <li>{t`${plural(peopleToTarget, { one: '# pessoa entra', other: '# pessoas entram' })} em ${toName}.`}</li>
+            {peopleToTarget > 0 && (
+              <li className="text-muted-foreground">
+                <Trans>
+                  O time escolhido vale em todas as unidades dessas pessoas, e os documentos delas vão junto em cada
+                  uma.
+                </Trans>
+              </li>
+            )}
+            {managers > 0 && (
+              <li className="text-warning-text">
+                {t`${plural(managers, {
+                  one: '# delas entra como Gerente e passa a ver todos os documentos do time.',
+                  other: '# delas entram como Gerente e passam a ver todos os documentos do time.',
+                })}`}
+              </li>
+            )}
             {peopleKeepOther > 0 && (
               <li>
                 {t`${plural(peopleKeepOther, {
@@ -149,6 +168,11 @@ export const MergeTeamDialog = ({
             <li>
               {t`${plural(documentCount, { one: '# documento', other: '# documentos' })} e ${plural(templateCount, { one: '# modelo saem', other: '# modelos saem' })} do time antigo.`}
             </li>
+            {folderCount > 0 && (
+              <li className="text-muted-foreground">
+                {t`${plural(folderCount, { one: '# pasta vai junto.', other: '# pastas vão junto.' })}`}
+              </li>
+            )}
             {systemCount > 0 && (
               <li className="text-muted-foreground">
                 {t`${plural(systemCount, {
@@ -157,9 +181,20 @@ export const MergeTeamDialog = ({
                 })}`}
               </li>
             )}
-            {data.apiTokenCount > 0 && (
+            {data.apiTokenCount + data.webhookCount > 0 && (
               <li className="text-warning-text">
-                <Trans>O time tem token de API: ele continua no time antigo até você tirar.</Trans>
+                <Trans>
+                  O time tem token de API ou webhook: eles não vão junto. O webhook deixa de avisar sobre o que sair
+                  daqui.
+                </Trans>
+              </li>
+            )}
+            {repairPending > 0 && (
+              <li className="font-semibold text-destructive" data-testid="merge-repair-pending">
+                {t`${plural(repairPending, {
+                  one: 'Primeiro use "Reparar a mudança de 01/12" em Pessoas: ainda há # documento para devolver.',
+                  other: 'Primeiro use "Reparar a mudança de 01/12" em Pessoas: ainda há # documentos para devolver.',
+                })}`}
               </li>
             )}
           </ul>
@@ -172,7 +207,7 @@ export const MergeTeamDialog = ({
           <Button
             type="button"
             loading={isPending}
-            disabled={!data || preview.isFetching}
+            disabled={!data || preview.isFetching || repairPending > 0}
             onClick={() => void onConfirm()}
           >
             <Trans>Juntar</Trans>

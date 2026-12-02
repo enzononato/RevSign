@@ -12,7 +12,12 @@
 //     unidade, e o resto do time fica; ela abre o documento pela API e pela tela; "Financeiro" não dá perfil nem notas, "TI"
 //     não dá admin, o Gerente vira Membro ("Revisar papel"); entre times padrão o modelo fica;
 //   - duas abas: uma salva, a outra 403, o documento anda uma vez;
-//   - "Juntar em…": quem sobrou vai com o papel, quem já tem time padrão fica com ele, o resto do time vai; de novo, nada;
+//   - remover time: recusado com documento, modelo, excluído, pasta ou webhook, por todas as rotas, também com um documento
+//     chegando no mesmo instante; o Gerente não renomeia nem exclui; ninguém usa o nome de um time padrão;
+//   - duas trocas seguidas e "Corrigir conta" em andamento: nada fica para trás contando como feito, nada se separa;
+//   - quem já confirmou não acrescenta notas que acompanha;
+//   - com o reparo de 01/12 pendente, "Juntar em…" e "Levar" são recusados;
+//   - "Juntar em…": quem escolhe no meio fica com a escolha; quem sobrou vai com o papel, quem já tem time padrão fica com ele, o resto do time vai; de novo, nada;
 //   - "Levar os documentos…": vários donos no mesmo time antigo, cada um só para o time dele; documento numa unidade em que o
 //     dono não está e do espaço pessoal, para a principal; nota mudada à mão fica; documento enviado no meio não se perde;
 //     rodar de novo leva 0; uma execução por vez.
@@ -80,7 +85,14 @@ const ok = async (promise) => {
 const unitsRoute = (cookie, kind, name, input) => trpcAs(cookie, kind, `revalle.units.${name}`, input);
 const standard = (cookie, kind, name, input) => unitsRoute(cookie, kind, `standardTeams.${name}`, input);
 const peopleRoute = (cookie, kind, name, input) => trpcAs(cookie, kind, `revalle.people.${name}`, input);
-const bring = (cookie, kind, name) => peopleRoute(cookie, kind, `bringDocuments.${name}`, undefined);
+const bring = (cookie, kind, name) =>
+  peopleRoute(
+    cookie,
+    kind,
+    `bringDocuments.${name}`,
+    kind === 'mutation' ? { confirmedInvoiceUnitChanges: 1000 } : undefined,
+  );
+const repair = (kind, name) => peopleRoute(adminCookie, kind, `repairSweep.${name}`, undefined);
 const saveChoice = (cookie, input) =>
   trpcAs(cookie, 'mutation', 'revalle.unitChoice.save', { noTeam: false, ...input });
 
@@ -323,6 +335,11 @@ before(async () => {
   await ensureInvoiceAccounts(adminCookie);
   await ensureStandardTeams(adminCookie);
 
+  // "Juntar em…" e "Levar" esperam o reparo de 01/12: o que outra suíte deixou pendente volta agora.
+  if ((await ok(repair('query', 'preview'))).revertCount > 0) {
+    await ok(repair('mutation', 'run'));
+  }
+
   units.one = await createUnit('A');
   units.two = await createUnit('B');
 
@@ -480,7 +497,7 @@ sessionTest('adicionar, renomear e remover valem em todas as unidades', async ()
   const upstreamDelete = await trpcAs(adminCookie, 'mutation', 'team.delete', { teamId });
 
   assert.equal(upstreamRename.status, 403, upstreamRename.text);
-  assert.equal(upstreamDelete.status, 403, upstreamDelete.text);
+  assert.equal(upstreamDelete.status, 409, upstreamDelete.text);
 
   await ok(peopleRoute(adminCookie, 'mutation', 'setTeam', { userId: people.fabi.id, teamName: 'Frota' }));
   await ok(standard(adminCookie, 'mutation', 'remove', { id }));
@@ -578,8 +595,11 @@ sessionTest('trocar de time leva só os documentos dela, em cada unidade; o rest
   docs.biaNote = await envelope(bia.id, units.one.old.teamId, 'bia-nota', 'invoice');
   // De quem já saiu do time.
   docs.dudaDoc = await envelope(people.duda.id, units.one.old.teamId, 'duda-doc');
-  // Personal da Bia: nada do espaço pessoal dos outros anda.
+  // A condição exata de 01/12: a Ana, a Bia e o Caio com documentos no espaço pessoal e o representante gravado. Ao salvar,
+  // anda só o da Ana (com o filtro da cadeia perdido, andariam os três).
+  docs.anaPersonal = await envelope(ana.id, personalTeamOf(ana.id), 'ana-pessoal');
   docs.biaPersonal = await envelope(bia.id, personalTeamOf(bia.id), 'bia-pessoal');
+  docs.caioPersonal = await envelope(people.caio.id, personalTeamOf(people.caio.id), 'caio-pessoal');
 
   const saved = await saveChoice(ana.cookie, {
     primaryOrganisationId: units.one.organisationId,
@@ -616,7 +636,11 @@ sessionTest('trocar de time leva só os documentos dela, em cada unidade; o rest
     assert.equal(movedEvents(id).length, 0);
   }
 
-  assert.equal(teamOf(docs.biaPersonal), personalTeamOf(bia.id));
+  assert.equal(teamOf(docs.anaPersonal), financeiro, 'o documento pessoal dela não foi para a unidade');
+  assert.equal(movedEvents(docs.anaPersonal)[0].data.origin, 'ORGANIZE');
+  assert.equal(teamOf(docs.biaPersonal), personalTeamOf(bia.id), 'o espaço pessoal da Bia andou');
+  assert.equal(teamOf(docs.caioPersonal), personalTeamOf(people.caio.id), 'o espaço pessoal do Caio andou');
+  assert.equal(movedEvents(docs.biaPersonal).length + movedEvents(docs.caioPersonal).length, 0);
   assert.equal(teamsIn(bia.id, units.one.organisationId), `${units.one.old.teamId}:MEMBER`);
 
   // O reparo de 01/12 não vê candidato nenhum nesses movimentos.
@@ -705,6 +729,330 @@ sessionTest('duas abas: uma salva, a outra 403; o documento acompanha uma vez', 
 });
 
 sessionTest(
+  'remover time: recusado com documento, modelo, excluído, pasta ou webhook, por todas as rotas; só o admin',
+  async () => {
+    const unit = units.two;
+    const { fabi, bia } = people;
+    const old = await createOldTeam(adminCookie, unit.organisationId, `Antigo Remover ${RUN}`);
+    const standardId = unit.team('Puxada');
+    const standardRow = db(`select id from "RevalleStandardTeam" where name = 'Puxada'`);
+
+    for (const [label, kind, isDeleted] of [
+      ['doc', 'doc', false],
+      ['modelo', 'template', false],
+      ['lixeira', 'doc', true],
+    ]) {
+      const id = await envelope(fabi.id, old.teamId, `remover-${label}`, kind);
+
+      if (isDeleted) {
+        db(`update "Envelope" set "deletedAt" = now() where id = '${id}'`);
+      }
+
+      for (const refused of [
+        await unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: old.teamId }),
+        await trpcAs(adminCookie, 'mutation', 'team.delete', { teamId: old.teamId }),
+        await trpcAs(adminCookie, 'mutation', 'team.delete', { teamId: old.teamId, transferTeamId: unit.old.teamId }),
+      ]) {
+        assert.equal(refused.status, 409, `${label}: ${refused.text}`);
+        assert.ok(refused.text.includes('REVALLE_TEAM_HAS_DOCUMENTS'), refused.text);
+      }
+
+      assert.equal(teamOf(id), old.teamId, 'o documento saiu do time');
+      db(`update "Envelope" set "teamId" = ${standardId} where id = '${id}'`);
+
+      const standardRefused = await standard(adminCookie, 'mutation', 'remove', { id: standardRow });
+
+      assert.equal(standardRefused.status, 409, `${label}: ${standardRefused.text}`);
+      assert.ok(standardRefused.text.includes('REVALLE_TEAM_HAS_DOCUMENTS'), standardRefused.text);
+      assert.equal(teamOf(id), standardId, 'o documento sumiu');
+      db(`update "Envelope" set "teamId" = ${unit.old.teamId} where id = '${id}'`);
+    }
+
+    // A unidade inteira também não sai com documentos, nem pelas configurações da organização.
+    const organisation = await trpcAs(adminCookie, 'mutation', 'organisation.delete', {
+      organisationId: unit.organisationId,
+    });
+
+    assert.equal(organisation.status, 409, organisation.text);
+
+    // Pasta e webhook.
+    db(
+      `insert into "Folder" (id, name, "userId", "teamId", type) values ('rsstf_${RUN}', 'Pasta', ${adminId}, ${old.teamId}, 'DOCUMENT')`,
+    );
+
+    const withFolder = await unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: old.teamId });
+
+    assert.ok(withFolder.text.includes('REVALLE_TEAM_HAS_FOLDERS'), withFolder.text);
+    db(`delete from "Folder" where id = 'rsstf_${RUN}'`);
+    db(
+      `insert into "Webhook" (id, "webhookUrl", "eventTriggers", "userId", "teamId", "updatedAt") values ('rsstw_${RUN}', 'https://exemplo.com/segredo', '{}', ${adminId}, ${old.teamId}, now())`,
+    );
+
+    const withWebhook = await unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: old.teamId });
+
+    assert.ok(withWebhook.text.includes('REVALLE_TEAM_HAS_WEBHOOKS'), withWebhook.text);
+
+    const seen = await ok(unitsRoute(adminCookie, 'query', 'oldTeams.tokens', { teamId: old.teamId }));
+
+    assert.equal(seen.webhooks[0].host, 'exemplo.com');
+    assert.ok(!JSON.stringify(seen).includes('segredo'));
+    await ok(
+      unitsRoute(adminCookie, 'mutation', 'oldTeams.revokeTokens', {
+        teamId: old.teamId,
+        tokenIds: [],
+        webhookIds: [`rsstw_${RUN}`],
+      }),
+    );
+
+    // O Gerente não renomeia (nem para um nome padrão) nem exclui; ninguém dá a outro time o nome de um padrão.
+    placeBySql(bia.id, unit.organisationId, old.teamId, 'MANAGER');
+
+    for (const call of [
+      () => trpcAs(bia.cookie, 'mutation', 'team.update', { teamId: old.teamId, data: { name: 'Vendas' } }),
+      () => trpcAs(bia.cookie, 'mutation', 'team.update', { teamId: old.teamId, data: { url: `outro-${RUN}` } }),
+      () => trpcAs(bia.cookie, 'mutation', 'team.delete', { teamId: old.teamId }),
+      () => trpcAs(adminCookie, 'mutation', 'team.update', { teamId: old.teamId, data: { name: 'VENDAS' } }),
+      () =>
+        trpcAs(adminCookie, 'mutation', 'team.create', {
+          organisationId: unit.organisationId,
+          teamName: 'Logistica',
+          teamUrl: `padrao-${RUN}`,
+          inheritMembers: false,
+        }),
+    ]) {
+      const res = await call();
+
+      assert.equal(res.status, 403, res.text);
+    }
+
+    assert.equal(db(`select name from "Team" where id = ${old.teamId}`), `Antigo Remover ${RUN}`);
+    db(
+      `delete from "OrganisationGroupMember" ogm using "OrganisationMember" om, "TeamGroup" tg where om.id = ogm."organisationMemberId" and tg."organisationGroupId" = ogm."groupId" and tg."teamId" = ${old.teamId} and om."userId" = ${bia.id}`,
+    );
+
+    // Um documento chegando ao time no mesmo instante: a remoção espera, conta e recusa.
+    const arriving = await envelope(fabi.id, unit.old.teamId, 'remover-chegando');
+    const held = await holdSql(
+      'chegando',
+      `update "Envelope" set "teamId" = ${old.teamId} where id = '${arriving}'`,
+      3,
+    );
+    const raced = await unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: old.teamId });
+
+    await held.done;
+    assert.equal(raced.status, 409, raced.text);
+    assert.equal(teamOf(arriving), old.teamId, 'o documento foi apagado com o time');
+    db(`update "Envelope" set "teamId" = ${unit.old.teamId} where id = '${arriving}'`);
+    await ok(unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: old.teamId }));
+  },
+);
+
+sessionTest('duas trocas seguidas com os documentos no meio: todos terminam no time em que ela está', async () => {
+  const person = await account('duas-trocas');
+  const unit = units.one;
+
+  placeBySql(person.id, unit.organisationId, unit.old.teamId);
+
+  const ids = [];
+
+  for (const label of ['um', 'dois', 'tres']) {
+    ids.push(await envelope(person.id, unit.old.teamId, `trocas-${label}`));
+  }
+
+  const row = await holdSql('trocas', `select id from "Envelope" where id = '${ids[0]}' for update`, 4);
+  const first = ok(peopleRoute(adminCookie, 'mutation', 'setTeam', { userId: person.id, teamName: 'Vendas' }));
+
+  await sleep(800);
+
+  const second = ok(peopleRoute(adminCookie, 'mutation', 'setTeam', { userId: person.id, teamName: 'Frota' }));
+  const results = await Promise.all([first, second]);
+
+  await row.done;
+  assert.equal(teamsIn(person.id, unit.organisationId), `${unit.team('Frota')}:MEMBER`);
+  assert.equal(choiceOf(person.id).setor, 'Frota');
+
+  const summary = JSON.stringify(results.map(({ moved, failed }) => ({ moved, failed })));
+
+  for (const id of ids) {
+    assert.equal(teamOf(id), unit.team('Frota'), summary);
+  }
+
+  assert.ok(
+    results.every((result) => result.failed === 0),
+    `contou falha com tudo no lugar: ${summary}`,
+  );
+});
+
+sessionTest(
+  '"Corrigir conta" em andamento: nem a nota nem a cópia dela andam; conta como falha e vai depois',
+  async () => {
+    const person = await account('corrigindo');
+    const unit = units.one;
+
+    placeBySql(person.id, unit.organisationId, unit.old.teamId);
+
+    const note = await envelope(person.id, unit.old.teamId, 'corrigindo-nota', 'invoice');
+
+    // A marca da nova versão, sem sucessora ainda, e a cópia (rascunho do dono, sem classificação) já criada.
+    db(
+      `update "RevalleInvoiceClassification" set "financeStatus" = 'SUPERSEDED', "supersededAt" = (now() at time zone 'UTC') - interval '1 second', "supersededByEnvelopeId" = null where "envelopeId" = '${note}'`,
+    );
+
+    const copy = await envelope(person.id, unit.old.teamId, 'corrigindo-copia', 'template');
+
+    db(`update "Envelope" set type = 'DOCUMENT', status = 'DRAFT' where id = '${copy}'`);
+
+    const changed = await ok(
+      peopleRoute(adminCookie, 'mutation', 'setTeam', { userId: person.id, teamName: 'Vendas' }),
+    );
+
+    assert.equal(changed.failed, 2, JSON.stringify({ moved: changed.moved, failed: changed.failed }));
+    assert.equal(teamOf(note), unit.old.teamId, 'a nota andou sem a versão nova');
+    assert.equal(teamOf(copy), unit.old.teamId, 'a cópia andou sem a nota');
+
+    // O mesmo em "Mudar de unidade": recusa com o motivo.
+    const manual = await trpcAs(adminCookie, 'mutation', 'revalle.invoice.moveUnit', {
+      envelopeId: note,
+      teamId: units.two.team('Vendas'),
+    });
+
+    assert.equal(manual.status, 409, manual.text);
+
+    // Ligada a versão nova, as duas andam juntas.
+    db(`update "RevalleInvoiceClassification" set "supersededByEnvelopeId" = '${copy}' where "envelopeId" = '${note}'`);
+
+    const after = await ok(bring(adminCookie, 'mutation', 'run'));
+
+    assert.equal(after.failed, 0, JSON.stringify(after));
+    assert.equal(teamOf(note), unit.team('Vendas'));
+    assert.equal(teamOf(copy), unit.team('Vendas'));
+  },
+);
+
+sessionTest('quem já confirmou não acrescenta notas que acompanha ao escolher o time', async () => {
+  const person = await account('fin-travado');
+
+  placeBySql(person.id, units.one.organisationId, units.one.old.teamId);
+  confirmedBefore(person.id, units.one.organisationId, 'Compras Antigo');
+  await ok(trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', { userId: person.id, member: true }));
+  await ok(
+    unitsRoute(adminCookie, 'mutation', 'setScope', {
+      userId: person.id,
+      organisationIds: [units.one.organisationId],
+    }),
+  );
+
+  const input = {
+    primaryOrganisationId: units.one.organisationId,
+    setor: 'Financeiro',
+    organisationIds: [units.one.organisationId],
+  };
+  const widened = await saveChoice(person.cookie, {
+    ...input,
+    financeOrganisationIds: [units.two.organisationId],
+  });
+
+  assert.equal(widened.status, 403, widened.text);
+  assert.equal(choiceOf(person.id).chosenAt, null, 'a recusa gravou a escolha');
+
+  const saved = await saveChoice(person.cookie, input);
+
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(
+    db(`select string_agg("organisationId", ',') from "RevalleUnitScope" where "userId" = ${person.id}`),
+    units.one.organisationId,
+  );
+  db(`delete from "RevalleFinanceMember" where "userId" = ${person.id}`);
+  db(`delete from "RevalleUnitScope" where "userId" = ${person.id}`);
+});
+
+sessionTest('com o reparo de 01/12 pendente, "Juntar em…" e "Levar" são recusados', async () => {
+  const unit = units.one;
+  const { ana, edu } = people;
+  const owners = [ana.id, edu.id];
+  const ids = [
+    await envelope(ana.id, unit.old.teamId, 'pendente-ana'),
+    await envelope(edu.id, unit.old.teamId, 'pendente-edu'),
+  ];
+
+  // A varrida: dois donos no mesmo lote, sem a marca `v`, para um time que não é o de nenhum dos dois.
+  ids.forEach((id, index) => {
+    const payload = JSON.stringify({
+      fromTeamId: personalTeamOf(owners[index]),
+      fromTeamName: 'Pessoal',
+      toTeamId: unit.old.teamId,
+      toTeamName: 'Compras Antigo',
+      toUnitName: unit.name,
+      movedByUserId: adminId,
+    }).replaceAll("'", "''");
+
+    db(
+      `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsstvar_${id}', '${id}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, now() - interval '1 hour')`,
+    );
+  });
+
+  const input = { fromTeamId: unit.old.teamId, toTeamId: unit.team('Vendas') };
+
+  assert.ok((await ok(bring(adminCookie, 'query', 'preview'))).repairPendingCount >= 2);
+  assert.ok((await ok(unitsRoute(adminCookie, 'query', 'oldTeams.mergePreview', input))).repairPendingCount >= 2);
+
+  for (const refused of [
+    await bring(adminCookie, 'mutation', 'run'),
+    await unitsRoute(adminCookie, 'mutation', 'oldTeams.merge', input),
+  ]) {
+    assert.equal(refused.status, 409, refused.text);
+    assert.ok(refused.text.includes('REVALLE_REPAIR_PENDING'), refused.text);
+  }
+
+  assert.deepEqual(ids.map(teamOf), [unit.old.teamId, unit.old.teamId], 'a recusa moveu documento');
+
+  const repaired = await ok(repair('mutation', 'run'));
+
+  assert.ok(repaired.reverted >= 2, JSON.stringify(repaired));
+  assert.equal((await ok(bring(adminCookie, 'query', 'preview'))).repairPendingCount, 0);
+});
+
+sessionTest('"Juntar em…": quem escolhe o time no meio da execução fica com a escolha dela', async () => {
+  const unit = units.one;
+  const merged = await createOldTeam(adminCookie, unit.organisationId, `Antigo Corrida ${RUN}`);
+  // A primeira (menor id) segura a execução; a segunda escolhe enquanto isso.
+  const slow = await account('corrida-um');
+  const chooser = await account('corrida-dois');
+
+  placeBySql(slow.id, unit.organisationId, merged.teamId);
+  placeBySql(chooser.id, unit.organisationId, merged.teamId, 'MANAGER');
+  confirmedBefore(chooser.id, unit.organisationId, 'Compras Antigo');
+
+  const slowDoc = await envelope(slow.id, merged.teamId, 'corrida-um');
+  const chooserDoc = await envelope(chooser.id, merged.teamId, 'corrida-dois');
+  const row = await holdSql('corrida', `select id from "Envelope" where id = '${slowDoc}' for update`, 4);
+  const running = ok(
+    unitsRoute(adminCookie, 'mutation', 'oldTeams.merge', { fromTeamId: merged.teamId, toTeamId: unit.team('Vendas') }),
+  );
+
+  await sleep(1500);
+
+  const saved = await saveChoice(chooser.cookie, {
+    primaryOrganisationId: unit.organisationId,
+    setor: 'Frota',
+    organisationIds: [unit.organisationId],
+  });
+
+  assert.equal(saved.status, 200, saved.text);
+  await row.done;
+
+  const result = await running;
+
+  assert.equal(result.failed, 0, JSON.stringify(result));
+  assert.equal(teamsIn(chooser.id, unit.organisationId), `${unit.team('Frota')}:MEMBER`, 'a escolha dela foi trocada');
+  assert.equal(choiceOf(chooser.id).setor, 'Frota');
+  assert.equal(teamOf(chooserDoc), unit.team('Frota'));
+  assert.equal(teamsIn(slow.id, unit.organisationId), `${unit.team('Vendas')}:MEMBER`);
+  assert.equal(teamOf(slowDoc), unit.team('Vendas'));
+  await ok(unitsRoute(adminCookie, 'mutation', 'deleteTeam', { teamId: merged.teamId }));
+});
+
+sessionTest(
   '"Juntar em…": quem sobrou vai com o papel; quem já tem time padrão fica; o resto do time vai',
   async () => {
     const unit = units.one;
@@ -727,6 +1075,12 @@ sessionTest(
     const gone = await envelope(people.fabi.id, merged.teamId, 'juntar-saiu');
     const template = await envelope(people.fabi.id, merged.teamId, 'juntar-modelo', 'template');
     const input = { fromTeamId: merged.teamId, toTeamId: vendas };
+    const folderId = `rsstp_${RUN}`;
+
+    db(
+      `insert into "Folder" (id, name, "userId", "teamId", type) values ('${folderId}', 'Contratos', ${bia.id}, ${merged.teamId}, 'DOCUMENT')`,
+    );
+    db(`update "Envelope" set "folderId" = '${folderId}' where id in ('${gone}', '${dudaDoc}')`);
 
     // Destino que não é padrão, ou de outra unidade: recusado.
     for (const toTeamId of [unit.old.teamId, units.two.team('Vendas')]) {
@@ -739,6 +1093,8 @@ sessionTest(
 
     assert.equal(preview.peopleToTarget, 1);
     assert.equal(preview.peopleKeepOther, 1);
+    assert.equal(preview.managersToTarget, 1);
+    assert.equal(preview.folderCount, 1);
     assert.equal(preview.documentCount, 3);
     assert.equal(preview.templateCount, 1);
     assert.equal(teamOf(mine), merged.teamId, 'a prévia não grava');
@@ -760,6 +1116,11 @@ sessionTest(
     assert.equal(teamOf(gone), vendas);
     assert.equal(teamOf(template), vendas);
     assert.equal(movedEvents(gone)[0].data.origin, 'MERGE_TEAM');
+    // A pasta foi junto: quem vai para o escolhido continua nela; quem vai para outro time sai, com o nome dela no histórico.
+    assert.equal(db(`select "teamId" from "Folder" where id = '${folderId}'`), String(vendas));
+    assert.equal(db(`select "folderId" from "Envelope" where id = '${gone}'`), folderId);
+    assert.equal(db(`select coalesce("folderId", '') from "Envelope" where id = '${dudaDoc}'`), '');
+    assert.equal(movedEvents(dudaDoc)[0].data.fromFolderName, 'Contratos');
     assert.equal(db(`select count(*) from "Envelope" where "teamId" = ${merged.teamId}`), '0');
     // Os outros times antigos da unidade não foram tocados.
     assert.equal(teamOf(docs.representative), unit.old.teamId);
@@ -803,6 +1164,40 @@ sessionTest('"Levar os documentos…": cada dono só para o time dele; nota muda
   const personal = await envelope(edu.id, personalTeamOf(edu.id), 'levar-pessoal');
   // Modelo num time padrão em que o dono não está: fica com o time.
   const template = await envelope(edu.id, unit.team('Vendas'), 'levar-modelo', 'template');
+  // Conta desativada e espaço pessoal do admin.
+  db(`update "User" set disabled = true where id = ${duda.id}`);
+
+  const adminPersonal = await envelope(adminId, personalTeamOf(adminId), 'levar-admin');
+  // Nota do espaço pessoal que o admin mudou à mão para a unidade B: fica (o evento não tem unidade de origem).
+  const humanPersonal = await envelope(edu.id, personalTeamOf(edu.id), 'levar-mao-pessoal', 'invoice');
+
+  await ok(
+    trpcAs(adminCookie, 'mutation', 'revalle.invoice.moveUnit', {
+      envelopeId: humanPersonal,
+      teamId: units.two.team('Contabilidade'),
+    }),
+  );
+
+  // Da v.30: o mesmo evento, sem `origin`: não dá para saber se foi à mão. A nota fica e a prévia diz; o documento comum vai.
+  const maybeHuman = await envelope(edu.id, units.two.team('Vendas'), 'levar-talvez', 'invoice');
+  const maybeCommon = await envelope(edu.id, units.two.team('Vendas'), 'levar-talvez-comum');
+
+  for (const id of [maybeHuman, maybeCommon]) {
+    const payload = JSON.stringify({
+      fromTeamId: personalTeamOf(edu.id),
+      fromTeamName: 'Pessoal',
+      toTeamId: units.two.team('Vendas'),
+      toTeamName: 'Vendas',
+      toUnitName: units.two.name,
+      movedByUserId: adminId,
+      v: 30,
+    }).replaceAll("'", "''");
+
+    db(
+      `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsstv30_${id}', '${id}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, now())`,
+    );
+  }
+
   // Nota que o admin mudou à mão para a unidade B ("Mudar de unidade"): fica.
   const human = await envelope(caio.id, caioTeam, 'levar-mao', 'invoice');
 
@@ -823,7 +1218,16 @@ sessionTest('"Levar os documentos…": cada dono só para o time dele; nota muda
     ),
     JSON.stringify(preview.invoiceUnitChangeGroups),
   );
-  assert.ok(preview.stayByReason.HUMAN_MOVED >= 1);
+  assert.ok(preview.stayByReason.HUMAN_MOVED >= 2);
+  assert.ok(preview.stayByReason.ADMIN_PERSONAL >= 1);
+  assert.ok(preview.stayByReason.MAYBE_HUMAN_MOVED >= 1);
+  assert.ok(preview.maybeHumanMoved.length >= 1);
+
+  // A prévia confirmada com menos notas mudando de unidade do que agora: recusa.
+  const stale = await peopleRoute(adminCookie, 'mutation', 'bringDocuments.run', { confirmedInvoiceUnitChanges: 0 });
+
+  assert.equal(stale.status, 409, stale.text);
+  assert.ok(stale.text.includes('REVALLE_BRING_PREVIEW_CHANGED'), stale.text);
   assert.ok(preview.stayByReason.SYSTEM >= 1);
   assert.ok(preview.stayByReason.STANDARD_TEMPLATE >= 1);
   assert.ok(preview.stayByReason.NO_STANDARD_TEAM >= 1);
@@ -851,9 +1255,9 @@ sessionTest('"Levar os documentos…": cada dono só para o time dele; nota muda
 
   assert.equal(sent.status, 200, sent.text);
 
-  const delivered = await distribute(sent.id, { apiToken: token });
+  const recipients = await distribute(sent.id, { apiToken: token });
 
-  assert.equal(delivered.status, 200, delivered.text);
+  assert.equal(recipients?.length, 1, 'o envio no meio falhou');
   await row.done;
 
   const result = await running;
@@ -873,6 +1277,10 @@ sessionTest('"Levar os documentos…": cada dono só para o time dele; nota muda
   // Ficam: sem time padrão, mudado à mão, modelo do time, documento do sistema; e o que já estava certo.
   assert.equal(teamOf(inOld.noTeam), unit.old.teamId);
   assert.equal(teamOf(human), units.two.team('Contabilidade'));
+  assert.equal(teamOf(humanPersonal), units.two.team('Contabilidade'), 'a escolha do admin foi desfeita');
+  assert.equal(teamOf(maybeHuman), units.two.team('Vendas'));
+  assert.equal(teamOf(maybeCommon), eduTeam);
+  assert.equal(teamOf(adminPersonal), personalTeamOf(adminId));
   assert.equal(teamOf(template), unit.team('Vendas'));
   assert.equal(teamOf(docs.representative), unit.old.teamId);
   assert.equal(teamOf(docs.anaDoc), unit.team('TI'));

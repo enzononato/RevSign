@@ -218,8 +218,9 @@ export const StandardTeamsBlock = ({ onChanged }: { onChanged: () => unknown }) 
       {active ? (
         <ul className="grid border-t sm:grid-cols-2">
           {teams.map((team) => {
-            const { name, memberCount, envelopeCount, apiTokenCount } = team;
-            const canRemove = memberCount === 0 && envelopeCount === 0 && apiTokenCount === 0;
+            const { name, memberCount, envelopeCount } = team;
+            const canRemove =
+              memberCount + envelopeCount + team.folderCount + team.apiTokenCount + team.webhookCount === 0;
 
             return (
               <li
@@ -251,7 +252,9 @@ export const StandardTeamsBlock = ({ onChanged }: { onChanged: () => unknown }) 
                     className="h-10 w-10 p-0"
                     aria-label={t`Remover ${name}`}
                     title={
-                      canRemove ? undefined : t`Só dá para remover sem pessoas e sem documentos em todas as unidades.`
+                      canRemove
+                        ? undefined
+                        : t`Só dá para remover sem pessoas, documentos, pastas, tokens e webhooks em todas as unidades.`
                     }
                     disabled={!canRemove}
                     onClick={() => setToRemove(team)}

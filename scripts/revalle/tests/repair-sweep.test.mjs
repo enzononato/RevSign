@@ -156,7 +156,7 @@ const SWEEP_STEP_MS = 700;
 
 // A varrida da v.27–v.29, por SQL: o envelope sai do espaço pessoal do dono para `team`, com o evento de saída.
 // `at`: um instante fora do lote (o padrão é o próximo instante do lote); `extra`: campos a mais (ex.: a marca `v`).
-const sweep = (envelopeId, account, team, unitName, { at, extra = {} } = {}) => {
+const sweep = (envelopeId, account, team, unitName, { at, extra = {}, suffix = '' } = {}) => {
   const stampSql = at
     ? `'${at}'::timestamp`
     : `'${sweepAt}'::timestamp + interval '${SWEEP_STEP_MS * sweepStep++} milliseconds'`;
@@ -174,7 +174,7 @@ const sweep = (envelopeId, account, team, unitName, { at, extra = {} } = {}) => 
 
   db(`update "Envelope" set "teamId" = ${team.teamId} where id = '${envelopeId}'`);
   db(
-    `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsrepl_${envelopeId}', '${envelopeId}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, ${stampSql})`,
+    `insert into "DocumentAuditLog" (id, "envelopeId", type, data, "userId", "createdAt") values ('rsrepl_${envelopeId}${suffix}', '${envelopeId}', 'REVALLE_MOVED_TO_UNIT', '${payload}'::jsonb, ${adminId}, ${stampSql})`,
   );
 };
 
@@ -310,13 +310,15 @@ before(async () => {
   const comercialUrl = `reparo-cc-${RUN}`;
   const comercial = await trpcAs(adminCookie, 'mutation', 'team.create', {
     organisationId: units.C.organisationId,
-    teamName: 'Vendas',
+    teamName: 'Comercial',
     teamUrl: comercialUrl,
     inheritMembers: true,
   });
 
   assert.equal(comercial.status, 200, comercial.text);
   units.C.comercialTeamId = Number(db(`select id from "Team" where url = '${comercialUrl}'`));
+  // v.32: numa unidade, a rota recusa criar time com nome da lista central; aqui o time vira "Vendas" por SQL.
+  db(`update "Team" set name = 'Vendas' where id = ${units.C.comercialTeamId}`);
 
   // Como em produção: um documento do representante gravado (a condição do erro).
   contractRowId = `rsrepcc_${RUN}`;
@@ -352,6 +354,7 @@ before(async () => {
   docs.bOk = await personalEnvelope(people.b, 'b-certo');
   docs.human = await personalEnvelope(people.a, 'mao', { invoice: true });
   docs.single = await personalEnvelope(people.a, 'sozinho');
+  docs.singleAfter = await personalEnvelope(people.a, 'sozinho-depois');
   docs.v30 = await personalEnvelope(people.b, 'v30');
   docs.adminMove = await personalEnvelope(people.a, 'admin-pessoal', { invoice: true });
   // I3: a nota w1 → w2 de "b" na varrida; w3 vira a versão nova de w2 no meio do reparo.
@@ -382,6 +385,11 @@ before(async () => {
 
   // C2: mover de um dono só, minutos depois, para o mesmo time da varrida (C · Estágio), pelo mesmo admin.
   sweep(docs.single, people.a, units.C, units.C.name, { at: singleAt });
+
+  // C2: estava na varrida, voltou ao pessoal por fora e saiu de novo sozinho, minutos depois: conta em `notSweep`. (Antes, a
+  // conferência de `notSweep` só passava com sobras de outras execuções no banco.)
+  sweep(docs.singleAfter, people.a, units.C, units.C.name);
+  sweep(docs.singleAfter, people.a, units.C, units.C.name, { at: singleAt, suffix: '_2' });
 
   // C2: evento já gravado pela v.30 (marca `v`), no mesmo instante e destino do lote da varrida.
   sweep(docs.v30, people.b, units.C, units.C.name, { extra: { v: 30 } });
@@ -500,7 +508,9 @@ sessionTest(
     assert.equal(envelopeRow(docs.adminMove).teamId, units.B.teamId, 'o "Mudar de unidade" do pessoal voltou');
     assert.equal(envelopeRow(docs.human).teamId, units.B.teamId, 'a nota mudada à mão voltou');
 
-    for (const key of ['bOk', 'single', 'v30', 'adminMove', 'human']) {
+    assert.equal(envelopeRow(docs.singleAfter).teamId, units.C.teamId, 'o que saiu sozinho depois voltou');
+
+    for (const key of ['bOk', 'single', 'singleAfter', 'v30', 'adminMove', 'human']) {
       assert.equal(revertedEvents(docs[key]).length, 0, key);
     }
 
