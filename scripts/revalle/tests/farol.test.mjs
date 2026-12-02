@@ -62,6 +62,8 @@ const previousMonth = (month) => {
 
 const CURRENT = bahiaMonth();
 const CLOSED = previousMonth(CURRENT);
+// Início do mês corrente em UTC (meia-noite na Bahia, UTC−3), para conferir os logins no banco.
+const MONTH_START_UTC = `${CURRENT}-01 03:00:00`;
 
 let adminCookie;
 let userCookie;
@@ -204,6 +206,24 @@ before(async () => {
 
   // Um documento comum e uma nota fiscal, os dois enviados pelo time da unidade; a nota aprovada pelo Financeiro.
   unit.documentId = await sendToUnit('documento');
+
+  // Quem envia (o dono do token da API) também fica no time da unidade, como nas suítes da v.27: a nova versão de
+  // "Corrigir conta" é criada em nome do dono, que precisa ter acesso ao time.
+  unit.ownerId = Number(db(`select "userId" from "Envelope" where id = ${sql(unit.documentId)}`));
+
+  const ownerIsMember =
+    db(
+      `select count(*) from "OrganisationMember" where "userId" = ${unit.ownerId} and "organisationId" = ${sql(unit.organisationId)}`,
+    ) === '1';
+  const ownerInTeam = await trpcAs(
+    adminCookie,
+    'mutation',
+    ownerIsMember ? 'revalle.units.setMemberTeams' : 'revalle.units.addMember',
+    { organisationId: unit.organisationId, userId: unit.ownerId, teams: [{ teamId: unit.teamId }] },
+  );
+
+  assert.equal(ownerInTeam.status, 200, ownerInTeam.text);
+
   unit.invoiceId = await sendToUnit('nota');
 
   const marked = await trpcAs(adminCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: unit.invoiceId });
@@ -301,14 +321,27 @@ sessionTest('mês corrente da unidade: um envio, uma nota aprovada e o login bat
   assert.equal(view.data.documents.completed, 0);
   assert.equal(view.data.errors.emailFailed, null, 'e-mail não tem unidade');
 
-  // Membros da unidade: o admin (criou a unidade) e a pessoa, os dois entraram neste mês.
-  const members = Number(
-    db(`select count(*) from "OrganisationMember" where "organisationId" = ${sql(unit.organisationId)}`),
+  // Membros da unidade: o admin (criou a unidade), a pessoa e quem envia pela API (se não for o admin). A pessoa entrou
+  // neste mês; os outros dois entraram no before() quando são as contas das sessões.
+  const signedInMembers = Number(
+    db(
+      `select count(distinct om."userId") from "OrganisationMember" om where om."organisationId" = ${sql(unit.organisationId)} and exists (select 1 from "UserSecurityAuditLog" l where l."userId" = om."userId" and l.type = 'SIGN_IN' and l."createdAt" >= ${sql(MONTH_START_UTC)})`,
+    ),
+  );
+  const activeMembers = Number(
+    db(
+      `select count(*) from "OrganisationMember" om join "User" u on u.id = om."userId" where om."organisationId" = ${sql(unit.organisationId)} and not u.disabled`,
+    ),
+  );
+  const signedInTeam = Number(
+    db(
+      `select count(distinct u.id) from "User" u where u.id in (${person.id}, ${unit.ownerId}) and exists (select 1 from "UserSecurityAuditLog" l where l."userId" = u.id and l.type = 'SIGN_IN' and l."createdAt" >= ${sql(MONTH_START_UTC)})`,
+    ),
   );
 
-  assert.equal(members, 2);
-  assert.equal(view.data.people.signedIn, 2);
-  assert.equal(view.data.people.activeAtEnd, 2);
+  assert.ok(signedInMembers >= 2, 'o admin e a pessoa entraram neste mês');
+  assert.equal(view.data.people.signedIn, signedInMembers);
+  assert.equal(view.data.people.activeAtEnd, activeMembers);
   assert.ok(view.data.people.newAccounts >= 1, 'a conta nova da pessoa');
 
   const teamRow = view.data.ranking.teams.find((row) => row.key === String(unit.teamId));
@@ -319,7 +352,7 @@ sessionTest('mês corrente da unidade: um envio, uma nota aprovada e o login bat
       invoicesSent: teamRow.invoicesSent,
       people: teamRow.peopleSignedIn,
     },
-    { documentsSent: 4, invoicesSent: 2, people: 1 },
+    { documentsSent: 4, invoicesSent: 2, people: signedInTeam },
   );
   assert.equal(teamRow.unitName, UNIT_NAME);
   assert.equal(view.data.ranking.units.length, 1);
