@@ -25,6 +25,7 @@ import {
   BASE_URL,
   createConfirmedAccount,
   createEnvelope,
+  createOldTeam,
   db,
   disableLegacyUnitScope,
   distribute,
@@ -173,19 +174,14 @@ before(async () => {
   const created = await trpcAs(adminCookie, 'mutation', 'revalle.units.create', {
     name: UNIT_NAME,
     hrUnitName: `FAROL-${RUN}`,
-    createTeamsFromHr: false,
   });
 
   assert.equal(created.status, 200, created.text);
   unit.organisationId = data(created).organisationId;
 
-  const team = await trpcAs(adminCookie, 'mutation', 'revalle.units.createTeam', {
-    organisationId: unit.organisationId,
-    name: `Setor ${RUN}`,
-  });
-
-  assert.equal(team.status, 200, team.text);
-  unit.teamId = data(team).teamId;
+  // v.32: uma pessoa fica num time só, o mesmo em todas as unidades. Quem envia (o dono do token) já está no time "Envios"
+  // da unidade de teste: o time daqui tem o mesmo nome.
+  unit.teamId = (await createOldTeam(adminCookie, unit.organisationId, 'Envios')).teamId;
   unit.teamName = db(`select name from "Team" where id = ${unit.teamId}`);
 
   // Escopo do Financeiro na unidade nova (só no banco de teste; apagado no fim).

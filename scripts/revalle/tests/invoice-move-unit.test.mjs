@@ -79,6 +79,8 @@ const ok = async (promise) => {
 
 const errorCode = (res) => res.body?.error?.json?.data?.code ?? res.body?.error?.json?.message;
 
+const TEAM_NAME = 'Vendas';
+
 const createOrganisation = async (label, { unit }) => {
   const name = `Mover ${label} ${RUN}`;
   const created = await trpcAs(adminCookie, 'mutation', 'organisation.create', { name });
@@ -89,7 +91,8 @@ const createOrganisation = async (label, { unit }) => {
   const teamUrl = `mover-${label.toLowerCase()}-${RUN}`;
   const team = await trpcAs(adminCookie, 'mutation', 'team.create', {
     organisationId,
-    teamName: `Time ${label}`,
+    // v.32: um time padrão, com o mesmo nome em cada unidade (o servidor recusa o resto).
+    teamName: TEAM_NAME,
     teamUrl,
     inheritMembers: true,
   });
@@ -105,7 +108,7 @@ const createOrganisation = async (label, { unit }) => {
   return {
     organisationId,
     name,
-    teamName: `Time ${label}`,
+    teamName: TEAM_NAME,
     teamId: Number(db(`select id from "Team" where url = '${teamUrl}'`)),
   };
 };
@@ -493,7 +496,6 @@ sessionTest('Pessoas: trocar a principal sem levar deixa a nota; com levar, ela 
         isFinanceMember: false,
         isAccountingMember: false,
         scopeOrganisationIds: [],
-        setor: units.B.teamName,
         moveSentInvoices,
       }),
     );

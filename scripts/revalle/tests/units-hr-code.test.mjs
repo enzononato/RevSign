@@ -2,9 +2,8 @@
 // Confere:
 //   - usuário comum recebe 403 na lista e na troca; nada muda;
 //   - a lista traz os valores distintos de unidade da base do RH com as pessoas ativas (sem dado pessoal);
-//   - o admin troca a Unidade no RH de uma unidade de teste para "RV-TS" (código do seed) e "Criar times a partir dos
-//     setores do RH" cria os times com o nome ajustado ("ESTAGIO - TS" → "Estágio", "ARMAZEM - TS" → "Armazém"), sem
-//     repetir o time "ESTAGIO" feito à mão (que não é renomeado) e sem o setor só de desligados;
+//   - o admin troca a Unidade no RH de uma unidade de teste para "RV-TS" (código do seed): os times não mudam (v.32: não
+//     vêm mais dos setores do RH; a unidade nasce com os times padrão) e as rotas antigas de criar time não existem;
 //   - outra unidade não pode usar o mesmo código (409 `REVALLE_HR_UNIT_IN_USE`, sem acento nem maiúsculas).
 //
 // Base do RH de teste: bloco `unidade-codigo-rh` de `revalle/colaboradores/dev-seed.sql` (pessoas FICTÍCIAS 15 a 18,
@@ -17,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 
-import { db, disableLegacyUnitScope, signIn, trpcAs } from './helpers.mjs';
+import { db, disableLegacyUnitScope, ensureStandardTeams, signIn, trpcAs } from './helpers.mjs';
 
 disableLegacyUnitScope();
 
@@ -76,7 +75,6 @@ const createUnit = async (label) => {
     units(adminCookie, 'mutation', 'create', {
       name: `Unidade Codigo ${label} ${RUN}`,
       hrUnitName: `TESTE CODIGO ${label} ${RUN}`,
-      createTeamsFromHr: false,
     }),
   );
 
@@ -107,6 +105,9 @@ before(async () => {
     signIn(user.email, user.password),
     signIn(admin.email, admin.password),
   ]);
+
+  // v.32: a unidade nova nasce com os times padrão.
+  await ensureStandardTeams(adminCookie);
 });
 
 after(() => {
@@ -165,36 +166,31 @@ test('a lista traz as unidades do RH com as pessoas ativas, sem dado pessoal', a
   assert.ok(result.options.some((item) => item.unidade === 'Juazeiro'));
 });
 
-test('admin troca a Unidade no RH e os times saem com o nome ajustado, sem repetir', async () => {
+test('admin troca a Unidade no RH; os times continuam os padrão', async () => {
   const organisationId = await createUnit('B');
+  const standard = await ok(units(adminCookie, 'query', 'standardTeams.overview', undefined));
+  const before = teamNamesOf(organisationId);
 
-  // Time feito à mão antes: não é renomeado e conta como o "Estágio".
-  await ok(units(adminCookie, 'mutation', 'createTeam', { organisationId, name: 'ESTAGIO' }));
+  assert.deepEqual([...before].sort(), standard.teams.map((team) => team.name).sort(), 'nasceu com os times padrão');
 
   await ok(units(adminCookie, 'mutation', 'setHrUnitName', { organisationId, hrUnitName: ` ${CODE} ` }));
   assert.equal(hrNameOf(organisationId), CODE);
 
   const detail = await ok(units(adminCookie, 'query', 'get', { organisationId }));
   assert.equal(detail.unit.hrUnitName, CODE);
+  assert.deepEqual(teamNamesOf(organisationId), before, 'trocar o código não mexe nos times');
 
-  const first = await ok(units(adminCookie, 'mutation', 'createTeamsFromHr', { organisationId }));
+  // v.32: nenhum time nasce dos setores do RH nem numa unidade só.
+  for (const [route, input] of [
+    ['createTeamsFromHr', { organisationId }],
+    ['createTeam', { organisationId, name: `Avulso ${RUN}` }],
+  ]) {
+    const gone = await units(adminCookie, 'mutation', route, input);
 
-  assert.equal(first.hrAvailable, true);
-  assert.equal(first.setorCount, 2, 'Estágio e Armazém (o setor só de desligados não conta)');
-  assert.deepEqual(first.created, ['Armazém']);
+    assert.equal(gone.status, 404, `${route}: ${gone.text}`);
+  }
 
-  const names = teamNamesOf(organisationId);
-  assert.ok(names.includes('ESTAGIO'), names.join(', '));
-  assert.ok(names.includes('Armazém'), names.join(', '));
-  const fold = (name) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  assert.ok(!names.some((name) => fold(name) === 'estagio' && name !== 'ESTAGIO'), names.join(', '));
-  assert.ok(!names.some((name) => /- TS$/i.test(name)), names.join(', '));
-  assert.ok(!names.some((name) => /comercial/i.test(name)), names.join(', '));
-
-  // Rodar de novo não cria nada.
-  const again = await ok(units(adminCookie, 'mutation', 'createTeamsFromHr', { organisationId }));
-  assert.deepEqual(again.created, []);
-  assert.deepEqual(teamNamesOf(organisationId), names);
+  assert.deepEqual(teamNamesOf(organisationId), before);
 
   // A lista mostra quem usa o código.
   const list = await ok(units(adminCookie, 'query', 'hrUnits', undefined));
@@ -223,7 +219,6 @@ test('outra unidade não pode usar o mesmo código', async () => {
   const duplicate = await units(adminCookie, 'mutation', 'create', {
     name: `Unidade Codigo D ${RUN}`,
     hrUnitName: 'Rv-Ts',
-    createTeamsFromHr: false,
   });
   assert.equal(duplicate.status, 409, duplicate.text);
 });

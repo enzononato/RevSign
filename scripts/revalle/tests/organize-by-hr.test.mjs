@@ -2,11 +2,12 @@
 // antigas" (`units-legacy-invoices`, aposentada; os casos dela estão aqui).
 //   - quem não é admin: 403; sem sessão: 401 (prévia e organizar);
 //   - a prévia não grava nada (nem membros, nem escolha de unidade, nem documentos);
-//   - setor sem time na unidade do RH: a pessoa fica de fora com SETOR_TEAM_NOT_FOUND; sem CPF vinculado: NO_CPF_LINK;
+//   - sem CPF vinculado: NO_CPF_LINK;
 //     com unidade principal mas sem time (escolha da pessoa, "Meu setor não aparece"): NO_TEAM_IN_PRIMARY, o documento
 //     fica e a escolha não é tocada (o passo 1 nunca reescreve uma escolha gravada nem põe a pessoa numa unidade);
-//   - a conta com CPF vinculado entra como Membro no time do setor da unidade do RH, com a unidade principal
-//     (`RevalleUnitChoice`, origem HR_SYNC, sem confirmação); a conta desativada também;
+//   - v.32: a conta com CPF vinculado entra na unidade do RH, que vira a principal (`RevalleUnitChoice`, origem HR_SYNC, sem
+//     confirmação). Se o setor do RH tem o nome de um time padrão, entra nele como Membro; senão fica sem time e o documento
+//     do pessoal espera (`NO_TEAM_IN_PRIMARY`). A conta desativada também;
 //   - TODO documento e modelo do espaço pessoal (documento comum, nota fiscal, modelo) vai para o time da unidade
 //     principal, sem pasta, com um evento REVALLE_MOVED_TO_UNIT por envelope (times e admin, sem e-mail); o Financeiro
 //     com escopo na unidade passa a ver a nota levada;
@@ -28,10 +29,9 @@
 // pode reaproveitar um documento do espaço pessoal entre execuções.
 //
 // Base do RH de teste (`revalle/colaboradores/dev-seed.sql`, só leitura):
-//   - "Teste Cadastro" (11144477735): Juazeiro, Recursos Humanos, ativo (o CPF dos cadastros de teste);
-//   - "Carlos Simulado Lima" (21598467085): Paulo Afonso, Entrega, afastado (nenhuma outra suíte usa; o vínculo é
-//     gravado por SQL para a conta desativada).
-// O "setor sem time" é montado trocando por SQL, só durante a prévia, o nome do time Entrega de Paulo Afonso.
+//   - "Teste Folha Ativo" (42000000320): Serrinha, Logística (nome de um time padrão), ativo: `placed`;
+//   - "Carlos Simulado Lima" (21598467085): Paulo Afonso, Entrega (não é time padrão), afastado: a conta desativada.
+//   Os dois vínculos são gravados por SQL (só no banco do RevSign; o RH não é tocado).
 //
 // Os documentos saem pela API com o token padrão (REVSIGN_API_TOKEN), e vão por SQL ao espaço pessoal da conta (dono e
 // time), como um documento de antes da v.27. A nota é marcada pelo admin num time de unidade antes (marcar fora de um time
@@ -55,8 +55,10 @@ import {
   disableLegacyUnitScope,
   distribute,
   ensureInvoiceAccounts,
+  ensureStandardTeams,
   retryCreateOnStaleSocket,
   signIn,
+  standardTeamOf,
   trpcAs,
 } from './helpers.mjs';
 
@@ -73,13 +75,15 @@ const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}
 const PASSWORD = `Organizar-${RUN}-Senha1`;
 const LEFT_PEOPLE_LIMIT = 20;
 const CARLOS_CPF = '21598467085';
+const LOGISTICA_CPF = '42000000320';
+const TEAM_NAME = 'Logística';
 
 const data = (res) => res.body?.result?.data?.json;
 
 let userCookie;
 let adminCookie;
 let adminId;
-let juazeiro;
+let unit;
 let pauloAfonso;
 let placed;
 let disabled;
@@ -114,29 +118,6 @@ const run = async () => {
 
 const sqlText = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
-// Unidade padrão (as 7 nascem de "Criar as 7 unidades", idempotente) e o time do setor (criado se ainda não existir).
-const unitWithTeam = async (hrUnitName, teamName) => {
-  const organisationId = db(`select "organisationId" from "RevalleUnit" where "hrUnitName" = ${sqlText(hrUnitName)}`);
-
-  assert.ok(organisationId, `unidade ${hrUnitName} não existe`);
-
-  const findTeam = () =>
-    db(
-      `select id from "Team" where "organisationId" = '${organisationId}' and lower(name) = lower(${sqlText(teamName)}) order by id limit 1`,
-    );
-
-  if (!findTeam()) {
-    const created = await trpcAs(adminCookie, 'mutation', 'revalle.units.createTeam', {
-      organisationId,
-      name: teamName,
-    });
-
-    assert.equal(created.status, 200, created.text);
-  }
-
-  return { organisationId, teamId: Number(findTeam()) };
-};
-
 const personalTeamOf = (userId) =>
   Number(
     db(
@@ -162,7 +143,7 @@ const personalEnvelope = async (account, label, kind, { folder = false } = {}) =
   }
 
   if (kind === 'invoice') {
-    db(`update "Envelope" set "teamId" = ${juazeiro.teamId} where id = '${created.id}'`);
+    db(`update "Envelope" set "teamId" = ${unit.teamId} where id = '${created.id}'`);
 
     const marked = await trpcAs(adminCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: created.id });
 
@@ -310,6 +291,10 @@ const takeSnapshot = () => {
 };
 
 after(() => {
+  if (adminCookie) {
+    db(`delete from "RevalleEmailLink" where cpf = '${LOGISTICA_CPF}'`);
+  }
+
   if (!snapshot) {
     return;
   }
@@ -346,18 +331,16 @@ before(async () => {
   adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   await ensureInvoiceAccounts(adminCookie);
 
-  const defaults = await trpcAs(adminCookie, 'mutation', 'revalle.units.createDefaults', undefined);
+  await ensureStandardTeams(adminCookie);
 
-  assert.equal(defaults.status, 200, defaults.text);
-  assert.equal(data(defaults).hrAvailable, true, 'a base do RH de teste precisa responder');
-
-  juazeiro = await unitWithTeam('Juazeiro', 'Recursos Humanos');
-  pauloAfonso = await unitWithTeam('Paulo Afonso', 'Entrega');
+  // `placed` (Serrinha · Logística) e a conta desativada (Paulo Afonso, sem time).
+  unit = standardTeamOf('Serrinha', TEAM_NAME);
+  pauloAfonso = standardTeamOf('Paulo Afonso', TEAM_NAME);
 
   // Antes das contas desta suíte: a diferença para esta prévia é o que elas mudaram.
   baseline = await preview();
 
-  // Ordem: cada cadastro solta o vínculo do CPF "Teste Cadastro" da conta anterior; `placed` é a última e fica com ele.
+  // Cada cadastro deixa o vínculo do CPF "Teste Cadastro" na conta; os desta suíte trocam por SQL logo abaixo.
   disabled = await createConfirmedAccount({
     email: `organizar-desativada-${RUN}@revalle.com.br`,
     name: 'Organizar Desativada',
@@ -389,7 +372,7 @@ before(async () => {
     unitChoice: false,
   });
 
-  for (const account of [disabled, noLink, finance, noTeamChoice]) {
+  for (const account of [placed, disabled, noLink, finance, noTeamChoice]) {
     db(`delete from "RevalleEmailLink" where email = '${account.email}'`);
   }
 
@@ -397,10 +380,12 @@ before(async () => {
   db(`delete from "RevalleEmailLink" where cpf = '${CARLOS_CPF}'`);
   db(`insert into "RevalleEmailLink" (id, email, cpf) values ('rsorgl_${RUN}', '${disabled.email}', '${CARLOS_CPF}')`);
   db(`update "User" set disabled = true where id = ${disabled.id}`);
+  db(`delete from "RevalleEmailLink" where cpf = '${LOGISTICA_CPF}'`);
+  db(`insert into "RevalleEmailLink" (id, email, cpf) values ('rsorgb_${RUN}', '${placed.email}', '${LOGISTICA_CPF}')`);
 
-  // Já escolheu: Juazeiro como unidade principal e "Meu setor não aparece" (sem time, fora da unidade).
+  // Já escolheu: a mesma unidade como principal e "Meu setor não aparece" (sem time, fora da unidade).
   db(
-    `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", setor, "noTeam", source, "confirmedAt", "updatedAt") values (${noTeamChoice.id}, '${juazeiro.organisationId}', null, true, 'SELF', now(), now())`,
+    `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", setor, "noTeam", source, "confirmedAt", "updatedAt") values (${noTeamChoice.id}, '${unit.organisationId}', null, true, 'SELF', now(), now())`,
   );
 
   for (const account of [placed, disabled, noLink, noTeamChoice]) {
@@ -413,9 +398,7 @@ before(async () => {
   });
 
   assert.equal(financeMember.status, 200, financeMember.text);
-  db(
-    `insert into "RevalleUnitScope" ("userId", "organisationId") values (${finance.id}, '${juazeiro.organisationId}')`,
-  );
+  db(`insert into "RevalleUnitScope" ("userId", "organisationId") values (${finance.id}, '${unit.organisationId}')`);
 
   docs.plain = await personalEnvelope(placed, 'comum', 'doc', { folder: true });
   docs.invoice = await personalEnvelope(placed, 'nota', 'invoice');
@@ -449,28 +432,17 @@ sessionTest('quem não é admin: 403; sem sessão: 401', async () => {
   assert.equal(envelopeRow(docs.plain).teamId, placed.personalTeamId, 'o documento saiu do pessoal sem o admin');
 });
 
-sessionTest('a prévia não grava nada; setor sem time e sem CPF vinculado ficam de fora com o motivo', async () => {
-  // Só durante esta prévia: o time Entrega de Paulo Afonso com outro nome (o setor da conta desativada fica sem time).
-  const originalName = db(`select name from "Team" where id = ${pauloAfonso.teamId}`);
-  let result;
-
-  db(`update "Team" set name = ${sqlText(`Entrega fora ${RUN}`)} where id = ${pauloAfonso.teamId}`);
-
-  try {
-    result = await preview();
-  } finally {
-    db(`update "Team" set name = ${sqlText(originalName)} where id = ${pauloAfonso.teamId}`);
-  }
+sessionTest('a prévia não grava nada; quem fica sem time e sem CPF vinculado aparece com o motivo', async () => {
+  const result = await preview();
 
   assert.equal(result.hrAvailable, true);
-  assert.ok(result.placeCount >= 1, JSON.stringify(result.placeCount));
+  assert.ok(result.placeCount >= 2, JSON.stringify(result.placeCount));
   assert.ok(result.moveCount >= 3, `prévia sem os 3 envelopes a levar: ${result.moveCount}`);
-  // As contas desta suíte, pela diferença para a prévia de antes delas: a desativada (setor sem time) e a sem time na
-  // unidade principal. Sem CPF vinculado conta "pelo menos" (cada cadastro tira o vínculo da conta anterior do CPF).
+  // As contas desta suíte, pela diferença para a prévia de antes delas: a desativada (entra na unidade, mas o setor do RH
+  // não é um time padrão) e a sem time na unidade principal. Sem CPF vinculado conta "pelo menos" (cada cadastro tira o vínculo da conta anterior do CPF).
   const delta = (reason) => result.leftByReason[reason] - baseline.leftByReason[reason];
 
-  assert.equal(delta('SETOR_TEAM_NOT_FOUND'), 1, JSON.stringify(result.leftByReason));
-  assert.equal(delta('NO_TEAM_IN_PRIMARY'), 1, JSON.stringify(result.leftByReason));
+  assert.equal(delta('NO_TEAM_IN_PRIMARY'), 2, JSON.stringify(result.leftByReason));
   assert.ok(delta('NO_CPF_LINK') >= 2, JSON.stringify(result.leftByReason));
   assert.ok(result.systemStayCount >= 1, 'o documento do contrato não contou como uso do sistema');
   assert.ok(result.leftPeople.length <= LEFT_PEOPLE_LIMIT);
@@ -479,7 +451,7 @@ sessionTest('a prévia não grava nada; setor sem time e sem CPF vinculado ficam
   if (result.leftPeopleCount <= LEFT_PEOPLE_LIMIT) {
     const byId = new Map(result.leftPeople.map((person) => [person.userId, person]));
 
-    assert.equal(byId.get(disabled.id)?.reason, 'SETOR_TEAM_NOT_FOUND');
+    assert.equal(byId.get(disabled.id)?.reason, 'NO_TEAM_IN_PRIMARY');
     assert.equal(byId.get(noLink.id)?.reason, 'NO_CPF_LINK');
     assert.equal(byId.get(noLink.id)?.count, 1);
     assert.equal(byId.get(noLink.id)?.email, noLink.email);
@@ -492,7 +464,7 @@ sessionTest('a prévia não grava nada; setor sem time e sem CPF vinculado ficam
     assert.equal(choiceOf(account.id), null, 'a prévia gravou a escolha de unidade');
   }
 
-  assert.equal(isOrgMember(placed.id, juazeiro.organisationId), false, 'a prévia pôs a pessoa na unidade');
+  assert.equal(isOrgMember(placed.id, unit.organisationId), false, 'a prévia pôs a pessoa na unidade');
   assert.equal(envelopeRow(docs.plain).teamId, placed.personalTeamId);
   assert.equal(movedEvents(docs.plain).length, 0);
 });
@@ -532,7 +504,7 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
     JSON.stringify(results),
   );
   assert.ok(
-    ran.some((result) => result.placed >= 2 && result.moved >= 4),
+    ran.some((result) => result.placed >= 2 && result.moved >= 3),
     JSON.stringify(results),
   );
 
@@ -549,29 +521,32 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
   );
 
   // Posta pelo RH: Membro no time do setor, unidade principal do RH e ainda sem confirmar.
-  assert.equal(teamRoleOf(placed.id, juazeiro.teamId), 'MEMBER');
+  assert.equal(teamRoleOf(placed.id, unit.teamId), 'MEMBER');
   assert.deepEqual(
     { ...choiceOf(placed.id) },
-    { primary: juazeiro.organisationId, setor: 'Recursos Humanos', source: 'HR_SYNC', confirmedAt: null },
+    { primary: unit.organisationId, setor: TEAM_NAME, source: 'HR_SYNC', confirmedAt: null },
   );
 
-  // A desativada também.
-  assert.equal(teamRoleOf(disabled.id, pauloAfonso.teamId), 'MEMBER');
+  // A desativada também, só na unidade: "Entrega" não é um time padrão, e o documento dela espera.
+  assert.equal(isOrgMember(disabled.id, pauloAfonso.organisationId), true);
+  assert.equal(teamRoleOf(disabled.id, pauloAfonso.teamId), null);
+  assert.equal(choiceOf(disabled.id)?.setor, null);
   assert.equal(choiceOf(disabled.id)?.primary, pauloAfonso.organisationId);
   assert.equal(choiceOf(disabled.id)?.source, 'HR_SYNC');
-  assert.deepEqual(envelopeRow(docs.disabled), { teamId: pauloAfonso.teamId, folderId: null });
+  assert.equal(envelopeRow(docs.disabled).teamId, disabled.personalTeamId);
+  assert.equal(movedEvents(docs.disabled).length, 0);
 
   // Documento comum (tirado da pasta), nota e modelo no time da unidade principal, com um evento cada.
   for (const id of [docs.plain, docs.invoice, docs.template]) {
-    assert.deepEqual(envelopeRow(id), { teamId: juazeiro.teamId, folderId: null });
+    assert.deepEqual(envelopeRow(id), { teamId: unit.teamId, folderId: null });
 
     const events = movedEvents(id);
 
     assert.equal(events.length, 1, JSON.stringify(events));
     assert.equal(events[0].userId, adminId);
     assert.equal(events[0].data.fromTeamId, placed.personalTeamId);
-    assert.equal(events[0].data.toTeamId, juazeiro.teamId);
-    assert.equal(events[0].data.toTeamName, 'Recursos Humanos');
+    assert.equal(events[0].data.toTeamId, unit.teamId);
+    assert.equal(events[0].data.toTeamName, TEAM_NAME);
     assert.equal(events[0].data.movedByUserId, adminId);
     assert.ok(!JSON.stringify(events[0].data).includes('@'), 'o evento trouxe e-mail');
   }
@@ -590,7 +565,7 @@ sessionTest('organizar: põe pelo RH (também a desativada), leva documento, not
   assert.equal(movedEvents(docs.noTeam).length, 0);
   assert.equal(choiceOf(noTeamChoice.id)?.source, 'SELF');
   assert.ok(choiceOf(noTeamChoice.id)?.confirmedAt, 'a escolha da pessoa perdeu a confirmação');
-  assert.equal(isOrgMember(noTeamChoice.id, juazeiro.organisationId), false);
+  assert.equal(isOrgMember(noTeamChoice.id, unit.organisationId), false);
 
   // Sem CPF vinculado: fica no pessoal, sem escolha gravada.
   assert.equal(envelopeRow(docs.staying).teamId, noLink.personalTeamId);

@@ -9,6 +9,7 @@ import { decideMergePerson, type MergeChain, planMergeEnvelopes } from './merge-
 import { loadInvoiceChainRows } from './move-invoice-unit';
 import { type Actor, loadActor, loadSystemAccounts, moveChainToTeamInTx } from './organize-by-hr';
 import { chainEnvelopeWhere, isSystemAccount, systemEnvelopeWhere } from './organize-by-hr-where';
+import { MOVE_TX_OPTIONS } from './person-documents';
 import { applyPersonTeams } from './person-team';
 import { isStandardTeam, requireActiveStandardTeams, withTeamsLock } from './standard-teams';
 import { getUnitTeamOrThrow } from './teams';
@@ -209,7 +210,7 @@ const moveMergeChain = async ({
     }
 
     return moved;
-  });
+  }, MOVE_TX_OPTIONS);
 
 export type MergeTeamResult = {
   /** Pessoas que saíram do time antigo. */

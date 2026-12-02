@@ -116,6 +116,30 @@ const loadTeamNamesElsewhere = async (userId: number, exceptOrganisationId: stri
   return [...byUnit.values()];
 };
 
+/** Os times pedidos são da unidade e, com os das outras unidades da pessoa, dão um time só (antes de gravar qualquer coisa). */
+const assertUnitTeamChoice = async ({
+  organisationId,
+  userId,
+  teams,
+}: {
+  organisationId: string;
+  userId: number;
+  teams: UnitTeamChoice[];
+}) => {
+  const unitTeams = await prisma.team.findMany({ where: { organisationId }, select: { id: true, name: true } });
+  const names = teams.map((choice) => {
+    const team = unitTeams.find((item) => item.id === choice.teamId);
+
+    if (!team) {
+      throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Time fora da unidade.' });
+    }
+
+    return team.name;
+  });
+
+  assertSingleTeam([names, ...(names.length > 0 ? await loadTeamNamesElsewhere(userId, organisationId) : [])]);
+};
+
 /**
  * O time da pessoa na unidade (v.32: um só, com o mesmo nome do que ela tem nas outras unidades; senão 400). Sem time na
  * lista: fica na unidade sem time. Os documentos dela acompanham.
@@ -135,19 +159,7 @@ export const setUnitMemberTeams = async ({
 }) => {
   await getUnitOrThrow(organisationId);
   await getMemberOrThrow(organisationId, userId);
-
-  const unitTeams = await prisma.team.findMany({ where: { organisationId }, select: { id: true, name: true } });
-  const names = teams.map((choice) => {
-    const team = unitTeams.find((item) => item.id === choice.teamId);
-
-    if (!team) {
-      throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Time fora da unidade.' });
-    }
-
-    return team.name;
-  });
-
-  assertSingleTeam([names, ...(names.length > 0 ? await loadTeamNamesElsewhere(userId, organisationId) : [])]);
+  await assertUnitTeamChoice({ organisationId, userId, teams });
 
   await applyPersonTeams({
     userId,
@@ -185,6 +197,8 @@ export const addUnitMember = async ({
   if (user.disabled) {
     throw new AppError('REVALLE_USER_DISABLED', { message: 'Conta desativada.', statusCode: 400 });
   }
+
+  await assertUnitTeamChoice({ organisationId, userId, teams });
 
   const existing = await prisma.organisationMember.findUnique({
     where: { userId_organisationId: { userId, organisationId } },

@@ -5,7 +5,7 @@
 //     documentos de quatro pessoas (uma nota com duas versões) no time "Estágio" de uma unidade C, num lote só (mesmo
 //     destino, mesmo admin, eventos a 700 ms um do outro), com o evento REVALLE_MOVED_TO_UNIT de saída do pessoal; a prévia
 //     conta por time e por pessoa, mostra quem fica no pessoal depois do Organizar e não grava nada;
-//   - C1: quem é da própria unidade C, mas do time Comercial, também volta (e depois vai para C · Comercial);
+//   - C1: quem é da própria unidade C, mas do time Vendas, também volta (e depois vai para C · Vendas);
 //   - C2: ficam o mover de um dono só (minutos depois, para o mesmo time), o evento já gravado pela v.30 (marca `v`), o
 //     "Mudar de unidade" de uma nota do espaço pessoal para uma unidade que não é a principal, a nota mudada à mão
 //     depois e o documento já no time estrito do dono;
@@ -300,16 +300,17 @@ before(async () => {
   adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   await ensureInvoiceAccounts(adminCookie);
 
-  units.A = await createUnit('A', 'Time A');
-  units.B = await createUnit('B', 'Time B');
+  // v.32: as pessoas ficam num time padrão ("Vendas"; o Editar recusa o resto). "Estágio" é um time antigo, como em produção.
+  units.A = await createUnit('A', 'Vendas');
+  units.B = await createUnit('B', 'Vendas');
   units.C = await createUnit('C', 'Estágio');
 
-  // C1: outro time na unidade C (a pessoa "com" é de C · Comercial; a varrida foi para C · Estágio).
+  // C1: outro time na unidade C (a pessoa "com" é de C · Vendas; a varrida foi para C · Estágio).
   // O endereço do time tem no máximo 30 caracteres.
   const comercialUrl = `reparo-cc-${RUN}`;
   const comercial = await trpcAs(adminCookie, 'mutation', 'team.create', {
     organisationId: units.C.organisationId,
-    teamName: 'Comercial',
+    teamName: 'Vendas',
     teamUrl: comercialUrl,
     inheritMembers: true,
   });

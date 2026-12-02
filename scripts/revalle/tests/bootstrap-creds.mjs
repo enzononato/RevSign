@@ -18,8 +18,10 @@
 //     cria é o admin (rsadmin) pela rota `admin.user.create`; a senha vem pelo link do e-mail "conta criada" (Mailpit,
 //     /reset-password) e a organização pessoal nasce no primeiro getOrganisationSession (ensurePersonalOrganisation).
 //   - Unidade de teste (v.26): nota fiscal só sai de um time de unidade. O admin cria (uma vez) a unidade "Unidade
-//     Testes HML" e o time "Envios" pelo painel (`revalle.units.create`, `revalle.units.createTeam`) e põe admin@hml.local
-//     como membro (`revalle.units.addMember`).
+//     Testes HML" e o time "Envios" pelo painel (`revalle.units.create`; o time pela rota do upstream, porque
+//     na v.32 o painel só cria os times padrão) e põe admin@hml.local como gerente (`revalle.units.addMember`).
+//   - Times padrão (v.32): as 7 unidades e os times padrão em todas ("Criar os times padrão"). "Envios" e "Envios do admin"
+//     ficam como times antigos: os tokens são deles.
 //   - Tokens: `apiToken.create` com a sessão da conta. O de admin@hml.local (api.token) é do time "Envios" da unidade de
 //     teste (as NFs dos testes saem de um time de unidade); o de rsadmin, do time pessoal dele. Só ADMIN cria token:
 //     admin@hml.local é promovido por instantes e volta a USER (o token continua valendo).
@@ -30,7 +32,18 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { api, BASE_URL, db, mailIdsTo, signIn, trpcAs, waitNewMail } from './helpers.mjs';
+import {
+  api,
+  BASE_URL,
+  confirmUnitChoiceForTest,
+  createOldTeam,
+  db,
+  ensureStandardTeams,
+  mailIdsTo,
+  signIn,
+  trpcAs,
+  waitNewMail,
+} from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CREDS_DIR = process.env.REVSIGN_CREDS_DIR ?? path.resolve(here, '../../../../local-hml/test-creds');
@@ -270,7 +283,6 @@ const ensureUserUnitTeam = async (adminCookie, email, teamName = UNIT_TEAM_NAME)
     const res = await trpcAs(adminCookie, 'mutation', 'revalle.units.create', {
       name: UNIT_NAME,
       hrUnitName: UNIT_HR_NAME,
-      createTeamsFromHr: false,
     });
 
     organisationId = res.body?.result?.data?.json?.organisationId;
@@ -289,17 +301,7 @@ const ensureUserUnitTeam = async (adminCookie, email, teamName = UNIT_TEAM_NAME)
   );
 
   if (!teamId) {
-    const res = await trpcAs(adminCookie, 'mutation', 'revalle.units.createTeam', {
-      organisationId,
-      name: teamName,
-    });
-
-    teamId = res.body?.result?.data?.json?.teamId;
-
-    if (!res.ok || !teamId) {
-      throw failure('criação do time da unidade de teste', res);
-    }
-
+    teamId = (await createOldTeam(adminCookie, organisationId, teamName)).teamId;
     status += ' (time criado)';
   }
 
@@ -445,6 +447,13 @@ const ensureAdminUnitChoice = async () => {
 };
 
 await ensureAdminUnitChoice();
+
+// v.32: os times padrão em todas as unidades (como depois do clique do admin em produção); rsadmin já com o time escolhido,
+// para as suítes que não testam a tela.
+const standardTeams = await ensureStandardTeams(adminCookie);
+
+confirmUnitChoiceForTest(ADMIN_EMAIL);
+console.log(`times padrão: ${standardTeams.created} criados, ${standardTeams.reused} já existiam`);
 
 const roles = userRow(USER_EMAIL).roles.join(',');
 

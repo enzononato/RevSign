@@ -18,6 +18,9 @@ import { loadStandardTeamList } from './standard-team-names';
  * precisa estar no time de onde o plano o tirou. Nada de nome, e-mail ou título em log.
  */
 
+/** Quem estiver usando o documento (assinando, editando) pode segurar a linha por um instante. */
+export const MOVE_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
 /** Uma troca de time (ou um documento levado) de cada pessoa por vez: vale até o fim da transação. */
 export const lockPersonTeams = async (tx: Prisma.TransactionClient, userId: number) => {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('revalle:person-team'), ${userId}::int)`;
@@ -103,7 +106,7 @@ export const moveOwnerChain = async ({
     }
 
     return moved;
-  });
+  }, MOVE_TX_OPTIONS);
 
 export type MoveChainsResult = { moved: number; failed: number };
 

@@ -37,6 +37,19 @@ describe('findUnitsMissingSetor', () => {
     { organisationId: 'ser', name: 'Serrinha', teamNames: ['Vendas'], inTeam: false, isMember: true },
   ];
 
+  it('v.32: com os times padrão, o time vale em todas as marcadas, sem exceção (`everyUnit`)', () => {
+    const missing = findUnitsMissingSetor({
+      units,
+      organisationIds: ['jua', 'bon', 'ser'],
+      primaryOrganisationId: 'jua',
+      setor: 'compras',
+      noTeam: false,
+      everyUnit: true,
+    });
+
+    expect(missing.map((unit) => unit.organisationId)).toEqual(['bon', 'ser']);
+  });
+
   it('acusa só as unidades marcadas sem o time do setor (sem acento nem maiúsculas)', () => {
     const missing = findUnitsMissingSetor({
       units,

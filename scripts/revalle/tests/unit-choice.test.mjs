@@ -3,32 +3,32 @@
 //   - conta da empresa sem escolha confirmada vai à tela em qualquer página logada, menos a Caixa de entrada e a própria
 //     tela; o admin do sistema ainda sem escolha abre o /admin; a conta de fora da empresa nunca é levada à tela (abrir a
 //     tela leva à Caixa de entrada), `get` vem vazio e `save` dá 403;
-//   - `get` preenche pelo RH (vínculo de CPF → unidade e setor);
-//   - salvar com a unidade e o setor do RH: Membro do time do setor, escolha SELF confirmada, e os documentos do espaço
-//     pessoal vão para a unidade; salvar de novo: 403 `UNIT_CHOICE_LOCKED` ("Para mudar, fale com o TI");
+//   - v.32, com os times padrão criados: o "setor" é um time padrão, obrigatório, e "Meu setor não aparece" não vale (400);
+//   - `get` preenche a unidade pelo RH (vínculo de CPF); o time só vem marcado se o setor do RH tiver o nome de um padrão;
+//   - salvar: Membro do time padrão, escolha SELF confirmada com `standardTeamChosenAt`, e os documentos do espaço pessoal
+//     vão para a unidade; salvar de novo: 403 `UNIT_CHOICE_LOCKED` ("Para mudar, fale com o TI");
 //   - duas abas salvando ao mesmo tempo: uma salva, a outra recebe 403; uma entrada só no time;
-//   - unidade marcada sem o time do setor: 400 `UNIT_TEAM_NOT_FOUND` com o texto exato, a tentativa fica registrada e
-//     nada é salvo; quem não é do Financeiro nem da Contabilidade não escolhe notas (403);
-//   - "Meu setor não aparece" (`noTeam`): salva na unidade sem entrar em time nenhum, e a tela leva à Caixa de entrada;
+//   - time que não existe na lista: 400 e nada salvo; quem não é do Financeiro nem da Contabilidade não escolhe notas (403);
+//   - o que o TI fez (ADMIN) vence o RH no preenchimento; o Gerente que fica no mesmo time continua Gerente; quem já tinha
+//     unidades continua nelas, e o time vale em todas;
 //   - Financeiro: as unidades cujas notas acompanha viram `RevalleUnitScope` à parte, sem exigir time nelas;
 //   - o portão também nos pedidos de dados (`.data`) da navegação no navegador;
 //   - duas abas: o documento do espaço pessoal vai uma vez só (um evento no histórico);
-//   - a escolha do TI (ADMIN) vence o RH no preenchimento; salvar só soma (o Gerente continua Gerente); outra unidade
-//     em que a pessoa já é da organização sem time não trava o salvar;
-//   - `recordAttempt`: a tentativa mostrada na tela é gravada uma vez por unidade e setor por dia.
+//     (a troca de um time antigo, os documentos que acompanham e o portão antes e depois do botão estão em
+//     standard-teams.test.mjs);
 //   - I3 (revisão final): o admin do sistema confirma as unidades e os documentos do espaço pessoal dele ficam lá (como
 //     no "Organizar pelo RH").
 //
 // Base do RH de teste (`revalle/colaboradores/dev-seed.sql`, só leitura): "Teste Cadastro" (11144477735) é de Juazeiro,
 // Recursos Humanos. Cada cadastro (`createConfirmedAccount`) solta o vínculo desse CPF da conta anterior: a conta do RH
-// é a última criada. A "unidade sem o setor" é uma unidade sem time "Recursos Humanos" (de preferência a "Unidade Testes
-// HML" do bootstrap).
+// é a última criada. "Teste Folha Ativo" (42000000320) é de Serrinha, Logística (nome de um time padrão; a suíte hr-inactivation grava e tira o vínculo dela); o
+// vínculo dela é posto por SQL numa conta desta suíte e sai no fim.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, de fora da empresa) e REVSIGN_ADMIN_* (rsadmin, ADMIN). Contas desta suíte
 // nascem pelo cadastro e ficam (como nas outras suítes de unidade).
 
 import assert from 'node:assert/strict';
-import { before, test } from 'node:test';
+import { after, before, test } from 'node:test';
 
 import './account-autologin.mjs';
 import {
@@ -39,8 +39,10 @@ import {
   db,
   disableAutoUnitChoice,
   disableLegacyUnitScope,
+  ensureStandardTeams,
   retryCreateOnStaleSocket,
   signIn,
+  standardTeamOf,
   trpcAs,
 } from './helpers.mjs';
 
@@ -55,7 +57,8 @@ const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.RE
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const PASSWORD = `Unidades-${RUN}-Senha1`;
-const SETOR = 'Recursos Humanos';
+const SETOR = 'Departamento Pessoal';
+const LOGISTICA_CPF = '42000000320';
 const LOCKED_MESSAGE = 'Para mudar, fale com o TI';
 
 const data = (res) => res.body?.result?.data?.json;
@@ -103,7 +106,7 @@ const personalTeamOf = (userId) => {
 
 const choiceOf = (userId) => {
   const row = db(
-    `select json_build_object('primary', "primaryOrganisationId", 'setor', setor, 'noTeam', "noTeam", 'source', source, 'confirmedAt', "confirmedAt") from "RevalleUnitChoice" where "userId" = ${userId}`,
+    `select json_build_object('primary', "primaryOrganisationId", 'setor', setor, 'noTeam', "noTeam", 'source', source, 'confirmedAt', "confirmedAt", 'chosenAt', "standardTeamChosenAt") from "RevalleUnitChoice" where "userId" = ${userId}`,
   );
 
   return row ? JSON.parse(row) : null;
@@ -173,30 +176,11 @@ const sessionTest = (name, fn) =>
     await fn(t);
   });
 
-// Unidade padrão e o time do setor (criado se ainda não existir).
-const unitWithTeam = async (hrUnitName, teamName) => {
-  const organisationId = db(`select "organisationId" from "RevalleUnit" where "hrUnitName" = ${sqlText(hrUnitName)}`);
-
-  assert.ok(organisationId, `unidade ${hrUnitName} não existe`);
-
-  const findTeam = () =>
-    db(
-      `select id || '|' || url from "Team" where "organisationId" = '${organisationId}' and lower(name) = lower(${sqlText(teamName)}) order by id limit 1`,
-    );
-
-  if (!findTeam()) {
-    const created = await trpcAs(fx.adminCookie, 'mutation', 'revalle.units.createTeam', {
-      organisationId,
-      name: teamName,
-    });
-
-    assert.equal(created.status, 200, created.text);
+after(() => {
+  if (ready()) {
+    db(`delete from "RevalleEmailLink" where cpf = '${LOGISTICA_CPF}'`);
   }
-
-  const [teamId, teamUrl] = findTeam().split('|');
-
-  return { organisationId, teamId: Number(teamId), teamUrl };
-};
+});
 
 before(async () => {
   if (!ready()) {
@@ -207,27 +191,15 @@ before(async () => {
   fx.adminCookie = await signIn(admin.email, admin.password);
   fx.adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
 
-  const defaults = await trpcAs(fx.adminCookie, 'mutation', 'revalle.units.createDefaults', undefined);
+  await ensureStandardTeams(fx.adminCookie);
 
-  assert.equal(defaults.status, 200, defaults.text);
-  assert.equal(data(defaults).hrAvailable, true, 'a base do RH de teste precisa responder');
-
-  fx.juazeiro = await unitWithTeam('Juazeiro', SETOR);
-
-  // Uma unidade sem o time do setor (a do bootstrap primeiro).
-  const [missingId, missingName] = db(
-    `select u."organisationId" || '|' || o.name from "RevalleUnit" u join "Organisation" o on o.id = u."organisationId"
-     where not exists (select 1 from "Team" t where t."organisationId" = u."organisationId" and lower(t.name) = lower(${sqlText(SETOR)}))
-     order by (u."hrUnitName" = 'TESTES HML') desc, o.name limit 1`,
-  ).split('|');
-
-  assert.ok(missingId, 'nenhuma unidade sem o time do setor');
-  fx.missing = { organisationId: missingId, name: missingName };
+  fx.juazeiro = standardTeamOf('Juazeiro', SETOR);
+  fx.other = standardTeamOf('Petrolina', SETOR);
 
   // Ordem: a conta do RH é a última (fica com o vínculo do CPF "Teste Cadastro").
-  fx.noTeam = await createConfirmedAccount({
-    email: `unidades-sem-time-${RUN}@revalle.com.br`,
-    name: 'Unidades Sem Time',
+  fx.blank = await createConfirmedAccount({
+    email: `unidades-vazia-${RUN}@revalle.com.br`,
+    name: 'Unidades Vazia',
     password: PASSWORD,
     unitChoice: false,
   });
@@ -294,7 +266,7 @@ before(async () => {
 sessionTest(
   'portão: conta da empresa sem escolha vai à tela, menos na Caixa de entrada; a de fora, nunca',
   async () => {
-    const account = fx.noTeam;
+    const account = fx.blank;
 
     assertRedirect(await page(account.cookie, '/settings/profile'), '/suas-unidades', 'perfil');
     assertRedirect(await page(account.cookie, `/t/${fx.juazeiro.teamUrl}/documents`), '/suas-unidades', 'documentos');
@@ -339,12 +311,12 @@ sessionTest(
 
     // O admin do sistema ainda sem escolha abre o /admin, mas não as outras páginas.
     const before = db(
-      `select coalesce("confirmedAt"::text, '') from "RevalleUnitChoice" where "userId" = ${fx.adminId}`,
+      `select coalesce("standardTeamChosenAt"::text, '') from "RevalleUnitChoice" where "userId" = ${fx.adminId}`,
     );
 
     try {
       if (before) {
-        db(`update "RevalleUnitChoice" set "confirmedAt" = null where "userId" = ${fx.adminId}`);
+        db(`update "RevalleUnitChoice" set "standardTeamChosenAt" = null where "userId" = ${fx.adminId}`);
       }
 
       assert.equal((await page(fx.adminCookie, '/admin/stats')).status, 200, 'admin: /admin/stats');
@@ -357,14 +329,14 @@ sessionTest(
     } finally {
       if (before) {
         db(
-          `update "RevalleUnitChoice" set "confirmedAt" = ${sqlText(before)}::timestamp where "userId" = ${fx.adminId}`,
+          `update "RevalleUnitChoice" set "standardTeamChosenAt" = ${sqlText(before)}::timestamp where "userId" = ${fx.adminId}`,
         );
       }
     }
   },
 );
 
-sessionTest('salvar com a unidade e o setor do RH: Membro do time, documentos levados; de novo, 403', async () => {
+sessionTest('salvar com a unidade do RH e um time padrão: Membro, documentos levados; de novo, 403', async () => {
   const got = await getChoice(fx.hr.cookie);
 
   assert.equal(got.status, 200, got.text);
@@ -375,13 +347,17 @@ sessionTest('salvar com a unidade e o setor do RH: Membro do time, documentos le
   assert.equal(form.confirmedAt, null);
   assert.equal(form.prefillFrom, 'HR');
   assert.equal(form.primaryOrganisationId, fx.juazeiro.organisationId);
-  assert.equal(form.setor, SETOR);
-  assert.ok(form.setores.includes(SETOR), 'o setor está na lista');
-  assert.equal(form.units.find((unit) => unit.organisationId === fx.juazeiro.organisationId)?.hasSetorTeam, true);
+  assert.equal(form.standardTeams, true);
+  assert.equal(form.setor, null, 'o setor do RH (Recursos Humanos) não é um time padrão: o time fica vazio');
+  assert.deepEqual(
+    form.setores,
+    db(`select string_agg(name, '|' order by position) from "RevalleStandardTeam"`).split('|'),
+    'os times padrão, na ordem da lista',
+  );
 
   const saved = await saveChoice(fx.hr.cookie, {
     primaryOrganisationId: form.primaryOrganisationId,
-    setor: form.setor,
+    setor: 'departamento  PESSOAL',
     noTeam: false,
     organisationIds: [form.primaryOrganisationId],
   });
@@ -396,6 +372,7 @@ sessionTest('salvar com a unidade e o setor do RH: Membro do time, documentos le
   assert.equal(choice.primary, fx.juazeiro.organisationId);
   assert.equal(choice.setor, SETOR);
   assert.ok(choice.confirmedAt, 'escolha confirmada');
+  assert.ok(choice.chosenAt, 'time padrão escolhido');
 
   assert.equal(
     Number(db(`select "teamId" from "Envelope" where id = '${fx.personalDoc}'`)),
@@ -408,16 +385,16 @@ sessionTest('salvar com a unidade e o setor do RH: Membro do time, documentos le
   assertRedirect(await page(fx.hr.cookie, '/suas-unidades'), `/t/${fx.juazeiro.teamUrl}/documents`, 'a tela não volta');
 
   const again = await saveChoice(fx.hr.cookie, {
-    primaryOrganisationId: fx.missing.organisationId,
-    setor: null,
-    noTeam: true,
-    organisationIds: [fx.missing.organisationId],
+    primaryOrganisationId: fx.other.organisationId,
+    setor: SETOR,
+    noTeam: false,
+    organisationIds: [fx.other.organisationId],
   });
 
   assert.equal(again.status, 403, again.text);
   assert.ok(again.text.includes('UNIT_CHOICE_LOCKED'), again.text);
   assert.ok(again.text.includes(LOCKED_MESSAGE), again.text);
-  assert.equal(isOrgMember(fx.hr.id, fx.missing.organisationId), false, 'a segunda tentativa não mudou nada');
+  assert.equal(isOrgMember(fx.hr.id, fx.other.organisationId), false, 'a segunda tentativa não mudou nada');
 });
 
 sessionTest('duas abas salvando ao mesmo tempo: uma salva, a outra recebe 403; uma entrada só no time', async () => {
@@ -440,149 +417,106 @@ sessionTest('duas abas salvando ao mesmo tempo: uma salva, a outra recebe 403; u
   assert.equal(movedEvents(fx.twinDoc), 1, 'um evento de mudança só');
 });
 
-sessionTest('a escolha do TI vence o RH; salvar só soma; outra unidade sem time não trava', async () => {
-  const account = fx.itPlaced;
+sessionTest('o setor do RH com nome de time padrão vem marcado', async () => {
+  const account = fx.blank;
 
-  // O vínculo do CPF "Teste Cadastro" (RH: Juazeiro, Recursos Humanos) passa para esta conta; o TI a pôs como Gerente
-  // no time do setor em Juazeiro, só na organização da outra unidade, e escolheu a outra unidade como principal.
-  db(`delete from "RevalleEmailLink" where cpf = '11144477735'`);
-  db(`insert into "RevalleEmailLink" (id, email, cpf) values ('rsucl_${RUN}', '${account.email}', '11144477735')`);
-  placeBySql(account.id, fx.juazeiro.organisationId, { teamId: fx.juazeiro.teamId, role: 'MANAGER' });
-  placeBySql(account.id, fx.missing.organisationId);
-  db(
-    `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", setor, source, "updatedById", "updatedAt") values (${account.id}, '${fx.missing.organisationId}', ${sqlText(SETOR)}, 'ADMIN', ${fx.adminId}, now())`,
-  );
+  db(`delete from "RevalleEmailLink" where cpf = '${LOGISTICA_CPF}'`);
+  db(`insert into "RevalleEmailLink" (id, email, cpf) values ('rsucb_${RUN}', '${account.email}', '${LOGISTICA_CPF}')`);
 
-  const got = await getChoice(account.cookie);
+  try {
+    const form = data(await getChoice(account.cookie));
 
-  assert.equal(got.status, 200, got.text);
-
-  const form = data(got);
-
-  assert.equal(form.prefillFrom, 'CURRENT');
-  assert.equal(form.primaryOrganisationId, fx.missing.organisationId, 'a principal do TI, não a do RH');
-  assert.equal(form.setor, SETOR);
-  assert.deepEqual([...form.organisationIds].sort(), [fx.juazeiro.organisationId, fx.missing.organisationId].sort());
-
-  // Com Juazeiro como principal, a outra unidade (só na organização, sem o time do setor) não trava.
-  const saved = await saveChoice(account.cookie, {
-    primaryOrganisationId: fx.juazeiro.organisationId,
-    setor: SETOR,
-    noTeam: false,
-    organisationIds: [fx.juazeiro.organisationId, fx.missing.organisationId],
-  });
-
-  assert.equal(saved.status, 200, saved.text);
-  assert.equal(teamRoleOf(account.id, fx.juazeiro.teamId), 'MANAGER', 'o Gerente continua Gerente');
-  assert.equal(teamEntriesIn(account.id, fx.juazeiro.organisationId), 1);
-  assert.equal(teamEntriesIn(account.id, fx.missing.organisationId), 0);
-  assert.equal(isOrgMember(account.id, fx.missing.organisationId), true);
-
-  const choice = choiceOf(account.id);
-
-  assert.equal(choice.source, 'SELF');
-  assert.equal(choice.primary, fx.juazeiro.organisationId);
-});
-
-sessionTest('unidade sem o setor: 400 com o texto exato, tentativa registrada e nada salvo', async () => {
-  const account = fx.noTeam;
-  const attempts = () =>
-    Number(
-      db(
-        `select count(*) from "RevalleUnitTeamAttempt" where "userId" = ${account.id} and "organisationId" = '${fx.missing.organisationId}' and setor = ${sqlText(SETOR)}`,
-      ),
-    );
-
-  const before = attempts();
-  const refused = await saveChoice(account.cookie, {
-    primaryOrganisationId: fx.juazeiro.organisationId,
-    setor: SETOR,
-    noTeam: false,
-    organisationIds: [fx.juazeiro.organisationId, fx.missing.organisationId],
-  });
-
-  assert.equal(refused.status, 400, refused.text);
-  assert.ok(refused.text.includes('UNIT_TEAM_NOT_FOUND'), refused.text);
-  assert.ok(
-    refused.text.includes(
-      `Não existe o time ${SETOR} na unidade ${fx.missing.name}. Se notar algum erro, fale com o TI.`,
-    ),
-    refused.text,
-  );
-  assert.equal(attempts(), before + 1, 'a tentativa ficou registrada');
-  assert.equal(isOrgMember(account.id, fx.juazeiro.organisationId), false, 'nada foi salvo');
-  assert.equal(choiceOf(account.id)?.confirmedAt ?? null, null);
-
-  // A mesma unidade e o mesmo setor de novo (recusa ou aviso da tela): não grava outra vez no mesmo dia.
-  const again = await saveChoice(account.cookie, {
-    primaryOrganisationId: fx.juazeiro.organisationId,
-    setor: SETOR,
-    noTeam: false,
-    organisationIds: [fx.juazeiro.organisationId, fx.missing.organisationId],
-  });
-
-  assert.equal(again.status, 400, again.text);
-
-  const shown = await trpcAs(account.cookie, 'mutation', 'revalle.unitChoice.recordAttempt', {
-    setor: 'recursos  humanos',
-    primaryOrganisationId: fx.juazeiro.organisationId,
-    organisationIds: [fx.missing.organisationId, fx.juazeiro.organisationId],
-  });
-
-  assert.equal(shown.status, 200, shown.text);
-  assert.equal(data(shown).recorded, 0, 'Juazeiro tem o time; a outra já estava registrada');
-  assert.equal(attempts(), before + 1, 'uma vez por unidade e setor');
-
-  // Conta de fora da empresa: não grava nada.
-  const external = await trpcAs(fx.userCookie, 'mutation', 'revalle.unitChoice.recordAttempt', {
-    setor: SETOR,
-    primaryOrganisationId: fx.missing.organisationId,
-    organisationIds: [fx.missing.organisationId],
-  });
-
-  assert.equal(external.status, 200, external.text);
-  assert.equal(data(external).recorded, 0);
-
-  // Quem não é do Financeiro nem da Contabilidade não escolhe notas.
-  const notFinance = await saveChoice(account.cookie, {
-    primaryOrganisationId: fx.missing.organisationId,
-    setor: null,
-    noTeam: true,
-    organisationIds: [fx.missing.organisationId],
-    financeOrganisationIds: [fx.missing.organisationId],
-  });
-
-  assert.equal(notFinance.status, 403, notFinance.text);
-  assert.equal(choiceOf(account.id)?.confirmedAt ?? null, null);
+    assert.equal(form.prefillFrom, 'HR');
+    assert.equal(form.primaryOrganisationId, standardTeamOf('Serrinha', 'Logística').organisationId);
+    assert.equal(form.setor, 'Logística');
+  } finally {
+    db(`delete from "RevalleEmailLink" where cpf = '${LOGISTICA_CPF}'`);
+  }
 });
 
 sessionTest(
-  '"Meu setor não aparece": salva na unidade sem entrar em time; a tela leva à Caixa de entrada',
+  'o que o TI fez vence o RH; o Gerente que fica no time continua; o time vale em todas as unidades',
   async () => {
-    const account = fx.noTeam;
+    const account = fx.itPlaced;
+
+    // O vínculo do CPF "Teste Cadastro" (RH: Juazeiro, Recursos Humanos) passa para esta conta; o TI a pôs como Gerente no
+    // time em Juazeiro, só na organização da outra unidade, e escolheu a outra unidade como principal.
+    db(`delete from "RevalleEmailLink" where cpf = '11144477735'`);
+    db(`insert into "RevalleEmailLink" (id, email, cpf) values ('rsucl_${RUN}', '${account.email}', '11144477735')`);
+    placeBySql(account.id, fx.juazeiro.organisationId, { teamId: fx.juazeiro.teamId, role: 'MANAGER' });
+    placeBySql(account.id, fx.other.organisationId);
+    db(
+      `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", setor, source, "updatedById", "updatedAt") values (${account.id}, '${fx.juazeiro.organisationId}', ${sqlText(SETOR)}, 'ADMIN', ${fx.adminId}, now())`,
+    );
+
+    const got = await getChoice(account.cookie);
+
+    assert.equal(got.status, 200, got.text);
+
+    const form = data(got);
+
+    assert.equal(form.prefillFrom, 'CURRENT');
+    assert.equal(form.primaryOrganisationId, fx.juazeiro.organisationId);
+    assert.equal(form.setor, SETOR, 'o time em que o TI a colocou');
+    assert.deepEqual([...form.organisationIds].sort(), [fx.juazeiro.organisationId, fx.other.organisationId].sort());
+
+    // Só Juazeiro no pedido: a outra unidade, de que ela já era, continua e ganha o mesmo time.
     const saved = await saveChoice(account.cookie, {
-      primaryOrganisationId: fx.missing.organisationId,
-      setor: null,
-      noTeam: true,
-      organisationIds: [fx.missing.organisationId],
+      primaryOrganisationId: fx.juazeiro.organisationId,
+      setor: SETOR,
+      noTeam: false,
+      organisationIds: [fx.juazeiro.organisationId],
     });
 
     assert.equal(saved.status, 200, saved.text);
-    assert.equal(data(saved).redirectTo, '/inbox');
-    assert.equal(teamEntriesIn(account.id, fx.missing.organisationId), 0, 'sem time');
+    assert.equal(teamRoleOf(account.id, fx.juazeiro.teamId), 'MANAGER', 'ficou no mesmo time: continua Gerente');
+    assert.equal(teamEntriesIn(account.id, fx.juazeiro.organisationId), 1);
+    assert.equal(teamRoleOf(account.id, fx.other.teamId), 'MEMBER', 'a outra unidade com o mesmo time');
+    assert.equal(teamEntriesIn(account.id, fx.other.organisationId), 1);
 
     const choice = choiceOf(account.id);
 
-    assert.equal(choice.noTeam, true);
-    assert.equal(choice.setor, null);
-    assert.equal(choice.primary, fx.missing.organisationId);
-    assert.ok(choice.confirmedAt);
-
-    // Sem time de unidade, o espaço pessoal e a tela levam à Caixa de entrada (sem volta).
-    assertRedirect(await page(account.cookie, '/suas-unidades'), '/inbox', 'a tela');
-    assertRedirect(await page(account.cookie, `/t/${personalTeamOf(account.id).url}/documents`), '/inbox', 'o pessoal');
+    assert.equal(choice.source, 'SELF');
+    assert.equal(choice.primary, fx.juazeiro.organisationId);
   },
 );
+
+sessionTest('sem time, ou com um time fora da lista: 400 e nada salvo', async () => {
+  const account = fx.blank;
+  const base = { primaryOrganisationId: fx.juazeiro.organisationId, organisationIds: [fx.juazeiro.organisationId] };
+
+  for (const input of [
+    { ...base, setor: null, noTeam: true },
+    { ...base, setor: 'Recursos Humanos', noTeam: false },
+  ]) {
+    const refused = await saveChoice(account.cookie, input);
+
+    assert.equal(refused.status, 400, refused.text);
+    assert.ok(refused.text.includes('Escolha o time.'), refused.text);
+  }
+
+  // Com os times padrão não há "setor sem time" para registrar.
+  const shown = await trpcAs(account.cookie, 'mutation', 'revalle.unitChoice.recordAttempt', {
+    setor: 'Recursos Humanos',
+    primaryOrganisationId: fx.juazeiro.organisationId,
+    organisationIds: [fx.juazeiro.organisationId],
+  });
+
+  assert.equal(shown.status, 200, shown.text);
+  assert.equal(data(shown).recorded, 0);
+
+  // Quem não é do Financeiro nem da Contabilidade não escolhe notas.
+  const notFinance = await saveChoice(account.cookie, {
+    ...base,
+    setor: SETOR,
+    noTeam: false,
+    financeOrganisationIds: [fx.juazeiro.organisationId],
+  });
+
+  assert.equal(notFinance.status, 403, notFinance.text);
+  assert.equal(isOrgMember(account.id, fx.juazeiro.organisationId), false, 'nada foi salvo');
+  assert.equal(choiceOf(account.id)?.confirmedAt ?? null, null);
+});
 
 sessionTest('Financeiro: as unidades cujas notas acompanha ficam à parte, sem exigir time nelas', async () => {
   const got = await getChoice(fx.finance.cookie);
@@ -596,7 +530,7 @@ sessionTest('Financeiro: as unidades cujas notas acompanha ficam à parte, sem e
     setor: SETOR,
     noTeam: false,
     organisationIds: [fx.juazeiro.organisationId],
-    financeOrganisationIds: [fx.juazeiro.organisationId, fx.missing.organisationId],
+    financeOrganisationIds: [fx.juazeiro.organisationId, fx.other.organisationId],
   });
 
   assert.equal(saved.status, 200, saved.text);
@@ -607,10 +541,10 @@ sessionTest('Financeiro: as unidades cujas notas acompanha ficam à parte, sem e
     .split(',')
     .filter(Boolean);
 
-  assert.deepEqual(scopes, [fx.juazeiro.organisationId, fx.missing.organisationId].sort());
+  assert.deepEqual(scopes, [fx.juazeiro.organisationId, fx.other.organisationId].sort());
   assert.equal(teamRoleOf(fx.finance.id, fx.juazeiro.teamId), 'MEMBER');
-  assert.equal(teamEntriesIn(fx.finance.id, fx.missing.organisationId), 0, 'cobrir não põe em time');
-  assert.equal(isOrgMember(fx.finance.id, fx.missing.organisationId), false, 'cobrir não põe na unidade');
+  assert.equal(teamEntriesIn(fx.finance.id, fx.other.organisationId), 0, 'cobrir não põe em time');
+  assert.equal(isOrgMember(fx.finance.id, fx.other.organisationId), false, 'cobrir não põe na unidade');
 });
 
 sessionTest('I3: o admin do sistema confirma as unidades e o documento do espaço pessoal fica lá', async () => {

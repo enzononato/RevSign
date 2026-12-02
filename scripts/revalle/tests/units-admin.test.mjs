@@ -1,12 +1,10 @@
 // v.26, Task 1: Admin → "Unidades e times" (`revalle.units.*`). Confere:
 //   - usuário comum recebe 403 (lista e "Criar as 7 unidades"); nada é criado;
 //   - "Criar as 7 unidades" é idempotente pela chave do RH (`RevalleUnit.hrUnitName`): rodar de novo não cria nada;
-//   - os times de cada unidade vêm dos setores do RH com alguém ativo (base de teste: `revalle/colaboradores/dev-seed.sql`;
-//     "afastado" conta como ativo; o casamento "Senhor do Bonfim" → "Bonfim" e o corte dos desligados estão no vitest
-//     `units/names.test.ts`) e rodar de novo não repete time;
-//   - salvar os times mantém o papel de gerente e de administrador do time que continua marcado;
-//   - criar, renomear e remover um time vazio;
-//   - uma pessoa entra na unidade como MEMBRO da organização e MEMBRO de dois times; trocar os times e tirar da unidade;
+//   - v.32: os times são os padrão (ver standard-teams.test.mjs), na ordem da lista; nenhum vem dos setores do RH;
+//   - v.32: o time antigo só sai vazio (sem pessoas, documentos e tokens de API); o padrão não sai pela unidade;
+//   - uma pessoa entra na unidade como MEMBRO da organização e de um time só (dois, ou outro nome noutra unidade: 400);
+//     salvar mantém o papel de quem continua no time; trocar de time e tirar da unidade;
 //   - as unidades do Financeiro ligam e desligam, e uma organização que não é unidade é recusada;
 //   - v.27: a chave "Ver só o que enviou ou recebeu para assinar" saiu (a visibilidade vem do papel no time; ver
 //     role-visibility.test.mjs): a rota `setOwnOnly` não existe mais.
@@ -19,7 +17,15 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
 import { ensureTestAccount } from './account-helpers.mjs';
-import { db, disableLegacyUnitScope, signIn, trpcAs } from './helpers.mjs';
+import {
+  createOldTeam,
+  db,
+  disableLegacyUnitScope,
+  ensureStandardTeams,
+  signIn,
+  standardTeamOf,
+  trpcAs,
+} from './helpers.mjs';
 
 disableLegacyUnitScope();
 
@@ -87,17 +93,17 @@ test('usuário comum recebe 403 e nada é criado', async () => {
   assert.equal(db(`select count(*) from "RevalleUnitScope" where "userId" = ${person.id}`), '0');
 });
 
-test('"Criar as 7 unidades" é idempotente e os times vêm dos setores do RH', async () => {
+test('"Criar as 7 unidades" é idempotente e não repete time', async () => {
   const first = await ok(units(adminCookie, 'mutation', 'createDefaults', undefined));
 
-  assert.equal(first.hrAvailable, true, 'a base do RH de teste precisa responder');
   assert.equal(first.created.length + first.existing.length, 7);
   assert.equal(unitCount(), 7);
+
+  await ensureStandardTeams(adminCookie);
 
   const teamsBefore = db(
     `select count(*) from "Team" t join "RevalleUnit" u on u."organisationId" = t."organisationId"`,
   );
-
   const second = await ok(units(adminCookie, 'mutation', 'createDefaults', undefined));
 
   assert.deepEqual(second.created, []);
@@ -117,23 +123,15 @@ test('"Criar as 7 unidades" é idempotente e os times vêm dos setores do RH', a
     'as 7 na ordem da tela',
   );
 
-  // Base de teste: Juazeiro tem Administrativo e Recursos Humanos; Paulo Afonso tem Entrega (colaborador afastado).
+  // v.32: os times padrão primeiro, na ordem da lista central, cada um com pessoas e documentos.
+  const standard = await ok(units(adminCookie, 'query', 'standardTeams.overview', undefined));
   const juazeiro = await getUnit(orgIdOf('Juazeiro'));
-  const names = juazeiro.teams.map((team) => team.name);
-  assert.ok(names.includes('Administrativo'), names.join(', '));
-  assert.ok(names.includes('Recursos Humanos'), names.join(', '));
-  assert.equal(new Set(names.map((name) => name.toLowerCase())).size, names.length, 'sem time repetido');
 
-  const pauloAfonso = await getUnit(orgIdOf('Paulo Afonso'));
-  assert.ok(
-    pauloAfonso.teams.some((team) => team.name === 'Entrega'),
-    pauloAfonso.teams.map((team) => team.name).join(', '),
+  assert.equal(juazeiro.standardTeamsActive, true);
+  assert.deepEqual(
+    juazeiro.teams.filter((team) => team.isStandard).map((team) => team.name),
+    standard.teams.map((team) => team.name),
   );
-
-  // Criar de novo pelo botão da unidade não cria nada.
-  const again = await ok(units(adminCookie, 'mutation', 'createTeamsFromHr', { organisationId: orgIdOf('Juazeiro') }));
-  assert.equal(again.hrAvailable, true);
-  assert.deepEqual(again.created, []);
 
   // Os times da unidade não herdam os membros da organização (cada pessoa só entra nos times escolhidos).
   assert.equal(
@@ -146,29 +144,46 @@ test('"Criar as 7 unidades" é idempotente e os times vêm dos setores do RH', a
   );
 });
 
-test('criar, renomear e remover um time vazio; nome repetido é recusado', async () => {
+test('time antigo: só sai vazio e sem token; o padrão não sai pela unidade', async () => {
   const organisationId = orgIdOf('Serrinha');
+  const { teamId } = await createOldTeam(adminCookie, organisationId, `Teste T1 ${RUN}`);
 
-  const { teamId } = await ok(
-    units(adminCookie, 'mutation', 'createTeam', { organisationId, name: `Teste T1 ${RUN}` }),
+  await ok(units(adminCookie, 'mutation', 'addMember', { organisationId, userId: person.id, teams: [{ teamId }] }));
+
+  const withPeople = await units(adminCookie, 'mutation', 'deleteTeam', { teamId });
+  assert.equal(withPeople.status, 409, withPeople.text);
+  assert.ok(withPeople.text.includes('REVALLE_TEAM_HAS_PEOPLE'), withPeople.text);
+
+  await ok(units(adminCookie, 'mutation', 'removeMember', { organisationId, userId: person.id }));
+  db(
+    `insert into "ApiToken" (name, token, "userId", "teamId") values ('t1 ${RUN}', 'rst1_${RUN}', ${person.id}, ${teamId})`,
   );
 
-  const duplicate = await units(adminCookie, 'mutation', 'createTeam', { organisationId, name: `teste t1 ${RUN}` });
-  assert.equal(duplicate.status, 409, duplicate.text);
+  const withToken = await units(adminCookie, 'mutation', 'deleteTeam', { teamId });
+  assert.equal(withToken.status, 409, withToken.text);
+  assert.ok(withToken.text.includes('REVALLE_TEAM_HAS_API_TOKENS'), withToken.text);
 
-  await ok(units(adminCookie, 'mutation', 'renameTeam', { teamId, name: `Teste T1 ${RUN} B` }));
-  assert.equal(db(`select name from "Team" where id = ${teamId}`), `Teste T1 ${RUN} B`);
+  const { tokens } = await ok(units(adminCookie, 'query', 'oldTeams.tokens', { teamId }));
+  assert.deepEqual(
+    tokens.map((token) => token.name),
+    [`t1 ${RUN}`],
+  );
 
+  await ok(
+    units(adminCookie, 'mutation', 'oldTeams.revokeTokens', { teamId, tokenIds: tokens.map((token) => token.id) }),
+  );
   await ok(units(adminCookie, 'mutation', 'deleteTeam', { teamId }));
   assert.equal(db(`select count(*) from "Team" where id = ${teamId}`), '0');
+
+  const standard = standardTeamOf('Serrinha', 'Puxada');
+  const refused = await units(adminCookie, 'mutation', 'deleteTeam', { teamId: standard.teamId });
+  assert.equal(refused.status, 409, refused.text);
+  assert.equal(db(`select count(*) from "Team" where id = ${standard.teamId}`), '1');
 });
 
-test('pessoa entra como membro da unidade e de dois times; troca os times e sai', async () => {
+test('pessoa entra como membro da unidade e de um time só; troca de time, mantém o papel e sai', async () => {
   const organisationId = orgIdOf('Juazeiro');
-  const unit = await getUnit(organisationId);
-  const [teamA, teamB] = ['Administrativo', 'Recursos Humanos'].map((name) =>
-    unit.teams.find((team) => team.name === name),
-  );
+  const [teamA, teamB] = ['Vendas', 'Frota'].map((name) => ({ id: standardTeamOf('Juazeiro', name).teamId, name }));
 
   const search = await ok(units(adminCookie, 'query', 'searchUsers', { organisationId, query: `t1-unidades-${RUN}` }));
   assert.deepEqual(
@@ -177,48 +192,43 @@ test('pessoa entra como membro da unidade e de dois times; troca os times e sai'
   );
   assert.equal(search.users[0].isMember, false);
 
-  await ok(
-    units(adminCookie, 'mutation', 'addMember', {
-      organisationId,
-      userId: person.id,
-      teams: [
-        { teamId: teamA.id, role: 'MEMBER' },
-        { teamId: teamB.id, role: 'MEMBER' },
-      ],
-    }),
-  );
+  // Dois times: recusado, e a pessoa não fica em nenhum.
+  const two = await units(adminCookie, 'mutation', 'addMember', {
+    organisationId,
+    userId: person.id,
+    teams: [{ teamId: teamA.id }, { teamId: teamB.id }],
+  });
+  assert.equal(two.status, 400, two.text);
+  assert.ok(two.text.includes('REVALLE_ONE_TEAM'), two.text);
+
+  const add = () =>
+    ok(
+      units(adminCookie, 'mutation', 'addMember', {
+        organisationId,
+        userId: person.id,
+        teams: [{ teamId: teamA.id, role: 'MEMBER' }],
+      }),
+    );
+
+  await add();
+  // Adicionar de novo não duplica nada.
+  await add();
 
   const member = (await getUnit(organisationId)).members.find((row) => row.userId === person.id);
   assert.ok(member, 'a pessoa aparece na unidade');
   assert.equal(member.organisationRole, 'MEMBER');
-  assert.deepEqual(
-    member.teams.map((choice) => [choice.teamId, choice.role]).sort(),
-    [
-      [teamA.id, 'MEMBER'],
-      [teamB.id, 'MEMBER'],
-    ].sort(),
-  );
+  assert.deepEqual(member.teams, [{ teamId: teamA.id, role: 'MEMBER' }]);
 
-  // Pelo caminho do upstream (grupo → time), a pessoa alcança exatamente os dois times, como MEMBRO.
-  const reach = db(
-    `select string_agg(distinct tg."teamId" || ':' || tg."teamRole", ',')
-     from "OrganisationMember" om
-     join "OrganisationGroupMember" ogm on ogm."organisationMemberId" = om.id
-     join "TeamGroup" tg on tg."organisationGroupId" = ogm."groupId"
-     where om."userId" = ${person.id} and om."organisationId" = '${organisationId}'`,
-  );
-  assert.deepEqual(reach.split(',').sort(), [`${teamA.id}:MEMBER`, `${teamB.id}:MEMBER`].sort());
-
-  // Adicionar de novo não duplica nada.
-  await ok(
-    units(adminCookie, 'mutation', 'addMember', {
-      organisationId,
-      userId: person.id,
-      teams: [
-        { teamId: teamA.id, role: 'MEMBER' },
-        { teamId: teamB.id, role: 'MEMBER' },
-      ],
-    }),
+  // Pelo caminho do upstream (grupo → time), a pessoa alcança exatamente esse time, como MEMBRO.
+  assert.equal(
+    db(
+      `select string_agg(distinct tg."teamId" || ':' || tg."teamRole", ',')
+       from "OrganisationMember" om
+       join "OrganisationGroupMember" ogm on ogm."organisationMemberId" = om.id
+       join "TeamGroup" tg on tg."organisationGroupId" = ogm."groupId"
+       where om."userId" = ${person.id} and om."organisationId" = '${organisationId}'`,
+    ),
+    `${teamA.id}:MEMBER`,
   );
   assert.equal(
     db(
@@ -227,99 +237,44 @@ test('pessoa entra como membro da unidade e de dois times; troca os times e sai'
     '1',
   );
 
-  // Só o time B, como gerente.
-  await ok(
-    units(adminCookie, 'mutation', 'setMemberTeams', {
-      organisationId,
-      userId: person.id,
-      teams: [{ teamId: teamB.id, role: 'MANAGER' }],
-    }),
-  );
-  const changed = (await getUnit(organisationId)).members.find((row) => row.userId === person.id);
-  assert.deepEqual(changed.teams, [{ teamId: teamB.id, role: 'MANAGER' }]);
+  const setTeams = (teams) =>
+    units(adminCookie, 'mutation', 'setMemberTeams', { organisationId, userId: person.id, teams });
+  const teamsOf = async () => (await getUnit(organisationId)).members.find((row) => row.userId === person.id).teams;
 
-  const teamsOf = async () =>
-    (await getUnit(organisationId)).members
-      .find((row) => row.userId === person.id)
-      .teams.map((choice) => [choice.teamId, choice.role])
-      .sort();
-  const groupOf = (teamId, role) =>
-    db(
-      `select tg."organisationGroupId" from "TeamGroup" tg join "OrganisationGroup" og on og.id = tg."organisationGroupId"
-       where tg."teamId" = ${teamId} and tg."teamRole" = '${role}' and og.type = 'INTERNAL_TEAM'`,
-    );
+  // Trocar de time: sai do A e entra no B, como gerente; salvar sem papel mantém.
+  await ok(setTeams([{ teamId: teamB.id, role: 'MANAGER' }]));
+  assert.deepEqual(await teamsOf(), [{ teamId: teamB.id, role: 'MANAGER' }]);
+  await ok(setTeams([{ teamId: teamB.id }]));
+  assert.deepEqual(await teamsOf(), [{ teamId: teamB.id, role: 'MANAGER' }]);
+
+  // Administrador do time dado fora do painel (tela do upstream): continuar no time não rebaixa; trocar tira.
   const memberId = db(
     `select id from "OrganisationMember" where "userId" = ${person.id} and "organisationId" = '${organisationId}'`,
   );
-
-  // Salvar de novo com o time B marcado, sem papel no pedido: continua gerente.
-  await ok(
-    units(adminCookie, 'mutation', 'setMemberTeams', {
-      organisationId,
-      userId: person.id,
-      teams: [{ teamId: teamB.id }],
-    }),
-  );
-  assert.deepEqual(await teamsOf(), [[teamB.id, 'MANAGER']]);
-
-  // Administrador do time A dado fora do painel (tela do upstream): salvar com A marcado não rebaixa nem tira.
   db(
     `insert into "OrganisationGroupMember" (id, "groupId", "organisationMemberId")
-     values ('t1_gm_${RUN}', '${groupOf(teamA.id, 'ADMIN')}', '${memberId}')`,
+     select 't1_gm_${RUN}', tg."organisationGroupId", '${memberId}' from "TeamGroup" tg
+     join "OrganisationGroup" og on og.id = tg."organisationGroupId"
+     where tg."teamId" = ${teamB.id} and tg."teamRole" = 'ADMIN' and og.type = 'INTERNAL_TEAM'`,
   );
-  assert.deepEqual(
-    await teamsOf(),
-    [
-      [teamA.id, 'ADMIN'],
-      [teamB.id, 'MANAGER'],
-    ].sort(),
-  );
+  await ok(setTeams([{ teamId: teamB.id, role: 'MEMBER' }]));
+  assert.deepEqual(await teamsOf(), [{ teamId: teamB.id, role: 'ADMIN' }]);
+  await ok(setTeams([{ teamId: teamA.id }]));
+  assert.deepEqual(await teamsOf(), [{ teamId: teamA.id, role: 'MEMBER' }]);
 
-  await ok(
-    units(adminCookie, 'mutation', 'setMemberTeams', {
-      organisationId,
-      userId: person.id,
-      teams: [
-        { teamId: teamA.id, role: 'MEMBER' },
-        { teamId: teamB.id, role: 'MANAGER' },
-      ],
-    }),
-  );
-  assert.deepEqual(
-    await teamsOf(),
-    [
-      [teamA.id, 'ADMIN'],
-      [teamB.id, 'MANAGER'],
-    ].sort(),
-  );
-  assert.equal(
-    db(
-      `select count(*) from "OrganisationGroupMember" where "organisationMemberId" = '${memberId}'
-       and "groupId" = '${groupOf(teamA.id, 'MEMBER')}'`,
-    ),
-    '0',
-  );
-
-  // Desmarcar A tira a pessoa do time, mesmo sendo administradora dele.
-  await ok(
-    units(adminCookie, 'mutation', 'setMemberTeams', {
-      organisationId,
-      userId: person.id,
-      teams: [{ teamId: teamB.id, role: 'MANAGER' }],
-    }),
-  );
-  assert.deepEqual(await teamsOf(), [[teamB.id, 'MANAGER']]);
+  // Em outra unidade, só o mesmo time.
+  const petrolina = orgIdOf('Petrolina');
+  const otherName = await units(adminCookie, 'mutation', 'addMember', {
+    organisationId: petrolina,
+    userId: person.id,
+    teams: [{ teamId: standardTeamOf('Petrolina', teamB.name).teamId }],
+  });
+  assert.equal(otherName.status, 400, otherName.text);
+  assert.ok(otherName.text.includes('REVALLE_ONE_TEAM'), otherName.text);
 
   // Time de outra unidade é recusado.
-  const otherTeam = (await getUnit(orgIdOf('Petrolina'))).teams[0];
-  if (otherTeam) {
-    const refused = await units(adminCookie, 'mutation', 'setMemberTeams', {
-      organisationId,
-      userId: person.id,
-      teams: [{ teamId: otherTeam.id, role: 'MEMBER' }],
-    });
-    assert.equal(refused.status, 400, refused.text);
-  }
+  const strange = await setTeams([{ teamId: standardTeamOf('Petrolina', teamA.name).teamId }]);
+  assert.equal(strange.status, 400, strange.text);
 
   // O dono da unidade não sai.
   const ownerId = Number(db(`select "ownerUserId" from "Organisation" where id = '${organisationId}'`));

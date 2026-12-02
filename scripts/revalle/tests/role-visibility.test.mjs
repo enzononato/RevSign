@@ -1,5 +1,6 @@
 // v.27, Task 1: visibilidade pelo papel no time (substitui a chave `ownOnly` da v.26).
-//   - numa unidade com dois times, a pessoa U é Membro do time A e Gerente do time B;
+//   - a pessoa U é Membro do time A (unidade A) e Gerente do time B (unidade B). v.32: um time só por pessoa, com o mesmo
+//     nome em cada unidade; por isso os dois times estão em unidades diferentes;
 //   - no A, U lista só o que enviou e o que recebeu para assinar; o documento do colega dá 404 na API v2 (por id) e no
 //     download pela API, e some da lista da tela;
 //   - no B, U lista o documento do colega (e abre pela API);
@@ -14,7 +15,7 @@
 //   - I2 (revisão final): o Gerente do time B não promove o colega a Gerente (nem tira do time) pelas configurações do
 //     time do upstream: numa unidade, membros, papéis e grupos só o admin do sistema muda (em Pessoas).
 //
-// Montagem: o admin cria a organização e os dois times pelas rotas do upstream (`organisation.create`, `team.create`,
+// Montagem: o admin cria as duas organizações e um time em cada pelas rotas do upstream (`organisation.create`, `team.create`,
 // sem herdar membros); a marca de unidade (`RevalleUnit`) é gravada por SQL; as contas entram pelos times com o papel de
 // cada um pela rota do painel (`revalle.units.addMember`). Os tokens de API das contas comuns seguem o aceite da Fase 7
 // (promoção a ADMIN e a gerente só na criação do token).
@@ -59,6 +60,7 @@ let colleague;
 let boss;
 let finance;
 let unitOrganisationId;
+let unitBOrganisationId;
 const teams = {};
 const docs = {};
 
@@ -76,7 +78,8 @@ const createTeam = async (organisationId, label) => {
   await ok(
     trpcAs(adminCookie, 'mutation', 'team.create', {
       organisationId,
-      teamName: `Time Papel ${label}`,
+      // v.32: um time só por pessoa, com o mesmo nome em todas as unidades.
+      teamName: 'Time Papel',
       teamUrl,
       inheritMembers: false,
     }),
@@ -203,7 +206,16 @@ before(async () => {
   db(`insert into "RevalleUnit" ("organisationId", "hrUnitName") values ('${organisationId}', 'TESTE PAPEL ${RUN}')`);
 
   teams.A = await createTeam(organisationId, 'A');
-  teams.B = await createTeam(organisationId, 'B');
+
+  // v.32: cada pessoa fica num time só por unidade. O time B (onde a pessoa é Gerente) é o da segunda unidade.
+  const nameB = `Unidade Papel B ${RUN}`;
+
+  await ok(trpcAs(adminCookie, 'mutation', 'organisation.create', { name: nameB }));
+  unitBOrganisationId = db(`select id from "Organisation" where name = '${nameB}' order by "createdAt" desc limit 1`);
+  db(
+    `insert into "RevalleUnit" ("organisationId", "hrUnitName") values ('${unitBOrganisationId}', 'TESTE PAPEL B ${RUN}')`,
+  );
+  teams.B = await createTeam(unitBOrganisationId, 'B');
 
   const account = (label) =>
     createConfirmedAccount({
@@ -217,25 +229,21 @@ before(async () => {
   boss = await account('chefe');
   finance = await account('financeiro');
 
-  const addMember = (account, choices) =>
+  const addMember = (account, unitId, choice) =>
     ok(
       trpcAs(adminCookie, 'mutation', 'revalle.units.addMember', {
-        organisationId,
+        organisationId: unitId,
         userId: account.id,
-        teams: choices,
+        teams: [choice],
       }),
     );
 
-  await addMember(person, [
-    { teamId: teams.A, role: 'MEMBER' },
-    { teamId: teams.B, role: 'MANAGER' },
-  ]);
-  await addMember(colleague, [
-    { teamId: teams.A, role: 'MEMBER' },
-    { teamId: teams.B, role: 'MEMBER' },
-  ]);
-  await addMember(boss, [{ teamId: teams.A, role: 'MEMBER' }]);
-  await addMember(finance, [{ teamId: teams.A, role: 'MEMBER' }]);
+  await addMember(person, organisationId, { teamId: teams.A, role: 'MEMBER' });
+  await addMember(person, unitBOrganisationId, { teamId: teams.B, role: 'MANAGER' });
+  await addMember(colleague, organisationId, { teamId: teams.A, role: 'MEMBER' });
+  await addMember(colleague, unitBOrganisationId, { teamId: teams.B, role: 'MEMBER' });
+  await addMember(boss, organisationId, { teamId: teams.A, role: 'MEMBER' });
+  await addMember(finance, organisationId, { teamId: teams.A, role: 'MEMBER' });
   await ok(trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', { userId: finance.id, member: true }));
   await ok(
     trpcAs(adminCookie, 'mutation', 'revalle.units.setScope', {
@@ -433,7 +441,7 @@ sessionTest(
 sessionTest('I2: o Gerente do time B não promove o colega nem o tira do time; só o admin muda (Pessoas)', async () => {
   const MESSAGE = 'Nas unidades, só o administrador do sistema muda membros, papéis e grupos. Fale com o TI.';
   const colleagueMemberId = db(
-    `select id from "OrganisationMember" where "userId" = ${colleague.id} and "organisationId" = '${unitOrganisationId}'`,
+    `select id from "OrganisationMember" where "userId" = ${colleague.id} and "organisationId" = '${unitBOrganisationId}'`,
   );
   const colleagueRolesInB = () =>
     db(

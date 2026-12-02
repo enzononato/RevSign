@@ -145,7 +145,7 @@ const newAccount = async (label) => {
   // v.27: conta da empresa sem "Suas unidades" confirmada vai para a tela em toda página logada (a lista, a planilha e o
   // PDF da NF respondiam 302). A tela não é o assunto aqui: a escolha entra confirmada, como em `createConfirmedAccount`.
   db(
-    `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") values (${id}, 'SELF', now(), now()) on conflict ("userId") do nothing`,
+    `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "standardTeamChosenAt", "updatedAt") values (${id}, 'SELF', now(), now(), now()) on conflict ("userId") do nothing`,
   );
 
   return {

@@ -6,7 +6,7 @@
 //   - abrir `/t/<pessoal>/documents` leva ao time da unidade principal (documento que já está na unidade: o mesmo
 //     caminho; que ainda está no pessoal: a lista); sem unidade, à tela "Suas unidades"; o admin do sistema continua
 //     abrindo o próprio pessoal;
-//   - conta externa e quem confirmou "Meu setor não aparece" (sem time de unidade) vão à Caixa de entrada, pela página
+//   - conta externa e quem já escolheu e ficou sem time de unidade vão à Caixa de entrada, pela página
 //     inicial e pelo endereço do pessoal (nunca à tela "Suas unidades", que não é para elas);
 //   - o time "Contratos para colaboradores" do admin (organização pessoal dele) continua criando;
 //   - a Caixa de entrada continua listando o que a pessoa recebeu para assinar.
@@ -135,10 +135,10 @@ before(async () => {
   fx.external = await newAccount('externa', 'Teste Pessoal Externa');
   db(`update "User" set email = 'pessoal-externa-${RUN}@example.com' where id = ${fx.external.id}`);
 
-  // "Meu setor não aparece": confirmou sem time de unidade.
+  // Sem time de unidade depois de já ter escolhido (o TI tirou do time, ou a antiga "Meu setor não aparece" da v.27).
   fx.noTeam = await newAccount('sem-time', 'Teste Pessoal Sem Time');
   db(
-    `insert into "RevalleUnitChoice" ("userId", "noTeam", source, "confirmedAt", "updatedAt") values (${fx.noTeam.id}, true, 'SELF', now(), now()) on conflict ("userId") do update set "noTeam" = true, "primaryOrganisationId" = null, "confirmedAt" = now()`,
+    `insert into "RevalleUnitChoice" ("userId", "noTeam", source, "confirmedAt", "standardTeamChosenAt", "updatedAt") values (${fx.noTeam.id}, true, 'SELF', now(), now(), now()) on conflict ("userId") do update set "noTeam" = true, "primaryOrganisationId" = null, "confirmedAt" = now(), "standardTeamChosenAt" = now()`,
   );
 
   // Token do time pessoal da conta nova (só ADMIN cria token: promoção só durante a criação).
@@ -182,7 +182,7 @@ before(async () => {
   // Unidade principal de REVSIGN_USER = a unidade do time "Envios", já confirmada (a tela é de outra tarefa).
   if (Number(db(`select count(*) from "RevalleUnitChoice" where "userId" = ${fx.userId}`)) === 0) {
     db(
-      `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", source, "confirmedAt", "updatedAt") values (${fx.userId}, '${fx.unitTeam.organisationId}', 'ADMIN', now(), now())`,
+      `insert into "RevalleUnitChoice" ("userId", "primaryOrganisationId", source, "confirmedAt", "standardTeamChosenAt", "updatedAt") values (${fx.userId}, '${fx.unitTeam.organisationId}', 'ADMIN', now(), now(), now())`,
     );
     insertedChoice = true;
   }
@@ -350,29 +350,32 @@ sessionTest('endereço do pessoal leva ao time da unidade principal; sem unidade
   assert.equal(asAdmin.status, 200, `admin: ${asAdmin.status} ${asAdmin.location}`);
 });
 
-sessionTest('conta externa e "Meu setor não aparece" vão à Caixa de entrada, nunca a "Suas unidades"', async () => {
-  for (const [label, account] of [
-    ['externa', fx.external],
-    ['sem time', fx.noTeam],
-  ]) {
-    const home = await page(account.cookie, '/');
+sessionTest(
+  'conta externa e quem já escolheu e ficou sem time vão à Caixa de entrada, nunca a "Suas unidades"',
+  async () => {
+    for (const [label, account] of [
+      ['externa', fx.external],
+      ['sem time', fx.noTeam],
+    ]) {
+      const home = await page(account.cookie, '/');
 
-    assert.equal(locationPath(home.location), '/inbox', `${label}, página inicial: ${home.status} ${home.location}`);
+      assert.equal(locationPath(home.location), '/inbox', `${label}, página inicial: ${home.status} ${home.location}`);
 
-    const personal = await page(account.cookie, `/t/${account.personal.url}/documents`);
+      const personal = await page(account.cookie, `/t/${account.personal.url}/documents`);
 
-    assert.equal(
-      locationPath(personal.location),
-      '/inbox',
-      `${label}, pessoal: ${personal.status} ${personal.location}`,
-    );
-  }
+      assert.equal(
+        locationPath(personal.location),
+        '/inbox',
+        `${label}, pessoal: ${personal.status} ${personal.location}`,
+      );
+    }
 
-  // A conta da empresa que ainda não escolheu vai à tela, também pela página inicial.
-  const home = await page(fx.fresh.cookie, '/');
+    // A conta da empresa que ainda não escolheu vai à tela, também pela página inicial.
+    const home = await page(fx.fresh.cookie, '/');
 
-  assert.equal(locationPath(home.location), '/suas-unidades');
-});
+    assert.equal(locationPath(home.location), '/suas-unidades');
+  },
+);
 
 sessionTest('a Caixa de entrada continua listando o que a pessoa recebeu para assinar', async () => {
   const created = await retryCreateOnStaleSocket(() =>

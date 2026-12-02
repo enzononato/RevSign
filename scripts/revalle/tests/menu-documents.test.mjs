@@ -2,7 +2,8 @@
 // 2026-11-30-unidade-do-colaborador-design.md): o item "Documentos" do menu lateral, fora de uma página de time, vai ao
 // último time aberto (cookie `revalle_last_team`, gravado ao abrir qualquer página de time) quando ele é um time da
 // pessoa fora do espaço pessoal (inclusive outro time de unidade); senão ao time da unidade principal
-// (`getPrimaryUnitTeam`: o time do setor na unidade principal, senão o de menor id lá, senão o primeiro time de unidade).
+// (`getPrimaryUnitTeam`: o time da pessoa na unidade principal, senão o primeiro time de unidade). v.32: um time só por
+// pessoa, com o mesmo nome em cada unidade; o time B (o da unidade principal) está na unidade 2 e o C na unidade 3.
 // O espaço pessoal fica escondido e travado: o cookie de um time pessoal é ignorado, e a conta que só tem o pessoal não
 // vê o item (a página inicial a leva à Caixa de entrada). A página inicial (`/`) segue a mesma regra, com o cookie
 // `preferred-team-url` do upstream no lugar do último time.
@@ -11,9 +12,9 @@
 // chama `ensurePersonalOrganisation`), ou ganha uma se não tiver (uma vez só, mesmo com pedidos ao mesmo tempo), menos
 // conta desativada. Como o pessoal fica escondido, a conta recuperada não vê o item "Documentos".
 //
-// Montagem: o admin (REVSIGN_ADMIN_*) cria duas organizações pelas rotas do upstream (`organisation.create`,
-// `team.create`, sem herdar membros), marcadas como unidade por SQL (`RevalleUnit`): a unidade 1 com os times A e B, a
-// unidade 2 com o time C (ids em ordem: A < B < C). A conta "unidades" entra nos três pela rota do painel
+// Montagem: o admin (REVSIGN_ADMIN_*) cria três organizações pelas rotas do upstream (`organisation.create`,
+// `team.create`, sem herdar membros), marcadas como unidade por SQL (`RevalleUnit`): cada uma com um
+// time de mesmo nome (A, B e C, ids em ordem: A < B < C). A conta "unidades" entra nos três pela rota do painel
 // (`revalle.units.addMember`, Membro); a escolha de unidade (confirmada por `createConfirmedAccount`) é ajustada por SQL a
 // cada caso. A conta "pessoal" fica só com o espaço pessoal. O HTML do servidor é conferido aqui (o menu sai certo sem
 // piscar); o navegador (`browser/menu-documents.browser.mjs`) confere a navegação pelo menu. Sem a imagem do Playwright,
@@ -42,7 +43,7 @@ const SHOT_DIR = process.env.REVSIGN_MENU_SHOTS;
 const LAST_TEAM_COOKIE = 'revalle_last_team';
 const PREFERRED_TEAM_COOKIE = 'preferred-team-url';
 const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365;
-const TEAM_B_NAME = 'Time Menu B';
+const TEAM_NAME = 'Time Menu';
 
 const emailOf = (tag) => `menu-${tag}-${RUN}@revalle.com.br`;
 const sql = (value) => (value === null || value === undefined ? 'null' : `'${String(value).replaceAll("'", "''")}'`);
@@ -152,9 +153,10 @@ before(async () => {
 
   units.one = await createUnit('1');
   units.two = await createUnit('2');
-  teams.A = await createTeam(units.one, 'Time Menu A', 'a');
-  teams.B = await createTeam(units.one, TEAM_B_NAME, 'b');
-  teams.C = await createTeam(units.two, 'Time Menu C', 'c');
+  units.three = await createUnit('3');
+  teams.A = await createTeam(units.one, TEAM_NAME, 'a');
+  teams.B = await createTeam(units.two, TEAM_NAME, 'b');
+  teams.C = await createTeam(units.three, TEAM_NAME, 'c');
 
   const account = await createConfirmedAccount({
     email: emailOf('unidades'),
@@ -162,23 +164,19 @@ before(async () => {
     password: PASSWORD,
   });
 
-  await ok(
-    trpcAs(adminCookie, 'mutation', 'revalle.units.addMember', {
-      organisationId: units.one,
-      userId: account.id,
-      teams: [
-        { teamId: teams.A.id, role: 'MEMBER' },
-        { teamId: teams.B.id, role: 'MEMBER' },
-      ],
-    }),
-  );
-  await ok(
-    trpcAs(adminCookie, 'mutation', 'revalle.units.addMember', {
-      organisationId: units.two,
-      userId: account.id,
-      teams: [{ teamId: teams.C.id, role: 'MEMBER' }],
-    }),
-  );
+  for (const [organisationId, team] of [
+    [units.one, teams.A],
+    [units.two, teams.B],
+    [units.three, teams.C],
+  ]) {
+    await ok(
+      trpcAs(adminCookie, 'mutation', 'revalle.units.addMember', {
+        organisationId,
+        userId: account.id,
+        teams: [{ teamId: team.id, role: 'MEMBER' }],
+      }),
+    );
+  }
 
   const memberPersonalOrg = personalOrgOf(account.id);
 
@@ -203,23 +201,23 @@ test('sem unidade principal: Documentos e a página inicial vão ao time de unid
   assert.equal(await homeTarget(member.cookie), href(teams.A.url));
 });
 
-test('unidade principal com o setor: Documentos e a página inicial vão ao time do setor; sem setor, ao de menor id da unidade', async () => {
-  setChoice(member.id, { organisationId: units.one, setor: TEAM_B_NAME });
+test('unidade principal: Documentos e a página inicial vão ao time da pessoa nela, com ou sem o setor gravado', async () => {
+  setChoice(member.id, { organisationId: units.two, setor: TEAM_NAME });
 
   assert.deepEqual(documentsHrefs(await serverHtml('/inbox', member.cookie)), [href(teams.B.url)]);
   assert.equal(await homeTarget(member.cookie), href(teams.B.url));
 
-  // Sem setor, o time de menor id da unidade principal (o C, mesmo com A e B de id menor em outra unidade).
-  setChoice(member.id, { organisationId: units.two });
+  // Sem setor, o time da pessoa na unidade principal (o C, mesmo com A e B de id menor em outras unidades).
+  setChoice(member.id, { organisationId: units.three });
 
   assert.deepEqual(documentsHrefs(await serverHtml('/inbox', member.cookie)), [href(teams.C.url)]);
   assert.equal(await homeTarget(member.cookie), href(teams.C.url));
 });
 
 test('o último time aberto vale quando é outro time de unidade; o do espaço pessoal e o de time alheio são ignorados', async () => {
-  setChoice(member.id, { organisationId: units.one, setor: TEAM_B_NAME });
+  setChoice(member.id, { organisationId: units.two, setor: TEAM_NAME });
 
-  // Outro time de unidade (de outra unidade e da mesma): o menu vai a ele.
+  // Outro time de unidade: o menu vai a ele.
   for (const team of [teams.C, teams.A]) {
     const html = await serverHtml('/inbox', member.cookie, `${LAST_TEAM_COOKIE}=${team.url}`);
 
@@ -362,7 +360,7 @@ test('navegador: Documentos pelo menu nos times de unidade, sem ele no espaço p
     return;
   }
 
-  setChoice(member.id, { organisationId: units.one, setor: TEAM_B_NAME });
+  setChoice(member.id, { organisationId: units.two, setor: TEAM_NAME });
 
   const browser = await runBrowserScript({
     script: 'menu-documents.browser.mjs',

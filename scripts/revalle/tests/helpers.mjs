@@ -314,8 +314,9 @@ export const disableAutoUnitChoice = () => {
 
 export const confirmUnitChoiceForTest = (email) => {
   if (autoUnitChoice) {
+    // v.32: também o time padrão já escolhido. A linha que existe sem confirmação (posta pelo RH ou pelo TI) fica como está.
     db(
-      `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") select id, 'SELF', now(), now() from "User" where lower(email) = lower('${String(email).replaceAll("'", "''")}') on conflict ("userId") do nothing`,
+      `insert into "RevalleUnitChoice" as c ("userId", source, "confirmedAt", "standardTeamChosenAt", "updatedAt") select id, 'SELF', now(), now(), now() from "User" where lower(email) = lower('${String(email).replaceAll("'", "''")}') on conflict ("userId") do update set "standardTeamChosenAt" = now() where c."confirmedAt" is not null and c."standardTeamChosenAt" is null`,
     );
   }
 };
@@ -450,7 +451,7 @@ export const createConfirmedAccount = async ({ email, name, password, unitChoice
 
   if (unitChoice) {
     db(
-      `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "updatedAt") values (${id}, 'SELF', now(), now()) on conflict ("userId") do nothing`,
+      `insert into "RevalleUnitChoice" ("userId", source, "confirmedAt", "standardTeamChosenAt", "updatedAt") values (${id}, 'SELF', now(), now(), now()) on conflict ("userId") do nothing`,
     );
   }
 
@@ -478,6 +479,70 @@ export const trpcAs = async (cookie, kind, procedure, input, extraHeaders = {}) 
   );
 
   return grantLegacyUnitScope(procedure, input, await response);
+};
+
+// v.32: as 7 unidades e os times padrão em TODAS as unidades do banco (idempotente; `bootstrap-creds.mjs` já deixa assim, mas
+// as suítes que marcam uma unidade nova por SQL a deixam sem os times). Devolve o resultado de `standardTeams.create`.
+export const ensureStandardTeams = async (adminCookie) => {
+  const units = await trpcAs(adminCookie, 'mutation', 'revalle.units.createDefaults', undefined);
+
+  if (units.status !== 200) {
+    throw new Error(`Criar as 7 unidades falhou (${units.status}): ${units.text}`);
+  }
+
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const res = await trpcAs(adminCookie, 'mutation', 'revalle.units.standardTeams.create', undefined);
+    const result = res.body?.result?.data?.json;
+
+    if (res.status !== 200) {
+      throw new Error(`Criar os times padrão falhou (${res.status}): ${res.text}`);
+    }
+
+    if (!result.busy) {
+      if (result.failedUnits.length > 0) {
+        throw new Error(`times padrão não criados em: ${result.failedUnits.join(', ')}`);
+      }
+
+      return result;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+
+  throw new Error('Criar os times padrão: a trava não soltou');
+};
+
+// O time padrão `teamName` da unidade (pela chave do RH): { organisationId, teamId, teamUrl }.
+export const standardTeamOf = (hrUnitName, teamName) => {
+  const row = db(
+    `select t."organisationId" || '|' || t.id || '|' || t.url from "Team" t join "RevalleUnit" u on u."organisationId" = t."organisationId" where u."hrUnitName" = '${hrUnitName.replaceAll("'", "''")}' and t.name = '${teamName.replaceAll("'", "''")}' order by t.id limit 1`,
+  );
+
+  if (!row) {
+    throw new Error(`time padrão ${teamName} ausente em ${hrUnitName} (rode ensureStandardTeams)`);
+  }
+
+  const [organisationId, teamId, teamUrl] = row.split('|');
+
+  return { organisationId, teamId: Number(teamId), teamUrl };
+};
+
+// v.32: um time antigo (fora da lista dos padrão) numa unidade. O painel não cria mais time avulso: nasce pela rota do
+// upstream, como dono da unidade (o admin que a criou).
+export const createOldTeam = async (adminCookie, organisationId, teamName, teamUrl) => {
+  const url = teamUrl ?? `antigo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const created = await trpcAs(adminCookie, 'mutation', 'team.create', {
+    organisationId,
+    teamName,
+    teamUrl: url,
+    inheritMembers: false,
+  });
+
+  if (created.status !== 200) {
+    throw new Error(`time ${teamName} não criado (${created.status}): ${created.text}`);
+  }
+
+  return { teamId: Number(db(`select id from "Team" where url = '${url}'`)), teamUrl: url };
 };
 
 // v.26: Financeiro e Contabilidade só veem as notas das unidades escolhidas (`RevalleUnitScope`). As suítes anteriores
