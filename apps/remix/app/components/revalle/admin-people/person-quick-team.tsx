@@ -108,9 +108,8 @@ export const PersonQuickTeam = ({
           value={value}
           onValueChange={(next) => void onChoose(next)}
           onOpenChange={(open) => {
-            if (open) {
-              wasOpened.current = true;
-            }
+            // Ao escolher, o valor chega antes do fechamento; fechar com Esc sem escolher volta a desarmar.
+            wasOpened.current = open;
           }}
           disabled={isPending || (needsUnit && !unitId)}
         >

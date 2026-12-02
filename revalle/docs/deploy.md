@@ -946,6 +946,9 @@ Faça os passos 4 a 8 fora do horário de trabalho: no passo 5 a tela aparece pa
    **Levar os documentos** são recusados enquanto o reparo tiver algo a devolver. Na v.32 o **Organizar** só põe a pessoa
    num time se o setor do RH tiver o nome de um dos 14; quem fica "sem time" é resolvido no passo 6, e os documentos do
    pessoal esperam.
+   - Depois da v.32, o reparo pode voltar a mostrar um documento da mudança de 01/12 que estava certo, se o dono mudar de
+     unidade principal ou deixar um modelo num time padrão. Rode **Reparar** e **Organizar** de novo: até lá, os dois
+     botões ficam recusados.
    - **Tokens de API e webhooks, antes do passo 5.** Liste o que está preso a times de unidade (leitura):
 
      ```sql
