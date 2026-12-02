@@ -8,6 +8,7 @@ import {
   gainedTeamsText,
   isProtectedAccountChange,
   parseContentOwners,
+  withoutOwnPersonalTeams,
 } from './rules';
 
 const OWNERS = parseContentOwners('dono@empresa.test');
@@ -125,6 +126,24 @@ describe('isProtectedAccountChange', () => {
     expect(isProtectedAccountChange({ ...base, target, losesAccount: true })).toBe(true);
     expect(isProtectedAccountChange({ ...base, target, losesAccount: true, actorIsOwner: true })).toBe(false);
     expect(isProtectedAccountChange({ ...base, target, losesAccount: true, owners: OFF })).toBe(false);
+  });
+});
+
+describe('withoutOwnPersonalTeams', () => {
+  it('o espaço que já era da pessoa sai; o que era de um colega antes da gravação fica', () => {
+    const own = { userId: 1, organisationId: 'pessoal-1' };
+    const taken = { userId: 1, organisationId: 'pessoal-2' };
+    const unit = { userId: 1, organisationId: 'unidade' };
+
+    expect(
+      withoutOwnPersonalTeams(
+        [own, taken, unit],
+        new Map([
+          ['pessoal-1', 1],
+          ['pessoal-2', 2],
+        ]),
+      ),
+    ).toEqual([taken, unit]);
   });
 });
 

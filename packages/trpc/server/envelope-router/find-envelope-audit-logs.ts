@@ -71,6 +71,7 @@ export const findEnvelopeAuditLogsRoute = authenticatedProcedure
       userId: ctx.user.id,
       envelope,
       auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+      view: 'TEAM',
     });
 
     return {

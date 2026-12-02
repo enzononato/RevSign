@@ -71,6 +71,7 @@ export const findDocumentAuditLogsRoute = adminProcedure
       userId: ctx.user.id,
       envelope,
       auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+      view: 'ADMIN',
     });
 
     return {

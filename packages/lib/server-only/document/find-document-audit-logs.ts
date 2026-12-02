@@ -107,6 +107,7 @@ export const findDocumentAuditLogs = async ({
     userId,
     envelope,
     auditLogs: data.map((auditLog) => parseDocumentAuditLogData(auditLog)),
+    view: 'TEAM',
   });
 
   if (parsedData.length > perPage) {

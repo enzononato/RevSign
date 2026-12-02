@@ -1,7 +1,7 @@
 import { prisma } from '@documenso/prisma';
-import { RevalleContentAccessKind, Role } from '@prisma/client';
+import { OrganisationType, RevalleContentAccessKind, Role } from '@prisma/client';
 
-import { gainedTeamRoles, gainedTeamsText } from '../../../revalle/content-access/rules';
+import { gainedTeamRoles, gainedTeamsText, withoutOwnPersonalTeams } from '../../../revalle/content-access/rules';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { isAdmin } from '../../../utils/is-admin';
 import { recordContentEvent } from './log';
@@ -13,23 +13,30 @@ import { isContentControlled } from './permission';
  * organizações, as configurações do time, grupos, convites), compara o que os admins alcançam antes e depois de cada
  * gravação pedida por um admin.
  */
-type TeamRoleRow = { userId: number; teamId: number; team: string };
+type TeamRoleRow = { userId: number; teamId: number; team: string; organisationId: string };
 
-/**
- * Em que times estas contas são Gerente ou Administrador. O espaço pessoal da própria conta não conta. Time criado pela
- * própria gravação fica fora (nasce sem documentos).
- */
+/** Em que times estas contas são Gerente ou Administrador. Time criado pela própria gravação fica fora (nasce vazio). */
 const loadTeamRoles = async ({ userIds, lastTeamId }: { userIds: number[]; lastTeamId: number }) =>
   await prisma.$queryRaw<TeamRoleRow[]>`
-    SELECT DISTINCT m."userId", t.id AS "teamId", o.name || ' · ' || t.name AS team
+    SELECT DISTINCT m."userId", t.id AS "teamId", o.name || ' · ' || t.name AS team, o.id AS "organisationId"
     FROM "OrganisationMember" m
     JOIN "OrganisationGroupMember" gm ON gm."organisationMemberId" = m.id
     JOIN "TeamGroup" tg ON tg."organisationGroupId" = gm."groupId" AND tg."teamRole" IN ('ADMIN', 'MANAGER')
     JOIN "Team" t ON t.id = tg."teamId" AND t.id <= ${lastTeamId}
     JOIN "Organisation" o ON o.id = t."organisationId"
     WHERE m."userId" = ANY(${userIds}::int[])
-      AND NOT (o.type = 'PERSONAL' AND o."ownerUserId" = m."userId")
   `;
+
+/** De quem é cada organização pessoal. */
+const findPersonalOwners = async (): Promise<Map<string, number>> =>
+  new Map(
+    (
+      await prisma.organisation.findMany({
+        where: { type: OrganisationType.PERSONAL },
+        select: { id: true, ownerUserId: true },
+      })
+    ).map((organisation) => [organisation.id, organisation.ownerUserId]),
+  );
 
 const findAdminIds = async () =>
   (await prisma.user.findMany({ where: { roles: { has: Role.ADMIN } }, select: { id: true } })).map((user) => user.id);
@@ -51,6 +58,8 @@ export const withAdminTeamRoleWatch = async <T>(
 
   const admins = await findAdminIds();
   const lastTeamId = (await prisma.team.aggregate({ _max: { id: true } }))._max.id ?? 0;
+  // Os donos de ANTES: virar dono do espaço pessoal de um colega é alcançar os documentos dele, e fica registrado.
+  const personalOwners = await findPersonalOwners();
   const before = await loadTeamRoles({ userIds: admins, lastTeamId });
   const result = await run();
 
@@ -60,7 +69,9 @@ export const withAdminTeamRoleWatch = async <T>(
   try {
     const userIds = [...new Set([...admins, ...(await findAdminIds())])];
 
-    for (const row of gainedTeamRoles(before, await loadTeamRoles({ userIds, lastTeamId }))) {
+    const after = await loadTeamRoles({ userIds, lastTeamId });
+
+    for (const row of withoutOwnPersonalTeams(gainedTeamRoles(before, after), personalOwners)) {
       gained.set(row.userId, [...(gained.get(row.userId) ?? []), row.team]);
     }
   } catch (error) {

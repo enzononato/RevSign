@@ -90,18 +90,23 @@ export const getAdminDocument = async ({ envelopeId, userId }: { envelopeId: str
 
 /**
  * O histórico do documento sem o que foi escrito ou desenhado nos campos, para quem não vê o conteúdo. O evento continua
- * lá (quem preencheu, quando e de onde).
+ * lá (quem preencheu, quando e de onde). `ADMIN` (painel): esconde de quem não alcança o documento pelo caminho comum.
+ * `TEAM` (rotas do time, que já conferiram o acesso): só de quem passou pela permissão; para todo o resto, nada muda.
  */
 export const hideAuditLogContent = async ({
   userId,
   envelope,
   auditLogs,
+  view,
 }: {
   userId: number;
   envelope: { id: string; teamId: number };
   auditLogs: TDocumentAuditLog[];
+  view: 'ADMIN' | 'TEAM';
 }): Promise<TDocumentAuditLog[]> => {
-  if (await showsFieldValues({ userId, envelopeId: envelope.id, teamId: envelope.teamId })) {
+  const access = await getRevalleEnvelopeAccess({ userId, envelopeId: envelope.id, teamId: envelope.teamId });
+
+  if (view === 'TEAM' ? access !== 'PERMISSION' : access === 'REGULAR') {
     return auditLogs;
   }
 

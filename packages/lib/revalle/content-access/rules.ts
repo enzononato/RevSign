@@ -156,3 +156,12 @@ export const gainedTeamsText = (teams: string[]): string => {
 
   return `${sorted.slice(0, GAINED_TEAMS_SHOWN).join('; ')}${rest > 0 ? ` e mais ${rest}` : ''}`;
 };
+
+/**
+ * Sem o espaço pessoal da própria conta, que não é acesso a documento dos outros. `ownersBefore`: de quem era cada
+ * organização pessoal ANTES da gravação (a mesma gravação pode passar o espaço de um colega para o admin).
+ */
+export const withoutOwnPersonalTeams = <T extends { userId: number; organisationId: string }>(
+  rows: T[],
+  ownersBefore: ReadonlyMap<string, number>,
+): T[] => rows.filter((row) => ownersBefore.get(row.organisationId) !== row.userId);
