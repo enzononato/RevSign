@@ -25,6 +25,9 @@
 // ATENÇÃO: "Levar os documentos…" vale para o banco inteiro do HML: leva também documentos de contas de outras suítes que já
 // estão num time padrão. Nenhuma suíte reaproveita documentos entre execuções.
 //
+// As telas, a 1280 e 390 px, no `browser/standard-teams.browser.mjs` (sem a imagem do Playwright, só essa parte é pulada).
+// Prints em REVSIGN_TIMES_SHOTS (pasta já criada), quando definido.
+//
 // Sessões: REVSIGN_USER_* (usuário comum) e REVSIGN_ADMIN_* (admin). As contas desta suíte nascem pelo cadastro; as unidades
 // de teste, pelo painel. Os documentos saem pela API com o token padrão e vão por SQL ao dono e ao time do caso.
 
@@ -47,7 +50,10 @@ import {
   distribute,
   ensureInvoiceAccounts,
   ensureStandardTeams,
+  hasPlaywrightImage,
+  PLAYWRIGHT_IMAGE,
   retryCreateOnStaleSocket,
+  runBrowserScript,
   signIn,
   trpcAs,
 } from './helpers.mjs';
@@ -1296,3 +1302,49 @@ sessionTest('"Levar os documentos…": cada dono só para o time dele; nota muda
   assert.deepEqual(again, { busy: false, moved: 0, failed: 0 });
   assert.equal((await ok(bring(adminCookie, 'query', 'preview'))).moveCount, 0);
 });
+
+sessionTest(
+  'navegador: times padrão, unidade, Pessoas, Editar, "Levar" e "Suas unidades" a 1280 e 390 px',
+  async (t) => {
+    if (!hasPlaywrightImage()) {
+      t.skip(`imagem ${PLAYWRIGHT_IMAGE} ausente no Docker (docker pull ${PLAYWRIGHT_IMAGE})`);
+
+      return;
+    }
+
+    const unit = units.two;
+    const [placeA, placeB, chooser] = [await account('tela-a'), await account('tela-b'), await account('tela-c')];
+    const noTeam = await account('tela-d');
+
+    for (const person of [placeA, placeB, chooser]) {
+      placeBySql(person.id, unit.organisationId, unit.old.teamId);
+      confirmedBefore(person.id, unit.organisationId, 'Compras Antigo');
+    }
+
+    await envelope(placeA.id, unit.old.teamId, 'tela-nota', 'invoice');
+    await envelope(noTeam.id, unit.old.teamId, 'tela-sem-time');
+    // Uma nota de quem já tem time, numa unidade em que não está: aparece à parte na prévia do "Levar".
+    await envelope(people.caio.id, unit.team('Vendas'), 'tela-muda-unidade', 'invoice');
+    db(
+      `insert into "ApiToken" (name, token, "userId", "teamId") values ('Integração antiga', 'rsstela_${RUN}', ${adminId}, ${unit.old.teamId})`,
+    );
+    await ensureStandardTeams(adminCookie);
+
+    const browser = await runBrowserScript({
+      script: 'standard-teams.browser.mjs',
+      payload: {
+        baseUrl: BASE_URL,
+        adminCookie,
+        organisationId: unit.organisationId,
+        oldTeamName: 'Compras Antigo',
+        placeEmails: [placeA.email, placeB.email],
+        chooserCookie: chooser.cookie,
+      },
+      shotDir: process.env.REVSIGN_TIMES_SHOTS,
+      timeout: 300_000,
+    });
+
+    t.diagnostic(browser.stdout);
+    assert.equal(browser.status, 0, `${browser.stdout}\n${browser.stderr}`);
+  },
+);

@@ -28,8 +28,9 @@ Faça logo depois do deploy, como admin, de preferência fora do horário de tra
 
 0. **Ligue cada unidade ao código do RH** (v.28). Em **Admin → Unidades e times**, abra cada unidade, em **Unidade no
    RH** clique em **Trocar**, escolha o código na lista (ex.: "RV-JZ · 364 pessoas") e salve. Sem isso, o RevSign não
-   acha ninguém do RH na unidade. Detalhes em "Unidade no RH". Depois (v.32), no bloco **Times padrão** de **Unidades e
-   times**, clique em **Criar os times padrão**.
+   acha ninguém do RH na unidade. Detalhes em "Unidade no RH". Depois (v.32): se **Pessoas → Reparar a mudança de 01/12**
+   ainda mostra documentos, repare primeiro; então, no bloco **Times padrão** de **Unidades e times**, clique em **Criar os
+   times padrão**.
 1. Abra **Admin → Pessoas** e clique em **Organizar pelo RH**. Leia a prévia (nada é gravado ainda). Depois clique em
    **Organizar**. Detalhes em "Organizar pelo RH".
 2. Na mesma página, abra os filtros **Sem unidade** e **Diferenças com o RH**. Corrija cada pessoa com **Usar o do RH**
@@ -73,7 +74,11 @@ Vendas, Controle, Puxada e TI. Não existe time que só uma unidade tenha.
 - **Adicionar time** cria em todas as unidades. **Renomear** muda em todas (o endereço de cada time continua o mesmo).
   **Remover** só funciona sem pessoas, documentos, modelos e tokens de API em **todas**.
 - Uma **unidade nova** já nasce com todos.
-- Nas configurações do próprio time, o nome e a remoção do time padrão são recusados (só por esta lista).
+- Nas unidades, **só o admin do sistema** cria, renomeia ou exclui times, por qualquer tela ou rota. Nas configurações do time
+  (tela do Documenso) renomear e excluir saíram, e nenhum outro time pode ganhar um nome da lista.
+- Um time só é excluído **vazio**: sem pessoas, documentos, modelos (em qualquer situação, também os excluídos), pastas,
+  tokens de API e webhooks. A organização da unidade também só sai com todos os times assim, nem pela exclusão da conta de
+  quem a criou.
 - Uma mudança por vez: criar, adicionar, renomear, remover, juntar, organizar, reparar e levar documentos usam a mesma
   trava. Se outra está em andamento, a tela avisa e não faz nada.
 
@@ -81,14 +86,17 @@ Vendas, Controle, Puxada e TI. Não existe time que só uma unidade tenha.
 
 Na página da unidade, os times fora da lista aparecem em **Times antigos**, com pessoas e documentos.
 
-- **Juntar em…** escolhe um time padrão da mesma unidade. A prévia mostra quantas pessoas, documentos e modelos. Ao
+- **Juntar em…** escolhe um time padrão da mesma unidade. A prévia mostra quantas pessoas, quantas
+  entram como Gerente, documentos, modelos e pastas (elas vão junto). Ao
   confirmar: quem sobrou no time antigo entra no escolhido **com o papel que tinha**, e os documentos da pessoa vão junto;
-  quem já tem outro time padrão fica com ele e só sai do antigo; o resto do time (documentos e modelos de quem já saiu) vai
-  para o escolhido. A pessoa fica com o mesmo time em todas as unidades dela.
+  quem já tem um time padrão (ou escolhe um enquanto o "Juntar" roda) fica com ele e só sai do antigo; o resto vai para o
+  escolhido, menos o documento de quem já está noutro time padrão da unidade, que vai para o time dela. A pessoa fica com o mesmo time em todas as unidades dela.
 - Documento de uso do sistema fica. Se algo falhar, o aviso diz quantos; junte de novo.
-- **Remover** aparece quando o time está vazio. Com **token de API**, o botão "N tokens de API" mostra quais são e quando
-  foram usados; só depois de **Tirar os tokens** dá para remover o time. O sistema que usa o token para de funcionar: crie
-  antes um token no time padrão.
+- **Remover** aparece quando o time está vazio. Com **token de API ou webhook**, o botão "N tokens e webhooks" mostra
+  quais são; só depois de **Tirar todos** dá para remover o time. O sistema que os usa para de funcionar: crie antes no time
+  padrão.
+- **Juntar em…** e **Levar os documentos** são recusados enquanto **Reparar a mudança de 01/12** ainda tiver documentos para
+  devolver: depois de levados, o reparo não os veria mais.
 - Antes de juntar, coloque as pessoas nos times certos e use **Levar os documentos para o time de cada pessoa**: assim cada
   documento vai com o dono.
 
@@ -97,10 +105,12 @@ Na página da unidade, os times fora da lista aparecem em **Times antigos**, com
 Quando a pessoa troca de time (pela tela "Suas unidades", na linha ou no **Editar** de Pessoas, por **Usar o do RH** ou por
 **Juntar em…**), os documentos de que ela é dona vão do time antigo para o novo, **dentro da mesma unidade**.
 
-- Em qualquer situação, com todas as versões da nota, sem pasta. O histórico ganha "Levado do time … para o time … da
+- Em qualquer situação, com todas as versões da nota, fora da pasta do time antigo (o histórico guarda qual era). O histórico ganha "Levado do time … para o time … da
   unidade …" (fora do PDF).
 - **Modelos** só vão junto se o time antigo não é padrão. Entre times padrão, o modelo fica com o time.
 - Nunca: documento de outra pessoa, de outra unidade, ou de uso do sistema (contratos para colaboradores e Patrimônio).
+- Nota com "Corrigir conta" ou "Corrigir centro de custo" em andamento não anda pela metade: a cadeia fica onde está e conta
+  como falha. Duas trocas de time seguidas: os documentos terminam no time em que a pessoa está.
 - Uma cadeia por vez, com o dono conferido de novo na hora de gravar. O que falhar fica no time antigo e a tela avisa:
   **Levar os documentos para o time de cada pessoa** leva depois.
 - Pôr a pessoa em **Sem time** ou tirá-la da unidade não move documento. Quando ela tiver time, use **Levar os documentos**.
@@ -194,17 +204,20 @@ enviam.
 A tela já vem marcada, nesta ordem:
 
 1. **O que o TI já fez.** Se a pessoa já está em unidades e times (posta pelo TI ou pelo Organizar pelo RH), a tela
-   mostra isso: "Preenchemos com as unidades em que você já está. Confira e acrescente o que faltar."
+   mostra isso: "Preenchemos com o que o TI já fez. Confira a unidade e o time." (ou, para quem já tinha confirmado,
+   "Os times mudaram. Escolha o seu time: ele vale em todas as suas unidades.")
 2. **O RH.** Senão, a unidade do RH, pelo CPF vinculado: "Preenchemos com a sua unidade no RH. Confira e escolha o seu
    time." O time só vem marcado se o setor do RH tiver o mesmo nome de um time padrão.
-3. **Vazio.** Sem CPF vinculado ou com a base do RH fora do ar, a pessoa escolhe: "Não conseguimos consultar o RH
-   agora. Escolha a sua unidade e o seu setor."
+3. **Vazio.** Sem CPF vinculado ou com a base do RH fora do ar, a pessoa escolhe: "Escolha a sua unidade e o seu
+   time."
 
 ### Regras
 
 - **Unidade principal** é obrigatória. **Outras unidades** são opcionais. No mínimo uma no total.
 - **Time** é obrigatório: um dos padrão, o mesmo em todas as unidades marcadas. "Meu setor não aparece na lista" saiu: todos
   os times existem em todas as unidades.
+- Quem já tinha confirmado uma vez só **vê** "Notas fiscais que você acompanha" (Financeiro e Contabilidade): acrescentar
+  unidades, só o TI, em Pessoas. O servidor recusa.
 - "Todas" marca todas as unidades. Quem já estava em unidades continua nelas (só o TI tira), com o time novo.
 - Antes de o admin criar os times padrão, a tela funciona como na v.27 para quem nunca confirmou.
 - Quem é do **Financeiro** ou da **Contabilidade** vê um bloco à parte: **Notas fiscais que você acompanha**. Ali marca
@@ -326,10 +339,13 @@ Fica onde está:
 
 - o que o TI mudou à mão (**Mudar de unidade**) para uma unidade em que o dono não está (e o "Levar também as notas" de
   antes da v.32, que não dá para distinguir);
+- nota que saiu do espaço pessoal na v.30 ou v.31 para uma unidade em que o dono não está: o histórico daquela época não diz se
+  foi o **Organizar** ou o admin à mão. A prévia lista essas notas; se o lugar certo é o time do dono, use **Mudar de unidade**;
 - modelos que estão num time padrão; documentos de uso do sistema; o espaço pessoal do admin; o que está fora das unidades;
 - os documentos de quem ainda não tem um time padrão para onde ir. A prévia conta e lista essas pessoas.
 
-A prévia mostra **à parte as notas fiscais que mudam de unidade**, com origem, destino e a lista: muda qual Financeiro as vê.
+A prévia mostra **à parte as notas fiscais que mudam de unidade**, com origem, destino e a lista: muda qual Financeiro as vê. Se, na
+hora de confirmar, mais notas mudariam de unidade do que a prévia mostrou, o RevSign recusa e mostra a prévia de novo.
 
 A decisão é por cadeia (a nota e as versões dela) e pelo **dono**. Na hora de gravar, o RevSign confere de novo, com as linhas
 travadas, o dono, o time de origem, as versões e se o dono ainda está no time de destino. O que mudou no meio conta como

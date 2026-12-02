@@ -935,16 +935,40 @@ pessoa").
 O que muda: os mesmos 14 times em todas as unidades e **um time por pessoa**, o mesmo em todas as unidades dela. **Nada
 muda sozinho no deploy:** ninguém vê a tela "Suas unidades" de novo, e nenhum documento sai do lugar, até o admin agir.
 
+Faça os passos 4 a 8 fora do horário de trabalho: no passo 5 a tela aparece para todo mundo.
+
 1. **Backup antes** (seção "Backup antes de atualizar").
 2. **Migração** (`20261202200000_revalle_times_padrao`, roda sozinha no start): uma tabela nova (`RevalleStandardTeam`,
    vazia) e duas colunas novas, nulas, em `RevalleUnitChoice`. Nenhuma linha existente muda.
 3. **Variáveis.** Nenhuma.
 4. **Reparar primeiro, se ainda faltar.** Em **Admin → Pessoas → Reparar a mudança de 01/12**: se a prévia ainda mostra
-   documentos, repare e organize **antes** de criar os times padrão e de mexer nos times das pessoas.
+   documentos, repare e organize **antes** de criar os times padrão e de mexer nos times das pessoas. **Juntar em…** e
+   **Levar os documentos** são recusados enquanto o reparo tiver algo a devolver. Na v.32 o **Organizar** só põe a pessoa
+   num time se o setor do RH tiver o nome de um dos 14; quem fica "sem time" é resolvido no passo 6, e os documentos do
+   pessoal esperam.
+   - **Tokens de API e webhooks, antes do passo 5.** Liste o que está preso a times de unidade (leitura):
+
+     ```sql
+     select o.name as unidade, t.name as time, 'token' as tipo, a.name as nome, a."lastUsedAt"::text as ultimo_uso
+     from "ApiToken" a join "Team" t on t.id = a."teamId" join "Organisation" o on o.id = t."organisationId"
+     join "RevalleUnit" u on u."organisationId" = o.id
+     union all
+     select o.name, t.name, 'webhook', split_part(w."webhookUrl", '/', 3), null
+     from "Webhook" w join "Team" t on t.id = w."teamId" join "Organisation" o on o.id = t."organisationId"
+     join "RevalleUnit" u on u."organisationId" = o.id
+     order by 1, 2;
+     ```
+
+     O token age em nome do dono, que precisa estar no time: se o dono trocar de time (tela ou linha), o sistema que usa o
+     token para de enviar. Crie o token no time novo e troque no sistema antes. O webhook é do time: o documento que sai
+     dele passa a usar os do time novo.
 5. **Criar os times padrão.** Em **Admin → Unidades e times**, no bloco **Times padrão**, clique em **Criar os times
    padrão**. A prévia mostra, por unidade, quantos são novos e quantos são aproveitados (mesmo nome, sem contar acento nem
    maiúsculas). Confirme. Pode levar cerca de um minuto. Depois, o bloco mostra a lista com pessoas e documentos e nenhum
    aviso de time faltando.
+   - Se algum time falhar numa unidade, clique em **Criar os que faltam**. Até completar, quem já confirmou não vê a tela;
+     quem nunca confirmou e já está numa unidade incompleta fica na tela (a Caixa de entrada funciona).
+   - Na tela, "Notas fiscais que você acompanha" fica só para leitura para quem já tinha confirmado: mudar, só em Pessoas.
    - **A partir daqui cada pessoa da empresa vê a tela "Suas unidades" de novo, uma vez**, para escolher o time. Avise
      antes: "Escolha a sua unidade e o seu time. Depois de salvo, só o TI muda."
 6. **Colocar as pessoas.** Em **Admin → Pessoas**, filtro **Falta o time padrão**: escolha o time direto na linha (grava
@@ -955,10 +979,11 @@ muda sozinho no deploy:** ninguém vê a tela "Suas unidades" de novo, e nenhum 
 8. **Revisar papel.** No filtro **Revisar papel** aparece quem era Gerente e trocou de time. Marque **Gerente** em
    **Editar** quem precisa ver o time novo inteiro.
 9. **Times antigos.** Na página de cada unidade, **Times antigos → Juntar em…** leva quem sobrou e o resto dos documentos
-   e modelos para um time padrão. Depois, remova o time vazio. Se ele tem **token de API**, crie um token no time padrão,
-   troque no sistema que o usa e só então tire o antigo.
+   e modelos para um time padrão (as pastas vão junto). Depois, remova o time vazio. Se ele tem **token de API ou webhook**,
+   crie outro no time padrão, troque no sistema que o usa e só então tire o antigo. Nas configurações do time (tela do
+   Documenso), renomear e excluir time de unidade não existe mais: só por aqui.
 10. **Conferência de primeiro uso.** Entre com uma conta comum: a tela aparece uma vez, salva e some; o documento que a
     pessoa enviou antes abre no time novo. Um link antigo do painel, com o endereço do time antigo, deixa de abrir para
     quem saiu dele: abra pela lista de documentos.
-11. **Voltar à imagem anterior (v.31).** Basta a tag: a v.31 ignora a tabela e as colunas novas. Os times criados, os times
-    das pessoas e os documentos ficam como estão. Na v.31 o painel volta a aceitar mais de um time por pessoa.
+11. **Voltar à imagem anterior (v.31 ou v.30).** Basta a tag: ela ignora a tabela e as colunas novas. Os times criados, os times
+    das pessoas e os documentos ficam como estão. Nela o painel volta a aceitar mais de um time por pessoa.
