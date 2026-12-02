@@ -1,4 +1,5 @@
 import { router } from '../../trpc';
+import { bringDocumentsRouter } from './bring-documents';
 import { organizeByHrRouter } from './organize-by-hr';
 import { getPersonRoute, listPeopleRoute, savePersonRoute, useHrRoute } from './people';
 import { repairSweepRouter } from './repair-sweep';
@@ -8,6 +9,7 @@ import { sentInvoicesRoute } from './sent-invoices';
 export const peopleRouter = router({
   organizeByHr: organizeByHrRouter,
   repairSweep: repairSweepRouter, // v.30: "Reparar a mudança de 01/12"
+  bringDocuments: bringDocumentsRouter, // v.32: "Levar os documentos para o time de cada pessoa"
   list: listPeopleRoute,
   get: getPersonRoute,
   save: savePersonRoute,

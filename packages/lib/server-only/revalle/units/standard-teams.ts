@@ -222,7 +222,8 @@ export const createStandardTeamsInUnit = async ({ organisationId }: { organisati
   return (await ensureTeamsInUnit(await getUnitOrThrow(organisationId), list.names)).created;
 };
 
-const requireActiveList = async () => {
+/** A lista central, ou 409 quando o admin ainda não criou os times padrão. */
+export const requireActiveStandardTeams = async () => {
   const list = await loadStandardTeamList();
 
   if (!list.active) {
@@ -259,7 +260,7 @@ export const addStandardTeam = async ({
   const teamName = cleanNameOrThrow(name);
 
   return await withTeamsLock(async () => {
-    const list = await requireActiveList();
+    const list = await requireActiveStandardTeams();
 
     if (list.names.some((item) => standardTeamKey(item) === standardTeamKey(teamName))) {
       throw teamExists(teamName);

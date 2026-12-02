@@ -7538,3 +7538,63 @@ msgstr "Unidades criadas: {createdCount}."
 
 msgid "Levado do time {fromTeam} para o time {team} da unidade {unit}"
 msgstr "Levado do time {fromTeam} para o time {team} da unidade {unit}"
+
+msgid "{moveCount, plural, one {# documento vai} other {# documentos vão}} para o time padrão de {movePeopleCount, plural, one {# pessoa} other {# pessoas}}. Só muda o time em que o documento fica; quem enviou e quem assina continuam iguais."
+msgstr "{moveCount, plural, one {# documento vai} other {# documentos vão}} para o time padrão de {movePeopleCount, plural, one {# pessoa} other {# pessoas}}. Só muda o time em que o documento fica; quem enviou e quem assina continuam iguais."
+
+msgid "{moved, plural, one {# documento levado.} other {# documentos levados.}}"
+msgstr "{moved, plural, one {# documento levado.} other {# documentos levados.}}"
+
+msgid "{peopleCount, plural, one {# pessoa ainda sem time para receber os documentos (eles ficam onde estão):} other {# pessoas ainda sem time para receber os documentos (eles ficam onde estão):}}"
+msgstr "{peopleCount, plural, one {# pessoa ainda sem time para receber os documentos (eles ficam onde estão):} other {# pessoas ainda sem time para receber os documentos (eles ficam onde estão):}}"
+
+msgid "{restInvoices, plural, one {e mais # nota} other {e mais # notas}}"
+msgstr "{restInvoices, plural, one {e mais # nota} other {e mais # notas}}"
+
+msgid "{restPeople, plural, one {e mais # pessoa} other {e mais # pessoas}}"
+msgstr "{restPeople, plural, one {e mais # pessoa} other {e mais # pessoas}}"
+
+msgid "{unitChangeCount, plural, one {# nota fiscal muda de unidade: muda o Financeiro que a vê.} other {# notas fiscais mudam de unidade: muda o Financeiro que as vê.}}"
+msgstr "{unitChangeCount, plural, one {# nota fiscal muda de unidade: muda o Financeiro que a vê.} other {# notas fiscais mudam de unidade: muda o Financeiro que as vê.}}"
+
+msgid "Espaço pessoal"
+msgstr "Espaço pessoal"
+
+msgid "espaço pessoal do admin do sistema"
+msgstr "espaço pessoal do admin do sistema"
+
+msgid "Ficam onde estão de propósito:"
+msgstr "Ficam onde estão de propósito:"
+
+msgid "fora das unidades"
+msgstr "fora das unidades"
+
+msgid "Levar"
+msgstr "Levar"
+
+msgid "Levar os documentos para o time de cada pessoa"
+msgstr "Levar os documentos para o time de cada pessoa"
+
+msgid "modelos que são do time"
+msgstr "modelos que são do time"
+
+msgid "mudados à mão pelo TI para outra unidade"
+msgstr "mudados à mão pelo TI para outra unidade"
+
+msgid "Nada a levar agora: os documentos de quem já tem time padrão estão no lugar."
+msgstr "Nada a levar agora: os documentos de quem já tem time padrão estão no lugar."
+
+msgid "sem time na unidade do documento"
+msgstr "sem time na unidade do documento"
+
+msgid "sem time padrão"
+msgstr "sem time padrão"
+
+msgid "uso do sistema (contratos para colaboradores e Patrimônio)"
+msgstr "uso do sistema (contratos para colaboradores e Patrimônio)"
+
+msgid "Ver as notas"
+msgstr "Ver as notas"
+
+msgid "versões de mais de uma pessoa"
+msgstr "versões de mais de uma pessoa"

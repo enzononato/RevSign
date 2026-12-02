@@ -21,6 +21,7 @@ import { ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, InfoIcon, SearchIco
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { BringDocumentsButton } from '~/components/revalle/admin-people/bring-documents-button';
 import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-by-hr-button';
 import { PersonEditDialog } from '~/components/revalle/admin-people/person-edit-dialog';
 import { PEOPLE_GRID, PersonRow, personDisplayName } from '~/components/revalle/admin-people/person-row';
@@ -249,13 +250,14 @@ export default function AdminPessoasPage() {
           </p>
         </div>
         {/* REVALLE (v.30): o reparo da mudança de 01/12 ao lado do "Organizar pelo RH" (que ele pode abrir no fim) */}
-        <div className="flex shrink-0 flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 md:max-w-md md:justify-end">
           <RepairSweepButton
             className="w-fit"
             onOrganize={() => setOrganizeRequest((value) => value + 1)}
             onRepaired={() => void refetch()}
           />
           <OrganizeByHrButton className="w-fit" openRequest={organizeRequest} />
+          <BringDocumentsButton className="w-fit" />
         </div>
       </div>
 

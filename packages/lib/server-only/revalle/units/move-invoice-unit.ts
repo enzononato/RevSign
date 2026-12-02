@@ -14,7 +14,7 @@ import {
   normalizeMoveReason,
   planChainMove,
 } from './move-invoice-unit-plan';
-import { type Actor, loadActor, loadSystemAccounts, moveChainToTeamInTx } from './organize-by-hr';
+import { type Actor, loadActor, loadSystemAccounts, type MoveOrigin, moveChainToTeamInTx } from './organize-by-hr';
 import { groupEnvelopeChains } from './organize-by-hr-plan';
 import { chainEnvelopeWhere, isSystemAccount, type SystemAccounts, systemEnvelopeWhere } from './organize-by-hr-where';
 
@@ -115,6 +115,7 @@ const moveInvoiceChain = async ({
   system,
   actor,
   reason,
+  origin,
   requestMetadata,
 }: {
   seedIds: string[];
@@ -122,6 +123,8 @@ const moveInvoiceChain = async ({
   system: SystemAccounts;
   actor: Actor;
   reason: string | null;
+  /** v.32: ausente em "Mudar de unidade" (escolha à mão do admin, que "Levar os documentos…" respeita). */
+  origin?: MoveOrigin;
   requestMetadata: ApiRequestMetadata | undefined;
 }): Promise<number> =>
   await prisma.$transaction(async (tx) => {
@@ -166,6 +169,7 @@ const moveInvoiceChain = async ({
       actor,
       requestMetadata,
       reason,
+      origin,
     });
   });
 
@@ -483,6 +487,7 @@ export const moveSentInvoicesToPrimary = async ({
         system,
         actor,
         reason: null,
+        origin: 'BRING_TO_TEAM',
         requestMetadata,
       });
 
