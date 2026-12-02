@@ -1,7 +1,7 @@
 import { DocumentInviteEmailTemplate } from '@documenso/email/templates/document-invite';
 import { resolveExpiresAt } from '@documenso/lib/constants/envelope-expiration';
 import { RECIPIENT_ROLE_TO_EMAIL_TYPE, RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
-import { AppError } from '@documenso/lib/errors/app-error';
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
@@ -107,7 +107,8 @@ export const resendDocument = async ({
   });
 
   if (!envelope) {
-    throw new Error('Document not found');
+    // REVALLE: (v.33) recusa é 404, não 500
+    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Document not found' });
   }
 
   // REVALLE: termo do Patrimônio só é reenviado pela integração (um termo vencido continua vencido).

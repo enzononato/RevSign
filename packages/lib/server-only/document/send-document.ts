@@ -134,7 +134,8 @@ export const sendDocument = async ({
   });
 
   if (!envelope) {
-    throw new Error('Document not found');
+    // REVALLE: (v.33) recusa é 404, não 500
+    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Document not found' });
   }
 
   // REVALLE: termo do Patrimônio só é enviado pela integração.
