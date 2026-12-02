@@ -33,7 +33,7 @@ const waitNote = (page, id) =>
           selected.length === 1 &&
           selected[0].dataset.noteId === wanted &&
           panels.length === 2 &&
-          panels.every((panel) => [`nota-${wanted}`, `nota-pdf-${wanted}`].includes(panel.id))
+          panels.every((panel) => [`nota-painel-${wanted}`, `nota-pdf-${wanted}`].includes(panel.id))
         );
       },
       id,
@@ -126,6 +126,44 @@ await section('links da lista', async () => {
   await context.close();
 });
 
+// Navegação dentro do app (não `goto`): o roteador procura o elemento da âncora para rolar, e já deixou a página na altura
+// em que a lista estava.
+for (const [name, viewport] of [
+  ['computador', { width: 1280, height: 400 }],
+  ['celular', { width: 390, height: 500 }],
+]) {
+  await section(`${name}: da lista rolada para a nota`, async () => {
+    const { context, page } = await openAs(financeCookie, viewport);
+
+    for (const id of [noteIds[1], noteIds[0]]) {
+      await page.goto(`${baseUrl}/notas-fiscais`, { waitUntil: 'networkidle' });
+
+      const link = page.locator(`h3 a[href="/notas-fiscais/${envelopeId}#nota-${id}"]`);
+
+      await link.waitFor({ state: 'attached' });
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForFunction(() => window.scrollY > 100);
+      // O clique do Playwright rolaria até o link; este não mexe na rolagem.
+      await link.evaluate((element) => element.click());
+      await page.getByTestId('invoice-note-switcher').waitFor();
+
+      report(await waitNote(page, id), `${name}: abre a nota certa (${noteIds.indexOf(id) + 1})`);
+      await page.waitForLoadState('networkidle');
+      report((await page.evaluate(() => window.scrollY)) === 0, `${name}: a página abre no alto`);
+    }
+
+    // Trocar de aba, sair e voltar: a nota escolhida continua.
+    await page.getByRole('tab').nth(2).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByTestId('invoice-view-page').getByRole('link', { name: 'Notas fiscais', exact: true }).click();
+    await page.waitForURL((url) => url.pathname === '/notas-fiscais');
+    await page.goBack();
+    await page.getByTestId('invoice-note-switcher').waitFor();
+    report(await waitNote(page, noteIds[2]), `${name}: voltar no navegador mantém a nota`);
+    await context.close();
+  });
+}
+
 await section('celular de 390 px', async () => {
   const { context, page } = await openPage(`#nota-${noteIds[2]}`, { width: 390, height: 844 });
 
@@ -138,10 +176,20 @@ await section('celular de 390 px', async () => {
   report(tab.height >= 44, `a aba tem ao menos 44 px (${tab.height})`);
 
   const pdf = await page.locator(`[id="nota-pdf-${noteIds[2]}"]`).boundingBox();
-  const cards = await page.locator(`[id="nota-${noteIds[2]}"]`).boundingBox();
+  const cards = await page.locator(`[id="nota-painel-${noteIds[2]}"]`).boundingBox();
 
   report(cards.y >= pdf.y + pdf.height, 'os cartões ficam depois do PDF');
   await shot(page, 'v31-nf-390');
+
+  await page.getByTestId('invoice-view-go-to-cards').click();
+  report(
+    await page.evaluate((id) => {
+      const { top } = document.getElementById(`nota-painel-${id}`).getBoundingClientRect();
+
+      return top >= 0 && top < window.innerHeight / 2;
+    }, noteIds[2]),
+    '"Ir para os dados da nota" leva aos cartões da nota',
+  );
   await context.close();
 });
 

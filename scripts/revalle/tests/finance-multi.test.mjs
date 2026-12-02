@@ -860,7 +860,7 @@ aiTest('página da NF: uma seção por nota e o aviso do boleto', async () => {
 
   assert.equal(financePage.status, 200);
   assert.ok(financePage.text.includes(NOTE_HEADING), `sem "${NOTE_HEADING}"`);
-  assert.ok(financePage.text.includes(`id="nota-${doc.items['nf-b.pdf']}"`), 'sem a âncora da nota');
+  assert.ok(financePage.text.includes(`id="nota-painel-${doc.items['nf-b.pdf']}"`), 'sem a seção da nota');
   assert.ok(financePage.text.includes(BOLETO_WARNING), `sem "${BOLETO_WARNING}"`);
 
   // v.31: uma aba por nota (a primeira escolhida: o `#` não chega ao servidor), só a seção dela à vista, e um só "Baixar".
@@ -892,6 +892,12 @@ aiTest('página da NF: uma seção por nota e o aviso do boleto', async () => {
   assert.equal(signerPage.status, 200);
   assert.ok(signerPage.text.includes(NOTE_HEADING), 'quem assina não vê as notas');
   assert.ok(!signerPage.text.includes(BOLETO_WARNING), 'quem só assina vê o aviso do boleto');
+  // v.31: quem só assina também escolhe a nota, sem as conferências, o portal nem os cartões do Financeiro.
+  assert.equal(signerPage.text.match(/role="tab"/g)?.length, 3);
+  assert.doesNotMatch(
+    signerPage.text,
+    /data-testid="(?:invoice-check-(?:items|no-key|portal|actions)|finance-card|accounting-card)"/,
+  );
 
   const card = await trpcAs(adminCookie, 'query', 'revalle.finance.get', {
     envelopeId: doc.id,
