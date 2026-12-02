@@ -1,15 +1,17 @@
 import { prisma } from '@documenso/prisma';
-import { RevalleUnitChoiceSource } from '@prisma/client';
+import { OrganisationGroupType, RevalleUnitChoiceSource } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { findStandardTeamName, matchStandardTeams } from '../../../revalle/standard-teams';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { setAccountingMember } from '../accounting/members';
 import { setFinanceMember } from '../finance/members';
 import { setUserUnitScope } from '../units/access';
-import { joinUnitTeams, removeUnitMember, setUnitMemberTeams, type UnitTeamChoice } from '../units/members';
+import { joinUnitTeams, removeUnitMember, type UnitTeamChoice } from '../units/members';
 import { moveSentInvoicesToPrimary } from '../units/move-invoice-unit';
-import { foldName, hrSetorKey } from '../units/names';
 import { moveUserPersonalDocuments } from '../units/organize-by-hr';
+import { applyPersonTeams, assertSingleTeam } from '../units/person-team';
+import { loadStandardTeamList } from '../units/standard-team-names';
 import { loadPeopleSnapshot, loadPeopleUnits } from './load';
 
 /**
@@ -19,7 +21,8 @@ import { loadPeopleSnapshot, loadPeopleUnits } from './load';
  * - O TI pode tirar a pessoa de times e de unidades (quem criou a unidade não sai dela).
  * - Com algum time marcado, a unidade principal precisa ter time: é por ele que a pessoa envia e para ele que vão os
  *   documentos do espaço pessoal (sem time nenhum, a pessoa fica "sem time", como o "Meu setor não aparece").
- * - O setor (o time da unidade principal por onde a pessoa envia) só muda quando o TI escolhe outro no diálogo.
+ * - v.32: um time só, o mesmo em todas as unidades marcadas (mais de um: 400). O setor gravado é o nome dele. Os documentos
+ *   dela acompanham, do time antigo para o novo da mesma unidade.
  * - A escolha (`RevalleUnitChoice`) fica com origem ADMIN, quem salvou e `adminSavedAt` (tira de "Revisar papel" e
  *   deixa as tentativas de setor sem time anteriores como histórico); a confirmação da pessoa, se já houve, fica.
  * - Com unidade principal, os documentos e modelos do espaço pessoal vão para ela (o mesmo mover de "Organizar pelo
@@ -38,8 +41,6 @@ export type SavePersonInput = {
   isAccountingMember: boolean;
   /** Unidades que cobre nas notas fiscais. Sem Financeiro nem Contabilidade, fica vazio. */
   scopeOrganisationIds: string[];
-  /** O setor escolhido no diálogo: o nome de um time marcado na unidade principal. Ausente: mantém o gravado. */
-  setor?: string | null;
   /**
    * v.30: "Levar também as notas": as notas que a pessoa enviou por times de outras unidades vão para o time da unidade
    * principal (`moveSentInvoicesToPrimary`). Ausente ou false: ficam onde estão.
@@ -51,6 +52,9 @@ export type SavePersonResult = {
   /** Documentos do espaço pessoal levados (e com falha). */
   moved: number;
   failed: number;
+  /** v.32: documentos que acompanharam a pessoa do time antigo para o novo (e com falha). */
+  followed: number;
+  followFailed: number;
   /** v.30: notas enviadas por outras unidades levadas para a unidade principal (e com falha). */
   invoicesMoved: number;
   invoicesFailed: number;
@@ -67,6 +71,29 @@ const primaryTeamRequired = () =>
     message: 'Marque um time na unidade principal: é por ele que a pessoa envia e para onde vão os documentos.',
     statusCode: 400,
   });
+
+/** O time antigo só fica para quem já está nele. */
+const assertAlreadyInTeams = async (userId: number, teamIds: number[]) => {
+  const count = await prisma.team.count({
+    where: {
+      id: { in: teamIds },
+      teamGroups: {
+        some: {
+          organisationGroup: {
+            type: OrganisationGroupType.INTERNAL_TEAM,
+            organisationGroupMembers: { some: { organisationMember: { userId } } },
+          },
+        },
+      },
+    },
+  });
+
+  if (count !== new Set(teamIds).size) {
+    const message = 'Escolha um dos times padrão.';
+
+    throw new AppError('REVALLE_TEAM_NOT_STANDARD', { message, userMessage: message, statusCode: 400 });
+  }
+};
 
 const invalidBody = (message: string) => new AppError(AppErrorCode.INVALID_BODY, { message });
 
@@ -123,10 +150,11 @@ export const savePerson = async ({
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Usuário não encontrado.' });
   }
 
-  const units = await loadPeopleUnits();
+  const [units, standard] = await Promise.all([loadPeopleUnits(), loadStandardTeamList()]);
   const unitById = new Map(units.map((unit) => [unit.organisationId, unit]));
 
-  const wanted = new Map<string, UnitTeamChoice[]>();
+  const wanted = new Map<string, UnitTeamChoice | null>();
+  const namesByUnit: string[][] = [];
 
   for (const unit of input.units) {
     const known = unitById.get(unit.organisationId);
@@ -136,14 +164,22 @@ export const savePerson = async ({
     }
 
     // Só os times que a página mostra (nunca o "Contratos para colaboradores").
-    for (const team of unit.teams) {
-      if (!known.teams.some((item) => item.id === team.teamId)) {
+    const names = unit.teams.map((choice) => {
+      const team = known.teams.find((item) => item.id === choice.teamId);
+
+      if (!team) {
         throw invalidBody('Time fora da unidade.');
       }
-    }
 
-    wanted.set(unit.organisationId, [...new Map(unit.teams.map((team) => [team.teamId, team])).values()]);
+      return team.name;
+    });
+
+    namesByUnit.push(names);
+    wanted.set(unit.organisationId, unit.teams[0] ?? null);
   }
+
+  // v.32: um time só, o mesmo em todas as unidades.
+  assertSingleTeam(namesByUnit);
 
   if (input.scopeOrganisationIds.some((organisationId) => !unitById.has(organisationId))) {
     throw invalidBody('Unidade não encontrada.');
@@ -155,30 +191,33 @@ export const savePerson = async ({
     throw primaryRequired();
   }
 
-  const teamCount = [...wanted.values()].reduce((total, teams) => total + teams.length, 0);
-  const primaryTeams = (primary ? (wanted.get(primary) ?? []) : [])
-    .map((choice) => unitById.get(primary ?? '')?.teams.find((team) => team.id === choice.teamId))
-    .filter((team): team is NonNullable<typeof team> => team !== undefined)
-    .sort((a, b) => a.id - b.id);
+  const teamName = namesByUnit.flat()[0] ?? null;
+  const standardName = standard.active ? findStandardTeamName(teamName, standard.names) : null;
 
-  if (teamCount > 0 && primaryTeams.length === 0) {
+  if (teamName && primary && !wanted.get(primary)) {
     throw primaryTeamRequired();
   }
 
-  // O setor só muda quando o TI escolhe outro time da unidade principal; senão fica o gravado (se a pessoa ainda está
-  // num time com esse nome lá) ou, na falta dele, o time de menor id. Sem time nenhum, o gravado fica como está.
-  // REVALLE (v.28): o setor gravado pode ter vindo do RH com o sufixo do código ("ESTAGIO - JZ" é o time "Estágio").
-  const primaryHrUnitName = primary ? (unitById.get(primary)?.hrUnitName ?? null) : null;
-  const findSetorTeam = (name: string | null | undefined) =>
-    name
-      ? (primaryTeams.find((team) => foldName(team.name) === foldName(name)) ??
-        primaryTeams.find((team) => hrSetorKey(team.name, primaryHrUnitName) === hrSetorKey(name, primaryHrUnitName)))
-      : undefined;
-  const currentSetor = user.revalleUnitChoice?.setor ?? null;
-  const setor =
-    primaryTeams.length === 0
-      ? currentSetor
-      : (findSetorTeam(input.setor) ?? findSetorTeam(currentSetor) ?? primaryTeams[0]).name;
+  // Depois que os times padrão existem, só um deles; o time antigo só serve para quem já está nele (o TI mexeu noutra coisa).
+  if (teamName && standard.active && !standardName) {
+    await assertAlreadyInTeams(
+      userId,
+      [...wanted.values()].flatMap((choice) => (choice ? [choice.teamId] : [])),
+    );
+  }
+
+  // O mesmo time em toda unidade marcada: a que veio sem time ganha o time padrão de mesmo nome.
+  const choices = [...wanted].map(([organisationId, choice]) => {
+    const team =
+      !choice && standardName
+        ? matchStandardTeams(unitById.get(organisationId)?.teams ?? [], [standardName])[0].team
+        : null;
+
+    return { organisationId, teamId: choice?.teamId ?? team?.id ?? null, role: choice?.role };
+  });
+
+  // O setor gravado é o nome do time. Sem time nenhum, o gravado fica como está.
+  const setor = standardName ?? teamName ?? user.revalleUnitChoice?.setor ?? null;
 
   const current = await prisma.organisationMember.findMany({
     where: { userId, organisation: { revalleUnit: { isNot: null } } },
@@ -193,12 +232,13 @@ export const savePerson = async ({
     }
   }
 
-  // Entra nas unidades novas (conta desativada também: o TI organiza quem saiu, e os documentos vão junto) e acerta
-  // os times de cada uma; o papel de Administrador do time nunca muda aqui.
-  for (const [organisationId, teams] of wanted) {
+  // Entra nas unidades novas (conta desativada também: o TI organiza quem saiu, e os documentos vão junto) e troca o time
+  // em todas de uma vez; os documentos dela acompanham. O papel de Administrador do time nunca muda aqui.
+  for (const organisationId of wanted.keys()) {
     await joinUnitTeams({ organisationId, userId, teamIds: [], allowDisabled: true });
-    await setUnitMemberTeams({ organisationId, userId, teams });
   }
+
+  const followed = await applyPersonTeams({ userId, units: choices, actorId, requestMetadata });
 
   for (const organisationId of toRemove) {
     await removeUnitMember({ organisationId, userId });
@@ -217,11 +257,18 @@ export const savePerson = async ({
     actorId,
     primaryOrganisationId: primary,
     setor,
-    noTeam: wanted.size > 0 && teamCount === 0,
+    noTeam: wanted.size > 0 && teamName === null,
   });
 
   if (!primary) {
-    return { moved: 0, failed: 0, invoicesMoved: 0, invoicesFailed: 0 };
+    return {
+      moved: 0,
+      failed: 0,
+      followed: followed.moved,
+      followFailed: followed.failed,
+      invoicesMoved: 0,
+      invoicesFailed: 0,
+    };
   }
 
   const personal = await moveUserPersonalDocuments({ userId, actorId, requestMetadata });
@@ -229,7 +276,13 @@ export const savePerson = async ({
     ? await moveSentInvoicesToPrimary({ userId, actorId, requestMetadata })
     : { moved: 0, failed: 0 };
 
-  return { ...personal, invoicesMoved: invoices.moved, invoicesFailed: invoices.failed };
+  return {
+    ...personal,
+    followed: followed.moved,
+    followFailed: followed.failed,
+    invoicesMoved: invoices.moved,
+    invoicesFailed: invoices.failed,
+  };
 };
 
 /**

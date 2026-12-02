@@ -76,3 +76,7 @@ export const areStandardTeamsComplete = (
   standardNames.length > 0 &&
   units.length > 0 &&
   units.every((unit) => matchStandardTeams(unit.teams, standardNames).every((match) => match.team !== null));
+
+/** Um time só: no máximo um por unidade, com o mesmo nome em todas (sem acento nem maiúsculas). */
+export const hasSingleTeam = (teamNamesByUnit: string[][]): boolean =>
+  teamNamesByUnit.every((names) => names.length <= 1) && new Set(teamNamesByUnit.flat().map(standardTeamKey)).size <= 1;

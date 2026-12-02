@@ -854,13 +854,17 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       const fromTeam = data.fromTeamName;
       const fromUnit = data.fromUnitName;
       const reason = data.reason;
-      const text = fromUnit
-        ? reason
-          ? msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team}). Motivo: ${reason}`
-          : msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team})`
-        : reason
-          ? msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}. Motivo: ${reason}`
-          : msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}`;
+      // REVALLE: (v.32) de um time para outro da mesma unidade.
+      const isSameUnit = fromUnit === unit && data.origin !== undefined;
+      const text = isSameUnit
+        ? msg`Levado do time ${fromTeam} para o time ${team} da unidade ${unit}`
+        : fromUnit
+          ? reason
+            ? msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team}). Motivo: ${reason}`
+            : msg`Mudado da unidade ${fromUnit} (time ${fromTeam}) para a unidade ${unit} (time ${team})`
+          : reason
+            ? msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}. Motivo: ${reason}`
+            : msg`Levado do espaço pessoal para o time ${team} da unidade ${unit}`;
 
       return { anonymous: text, you: text, user: text };
     })

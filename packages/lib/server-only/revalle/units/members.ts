@@ -3,17 +3,14 @@ import { OrganisationGroupType, OrganisationMemberRole, Prisma, TeamMemberRole }
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { splitStandardTeams } from '../../../revalle/standard-teams';
+import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { generateDatabaseId } from '../../../universal/id';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { addUserToOrganisation } from '../../organisation/accept-organisation-invitation';
 import { getUnitOrThrow } from './get-unit';
+import { applyPersonTeams, assertSingleTeam, type UnitTeamRole } from './person-team';
 import { loadStandardTeamList } from './standard-team-names';
 import { loadUnitTeamStats, type UnitTeamStats } from './teams';
-
-/** Papéis que o painel dá num time: membro (padrão) ou gerente. Administrador do time fica com o upstream. */
-export const UNIT_TEAM_ROLES = [TeamMemberRole.MEMBER, TeamMemberRole.MANAGER] as const;
-
-export type UnitTeamRole = (typeof UNIT_TEAM_ROLES)[number];
 
 /** `role` ausente = mantém o papel atual no time (ou membro, se a pessoa ainda não estiver nele). */
 export type UnitTeamChoice = { teamId: number; role?: UnitTeamRole };
@@ -94,97 +91,69 @@ const getMemberOrThrow = async (organisationId: string, userId: number) => {
   return member;
 };
 
+/** Os nomes dos times (grupos internos) da pessoa em cada unidade, fora `exceptOrganisationId`. */
+const loadTeamNamesElsewhere = async (userId: number, exceptOrganisationId: string): Promise<string[][]> => {
+  const teams = await prisma.team.findMany({
+    where: {
+      organisation: { id: { not: exceptOrganisationId }, revalleUnit: { isNot: null } },
+      teamGroups: {
+        some: {
+          organisationGroup: {
+            type: OrganisationGroupType.INTERNAL_TEAM,
+            organisationGroupMembers: { some: { organisationMember: { userId } } },
+          },
+        },
+      },
+    },
+    select: { name: true, organisationId: true },
+  });
+  const byUnit = new Map<string, string[]>();
+
+  for (const team of teams) {
+    byUnit.set(team.organisationId, [...(byUnit.get(team.organisationId) ?? []), team.name]);
+  }
+
+  return [...byUnit.values()];
+};
+
 /**
- * Times da pessoa na unidade: entra nos escolhidos (com o papel escolhido) e sai dos outros. Mexe só nos grupos
- * internos de time (os mesmos que a tela de membros do time usa); o papel na organização não muda. Os documentos não
- * mudam de dono, mas o acesso pelo time segue o upstream: quem sai do time fica só com a Caixa de entrada e as notas
- * fiscais que enviou.
+ * O time da pessoa na unidade (v.32: um só, com o mesmo nome do que ela tem nas outras unidades; senão 400). Sem time na
+ * lista: fica na unidade sem time. Os documentos dela acompanham.
  */
 export const setUnitMemberTeams = async ({
   organisationId,
   userId,
   teams,
+  actorId,
+  requestMetadata,
 }: {
   organisationId: string;
   userId: number;
   teams: UnitTeamChoice[];
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
 }) => {
   await getUnitOrThrow(organisationId);
+  await getMemberOrThrow(organisationId, userId);
 
-  const member = await getMemberOrThrow(organisationId, userId);
-  const roleGroups = await loadTeamRoleGroups(organisationId);
+  const unitTeams = await prisma.team.findMany({ where: { organisationId }, select: { id: true, name: true } });
+  const names = teams.map((choice) => {
+    const team = unitTeams.find((item) => item.id === choice.teamId);
 
-  const allTeamGroupIds = [...roleGroups.values()].flatMap((groups) => [...groups.values()]);
-  const teamOfGroup = new Map(
-    [...roleGroups].flatMap(([teamId, groups]) =>
-      [...groups].map(([role, groupId]) => [groupId, { teamId, role }] as const),
-    ),
-  );
-
-  for (const choice of teams) {
-    if (!roleGroups.has(choice.teamId)) {
+    if (!team) {
       throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Time fora da unidade.' });
     }
-  }
 
-  await prisma.$transaction(async (tx) => {
-    const current = await tx.organisationGroupMember.findMany({
-      where: { organisationMemberId: member.id, groupId: { in: allTeamGroupIds } },
-      select: { groupId: true },
-    });
-    const currentIds = new Set(current.map((row) => row.groupId));
+    return team.name;
+  });
 
-    // Papel atual em cada time (o mais alto, se houver mais de um grupo).
-    const currentRoleByTeam = new Map<number, TeamMemberRole>();
+  assertSingleTeam([names, ...(names.length > 0 ? await loadTeamNamesElsewhere(userId, organisationId) : [])]);
 
-    for (const { groupId } of current) {
-      const info = teamOfGroup.get(groupId);
-
-      if (info) {
-        currentRoleByTeam.set(info.teamId, highestTeamRole(currentRoleByTeam.get(info.teamId), info.role));
-      }
-    }
-
-    // Time que continua marcado mantém o papel: administrador do time (dado pelo upstream) nunca é rebaixado aqui, e
-    // sem papel no pedido fica o papel atual. Desmarcar tira a pessoa do time, qualquer que seja o papel.
-    const desiredByTeam = new Map<number, string>();
-
-    for (const choice of teams) {
-      const groups = roleGroups.get(choice.teamId);
-      const currentRole = currentRoleByTeam.get(choice.teamId);
-      const role =
-        currentRole === TeamMemberRole.ADMIN
-          ? TeamMemberRole.ADMIN
-          : (choice.role ?? currentRole ?? TeamMemberRole.MEMBER);
-      const groupId = groups?.get(role);
-
-      if (!groupId) {
-        throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Grupo do time não encontrado.' });
-      }
-
-      desiredByTeam.set(choice.teamId, groupId);
-    }
-
-    const desired = new Set(desiredByTeam.values());
-    const toRemove = [...currentIds].filter((groupId) => !desired.has(groupId));
-    const toAdd = [...desired].filter((groupId) => !currentIds.has(groupId));
-
-    if (toRemove.length > 0) {
-      await tx.organisationGroupMember.deleteMany({
-        where: { organisationMemberId: member.id, groupId: { in: toRemove } },
-      });
-    }
-
-    if (toAdd.length > 0) {
-      await tx.organisationGroupMember.createMany({
-        data: toAdd.map((groupId) => ({
-          id: generateDatabaseId('group_member'),
-          organisationMemberId: member.id,
-          groupId,
-        })),
-        skipDuplicates: true,
-      });
-    }
+  await applyPersonTeams({
+    userId,
+    units: [{ organisationId, teamId: teams[0]?.teamId ?? null, role: teams[0]?.role }],
+    actorId,
+    requestMetadata,
   });
 };
 
@@ -196,10 +165,14 @@ export const addUnitMember = async ({
   organisationId,
   userId,
   teams,
+  actorId,
+  requestMetadata,
 }: {
   organisationId: string;
   userId: number;
   teams: UnitTeamChoice[];
+  actorId: number;
+  requestMetadata?: ApiRequestMetadata;
 }) => {
   await getUnitOrThrow(organisationId);
 
@@ -237,7 +210,7 @@ export const addUnitMember = async ({
     }
   }
 
-  await setUnitMemberTeams({ organisationId, userId, teams });
+  await setUnitMemberTeams({ organisationId, userId, teams, actorId, requestMetadata });
 };
 
 /**

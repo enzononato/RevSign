@@ -123,6 +123,7 @@ export const ZPeopleSaveRequestSchema = z.object({
     .array(
       z.object({
         organisationId: ZOrganisationId,
+        /** v.32: no máximo um, o mesmo (pelo nome) em todas as unidades; o servidor recusa o resto (`REVALLE_ONE_TEAM`). */
         teams: z
           .array(
             z.object({
@@ -138,8 +139,6 @@ export const ZPeopleSaveRequestSchema = z.object({
   isFinanceMember: z.boolean(),
   isAccountingMember: z.boolean(),
   scopeOrganisationIds: z.array(ZOrganisationId).max(100),
-  /** O setor escolhido: o nome de um time marcado na unidade principal. Ausente: mantém o gravado. */
-  setor: z.string().trim().min(1).max(120).nullable().optional(),
   /** v.30: "Levar também as notas" que a pessoa enviou por outras unidades para a unidade principal. */
   moveSentInvoices: z.boolean().optional(),
 });
@@ -147,6 +146,9 @@ export const ZPeopleSaveRequestSchema = z.object({
 export const ZPeopleSaveResponseSchema = z.object({
   moved: z.number(),
   failed: z.number(),
+  /** v.32: documentos que acompanharam a pessoa do time antigo para o novo (e com falha). */
+  followed: z.number(),
+  followFailed: z.number(),
   invoicesMoved: z.number(),
   invoicesFailed: z.number(),
 });

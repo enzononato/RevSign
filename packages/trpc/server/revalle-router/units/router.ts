@@ -147,15 +147,15 @@ export const unitsRouter = router({
   addMember: procedure
     .input(ZUnitsAddMemberRequestSchema)
     .output(ZVoid)
-    .mutation(async ({ input }) => {
-      await addUnitMember(input);
+    .mutation(async ({ input, ctx }) => {
+      await addUnitMember({ ...input, actorId: ctx.user.id, requestMetadata: ctx.metadata });
     }),
 
   setMemberTeams: procedure
     .input(ZUnitsSetMemberTeamsRequestSchema)
     .output(ZVoid)
-    .mutation(async ({ input }) => {
-      await setUnitMemberTeams(input);
+    .mutation(async ({ input, ctx }) => {
+      await setUnitMemberTeams({ ...input, actorId: ctx.user.id, requestMetadata: ctx.metadata });
     }),
 
   removeMember: procedure

@@ -7535,3 +7535,6 @@ msgstr "Times padrão prontos: {created} criados, {reused} aproveitados."
 
 msgid "Unidades criadas: {createdCount}."
 msgstr "Unidades criadas: {createdCount}."
+
+msgid "Levado do time {fromTeam} para o time {team} da unidade {unit}"
+msgstr "Levado do time {fromTeam} para o time {team} da unidade {unit}"

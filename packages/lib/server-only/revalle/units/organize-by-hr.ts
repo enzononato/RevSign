@@ -406,6 +406,9 @@ export const loadActor = async (actorId: number): Promise<Actor> =>
 /** A versão gravada em todo evento REVALLE_MOVED_TO_UNIT desde a v.30 (`data.v`). */
 export const MOVE_EVENT_VERSION = 30;
 
+/** v.32: o que levou o documento de um time para outro (ausente: escolha à mão do admin, ou saída do espaço pessoal). */
+export type MoveOrigin = 'FOLLOW_PERSON' | 'BRING_TO_TEAM' | 'MERGE_TEAM';
+
 /**
  * Leva uma cadeia (os `envelopeIds` que ainda casam com `where`) para o time de unidade `toTeamId`, dentro da transação de
  * quem chama: muda o time, tira da pasta (a pasta é do time antigo) e grava um evento por envelope (fora do PDF). Trava as
@@ -424,6 +427,7 @@ export const moveChainToTeamInTx = async (
     actor,
     requestMetadata,
     reason = null,
+    origin,
   }: {
     envelopeIds: string[];
     toTeamId: number;
@@ -431,6 +435,8 @@ export const moveChainToTeamInTx = async (
     actor: Actor;
     requestMetadata: ApiRequestMetadata | undefined;
     reason?: string | null;
+    /** v.32: gravado no evento (ver `ZDocumentAuditLogEventRevalleMovedToUnitSchema`). */
+    origin?: MoveOrigin;
   },
 ): Promise<number> => {
   if (envelopeIds.length === 0) {
@@ -506,6 +512,7 @@ export const moveChainToTeamInTx = async (
           toUnitName: toTeam.organisation.name,
           movedByUserId: actor.id,
           ...(reason ? { reason } : {}),
+          ...(origin ? { origin } : {}),
           // v.30: a marca da versão. O reparo de 01/12 nunca mexe num evento com ela (ver `repair-sweep.ts`).
           v: MOVE_EVENT_VERSION,
         },
