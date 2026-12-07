@@ -10,7 +10,7 @@ import { assertCollaboratorNameStampWorks, stampCollaboratorName } from './name-
 // REVALLE (v.36): o PDF de cada colaborador traz o nome dele no quadro. A fonte vem do arquivo do app (o fetch do
 // servidor é trocado por ele) e o texto é lido de volta com o pdf.js.
 
-const FONT = readFileSync(path.join(__dirname, '../../../../../apps/remix/public/fonts/noto-sans.ttf'));
+const FONT = readFileSync(path.join(__dirname, '../../../../../apps/remix/public/fonts/inter-bold.ttf'));
 
 const contractPdf = async (rotation = 0) => {
   const doc = await PDFDocument.create();

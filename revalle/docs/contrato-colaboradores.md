@@ -30,7 +30,7 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
   - No **documento de cada colaborador**, um retângulo **branco** cobre tudo o que estiver dentro do quadro e o nome
     dele é escrito ali em **maiúsculas**, preto, centralizado, numa linha só, com a maior letra que couber (nome comprido
     fica com a letra menor). Vale o **nome do RH**, o mesmo da prévia; se ele estiver vazio, o da planilha. Se os dois
-    estiverem vazios, o quadro fica só com o fundo branco (sem nome). A fonte é a Noto Sans (a do carimbo), com acentos.
+    estiverem vazios, o quadro fica só com o fundo branco (sem nome). A letra é a Inter em negrito (com acentos), como o nome impresso costuma ser, de no máximo 12 pt: o quadro alto não vira manchete.
   - O quadro cai no mesmo lugar que aparece na tela, também em PDF com margem de página deslocada ou recortada (a área
     visível é a que a prévia mostra).
   - Antes de criar os documentos, o sistema testa o nome no PDF uma vez: se a fonte não carregar, nenhum documento é

@@ -4,11 +4,11 @@ import { clampNameRect, mapRectToPage, type PageGeometry, type SignatureRect } f
 // branco cobre o quadro e o nome dela (o do RH; sem ele, o da planilha) é escrito em maiúsculas, numa linha,
 // centralizado, com o maior tamanho de letra que caiba. Aqui só as contas (sem PDF), para o teste de unidade.
 
-/** Teto da letra: um quadro grande não vira um título. */
-export const COLLABORATOR_NAME_MAX_FONT_SIZE = 24;
+/** Teto da letra (o tamanho de um nome impresso num contrato): um quadro alto não vira um título. */
+export const COLLABORATOR_NAME_MAX_FONT_SIZE = 12;
 
-/** Altura das maiúsculas da Noto Sans (714 de 1000): é ela que fica no meio do quadro. */
-export const COLLABORATOR_NAME_CAP_HEIGHT = 0.714;
+/** Altura das maiúsculas da Inter em negrito (2048 de 2816): é ela que fica no meio do quadro. */
+export const COLLABORATOR_NAME_CAP_HEIGHT = 2048 / 2816;
 
 /** O que a conta precisa da fonte (o `PDFFont` do pdf-lib serve). */
 export type NameFont = {

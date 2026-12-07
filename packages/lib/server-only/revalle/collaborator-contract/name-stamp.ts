@@ -6,9 +6,9 @@ import { type PdfBoxCorners, pageViewBox, type SignatureRect } from '../../../re
 
 // REVALLE (v.36): o nome de cada colaborador no PDF dele. Dentro do quadro "Nome do colaborador", um retângulo branco
 // cobre o que estiver impresso (o texto original continua no arquivo, por baixo) e o nome vai em maiúsculas, preto,
-// centralizado, numa linha. A fonte é a Noto Sans do app (a do carimbo e da anotação da nota), com acentos; não há
-// arquivo em negrito na imagem. O libpdf guarda só as letras usadas da fonte (o PDF de cada pessoa cresce poucos KB;
-// o subconjunto do pdf-lib perdia letras da Noto Sans).
+// centralizado, numa linha. A fonte é a Inter em negrito do app (com acentos), como o nome
+// impresso costuma ser, até 12 pt. O libpdf guarda só as letras usadas da fonte (o PDF de cada pessoa cresce poucos KB;
+// o subconjunto do pdf-lib perdia letras).
 
 /** Sem resposta da fonte em 15 s, desiste: o job tenta de novo (antes de a vez da planilha, 5 min, vencer). */
 const FONT_TIMEOUT_MS = 15_000;
@@ -18,7 +18,7 @@ let fontBytes: Promise<ArrayBuffer> | null = null;
 /** A fonte, buscada uma vez por processo (uma falha não fica guardada: a próxima chamada busca de novo). */
 const loadFontBytes = async (): Promise<ArrayBuffer> => {
   if (!fontBytes) {
-    fontBytes = fetch(`${NEXT_PRIVATE_INTERNAL_WEBAPP_URL()}/fonts/noto-sans.ttf`, {
+    fontBytes = fetch(`${NEXT_PRIVATE_INTERNAL_WEBAPP_URL()}/fonts/inter-bold.ttf`, {
       signal: AbortSignal.timeout(FONT_TIMEOUT_MS),
     }).then(async (response) => {
       if (!response.ok) {

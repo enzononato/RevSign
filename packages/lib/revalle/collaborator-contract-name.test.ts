@@ -73,7 +73,7 @@ describe('fitCollaboratorNameFontSize', () => {
 
   it('accents: the real Noto Sans has every letter and the name fits', () => {
     const pdf = PDF.create();
-    const fontPath = path.join(__dirname, '../../../apps/remix/public/fonts/noto-sans.ttf');
+    const fontPath = path.join(__dirname, '../../../apps/remix/public/fonts/inter-bold.ttf');
     const font = pdf.embedFont(new Uint8Array(readFileSync(fontPath)));
     const text = collaboratorNameText('José da Conceição Ávila Müller Gonçalves');
     const size = fitCollaboratorNameFontSize({ text, width: 150, height: 14, font });

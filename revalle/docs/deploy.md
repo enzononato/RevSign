@@ -1083,6 +1083,6 @@ documento do representante não muda; sem o quadro, nada muda.
 2. **Migração** (`20261207100000_revalle_contrato_nome_colaborador`, roda sozinha no start): só acrescenta a coluna
    `nameRect` (vazia) em `RevalleCollaboratorContract`. Nenhum contrato existente muda: já enviados e os da v.21 continuam
    como estão.
-3. **Sem variável nova.** A fonte do nome é a Noto Sans que o app já usa no carimbo.
+3. **Sem variável nova.** A fonte do nome é a Inter em negrito, que já vem na imagem (`/fonts/inter-bold.ttf`).
 4. **Voltar à imagem anterior (v.35).** Basta a tag: a coluna nova fica no banco e é ignorada. Contratos criados com o
    quadro que ainda estiverem criando documentos passam a criá-los sem o nome; os documentos já criados mantêm o nome.
