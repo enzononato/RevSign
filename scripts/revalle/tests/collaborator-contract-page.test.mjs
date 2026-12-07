@@ -16,13 +16,15 @@
 //     recusada; a planilha tem as colunas novas e neutraliza fórmula;
 //   - v.36: o rascunho guarda e devolve o quadro "Nome do colaborador" (e o tira); quadro numa página que o PDF não tem é
 //     recusado; com o quadro, o PDF de cada colaborador traz o nome do RH dele em maiúsculas (e não o de outro), o do
-//     representante não traz nenhum; sem o quadro, o PDF continua como antes.
+//     representante não traz nenhum; sem o quadro, o PDF continua como antes; cada palavra do nome fica dentro do
+//     quadro (pdftotext -bbox) e o nome impresso embaixo some da página renderizada (retângulo branco); o PDF à parte
+//     de cada pessoa não sobra no banco.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
@@ -913,6 +915,142 @@ const pdfTextOf = (envelopeId, name) => {
   return poppler(fx.dir, `pdftotext -raw /pdf/${name} -`).replace(/\s+/g, ' ');
 };
 
+// v.36: o mesmo poppler do helpers, com a pasta gravável (o pdftoppm grava a imagem) e o usuário atual como dono.
+const POPPLER_IMAGE = 'revsign-test-poppler:local';
+
+const popplerWritable = (script) =>
+  execFileSync(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--user',
+      `${process.getuid()}:${process.getgid()}`,
+      '-v',
+      `${fx.dir}:/pdf`,
+      POPPLER_IMAGE,
+      'sh',
+      '-c',
+      script,
+    ],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+
+// Palavras da página 1 com posição em pontos, origem no topo à esquerda (pdftotext -bbox), e o tamanho da página.
+const wordsOfFirstPage = (name) => {
+  const html = poppler(fx.dir, `pdftotext -f 1 -l 1 -bbox /pdf/${name} -`);
+  const [, width, height] = html.match(/<page width="([\d.]+)" height="([\d.]+)"/);
+  const words = [
+    ...html.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)<\/word>/g),
+  ].map(([, x, y, x2, y2, text]) => ({
+    x: Number(x),
+    y: Number(y),
+    x2: Number(x2),
+    y2: Number(y2),
+    text: text.replaceAll('&amp;', '&').trim(),
+  }));
+
+  return { width: Number(width), height: Number(height), words };
+};
+
+// Página 1 renderizada em cinza a 72 dpi (1 pixel = 1 ponto): quantos pixels escuros há dentro de uma caixa em pontos.
+const darkPixelsOf = (name) => {
+  const base = name.replace(/\.pdf$/, '');
+
+  popplerWritable(`pdftoppm -r 72 -gray -f 1 -l 1 -singlefile /pdf/${name} /pdf/${base}`);
+
+  const pgm = readFileSync(path.join(fx.dir, `${base}.pgm`));
+  const header = pgm
+    .subarray(0, 40)
+    .toString('latin1')
+    .match(/^P5\s+(\d+)\s+(\d+)\s+255\s/);
+  const width = Number(header[1]);
+  const height = Number(header[2]);
+
+  return (box) => {
+    let dark = 0;
+
+    for (let y = Math.max(0, Math.ceil(box.y)); y < Math.min(height, Math.floor(box.y2)); y += 1) {
+      for (let x = Math.max(0, Math.ceil(box.x)); x < Math.min(width, Math.floor(box.x2)); x += 1) {
+        if (pgm[header[0].length + y * width + x] < 128) {
+          dark += 1;
+        }
+      }
+    }
+
+    return dark;
+  };
+};
+
+const overlaps = (a, b) => a.x < b.x2 && b.x < a.x2 && a.y < b.y2 && b.y < a.y2;
+
+// O nome impresso no PDF de teste (a terceira linha), que o quadro cobre.
+const PRINTED_WORDS = ['NOME', 'IMPRESSO', 'DE', 'OUTRA', 'PESSOA'];
+
+/**
+ * Onde o nome caiu no PDF da pessoa: cada palavra dele dentro do quadro (em pontos, com 1 pt de folga; na vertical, o
+ * meio da palavra) e, nas palavras do nome impresso que o nome novo não cobre, nenhum pixel escuro (o retângulo branco
+ * está por cima). Devolve uma dessas caixas, para o controle no PDF do representante.
+ */
+const assertNamePlaced = (name, expectedName) => {
+  const page = wordsOfFirstPage(name);
+  const box = {
+    x: (NAME_RECT.positionX / 100) * page.width - 1,
+    y: (NAME_RECT.positionY / 100) * page.height - 1,
+    x2: ((NAME_RECT.positionX + NAME_RECT.width) / 100) * page.width + 1,
+    y2: ((NAME_RECT.positionY + NAME_RECT.height) / 100) * page.height + 1,
+  };
+  const stamped = expectedName.split(' ').map((token) => {
+    const word = page.words.find((item) => item.text === token);
+
+    assert.ok(word, `${name}: sem a palavra ${token} do nome`);
+    // Na horizontal, a palavra inteira; na vertical, o meio dela (a altura que o poppler mede depende da fonte).
+    const middle = (word.y + word.y2) / 2;
+
+    assert.ok(
+      word.x >= box.x && word.x2 <= box.x2 && middle >= box.y && middle <= box.y2,
+      `${name}: ${token} fora do quadro (${JSON.stringify(word)} em ${JSON.stringify(box)})`,
+    );
+
+    return word;
+  });
+
+  const printed = page.words.filter((word) => PRINTED_WORDS.includes(word.text));
+
+  assert.equal(printed.length, PRINTED_WORDS.length, `${name}: o nome impresso saiu do arquivo`);
+
+  // Só as palavras impressas fora do nome novo (onde só o branco pode estar), encolhidas 1 pt contra o antisserrilhado.
+  const uncovered = printed
+    .filter((word) => !stamped.some((item) => overlaps(word, item)))
+    .map((word) => ({ x: word.x + 1, y: word.y + 1, x2: word.x2 - 1, y2: word.y2 - 1 }));
+
+  assert.ok(uncovered.length > 0, `${name}: o nome novo cobre todo o nome impresso; o teste não diz nada`);
+
+  const dark = darkPixelsOf(name);
+
+  for (const area of uncovered) {
+    assert.equal(dark(area), 0, `${name}: o nome impresso ainda aparece em ${JSON.stringify(area)}`);
+  }
+
+  return uncovered[0];
+};
+
+/**
+ * O PDF à parte da pessoa (o modelo com o nome, antes da cópia) foi apagado. Ele tinha `data` igual ao `initialData` do
+ * arquivo do documento. O Documenso já deixa, ele mesmo, uma linha solta por documento (a do PDF normalizado, `data`
+ * igual ao `data` do documento): ela só entra na conta se a normalização não mudou nada (`data` = `initialData`).
+ */
+const assertNoTemporaryPdf = (envelopeId) => {
+  const [loose, unchanged] = db(
+    `with doc as (select d.id, d.data, d."initialData" from "DocumentData" d join "EnvelopeItem" i on i."documentDataId" = d.id where i."envelopeId" = '${envelopeId}' order by i."order" limit 1)
+     select (select count(*) from "DocumentData" o, doc where o.data = doc."initialData" and o.id <> doc.id and not exists (select 1 from "EnvelopeItem" i where i."documentDataId" = o.id))
+       || '|' || (select (data = "initialData")::text from doc)`,
+  ).split('|');
+
+  assert.ok(unchanged === 'true' || unchanged === 'false', `${envelopeId}: documento sem arquivo`);
+  assert.equal(Number(loose), unchanged === 'true' ? 1 : 0, `${envelopeId}: o PDF à parte da pessoa sobrou no banco`);
+};
+
 sessionTest('v.36: rascunho guarda e devolve o quadro do nome; quadro fora do PDF é recusado', async () => {
   const documentDataId = await uploadPdf(fx.adminCookie, ['Rascunho com nome', RUN]);
   const draft = await page(
@@ -1062,6 +1200,22 @@ sessionTest('v.36: cada colaborador recebe o PDF com o nome do RH dele; o do rep
 
   assert.ok(!representative.includes(MARIA_PDF_NAME), 'o PDF do representante traz o nome da Maria');
   assert.ok(!representative.includes(FERNANDO_PDF_NAME), 'o PDF do representante traz o nome do Fernando');
+
+  // Onde o nome caiu: dentro do quadro, com o nome impresso coberto (os PDFs já estão em fx.dir, de pdfTextOf).
+  const coveredArea = assertNamePlaced('nome-maria.pdf', MARIA_PDF_NAME);
+
+  assertNamePlaced('nome-fernando.pdf', FERNANDO_PDF_NAME);
+
+  // Controle: no PDF do representante (sem o quadro), o nome impresso aparece ali.
+  assert.ok(
+    darkPixelsOf('nome-representante.pdf')(coveredArea) > 0,
+    'o nome impresso não aparece nem no PDF do representante: a conferência dos pixels não diz nada',
+  );
+
+  // O PDF à parte de cada pessoa não sobrou no banco.
+  for (const email of [colabNameA, colabNameB]) {
+    assertNoTemporaryPdf(queueRowOf(fx.nameContractId, email).envelopeId);
+  }
 
   // Sem o quadro (o primeiro contrato), o PDF do colaborador continua como antes.
   if (fx.contractId) {
