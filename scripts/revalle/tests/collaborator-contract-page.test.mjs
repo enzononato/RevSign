@@ -193,10 +193,10 @@ const gate = async (procedure, input, headers = {}) => {
 };
 
 // O PDF do assistente, pelo mesmo upload da tela (`/api/files/upload-pdf`).
-const uploadPdf = async (cookie, lines) => {
+const uploadPdf = async (cookie, lines, options) => {
   const form = new FormData();
 
-  form.append('file', new File([textPdfBuffer(lines)], 'contrato.pdf', { type: 'application/pdf' }));
+  form.append('file', new File([textPdfBuffer(lines, options)], 'contrato.pdf', { type: 'application/pdf' }));
 
   const res = await fetch(`${BASE_URL}/api/files/upload-pdf`, {
     method: 'POST',
@@ -1120,7 +1120,12 @@ sessionTest('v.36: cada colaborador recebe o PDF com o nome do RH dele; o do rep
   // O vínculo da Beatriz com os representantes anteriores sairia como conflito no portão deste e-mail.
   cleanupLinks();
 
-  const documentDataId = await uploadPdf(fx.adminCookie, ['Contrato com nome', RUN, 'NOME IMPRESSO DE OUTRA PESSOA']);
+  // A imagem do poppler não tem a Helvetica: o texto impresso não vira pixel. A faixa preta por trás da 3ª linha (onde
+  // está o nome impresso) é o que a conferência dos pixels enxerga: some sob o branco no PDF da pessoa, fica no do
+  // representante.
+  const documentDataId = await uploadPdf(fx.adminCookie, ['Contrato com nome', RUN, 'NOME IMPRESSO DE OUTRA PESSOA'], {
+    before: '0 g 40 762 205 10 re f',
+  });
   const res = await page(
     'mutation',
     'create',

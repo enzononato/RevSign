@@ -864,10 +864,14 @@ export const assertNoPaidGeminiCalls = () => {
 };
 
 // PDF mínimo (uma página A4, Helvetica, texto em WinAnsi) com as linhas dadas. Sem dependências.
-export const textPdfBuffer = (lines) => {
+// `before`: operadores desenhados antes do texto (ex.: uma faixa que aparece no pdftoppm, que não tem a Helvetica).
+export const textPdfBuffer = (lines, { before = '' } = {}) => {
   const escapePdfText = (text) => text.replace(/[\\()]/g, (char) => `\\${char}`);
-  const content = lines
-    .map((line, i) => `BT /F1 11 Tf 40 ${800 - i * 18} Td (${escapePdfText(line)}) Tj ET`)
+  const content = [
+    before,
+    ...lines.map((line, i) => `BT /F1 11 Tf 40 ${800 - i * 18} Td (${escapePdfText(line)}) Tj ET`),
+  ]
+    .filter(Boolean)
     .join('\n');
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
