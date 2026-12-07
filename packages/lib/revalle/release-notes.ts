@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.35',
+    tag: 'v2.21.1-revalle.35',
+    date: '2026-12-07',
+    title: 'Tudo o que aconteceu com cada pessoa no contrato',
+    changes: [
+      'Na página do Contrato para colaboradores, cada pessoa mostra quando o convite foi enviado, quando ela abriu o link e quando assinou ou recusou.',
+      'A coluna "Reenvios" diz quantas vezes o convite foi mandado de novo, pelo botão "Reenviar" ou pelos lembretes automáticos.',
+      'O botão "Ver histórico" mostra, em ordem, cada passo da pessoa: convite, abertura do link, termo, CPF, código, assinatura ou recusa, com data e hora.',
+      'A planilha "Baixar situação" traz essas datas e os reenvios em colunas próprias.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.34',
     tag: 'v2.21.1-revalle.34',
     date: '2026-12-07',
@@ -25,6 +38,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     changes: [
       'Os convites do Contrato para colaboradores saem um por minuto, 60 por hora, em vez de lotes a cada 15 minutos.',
       'A estimativa de tempo antes de enviar já usa o ritmo novo.',
+      'Um contrato que já estava enviando continua de onde parou, no ritmo novo, sem reenviar nada.',
     ],
     later: [],
   },

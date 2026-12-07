@@ -3,6 +3,7 @@ import { createCollaboratorContractRoute } from './create';
 import { deleteCollaboratorContractDraftRoute } from './delete-draft';
 import { exportCollaboratorContractCsvRoute } from './export-csv';
 import { getCollaboratorContractRoute } from './get';
+import { getCollaboratorHistoryRoute } from './history';
 import { listCollaboratorContractsRoute } from './list';
 import { previewRowsRoute } from './preview-rows';
 import { resendCollaboratorInviteRoute } from './resend';
@@ -19,6 +20,7 @@ export const collaboratorContractPageRouter = router({
   list: listCollaboratorContractsRoute,
   get: getCollaboratorContractRoute,
   rows: findCollaboratorContractRowsRoute,
+  history: getCollaboratorHistoryRoute,
   resend: resendCollaboratorInviteRoute,
   resendRepresentative: resendCollaboratorContractRepresentativeRoute,
   setPaused: setCollaboratorContractPausedRoute,

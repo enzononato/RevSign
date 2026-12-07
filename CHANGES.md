@@ -666,6 +666,12 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `apps/remix/app/components/revalle/admin-documents/content-owners-warning.tsx` (v.33, revisão) | Aviso do painel: variável dos donos mal escrita | v.33 |
 | `packages/lib/jobs/definitions/internal/revalle-collaborator-send-sweep.ts`, `packages/lib/revalle/collaborator-contract{,.test}.ts`, `packages/lib/server-only/revalle/collaborator-contract/sweep.ts`, `apps/remix/app/routes/_authenticated+/contratos-colaboradores.novo.tsx` (v.34) | Fila do contrato para colaboradores a cada minuto, ritmo repartido pela hora (padrão 60) | v.34 |
 | `revalle/docs/{contrato-colaboradores,deploy}.md`, `.env.example`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/release-notes.ts` (v.34) | Documentação, tag `v2.21.1-revalle.34` e Novidades | v.34 |
+| `packages/lib/revalle/collaborator-contract-history{,.test}.ts` (v.35) | Puros: evento → texto do histórico (o que fica fora dito no código), primeira abertura, reenvios (`isResending` ou `REMINDER`) e a planilha de dez colunas | v.35 |
+| `packages/lib/server-only/revalle/collaborator-contract/page-tracking.ts` (v.35) | Linha com enviado/abriu/assinou/recusou em e reenvios (uma consulta agregada por página e por planilha, nunca uma por pessoa); `getCollaboratorHistory` (só admin, pessoa do contrato pedido, só os tipos de evento que aparecem) | v.35 |
+| `packages/trpc/server/revalle-router/collaborator-contract/page/{history,history.types,router,rows.types,export-csv.types}.ts` (v.35) | `revalle.collaboratorContract.page.history` e os campos novos da tabela | v.35 |
+| `apps/remix/app/components/revalle/collaborator-contract-page/{contract-status,contract-history}.tsx` (v.35) | Colunas novas (cartões no celular) e o diálogo "Ver histórico" (tela cheia no celular) | v.35 |
+| `scripts/revalle/tests/collaborator-contract-page.test.mjs`, `browser/collaborator-contract-page-ui.browser.mjs`, `farol.test.mjs` (v.35) | Integração e navegador do histórico e das colunas; Novidades na v.35 | v.35 |
+| `revalle/docs/{contrato-colaboradores,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/release-notes.ts`, `packages/lib/translations/revalle/pt-BR.po` (v.35) | Documentação, tag `v2.21.1-revalle.35`, Novidades e textos novos | v.35 |
 
 ## Checklist de atualização do upstream
 

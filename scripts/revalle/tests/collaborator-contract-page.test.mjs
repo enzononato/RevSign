@@ -10,7 +10,10 @@
 //   - "Reenviar" respeita 10 minutos (429 RESEND_TOO_SOON);
 //   - a colaboradora assina sem conta com o CPF da lista; outro CPF da base é recusado com o erro comum e conta tentativa;
 //   - o certificado traz "Assinado pela empresa"; a planilha da situação traz o CPF mascarado;
-//   - o representante recusa: o contrato fica "Recusado pelo representante" e nada entra na fila.
+//   - o representante recusa: o contrato fica "Recusado pelo representante" e nada entra na fila;
+//   - v.35: a linha mostra enviado em, abriu em, assinou em e os reenvios; "Ver histórico" traz os eventos na ordem, só
+//     metadados (sem código, valor de campo, CPF inteiro, data de nascimento nem token); a pessoa de outro contrato é
+//     recusada; a planilha tem as colunas novas e neutraliza fórmula.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
@@ -26,11 +29,13 @@ import {
   APP_CONTAINER,
   BASE_URL,
   completeWithCode,
+  completeWithSentCode,
   db,
   fetchIdempotent,
   mailById,
   mailsTo,
   poppler,
+  requestEmailCode,
   signIn,
   textPdfBuffer,
   trpc,
@@ -280,6 +285,7 @@ sessionTest('não admin: 403 em todas as rotas da página', async () => {
     ['query', 'list', {}],
     ['query', 'get', { contractId: id }],
     ['query', 'rows', { contractId: id }],
+    ['query', 'history', { contractId: id, queueId: 'x' }],
     ['mutation', 'saveDraft', { data: { title: 'x' } }],
     [
       'mutation',
@@ -587,6 +593,16 @@ sessionTest('reenviar respeita 10 minutos', async () => {
   // Passados 10 minutos, pode de novo.
   db(`update "RevalleBulkSendQueue" set "resentAt" = now() - interval '11 minutes' where id = '${queueId}'`);
   assert.equal((await resend()).status, 200);
+
+  // v.35: a coluna "Reenvios" conta os dois (o primeiro convite não entra); ele não abriu o link.
+  const row = data(
+    await page('query', 'rows', { contractId: fx.contractId, search: colabB }, fx.adminCookie),
+  ).rows.find((item) => item.queueId === queueId);
+
+  assert.equal(row.resendCount, 2);
+  assert.ok(row.sentAt, 'sem "Enviado em"');
+  assert.equal(row.openedAt, null);
+  assert.equal(row.signedAt, null);
 });
 
 sessionTest('colaborador assina com o CPF da lista; outro CPF da base é recusado', async () => {
@@ -601,6 +617,12 @@ sessionTest('colaborador assina com o CPF da lista; outro CPF da base é recusad
   }));
 
   assert.equal(signPage.status, 200);
+
+  // v.35: depois de abrir o link, um "Reenviar" (conta 1 reenvio no histórico e na tabela).
+  const { queueId } = queueRowOf(fx.contractId, colabA);
+  const resent = await page('mutation', 'resend', { contractId: fx.contractId, queueId }, fx.adminCookie);
+
+  assert.equal(resent.status, 200, resent.text);
 
   const accepted = await gate('acceptTerm', { token: colab.token, termVersion: '1' });
 
@@ -622,20 +644,102 @@ sessionTest('colaborador assina com o CPF da lista; outro CPF da base é recusad
   assert.equal(db(`select count(*) from "RevalleEmailLink" where email = '${colabA}'`), '0');
 
   const fieldId = Number(db(`select id from "Field" where "recipientId" = ${colab.id} and type = 'SIGNATURE'`));
+  // O valor do campo é único desta rodada: o histórico não pode trazê-lo.
+  const fieldValue = `assinatura-${RUN}`;
   const signed = await trpc('envelope.field.sign', {
     token: colab.token,
     fieldId,
-    fieldValue: { type: 'SIGNATURE', value: 'Maria' },
+    fieldValue: { type: 'SIGNATURE', value: fieldValue },
   });
 
   assert.equal(signed.status, 200, signed.text);
 
-  const done = await completeWithCode({ token: colab.token, documentId: documentIdOf(envelopeId), email: colabA });
+  // O código separado da conclusão: o histórico também não pode trazê-lo.
+  const { requested, code } = await requestEmailCode({ token: colab.token, email: colabA });
+
+  assert.ok(requested.ok, requested.text);
+
+  const done = await completeWithSentCode({ token: colab.token, documentId: documentIdOf(envelopeId), code });
 
   assert.ok(done.ok, done.text);
   await waitFor(() => envelopeStatus(envelopeId) === 'COMPLETED', 'a selagem do documento da colaboradora');
 
   fx.docA = envelopeId;
+  fx.queueA = queueId;
+
+  // v.35: a linha mostra as datas (enviado, abriu, assinou) e 1 reenvio.
+  const row = data(
+    await page('query', 'rows', { contractId: fx.contractId, search: colabA }, fx.adminCookie),
+  ).rows.find((item) => item.queueId === queueId);
+
+  assert.equal(row.status, 'SIGNED');
+  assert.ok(row.sentAt && row.openedAt && row.signedAt, JSON.stringify(row));
+  assert.equal(row.rejectedAt, null);
+  assert.equal(row.resendCount, 1);
+  assert.ok(new Date(row.sentAt) <= new Date(row.openedAt), '"Abriu em" antes de "Enviado em"');
+  assert.ok(new Date(row.openedAt) <= new Date(row.signedAt), '"Assinou em" antes de "Abriu em"');
+
+  // "Ver histórico": os eventos na ordem (o "Documento concluído" é gravado na selagem).
+  const expected = [
+    'INVITE_SENT',
+    'LINK_OPENED',
+    'INVITE_RESENT',
+    'TERM_ACCEPTED',
+    'IDENTITY_FAILED',
+    'IDENTITY_CONFIRMED',
+    'CODE_REQUESTED',
+    'CODE_CONFIRMED',
+    'SIGNED',
+    'DOCUMENT_COMPLETED',
+  ];
+  let history = null;
+
+  for (let i = 0; i < 30; i += 1) {
+    const res = await page('query', 'history', { contractId: fx.contractId, queueId }, fx.adminCookie);
+
+    assert.equal(res.status, 200, res.text);
+    history = data(res);
+
+    if (history.events.some((event) => event.kind === 'DOCUMENT_COMPLETED')) {
+      break;
+    }
+
+    await sleep(1000);
+  }
+
+  const kinds = history.events.map((event) => event.kind);
+  let cursor = -1;
+
+  for (const kind of expected) {
+    const index = kinds.indexOf(kind, cursor + 1);
+
+    assert.ok(index > cursor, `histórico fora de ordem ou sem ${kind}: ${kinds.join(', ')}`);
+    cursor = index;
+  }
+
+  assert.equal(kinds.filter((kind) => kind === 'INVITE_RESENT' || kind === 'REMINDER_SENT').length, 1);
+  assert.equal(history.events.find((event) => event.kind === 'INVITE_SENT').label, 'Convite enviado');
+  assert.equal(history.events.find((event) => event.kind === 'SIGNED').label, 'Assinou');
+  assert.ok(history.events.find((event) => event.kind === 'LINK_OPENED').browser, 'abertura sem navegador');
+  assert.equal(history.events.find((event) => event.kind === 'INVITE_RESENT').ipAddress, null);
+
+  const raw = JSON.stringify(history);
+
+  for (const [secret, what] of [
+    [code, 'o código'],
+    [fieldValue, 'o valor do campo'],
+    [colab.token, 'o token'],
+    [MARIA.cpf, 'o CPF'],
+    ['390.533.447-05', 'o CPF'],
+    [JOAO.cpf, 'o CPF digitado'],
+    ['533.447', 'o CPF mascarado no evento'],
+    ['871.936', 'o CPF digitado mascarado'],
+    [MARIA.birthDate, 'a data de nascimento'],
+    ['1990-03-07', 'a data de nascimento'],
+    ['/sign/', 'o link de assinatura'],
+  ]) {
+    assert.ok(!raw.slice(raw.indexOf('"events"')).includes(secret), `o histórico trouxe ${what}`);
+  }
 });
 
 sessionTest('certificado traz a linha Assinado pela empresa', async () => {
@@ -651,12 +755,36 @@ sessionTest('certificado traz a linha Assinado pela empresa', async () => {
   const csv = data(await page('mutation', 'exportCsv', { contractId: fx.contractId }, fx.adminCookie)).csv;
   const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
 
-  assert.equal(lines[0], 'nome;email;CPF;situação;data');
+  const date = '\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}';
+
+  assert.equal(lines[0], 'nome;e-mail;CPF;situação;enviado em;abriu em;assinou em;recusou em;reenvios;motivo da falha');
   assert.ok(
-    lines.some((line) => line.startsWith(`Maria Teste da Silva;${colabA};***.533.447-**;Assinado;`)),
-    'linha da Maria',
+    lines.some((line) =>
+      new RegExp(
+        `^Maria Teste da Silva;${colabA.replace(/[.]/g, '\\.')};\\*\\*\\*\\.533\\.447-\\*\\*;Assinado;${date};${date};${date};;1;$`,
+      ).test(line),
+    ),
+    `linha da Maria: ${lines.find((line) => line.includes(colabA))}`,
+  );
+  assert.ok(
+    lines.some((line) => new RegExp(`;Enviado;${date};;;;2;$`).test(line) && line.includes(colabB)),
+    `linha do Fernando: ${lines.find((line) => line.includes(colabB))}`,
   );
   assert.ok(!/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11}/.test(csv), 'a planilha trouxe CPF completo');
+
+  // Proteção contra fórmula: um nome que começa com "=" sai como texto.
+  const { queueId: queueB } = queueRowOf(fx.contractId, colabB);
+  const nameB = db(`select name from "RevalleBulkSendQueue" where id = '${queueB}'`);
+
+  db(`update "RevalleBulkSendQueue" set name = '=SOMA(1;2)' where id = '${queueB}'`);
+
+  try {
+    const formulaCsv = data(await page('mutation', 'exportCsv', { contractId: fx.contractId }, fx.adminCookie)).csv;
+
+    assert.ok(formulaCsv.includes(`"'=SOMA(1;2)";${colabB};`), 'a fórmula não foi neutralizada');
+  } finally {
+    db(`update "RevalleBulkSendQueue" set name = '${nameB.replace(/'/g, "''")}' where id = '${queueB}'`);
+  }
 
   const summary = data(await page('query', 'get', { contractId: fx.contractId }, fx.adminCookie));
 
@@ -733,4 +861,25 @@ sessionTest('representante recusa: nada entra na fila', async () => {
     data(await page('query', 'get', { contractId: fx.rejectedContractId }, fx.adminCookie)).contract.status,
     'REJECTED_BY_REPRESENTATIVE',
   );
+
+  // v.35: "Ver histórico" de uma pessoa de outro contrato (ou que não existe) é recusado.
+  if (fx.queueA) {
+    const other = await page(
+      'query',
+      'history',
+      { contractId: fx.rejectedContractId, queueId: fx.queueA },
+      fx.adminCookie,
+    );
+
+    assert.equal(other.status, 404, other.text);
+  }
+
+  const missing = await page(
+    'query',
+    'history',
+    { contractId: fx.contractId ?? fx.rejectedContractId, queueId: 'nao-existe' },
+    fx.adminCookie,
+  );
+
+  assert.equal(missing.status, 404, missing.text);
 });

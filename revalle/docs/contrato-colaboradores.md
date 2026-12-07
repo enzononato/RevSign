@@ -82,10 +82,30 @@ Abre ao clicar num contrato já enviado.
   Y assinaram".
 - **Contagens e filtros**: Todos, Na fila, Enviado, Visualizado, Assinado, Recusado e Falhou.
 - **Busca** por nome, e-mail ou CPF. A tabela mostra o CPF **mascarado**. No celular a tabela vira cartões.
+- Desde a v.35, cada pessoa mostra também:
+  - **Enviado em**: quando o convite saiu da fila.
+  - **Abriu em**: a **primeira** vez que a pessoa abriu o link. Vazio se nunca abriu.
+  - **Assinou em** ou **Recusou em**, conforme a situação. Vazio se ainda não respondeu.
+  - **Reenvios**: quantas vezes o convite foi mandado de novo depois do primeiro (o botão **Reenviar** e os lembretes
+    automáticos).
+- **Ver histórico** por pessoa: a linha do tempo do documento dela, do mais antigo para o mais recente, com data e hora
+  (horário de Brasília) e, nos passos feitos pela própria pessoa, o IP e o navegador. Exemplos: "Convite enviado",
+  "Lembrete enviado", "Abriu o link", "Aceitou o termo", "Confirmou CPF e data de nascimento", "Pediu o código", "Código
+  confirmado", "Código errado", "Assinou", "Recusou: {motivo}", "Documento concluído", "Link bloqueado por segurança". No
+  celular, o histórico abre em tela cheia.
+  - **Só metadados.** Nos passos nunca aparece o que foi escrito ou desenhado nos campos, o código, o CPF, a data de
+    nascimento, tokens ou links de assinatura. O topo mostra o CPF mascarado, como a tabela.
+  - Ficam fora a montagem do documento pela empresa (criação, campos, envio do documento), os eventos do representante
+    (estão no documento dele), o comprovante de envio (repete o "Convite enviado") e a troca do nome pelo do RH. Várias
+    visualizações seguidas do documento contam como uma; uma nova aparece depois de 30 minutos ("Abriu o documento de
+    novo").
+  - Só o administrador do sistema vê, e só de uma pessoa daquele contrato.
 - **Reenviar** por pessoa (para quem já recebeu o convite e ainda não assinou): no máximo **1 vez a cada 10 minutos**
   por pessoa.
 - **Pausar envio** e **Retomar envio**, com confirmação. A fila para e volta de onde parou.
-- **Baixar situação**: arquivo `.csv` com nome, e-mail, **CPF mascarado**, situação e data.
+- **Baixar situação**: arquivo `.csv` (separado por ponto e vírgula, abre no Excel) com as colunas nome; e-mail; **CPF
+  mascarado**; situação; enviado em; abriu em; assinou em; recusou em; reenvios; motivo da falha (v.35). Contratos da
+  versão anterior também baixam, com as colunas que tiverem (sem CPF).
 - A página **se atualiza sozinha a cada 30 segundos** (enquanto a aba está visível).
 
 ## Como o colaborador assina
@@ -130,9 +150,12 @@ Abre ao clicar num contrato já enviado.
 ## Testes
 
 - `scripts/revalle/tests/collaborator-contract-page.test.mjs`: o motor (permissões, representante, fila, reenvio, gate
-  do CPF, certificado, recusa). Roda contra a stack local.
+  do CPF, certificado, recusa; v.35: datas e reenvios da linha, histórico só com metadados, pessoa de outro contrato
+  recusada, planilha nova). Roda contra a stack local.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
-  1280 e 390 px, não admin). Roda com a imagem do Playwright.
+  1280 e 390 px com as colunas novas e o histórico, não admin). Roda com a imagem do Playwright.
+- `packages/lib/revalle/collaborator-contract-history.test.ts` (Vitest): o texto de cada evento, o que fica fora, a
+  primeira abertura, os reenvios e a planilha.
 - Se o banco local foi apagado, rode antes `node scripts/revalle/tests/bootstrap-creds.mjs`: ele recria as contas e os
   tokens de teste.
 - Lembrete: a suíte antiga `collaborator-contract.test.mjs` (v.21) cobre os contratos da versão anterior.

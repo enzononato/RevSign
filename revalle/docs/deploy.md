@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.34`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.34`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.35`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.35`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.34`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.35`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.34` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.35` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1050,3 +1050,21 @@ antigo) e passa a sair **espaçada, a cada minuto**. O padrão cai de 100 para *
 6. **O registro de tarefas cresce mais:** a varredura grava uma linha em `BackgroundJob` por minuto (cerca de 1.440 por
    dia). São linhas pequenas; não precisa fazer nada.
 7. **Voltar à imagem anterior (v.33).** Basta a tag: volta para os lotes a cada 15 minutos, com o padrão de 100 por hora.
+
+## Antes de atualizar (histórico de cada pessoa no contrato, v.35)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.35` (e `revsign-backup` com a mesma tag). Funcionamento:
+`contrato-colaboradores.md`, seção "Página de acompanhamento".
+
+O que muda: na página do **Contrato para colaboradores**, cada pessoa passa a mostrar **Enviado em**, **Abriu em**,
+**Assinou em** ou **Recusou em** e **Reenvios**, e o botão **Ver histórico** abre a linha do tempo do documento dela. A
+planilha **Baixar situação** ganha essas colunas (e o motivo da falha em coluna própria).
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Sem migração.** As datas vêm do que já era gravado (a fila, o destinatário e o histórico de cada documento). Contratos
+   já enviados mostram tudo desde o começo, sem fazer nada.
+3. **Sem variável nova.**
+4. **Planilha com colunas novas.** Quem usa a planilha "Baixar situação" em outra planilha ou fórmula precisa ajustar: as
+   colunas agora são nome; e-mail; CPF; situação; enviado em; abriu em; assinou em; recusou em; reenvios; motivo da falha.
+   A antiga coluna "data" saiu.
+5. **Voltar à imagem anterior (v.34).** Basta a tag: a página volta a mostrar uma data só por pessoa. Nada é apagado.

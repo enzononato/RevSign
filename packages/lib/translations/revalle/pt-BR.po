@@ -7847,3 +7847,39 @@ msgstr "A variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS tem um valor que não é
 
 msgid "Ninguém é dono da permissão Ver o conteúdo de todos os documentos: a variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida, mas sem o e-mail de um administrador ativo. O conteúdo continua protegido. Corrija no servidor."
 msgstr "Ninguém é dono da permissão Ver o conteúdo de todos os documentos: a variável NEXT_PRIVATE_REVALLE_CONTENT_OWNERS está preenchida, mas sem o e-mail de um administrador ativo. O conteúdo continua protegido. Corrija no servidor."
+
+msgid "Histórico"
+msgstr "Histórico"
+
+msgid "Ver histórico"
+msgstr "Ver histórico"
+
+msgid "Ver histórico de {0}"
+msgstr "Ver histórico de {0}"
+
+msgid "Abriu em"
+msgstr "Abriu em"
+
+msgid "Assinou em"
+msgstr "Assinou em"
+
+msgid "Recusou em"
+msgstr "Recusou em"
+
+msgid "Assinou ou recusou em"
+msgstr "Assinou ou recusou em"
+
+msgid "Reenvios"
+msgstr "Reenvios"
+
+msgid "Do mais antigo para o mais recente. Horário de Brasília."
+msgstr "Do mais antigo para o mais recente. Horário de Brasília."
+
+msgid "Ainda na fila: nada aconteceu com este documento."
+msgstr "Ainda na fila: nada aconteceu com este documento."
+
+msgid "Nada registrado ainda."
+msgstr "Nada registrado ainda."
+
+msgid "Não foi possível carregar o histórico. Tente de novo."
+msgstr "Não foi possível carregar o histórico. Tente de novo."

@@ -24,6 +24,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   DownloadIcon,
+  HistoryIcon,
   MailIcon,
   PauseIcon,
   PlayIcon,
@@ -35,6 +36,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { z } from 'zod';
 
+import { ContractHistoryDialog, type HistoryTarget } from './contract-history';
 import {
   CONTRACTS_PATH,
   ContractStatusPill,
@@ -51,6 +53,7 @@ import {
 // REVALLE (v.22): a página do contrato (acompanhamento): representante → envio → assinaturas, a barra de progresso,
 // pausar/retomar, baixar a situação, a busca, os filtros e a tabela (cartões no celular). Atualiza sozinha a cada 30 s
 // enquanto a aba está aberta (o react-query não busca com a aba escondida).
+// v.35: por pessoa, enviado em, abriu em, assinou/recusou em, reenvios e "Ver histórico".
 
 const REFRESH_MS = 30_000;
 const PER_PAGE = 50;
@@ -80,6 +83,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
   const [page, setPage] = useState(1);
   const [pauseDialog, setPauseDialog] = useState<'pause' | 'resume' | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(null);
 
   const refresh = { refetchInterval: REFRESH_MS, refetchIntervalInBackground: false } as const;
 
@@ -218,6 +222,8 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
       setResendingId(null);
     }
   };
+
+  const onHistory = (row: Row) => setHistoryTarget({ queueId: row.queueId, name: row.name, email: row.email });
 
   const onDownload = async () => {
     try {
@@ -450,8 +456,20 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
         <div className={cn('mt-4', rowsQuery.isFetching && !rowsQuery.isPending && 'opacity-80')}>
           {rowsData && rowsData.rows.length > 0 ? (
             <>
-              <RowsTable rows={rowsData.rows} resendingId={resendingId} onResend={onResend} canResend={!isLegacy} />
-              <RowsCards rows={rowsData.rows} resendingId={resendingId} onResend={onResend} canResend={!isLegacy} />
+              <RowsTable
+                rows={rowsData.rows}
+                resendingId={resendingId}
+                onResend={onResend}
+                onHistory={onHistory}
+                canResend={!isLegacy}
+              />
+              <RowsCards
+                rows={rowsData.rows}
+                resendingId={resendingId}
+                onResend={onResend}
+                onHistory={onHistory}
+                canResend={!isLegacy}
+              />
             </>
           ) : rowsData ? (
             <EmptyState testId="contract-rows-empty">
@@ -550,6 +568,8 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ContractHistoryDialog contractId={contractId} target={historyTarget} onClose={() => setHistoryTarget(null)} />
     </div>
   );
 };
@@ -729,10 +749,16 @@ type RowsProps = {
   rows: Row[];
   resendingId: string | null;
   onResend: (row: Row) => void;
+  onHistory: (row: Row) => void;
   canResend: boolean;
 };
 
-const ResendButton = ({ row, resendingId, onResend, canResend }: Omit<RowsProps, 'rows'> & { row: Row }) => {
+const ResendButton = ({
+  row,
+  resendingId,
+  onResend,
+  canResend,
+}: Omit<RowsProps, 'rows' | 'onHistory'> & { row: Row }) => {
   const { t } = useLingui();
 
   if (!canResend || !RESENDABLE.includes(row.status)) {
@@ -754,27 +780,83 @@ const ResendButton = ({ row, resendingId, onResend, canResend }: Omit<RowsProps,
   );
 };
 
+const HistoryButton = ({
+  row,
+  onHistory,
+  className,
+}: {
+  row: Row;
+  onHistory: (row: Row) => void;
+  className?: string;
+}) => {
+  const { t } = useLingui();
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={className}
+      aria-label={t`Ver histórico de ${row.name || row.email}`}
+      onClick={() => onHistory(row)}
+      data-testid="row-history"
+    >
+      <HistoryIcon className="mr-1.5 h-4 w-4" aria-hidden />
+      <Trans>Ver histórico</Trans>
+    </Button>
+  );
+};
+
+const dateOrDash = (date: Date | null) => (date ? formatRevalleDateTime(date) : '—');
+
+/** "Assinou em" ou "Recusou em", conforme a situação; vazio se ainda não respondeu. */
+const answeredAt = (row: Row) => row.signedAt ?? row.rejectedAt;
+
+/** Data numa linha e hora na outra (a coluna fica estreita). */
+const DateCell = ({ date, testId }: { date: Date | null; testId: string }) => {
+  if (!date) {
+    return (
+      <td className="px-3 py-3 text-muted-foreground" data-testid={testId}>
+        —
+      </td>
+    );
+  }
+
+  const [day, time] = formatRevalleDateTime(date).split(' ');
+
+  return (
+    <td className="px-3 py-3 text-muted-foreground tabular-nums" data-testid={testId}>
+      <time dateTime={new Date(date).toISOString()}>
+        {day}
+        <span className="block">{time}</span>
+      </time>
+    </td>
+  );
+};
+
 const RowsTable = (props: RowsProps) => (
-  <div className="hidden overflow-hidden rounded-card bg-card shadow-card md:block" data-testid="contract-rows-table">
-    <table className="w-full table-fixed border-collapse text-left text-sm">
+  <div className="hidden overflow-x-auto rounded-card bg-card shadow-card md:block" data-testid="contract-rows-table">
+    <table className="w-full min-w-[880px] table-fixed border-collapse text-left text-sm">
       <thead>
-        <tr className="border-border border-b text-muted-foreground">
-          <th scope="col" className="w-[24%] px-4 py-3 font-semibold">
-            <Trans>Nome</Trans>
+        <tr className="border-border border-b align-bottom text-muted-foreground">
+          <th scope="col" className="w-[27%] px-4 py-3 font-semibold">
+            <Trans>Pessoa</Trans>
           </th>
-          <th scope="col" className="w-[28%] px-4 py-3 font-semibold">
-            <Trans>E-mail</Trans>
-          </th>
-          <th scope="col" className="w-[14%] px-4 py-3 font-semibold">
-            CPF
-          </th>
-          <th scope="col" className="w-[16%] px-4 py-3 font-semibold">
+          <th scope="col" className="w-[12%] px-3 py-3 font-semibold">
             <Trans>Situação</Trans>
           </th>
-          <th scope="col" className="w-[12%] px-4 py-3 font-semibold">
-            <Trans>Data</Trans>
+          <th scope="col" className="w-[11%] px-3 py-3 font-semibold">
+            <Trans>Enviado em</Trans>
           </th>
-          <th scope="col" className="w-[110px] px-4 py-3">
+          <th scope="col" className="w-[11%] px-3 py-3 font-semibold">
+            <Trans>Abriu em</Trans>
+          </th>
+          <th scope="col" className="w-[12%] px-3 py-3 font-semibold">
+            <Trans>Assinou ou recusou em</Trans>
+          </th>
+          <th scope="col" className="w-[8%] px-3 py-3 text-right font-semibold">
+            <Trans>Reenvios</Trans>
+          </th>
+          <th scope="col" className="w-[160px] px-3 py-3">
             <span className="sr-only">
               <Trans>Ações</Trans>
             </span>
@@ -784,23 +866,40 @@ const RowsTable = (props: RowsProps) => (
       <tbody>
         {props.rows.map((row) => (
           <tr key={row.queueId} className="border-border border-b align-top last:border-0" data-testid="contract-row">
-            <td className="break-words px-4 py-3 font-semibold">{row.name || '—'}</td>
-            <td className="break-all px-4 py-3">{row.email}</td>
-            <td className="whitespace-nowrap px-4 py-3 tabular-nums">{row.cpfMasked ?? '—'}</td>
             <td className="px-4 py-3">
+              <p className="break-words font-semibold">{row.name || '—'}</p>
+              <p className="break-all text-muted-foreground">{row.email}</p>
+              {row.cpfMasked && <p className="text-muted-foreground tabular-nums">CPF {row.cpfMasked}</p>}
+            </td>
+            <td className="px-3 py-3">
               <DocStatusPill status={row.status} />
               {row.failureReason && <p className="mt-1 text-destructive text-xs">{row.failureReason}</p>}
             </td>
-            <td className="px-4 py-3 text-muted-foreground tabular-nums">
-              {row.at ? formatRevalleDateTime(row.at) : '—'}
+            <DateCell date={row.sentAt} testId="row-sent-at" />
+            <DateCell date={row.openedAt} testId="row-opened-at" />
+            <DateCell date={answeredAt(row)} testId="row-answered-at" />
+            <td className="px-3 py-3 text-right font-semibold tabular-nums" data-testid="row-resends">
+              {row.resendCount}
             </td>
-            <td className="px-4 py-3 text-right">
-              <ResendButton row={row} {...props} />
+            <td className="px-3 py-3">
+              <div className="flex flex-col items-end gap-1.5">
+                <HistoryButton row={row} onHistory={props.onHistory} />
+                <ResendButton row={row} {...props} />
+              </div>
             </td>
           </tr>
         ))}
       </tbody>
     </table>
+  </div>
+);
+
+const CardFact = ({ label, value, testId }: { label: ReactNode; value: ReactNode; testId: string }) => (
+  <div className="min-w-0">
+    <dt className="text-muted-foreground text-xs">{label}</dt>
+    <dd className="font-semibold text-sm tabular-nums" data-testid={testId}>
+      {value}
+    </dd>
   </div>
 );
 
@@ -813,13 +912,20 @@ const RowsCards = (props: RowsProps) => (
           <DocStatusPill status={row.status} className="shrink-0" />
         </div>
         <p className="mt-1 break-all text-sm">{row.email}</p>
-        <p className="mt-0.5 text-muted-foreground text-sm tabular-nums">
-          {row.cpfMasked ? `CPF ${row.cpfMasked}` : null}
-          {row.cpfMasked && row.at ? ' · ' : null}
-          {row.at ? formatRevalleDateTime(row.at) : null}
-        </p>
+        {row.cpfMasked && <p className="mt-0.5 text-muted-foreground text-sm tabular-nums">CPF {row.cpfMasked}</p>}
         {row.failureReason && <p className="mt-1 text-destructive text-sm">{row.failureReason}</p>}
-        <div className="mt-3 empty:hidden">
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
+          <CardFact label={<Trans>Enviado em</Trans>} value={dateOrDash(row.sentAt)} testId="row-sent-at" />
+          <CardFact label={<Trans>Abriu em</Trans>} value={dateOrDash(row.openedAt)} testId="row-opened-at" />
+          <CardFact
+            label={row.rejectedAt ? <Trans>Recusou em</Trans> : <Trans>Assinou em</Trans>}
+            value={dateOrDash(answeredAt(row))}
+            testId="row-answered-at"
+          />
+          <CardFact label={<Trans>Reenvios</Trans>} value={row.resendCount} testId="row-resends" />
+        </dl>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <HistoryButton row={row} onHistory={props.onHistory} className="flex-1" />
           <ResendButton row={row} {...props} />
         </div>
       </li>

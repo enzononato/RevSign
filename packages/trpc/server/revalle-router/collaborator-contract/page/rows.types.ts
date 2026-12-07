@@ -22,6 +22,14 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       cpfMasked: z.string().nullable(),
       status: ZCollaboratorDocStatusSchema,
       at: z.date().nullable(),
+      /** v.35: quando o convite saiu da fila. */
+      sentAt: z.date().nullable(),
+      /** v.35: a primeira vez que a pessoa abriu o link. */
+      openedAt: z.date().nullable(),
+      signedAt: z.date().nullable(),
+      rejectedAt: z.date().nullable(),
+      /** v.35: convites mandados de novo depois do primeiro ("Reenviar" e lembretes automáticos). */
+      resendCount: z.number().int(),
       failureReason: z.string().nullable(),
     }),
   ),

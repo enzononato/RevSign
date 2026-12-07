@@ -1,6 +1,8 @@
 // REVALLE (v.22): chamado por `collaborator-contract-page-ui.test.mjs` (ver `shared.mjs`). Confere, no navegador, a página
 // "Contratos para colaboradores": o assistente (PDF, quadros, representante, lista colada com erros, revisar e enviar),
 // o rascunho retomado pela lista, a página de acompanhamento a 1280 e 390 px e a conta comum sem acesso.
+// v.35: as colunas Enviado em, Abriu em, Assinou ou recusou em e Reenvios (cartões no celular) e o diálogo "Ver
+// histórico" (tela cheia a 390 px), sem CPF inteiro.
 //
 // Entrada: a URL e o caso (`case`): 'wizard' (adminCookie, title, repEmail, list, listAfterEdit, expectedSummary,
 // expectedReady), 'draft' (adminCookie, title), 'resume' (adminCookie, title, draftId), 'file-upload' (adminCookie,
@@ -396,6 +398,55 @@ if (payload.case === 'tracking') {
         );
         report(!/\b\d{11}\b|\d{3}\.\d{3}\.\d{3}-\d{2}/.test(await text(list)), `${label}: CPF mascarado na lista`);
         report(await noSideScroll(page), `${label}: sem rolagem lateral com a lista`);
+
+        // v.35: as datas e os reenvios de cada pessoa.
+        const listText = await text(list);
+
+        for (const column of ['Enviado em', 'Abriu em', 'Reenvios']) {
+          report(listText.includes(column), `${label}: coluna "${column}"`);
+        }
+
+        report(
+          isPhone
+            ? listText.includes('Assinou em') || listText.includes('Recusou em')
+            : listText.includes('Assinou ou recusou em'),
+          `${label}: "Assinou em" / "Recusou em"`,
+        );
+
+        const firstRow = page.getByTestId(isPhone ? 'contract-row-card' : 'contract-row').first();
+
+        report(/^\d+$/.test(await text(firstRow.getByTestId('row-resends'))), `${label}: número de reenvios na linha`);
+
+        // "Ver histórico": diálogo com a linha do tempo (ou "nada registrado"), tela cheia no celular.
+        await firstRow.getByTestId('row-history').click();
+
+        const dialog = page.getByTestId('contract-history-dialog');
+
+        report(await isVisibleSoon(dialog), `${label}: Ver histórico abre o diálogo`);
+        await page
+          .getByTestId('history-events')
+          .or(page.getByTestId('history-empty'))
+          .first()
+          .waitFor({ timeout: 30_000 });
+
+        const dialogText = await text(dialog);
+
+        report(dialogText.includes('Histórico'), `${label}: título do histórico`);
+        report(!/\b\d{11}\b|\d{3}\.\d{3}\.\d{3}-\d{2}/.test(dialogText), `${label}: sem CPF inteiro no histórico`);
+        report(!/\/sign\//.test(await dialog.innerHTML()), `${label}: sem link de assinatura no histórico`);
+
+        if (isPhone) {
+          const box = await dialog.boundingBox();
+
+          report(
+            Boolean(box) && box.width >= viewport.width - 1 && box.height >= viewport.height - 1,
+            `${label}: histórico em tela cheia`,
+          );
+        }
+
+        await shot(page, `contrato-historico-${label}`);
+        await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+        await dialog.waitFor({ state: 'hidden' });
 
         const filtered = page.waitForResponse((res) => res.url().includes('collaboratorContract.page.rows'));
 
