@@ -22,6 +22,8 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       cpfMasked: z.string().nullable(),
       status: ZCollaboratorDocStatusSchema,
       at: z.date().nullable(),
+      /** v.35: quando entrou na fila (mostrado na situação "Na fila"). */
+      queuedAt: z.date(),
       /** v.35: quando o convite saiu da fila. */
       sentAt: z.date().nullable(),
       /** v.35: a primeira vez que a pessoa abriu o link. */
@@ -30,6 +32,8 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       rejectedAt: z.date().nullable(),
       /** v.35: convites mandados de novo depois do primeiro ("Reenviar" e lembretes automáticos). */
       resendCount: z.number().int(),
+      /** v.35: só na situação "Falhou". */
+      failedAt: z.date().nullable(),
       failureReason: z.string().nullable(),
     }),
   ),

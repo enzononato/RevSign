@@ -707,6 +707,11 @@ sessionTest('colaborador assina com o CPF da lista; outro CPF da base é recusad
     await sleep(1000);
   }
 
+  // "Abriu em" e "Reenvios" do histórico (regra em TypeScript) iguais aos da tabela (regra em SQL).
+  assert.equal(history.person.resendCount, row.resendCount);
+  assert.equal(new Date(history.person.openedAt).getTime(), new Date(row.openedAt).getTime());
+  assert.equal(history.viewsOmitted, false);
+
   const kinds = history.events.map((event) => event.kind);
   let cursor = -1;
 
@@ -757,17 +762,20 @@ sessionTest('certificado traz a linha Assinado pela empresa', async () => {
 
   const date = '\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}';
 
-  assert.equal(lines[0], 'nome;e-mail;CPF;situação;enviado em;abriu em;assinou em;recusou em;reenvios;motivo da falha');
+  assert.equal(
+    lines[0],
+    'nome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha',
+  );
   assert.ok(
     lines.some((line) =>
       new RegExp(
-        `^Maria Teste da Silva;${colabA.replace(/[.]/g, '\\.')};\\*\\*\\*\\.533\\.447-\\*\\*;Assinado;${date};${date};${date};;1;$`,
+        `^Maria Teste da Silva;${colabA.replace(/[.]/g, '\\.')};\\*\\*\\*\\.533\\.447-\\*\\*;Assinado;${date};${date};${date};${date};;1;;$`,
       ).test(line),
     ),
     `linha da Maria: ${lines.find((line) => line.includes(colabA))}`,
   );
   assert.ok(
-    lines.some((line) => new RegExp(`;Enviado;${date};;;;2;$`).test(line) && line.includes(colabB)),
+    lines.some((line) => new RegExp(`;Enviado;${date};${date};;;;2;;$`).test(line) && line.includes(colabB)),
     `linha do Fernando: ${lines.find((line) => line.includes(colabB))}`,
   );
   assert.ok(!/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11}/.test(csv), 'a planilha trouxe CPF completo');

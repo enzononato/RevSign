@@ -21,6 +21,7 @@ import {
   buildCollaboratorHistory,
   COLLABORATOR_HISTORY_LOG_TYPES,
   type CollaboratorCsvRow,
+  summarizeCollaboratorActivity,
 } from '../../../revalle/collaborator-contract-history';
 import { maskCpf, normalizeCpf } from '../../../revalle/cpf';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
@@ -137,9 +138,11 @@ const describeRow = (row: QueueRow) => {
     signer,
     status,
     at,
+    queuedAt: row.createdAt,
     sentAt: row.sentAt,
     signedAt: status === 'SIGNED' ? at : null,
     rejectedAt: status === 'REJECTED' ? at : null,
+    failedAt: status === 'FAILED' ? at : null,
   };
 };
 
@@ -147,9 +150,10 @@ type QueueActivity = { openedAt: Date | null; resendCount: number };
 
 /**
  * v.35: "Abriu em" e "Reenvios" de várias pessoas numa consulta só (agregada no banco, nunca uma por pessoa). Mesma regra
- * de `summarizeCollaboratorActivity` (`revalle/collaborator-contract-history.ts`): o primeiro DOCUMENT_OPENED do
- * destinatário da fila e os EMAIL_SENT dele com `isResending` (o "Reenviar") ou `emailType` REMINDER (lembretes
- * automáticos). Sem `queueIds`, o contrato inteiro (a planilha).
+ * de `summarizeCollaboratorActivity` (`revalle/collaborator-contract-history.ts`, que o "Ver histórico" usa): o primeiro
+ * DOCUMENT_OPENED do destinatário da fila e os EMAIL_SENT dele com `isResending` booleano verdadeiro (o "Reenviar") ou
+ * `emailType` REMINDER (lembretes automáticos); e-mail do dono (`recipientRole` OWNER) nunca conta. Sem `queueIds`, o
+ * contrato inteiro (a planilha).
  */
 const findQueueActivity = async (contractId: string, queueIds?: string[]): Promise<Map<string, QueueActivity>> => {
   if (queueIds && queueIds.length === 0) {
@@ -164,7 +168,7 @@ const findQueueActivity = async (contractId: string, queueIds?: string[]): Promi
       MIN(l."createdAt") FILTER (WHERE l.type = 'DOCUMENT_OPENED') AS "openedAt",
       (COUNT(*) FILTER (
         WHERE l.type = 'EMAIL_SENT'
-          AND (l.data->>'isResending' = 'true' OR l.data->>'emailType' = 'REMINDER')
+          AND (l.data->'isResending' = 'true'::jsonb OR l.data->>'emailType' = 'REMINDER')
       ))::int AS "resendCount"
     FROM "RevalleBulkSendQueue" q
     JOIN "DocumentAuditLog" l ON l."envelopeId" = q."envelopeId"
@@ -172,6 +176,7 @@ const findQueueActivity = async (contractId: string, queueIds?: string[]): Promi
       ${onlyIds}
       AND l.type IN ('DOCUMENT_OPENED', 'EMAIL_SENT')
       AND l.data->>'recipientId' = q."recipientId"::text
+      AND COALESCE(l.data->>'recipientRole', '') <> 'OWNER'
     GROUP BY q.id
   `;
 
@@ -223,7 +228,7 @@ export const findCollaboratorContractRows = async ({
 
   return {
     rows: rows.map((row) => {
-      const { signer, status, at, sentAt, signedAt, rejectedAt } = describeRow(row);
+      const { signer, status, at, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
       const { openedAt, resendCount } = activity.get(row.id) ?? NO_ACTIVITY;
 
       return {
@@ -233,11 +238,13 @@ export const findCollaboratorContractRows = async ({
         cpfMasked: row.cpf ? maskCpf(row.cpf) : null,
         status,
         at,
+        queuedAt,
         sentAt,
         openedAt,
         signedAt,
         rejectedAt,
         resendCount,
+        failedAt,
         failureReason: status === 'FAILED' ? bulkSendFailureLabel(row.lastErrorCode) : null,
       };
     }),
@@ -394,7 +401,7 @@ export const exportCollaboratorContractPageCsv = async ({
   ]);
 
   const csvRows: CollaboratorCsvRow[] = rows.map((row) => {
-    const { signer, status, sentAt, signedAt, rejectedAt } = describeRow(row);
+    const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
     const { openedAt, resendCount } = activity.get(row.id) ?? NO_ACTIVITY;
 
     return {
@@ -403,25 +410,41 @@ export const exportCollaboratorContractPageCsv = async ({
       cpf: row.cpf,
       status,
       failureCode: row.lastErrorCode,
+      queuedAt,
       sentAt,
       openedAt,
       signedAt,
       rejectedAt,
       resendCount,
+      failedAt,
     };
   });
 
   return { csv: buildCollaboratorCsv(csvRows), rowCount: csvRows.length };
 };
 
-/** Teto de eventos lidos do histórico de um documento (cada recarga da página grava uma visualização). */
-const HISTORY_MAX_LOGS = 2000;
+/**
+ * Teto das visualizações do documento lidas para o histórico (cada recarga da página grava uma). Os outros eventos vêm
+ * todos: cada um depende de uma ação limitada (convite, reenvio a cada 10 minutos, código, tentativas com bloqueio), e
+ * assim o começo do histórico nunca some. Passou do teto, as visualizações mais recentes ficam de fora e a tela avisa.
+ */
+const HISTORY_MAX_VIEWS = 1000;
+
+const historyLogSelect = {
+  id: true,
+  type: true,
+  createdAt: true,
+  data: true,
+  email: true,
+  ipAddress: true,
+  userAgent: true,
+} satisfies Prisma.DocumentAuditLogSelect;
 
 /**
  * v.35: "Ver histórico" de uma pessoa: a linha do tempo do documento dela, só metadados (ver
- * `buildCollaboratorHistory`). Só administrador do sistema; a pessoa (linha da fila) tem de ser do contrato pedido,
- * senão 404, como no "Reenviar". Só busca os tipos de evento que podem aparecer: os campos preenchidos (desenho e texto
- * da assinatura) nem saem do banco.
+ * `buildCollaboratorHistory`), mais "Abriu em" e "Reenvios" pela mesma regra da tabela. Só administrador do sistema; a
+ * pessoa (linha da fila) tem de ser do contrato pedido, senão 404, como no "Reenviar". Só busca os tipos de evento que
+ * podem aparecer: os campos preenchidos (desenho e texto da assinatura) nem saem do banco.
  */
 export const getCollaboratorHistory = async ({
   userId,
@@ -447,25 +470,34 @@ export const getCollaboratorHistory = async ({
     });
   }
 
-  const { signer, status, sentAt, signedAt, rejectedAt } = describeRow(row);
+  const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
 
   const recipient = await prisma.recipient.findFirst({
     where: { id: row.recipientId, envelopeId: row.envelopeId },
     select: { id: true, email: true },
   });
 
-  const logs = recipient
-    ? await prisma.documentAuditLog.findMany({
-        where: { envelopeId: row.envelopeId, type: { in: [...COLLABORATOR_HISTORY_LOG_TYPES] } },
-        // Os mais recentes, se passar do teto; `buildCollaboratorHistory` põe em ordem do mais antigo.
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: HISTORY_MAX_LOGS,
-        select: { id: true, type: true, createdAt: true, data: true, email: true, ipAddress: true, userAgent: true },
-      })
-    : [];
+  const otherTypes = COLLABORATOR_HISTORY_LOG_TYPES.filter((type) => type !== 'DOCUMENT_VIEWED');
+  const order = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 
-  // De volta à ordem de gravação (o empate de horário fica na ordem em que foi gravado).
-  const events = recipient ? buildCollaboratorHistory(logs.reverse(), recipient) : [];
+  const [otherLogs, viewLogs] = recipient
+    ? await Promise.all([
+        prisma.documentAuditLog.findMany({
+          where: { envelopeId: row.envelopeId, type: { in: otherTypes } },
+          orderBy: order,
+          select: historyLogSelect,
+        }),
+        prisma.documentAuditLog.findMany({
+          where: { envelopeId: row.envelopeId, type: 'DOCUMENT_VIEWED' },
+          orderBy: order,
+          take: HISTORY_MAX_VIEWS,
+          select: historyLogSelect,
+        }),
+      ])
+    : [[], []];
+
+  const events = recipient ? buildCollaboratorHistory([...otherLogs, ...viewLogs], recipient) : [];
+  const { openedAt, resendCount } = recipient ? summarizeCollaboratorActivity(otherLogs, recipient.id) : NO_ACTIVITY;
 
   return {
     person: {
@@ -473,10 +505,16 @@ export const getCollaboratorHistory = async ({
       email: row.email,
       cpfMasked: row.cpf ? maskCpf(row.cpf) : null,
       status,
+      queuedAt,
       sentAt,
+      openedAt,
       signedAt,
       rejectedAt,
+      failedAt,
+      resendCount,
     },
+    /** As visualizações passaram do teto: as mais recentes ficaram de fora. */
+    viewsOmitted: viewLogs.length >= HISTORY_MAX_VIEWS,
     events: events.map((event) => ({
       id: event.id,
       at: event.at,

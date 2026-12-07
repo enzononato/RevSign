@@ -432,6 +432,7 @@ if (payload.case === 'tracking') {
         const dialogText = await text(dialog);
 
         report(dialogText.includes('Histórico'), `${label}: título do histórico`);
+        report(/Reenvios: \d+/.test(dialogText), `${label}: reenvios no topo do histórico`);
         report(!/\b\d{11}\b|\d{3}\.\d{3}\.\d{3}-\d{2}/.test(dialogText), `${label}: sem CPF inteiro no histórico`);
         report(!/\/sign\//.test(await dialog.innerHTML()), `${label}: sem link de assinatura no histórico`);
 

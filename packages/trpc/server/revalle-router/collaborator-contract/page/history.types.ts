@@ -17,10 +17,18 @@ export const ZGetCollaboratorHistoryResponseSchema = z.object({
     /** `***.456.789-**`; null nos contratos da v.21 (sem CPF). */
     cpfMasked: z.string().nullable(),
     status: ZCollaboratorDocStatusSchema,
+    queuedAt: z.date(),
     sentAt: z.date().nullable(),
+    /** Mesma regra da tabela: a primeira abertura do link. */
+    openedAt: z.date().nullable(),
     signedAt: z.date().nullable(),
     rejectedAt: z.date().nullable(),
+    failedAt: z.date().nullable(),
+    /** Mesma regra da tabela: "Reenviar" e lembretes automáticos. */
+    resendCount: z.number().int(),
   }),
+  /** As visualizações do documento passaram do teto: as mais recentes ficaram de fora. */
+  viewsOmitted: z.boolean(),
   /** Do mais antigo para o mais recente. */
   events: z.array(
     z.object({

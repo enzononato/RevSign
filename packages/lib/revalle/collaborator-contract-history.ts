@@ -14,8 +14,12 @@ import { escapeCsvCell } from './invoice/export-csv';
 //   - "Abriu em": o PRIMEIRO `DOCUMENT_OPENED` daquele destinatário (`data.recipientId`).
 //   - "Reenvios": os `EMAIL_SENT` daquele destinatário com `data.isResending = true` (o "Reenviar" da página, que passa
 //     por `resendDocument`) ou `data.emailType = 'REMINDER'` (os lembretes automáticos). O primeiro convite sai com
-//     `isResending: false` e tipo SIGNING_REQUEST: não conta. A consulta agregada da página e da planilha
-//     (`page-tracking.ts`) usa a mesma regra em SQL.
+//     `isResending: false` e tipo SIGNING_REQUEST: não conta.
+//   - E-mail com `recipientRole` OWNER (a cópia do documento concluído para o dono) nunca é da pessoa: o `recipientId`
+//     dele é o id de um usuário, que pode coincidir com o do destinatário.
+// A tabela e a planilha usam a mesma regra em SQL, agregada no banco (`findQueueActivity` em `page-tracking.ts`); o
+// "Ver histórico" usa `summarizeCollaboratorActivity` nos eventos já carregados, e o teste de integração confere que os
+// dois dão o mesmo resultado.
 
 export type CollaboratorAuditLog = {
   id: string;
@@ -43,6 +47,14 @@ const readRecipientId = (data: unknown): number | null => {
   return typeof value === 'number' ? value : null;
 };
 
+/** O e-mail do documento concluído para o dono grava o id do usuário em `recipientId`: nunca é da pessoa. */
+const isOwnerEmail = (log: Pick<CollaboratorAuditLog, 'type' | 'data'>) =>
+  log.type === 'EMAIL_SENT' && readString(log.data, 'recipientRole') === 'OWNER';
+
+/** Evento com o `recipientId` daquele destinatário (e não o e-mail do dono). */
+const isOfRecipient = (log: Pick<CollaboratorAuditLog, 'type' | 'data'>, recipientId: number) =>
+  readRecipientId(log.data) === recipientId && !isOwnerEmail(log);
+
 /** "Reenvios": o "Reenviar" (isResending) e os lembretes automáticos (REMINDER). Nunca o primeiro convite. */
 export const isCollaboratorResendLog = (log: Pick<CollaboratorAuditLog, 'type' | 'data'>) =>
   log.type === 'EMAIL_SENT' &&
@@ -57,7 +69,7 @@ export const summarizeCollaboratorActivity = (
   let resendCount = 0;
 
   for (const log of logs) {
-    if (readRecipientId(log.data) !== recipientId) {
+    if (!isOfRecipient(log, recipientId)) {
       continue;
     }
 
@@ -214,10 +226,8 @@ export type CollaboratorHistoryEntry = {
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
 const belongsTo = (log: CollaboratorAuditLog, recipient: { id: number; email: string }) => {
-  const recipientId = readRecipientId(log.data);
-
-  if (recipientId !== null) {
-    return recipientId === recipient.id;
+  if (readRecipientId(log.data) !== null) {
+    return isOfRecipient(log, recipient.id);
   }
 
   if (GATE_TYPES.has(log.type)) {
@@ -325,17 +335,16 @@ export const buildCollaboratorHistory = (
 
     if (kind === 'DOCUMENT_VIEWED') {
       const time = log.createdAt.getTime();
-      const previous = lastViewAt;
-
-      lastViewAt = time;
-
-      if (previous !== null) {
-        if (time - previous < REPEAT_VIEW_GAP_MS) {
+      // Conta a partir da última visualização MOSTRADA: recargas a cada 20 minutos ainda aparecem a cada 30.
+      if (lastViewAt !== null) {
+        if (time - lastViewAt < REPEAT_VIEW_GAP_MS) {
           continue;
         }
 
         kind = 'DOCUMENT_VIEWED_AGAIN';
       }
+
+      lastViewAt = time;
     }
 
     const byPerson = BY_PERSON.has(kind);
@@ -361,11 +370,15 @@ export type CollaboratorCsvRow = {
   cpf: string | null;
   status: RevalleCollaboratorDocStatus;
   failureCode: string | null;
+  /** Quando a pessoa entrou na fila. */
+  queuedAt: Date | null;
   sentAt: Date | null;
   openedAt: Date | null;
   signedAt: Date | null;
   rejectedAt: Date | null;
   resendCount: number;
+  /** Só na situação "Falhou". */
+  failedAt: Date | null;
 };
 
 const CSV_HEADER = [
@@ -373,18 +386,20 @@ const CSV_HEADER = [
   'e-mail',
   'CPF',
   'situação',
+  'entrou na fila em',
   'enviado em',
   'abriu em',
   'assinou em',
   'recusou em',
   'reenvios',
+  'falhou em',
   'motivo da falha',
 ];
 
 const csvDate = (date: Date | null) => (date ? formatRevalleDateTime(date) : '');
 
 /**
- * Planilha "Baixar situação" (v.35): as dez colunas de `CSV_HEADER`, separadas por ponto e vírgula (Excel em português),
+ * Planilha "Baixar situação" (v.35): as doze colunas de `CSV_HEADER`, separadas por ponto e vírgula (Excel em português),
  * com BOM e a mesma neutralização de fórmulas da planilha de notas fiscais. CPF sempre mascarado; vazio na v.21.
  */
 export const buildCollaboratorCsv = (rows: CollaboratorCsvRow[]) => {
@@ -396,11 +411,13 @@ export const buildCollaboratorCsv = (rows: CollaboratorCsvRow[]) => {
         row.email,
         row.cpf ? maskCpf(row.cpf) : '',
         REVALLE_COLLABORATOR_STATUS_LABELS[row.status],
+        csvDate(row.queuedAt),
         csvDate(row.sentAt),
         csvDate(row.openedAt),
         csvDate(row.signedAt),
         csvDate(row.rejectedAt),
         String(row.resendCount),
+        row.status === 'FAILED' ? csvDate(row.failedAt) : '',
         row.status === 'FAILED' ? bulkSendFailureLabel(row.failureCode) : '',
       ]
         .map(escapeCsvCell)

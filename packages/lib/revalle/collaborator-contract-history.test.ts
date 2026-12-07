@@ -71,9 +71,20 @@ describe('summarizeCollaboratorActivity', () => {
       email('2026-12-08T10:00:00Z', { emailType: 'REMINDER' }),
       email('2026-12-08T11:00:00Z', { recipientId: 99, isResending: true }),
       email('2026-12-09T10:00:00Z', { emailType: 'DOCUMENT_COMPLETED' }),
+      // "true" em texto não é o booleano gravado pelo "Reenviar" (a consulta SQL também só aceita o booleano).
+      email('2026-12-09T11:00:00Z', { isResending: 'true' }),
     ];
 
     expect(summarizeCollaboratorActivity(logs, RECIPIENT.id).resendCount).toBe(2);
+  });
+
+  it('the owner e-mail never counts, even when the user id equals the recipient id', () => {
+    const logs = [
+      email('2026-12-07T10:00:00Z', { recipientRole: 'OWNER', emailType: 'REMINDER' }),
+      email('2026-12-07T11:00:00Z', { recipientRole: 'OWNER', isResending: true }),
+    ];
+
+    expect(summarizeCollaboratorActivity(logs, RECIPIENT.id).resendCount).toBe(0);
   });
 });
 
@@ -215,6 +226,35 @@ describe('buildCollaboratorHistory', () => {
     expect(history.map((entry) => entry.at)).toEqual([at('2026-12-07T10:03:00Z')]);
   });
 
+  it("the completed e-mail of the owner is not the person's, even with the same id", () => {
+    const history = buildCollaboratorHistory(
+      [
+        email('2026-12-07T10:00:00Z', { recipientRole: 'OWNER', emailType: 'DOCUMENT_COMPLETED' }),
+        email('2026-12-07T10:01:00Z', { recipientRole: 'SIGNER', emailType: 'DOCUMENT_COMPLETED' }),
+      ],
+      RECIPIENT,
+    );
+
+    expect(history.map((entry) => [entry.kind, entry.at.toISOString()])).toEqual([
+      ['SIGNED_COPY_SENT', '2026-12-07T10:01:00.000Z'],
+    ]);
+  });
+
+  it('reloads every 20 minutes: a new view appears 30 minutes after the last one shown', () => {
+    const history = buildCollaboratorHistory(
+      ['10:00', '10:20', '10:40', '11:00', '11:20'].map((time) =>
+        log('DOCUMENT_VIEWED', `2026-12-07T${time}:00Z`, { recipientId: 7 }),
+      ),
+      RECIPIENT,
+    );
+
+    expect(history.map(({ kind, at: when }) => [kind, when.toISOString().slice(11, 16)])).toEqual([
+      ['DOCUMENT_VIEWED', '10:00'],
+      ['DOCUMENT_VIEWED_AGAIN', '10:40'],
+      ['DOCUMENT_VIEWED_AGAIN', '11:20'],
+    ]);
+  });
+
   it('repeated views of the document collapse: shown again only after 30 minutes', () => {
     const history = buildCollaboratorHistory(
       [
@@ -246,23 +286,25 @@ describe('buildCollaboratorCsv', () => {
     cpf: '39053344705',
     status: 'SIGNED' as const,
     failureCode: null,
+    queuedAt: at('2026-12-07T12:00:00Z'),
     sentAt: at('2026-12-07T13:00:00Z'),
     openedAt: at('2026-12-07T13:10:00Z'),
     signedAt: at('2026-12-07T13:20:00Z'),
     rejectedAt: null,
     resendCount: 1,
+    failedAt: null,
   };
 
-  it('the ten columns, BOM, semicolons, masked CPF and Bahia time', () => {
+  it('the twelve columns, BOM, semicolons, masked CPF and Bahia time', () => {
     const csv = buildCollaboratorCsv([base]);
 
     expect(csv).toBe(
-      '﻿nome;e-mail;CPF;situação;enviado em;abriu em;assinou em;recusou em;reenvios;motivo da falha\r\n' +
-        'Ana;a@revalle.com.br;***.533.447-**;Assinado;07/12/2026 10:00;07/12/2026 10:10;07/12/2026 10:20;;1;\r\n',
+      '\uFEFFnome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha\r\n' +
+        'Ana;a@revalle.com.br;***.533.447-**;Assinado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;07/12/2026 10:20;;1;;\r\n',
     );
   });
 
-  it('failure reason in its own column; v.21 rows without CPF; formulas neutralised', () => {
+  it('failure date and reason in their own columns; v.21 rows without CPF; formulas neutralised', () => {
     const csv = buildCollaboratorCsv([
       {
         ...base,
@@ -274,15 +316,21 @@ describe('buildCollaboratorCsv', () => {
         openedAt: null,
         signedAt: null,
         resendCount: 0,
+        failedAt: at('2026-12-07T14:00:00Z'),
       },
       { ...base, email: '+cmd@revalle.com.br', status: 'REJECTED', signedAt: null, rejectedAt: base.signedAt },
     ]);
 
-    const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
+    const lines = csv
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\r\n');
 
-    expect(lines[1]).toBe(`"'=HYPERLINK(""x"")";a@revalle.com.br;;Falhou;;;;;0;E-mail recusado`);
+    expect(lines[1]).toBe(
+      `"'=HYPERLINK(""x"")";a@revalle.com.br;;Falhou;07/12/2026 09:00;;;;;0;07/12/2026 11:00;E-mail recusado`,
+    );
     expect(lines[2]).toBe(
-      `Ana;'+cmd@revalle.com.br;***.533.447-**;Recusado;07/12/2026 10:00;07/12/2026 10:10;;07/12/2026 10:20;1;`,
+      `Ana;'+cmd@revalle.com.br;***.533.447-**;Recusado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;;07/12/2026 10:20;1;;`,
     );
     expect(csv).not.toMatch(/39053344705|390\.533\.447-05/);
   });

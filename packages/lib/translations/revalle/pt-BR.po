@@ -7883,3 +7883,21 @@ msgstr "Nada registrado ainda."
 
 msgid "Não foi possível carregar o histórico. Tente de novo."
 msgstr "Não foi possível carregar o histórico. Tente de novo."
+
+msgid "Na fila desde {since}"
+msgstr "Na fila desde {since}"
+
+msgid "Falhou em {failedAt}"
+msgstr "Falhou em {failedAt}"
+
+msgid "Abriu em {opened}"
+msgstr "Abriu em {opened}"
+
+msgid "Ainda não abriu o link"
+msgstr "Ainda não abriu o link"
+
+msgid "Reenvios: {resendCount}"
+msgstr "Reenvios: {resendCount}"
+
+msgid "A pessoa abriu o documento muitas vezes: as visualizações mais recentes ficaram de fora. Os outros passos aparecem todos."
+msgstr "A pessoa abriu o documento muitas vezes: as visualizações mais recentes ficaram de fora. Os outros passos aparecem todos."

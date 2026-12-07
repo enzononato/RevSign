@@ -1058,13 +1058,14 @@ Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.35` (e `revsign-backup` com a
 
 O que muda: na página do **Contrato para colaboradores**, cada pessoa passa a mostrar **Enviado em**, **Abriu em**,
 **Assinou em** ou **Recusou em** e **Reenvios**, e o botão **Ver histórico** abre a linha do tempo do documento dela. A
-planilha **Baixar situação** ganha essas colunas (e o motivo da falha em coluna própria).
+planilha **Baixar situação** ganha essas colunas (e quando entrou na fila, quando falhou e o motivo da falha, cada um em
+coluna própria).
 
 1. **Backup antes** (seção "Backup antes de atualizar").
 2. **Sem migração.** As datas vêm do que já era gravado (a fila, o destinatário e o histórico de cada documento). Contratos
    já enviados mostram tudo desde o começo, sem fazer nada.
 3. **Sem variável nova.**
 4. **Planilha com colunas novas.** Quem usa a planilha "Baixar situação" em outra planilha ou fórmula precisa ajustar: as
-   colunas agora são nome; e-mail; CPF; situação; enviado em; abriu em; assinou em; recusou em; reenvios; motivo da falha.
-   A antiga coluna "data" saiu.
+   colunas agora são nome; e-mail; CPF; situação; entrou na fila em; enviado em; abriu em; assinou em; recusou em;
+   reenvios; falhou em; motivo da falha. A antiga coluna "data" saiu.
 5. **Voltar à imagem anterior (v.34).** Basta a tag: a página volta a mostrar uma data só por pessoa. Nada é apagado.

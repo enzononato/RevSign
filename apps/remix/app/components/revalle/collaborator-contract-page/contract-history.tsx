@@ -58,6 +58,7 @@ export const ContractHistoryDialog = ({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-muted-foreground text-sm">
               <DocStatusPill status={person.status} />
               {person.cpfMasked && <span className="tabular-nums">CPF {person.cpfMasked}</span>}
+              <PersonSummary openedAt={person.openedAt} resendCount={person.resendCount} />
             </div>
           )}
         </DialogHeader>
@@ -69,6 +70,14 @@ export const ContractHistoryDialog = ({
                 <p className="mb-3 text-muted-foreground text-xs">
                   <Trans>Do mais antigo para o mais recente. Horário de Brasília.</Trans>
                 </p>
+                {data.viewsOmitted && (
+                  <p className="mb-3 font-semibold text-muted-foreground text-xs" data-testid="history-views-omitted">
+                    <Trans>
+                      A pessoa abriu o documento muitas vezes: as visualizações mais recentes ficaram de fora. Os outros
+                      passos aparecem todos.
+                    </Trans>
+                  </p>
+                )}
                 <ol className="relative flex flex-col gap-4 border-border border-l pl-5" data-testid="history-events">
                   {data.events.map((event) => (
                     <li key={event.id} className="relative" data-testid="history-event" data-kind={event.kind}>
@@ -129,5 +138,17 @@ export const ContractHistoryDialog = ({
         </div>
       </DialogContent>
     </Dialog>
+  );
+};
+
+const PersonSummary = ({ openedAt, resendCount }: { openedAt: Date | null; resendCount: number }) => {
+  const opened = openedAt ? formatRevalleDateTime(openedAt) : null;
+
+  return (
+    <span className="tabular-nums" data-testid="history-summary">
+      {opened ? <Trans>Abriu em {opened}</Trans> : <Trans>Ainda não abriu o link</Trans>}
+      {' · '}
+      <Trans>Reenvios: {resendCount}</Trans>
+    </span>
   );
 };

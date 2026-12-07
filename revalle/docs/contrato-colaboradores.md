@@ -88,23 +88,27 @@ Abre ao clicar num contrato já enviado.
   - **Assinou em** ou **Recusou em**, conforme a situação. Vazio se ainda não respondeu.
   - **Reenvios**: quantas vezes o convite foi mandado de novo depois do primeiro (o botão **Reenviar** e os lembretes
     automáticos).
+  - Embaixo da situação: **Na fila desde** (quando entrou na fila) ou **Falhou em** (quando falhou), junto do motivo.
 - **Ver histórico** por pessoa: a linha do tempo do documento dela, do mais antigo para o mais recente, com data e hora
   (horário de Brasília) e, nos passos feitos pela própria pessoa, o IP e o navegador. Exemplos: "Convite enviado",
   "Lembrete enviado", "Abriu o link", "Aceitou o termo", "Confirmou CPF e data de nascimento", "Pediu o código", "Código
   confirmado", "Código errado", "Assinou", "Recusou: {motivo}", "Documento concluído", "Link bloqueado por segurança". No
-  celular, o histórico abre em tela cheia.
+  celular, o histórico abre em tela cheia. O topo repete "Abriu em" e "Reenvios", pela mesma regra da tabela.
   - **Só metadados.** Nos passos nunca aparece o que foi escrito ou desenhado nos campos, o código, o CPF, a data de
     nascimento, tokens ou links de assinatura. O topo mostra o CPF mascarado, como a tabela.
   - Ficam fora a montagem do documento pela empresa (criação, campos, envio do documento), os eventos do representante
     (estão no documento dele), o comprovante de envio (repete o "Convite enviado") e a troca do nome pelo do RH. Várias
-    visualizações seguidas do documento contam como uma; uma nova aparece depois de 30 minutos ("Abriu o documento de
-    novo").
+    visualizações seguidas do documento contam como uma; outra só aparece 30 minutos depois da última mostrada ("Abriu o
+    documento de novo"). Se a pessoa abriu o documento mais de 1.000 vezes, as visualizações mais recentes ficam de fora
+    e a tela avisa; os outros passos aparecem sempre todos.
+  - A cópia do documento concluído enviada ao dono não entra (não é um e-mail da pessoa).
   - Só o administrador do sistema vê, e só de uma pessoa daquele contrato.
 - **Reenviar** por pessoa (para quem já recebeu o convite e ainda não assinou): no máximo **1 vez a cada 10 minutos**
   por pessoa.
 - **Pausar envio** e **Retomar envio**, com confirmação. A fila para e volta de onde parou.
 - **Baixar situação**: arquivo `.csv` (separado por ponto e vírgula, abre no Excel) com as colunas nome; e-mail; **CPF
-  mascarado**; situação; enviado em; abriu em; assinou em; recusou em; reenvios; motivo da falha (v.35). Contratos da
+  mascarado**; situação; entrou na fila em; enviado em; abriu em; assinou em; recusou em; reenvios; falhou em; motivo da
+  falha (v.35). Contratos da
   versão anterior também baixam, com as colunas que tiverem (sem CPF).
 - A página **se atualiza sozinha a cada 30 segundos** (enquanto a aba está visível).
 

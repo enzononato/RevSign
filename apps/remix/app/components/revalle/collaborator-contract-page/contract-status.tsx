@@ -811,6 +811,31 @@ const dateOrDash = (date: Date | null) => (date ? formatRevalleDateTime(date) : 
 /** "Assinou em" ou "Recusou em", conforme a situação; vazio se ainda não respondeu. */
 const answeredAt = (row: Row) => row.signedAt ?? row.rejectedAt;
 
+/** "Na fila desde …" e "Falhou em …": as situações sem coluna de data própria. */
+const StatusSince = ({ row, className }: { row: Row; className?: string }) => {
+  if (row.status === 'QUEUED') {
+    const since = formatRevalleDateTime(row.queuedAt);
+
+    return (
+      <p className={cn('text-muted-foreground tabular-nums', className)} data-testid="row-status-since">
+        <Trans>Na fila desde {since}</Trans>
+      </p>
+    );
+  }
+
+  if (row.status === 'FAILED' && row.failedAt) {
+    const failedAt = formatRevalleDateTime(row.failedAt);
+
+    return (
+      <p className={cn('text-destructive tabular-nums', className)} data-testid="row-status-since">
+        <Trans>Falhou em {failedAt}</Trans>
+      </p>
+    );
+  }
+
+  return null;
+};
+
 /** Data numa linha e hora na outra (a coluna fica estreita). */
 const DateCell = ({ date, testId }: { date: Date | null; testId: string }) => {
   if (!date) {
@@ -873,6 +898,7 @@ const RowsTable = (props: RowsProps) => (
             </td>
             <td className="px-3 py-3">
               <DocStatusPill status={row.status} />
+              <StatusSince row={row} className="mt-1 text-xs" />
               {row.failureReason && <p className="mt-1 text-destructive text-xs">{row.failureReason}</p>}
             </td>
             <DateCell date={row.sentAt} testId="row-sent-at" />
@@ -913,6 +939,7 @@ const RowsCards = (props: RowsProps) => (
         </div>
         <p className="mt-1 break-all text-sm">{row.email}</p>
         {row.cpfMasked && <p className="mt-0.5 text-muted-foreground text-sm tabular-nums">CPF {row.cpfMasked}</p>}
+        <StatusSince row={row} className="mt-1 text-sm" />
         {row.failureReason && <p className="mt-1 text-destructive text-sm">{row.failureReason}</p>}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
           <CardFact label={<Trans>Enviado em</Trans>} value={dateOrDash(row.sentAt)} testId="row-sent-at" />
