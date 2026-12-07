@@ -1,8 +1,5 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
-import {
-  REVALLE_BULK_SEND_SWEEPS_PER_HOUR,
-  revalleBulkSendBatchSize,
-} from '@documenso/lib/revalle/collaborator-contract';
+import { revalleBulkSendPerHour } from '@documenso/lib/revalle/collaborator-contract';
 import { env } from '@documenso/lib/utils/env';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { msg } from '@lingui/core/macro';
@@ -27,9 +24,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     throw redirect('/');
   }
 
-  // O ritmo real da varredura (lote a cada 15 minutos × 4), para a estimativa do último passo.
-  const perHour =
-    revalleBulkSendBatchSize(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR')) * REVALLE_BULK_SEND_SWEEPS_PER_HOUR;
+  // O ritmo da varredura (repartido pelos minutos da hora), para a estimativa do último passo.
+  const perHour = revalleBulkSendPerHour(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR'));
 
   return { perHour };
 }

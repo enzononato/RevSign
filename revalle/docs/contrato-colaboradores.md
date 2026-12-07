@@ -67,8 +67,10 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 4. Se o envio ao representante **falhar** (aparece "Não foi possível enviar para o representante. Tente de novo."), use
    **Reenviar para o representante**. O mesmo botão serve se ele não recebeu o e-mail.
 
-Os documentos saem em **filas**: uma tarefa roda **a cada 15 minutos** e envia `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR`
-dividido por 4 (padrão **100 por hora**, 25 a cada 15 minutos; 1.200 pessoas levam cerca de 12 horas). Cada documento
+Os documentos saem em **fila**, espaçados: desde a v.34 uma tarefa roda **a cada minuto** e reparte
+`NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR` pelos 60 minutos da hora (padrão **60 por hora, 1 por minuto**; 1.200 pessoas
+levam cerca de 20 horas). O app confere os horários a cada 30 a 35 segundos, então o intervalo entre dois envios varia um
+pouco, sem rajadas. Com 30 por hora sai 1 a cada 2 minutos; com 100, 1 ou 2 por minuto. Cada documento
 tem até **3 tentativas**; se falhar, fica "Falhou" com o motivo e a fila continua. O ritmo deve respeitar o limite do
 SMTP do cPanel (veja `deploy.md`). Se algum documento não puder ser criado, a página avisa quantos colaboradores "não
 puderam receber o documento".

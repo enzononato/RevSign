@@ -8,26 +8,46 @@ import {
   dedupeCollaboratorRows,
   effectiveCollaboratorContractStatus,
   revalleBulkSendBatchSize,
+  revalleBulkSendPerHour,
 } from './collaborator-contract';
 
-describe('revalleBulkSendBatchSize', () => {
-  it('default is 100 per hour, 25 per 15-minute sweep', () => {
-    expect(revalleBulkSendBatchSize(undefined)).toBe(25);
-    expect(revalleBulkSendBatchSize('')).toBe(25);
-  });
-
-  it('divides the hourly rate by 4, rounding up', () => {
-    expect(revalleBulkSendBatchSize('100')).toBe(25);
-    expect(revalleBulkSendBatchSize('10')).toBe(3);
-    expect(revalleBulkSendBatchSize('1')).toBe(1);
-    expect(revalleBulkSendBatchSize(' 400 ')).toBe(100);
-    expect(revalleBulkSendBatchSize('99.9')).toBe(25);
-  });
-
-  it('invalid, zero or negative values use the default', () => {
-    for (const value of ['abc', '0', '-20', 'NaN', 'Infinity']) {
-      expect(revalleBulkSendBatchSize(value)).toBe(25);
+describe('revalleBulkSendPerHour', () => {
+  it('default is 60 per hour; invalid, zero or negative values use it', () => {
+    for (const value of [undefined, '', 'abc', '0', '-20', 'NaN', 'Infinity']) {
+      expect(revalleBulkSendPerHour(value)).toBe(60);
     }
+  });
+
+  it('reads the configured rate, rounding down', () => {
+    expect(revalleBulkSendPerHour(' 100 ')).toBe(100);
+    expect(revalleBulkSendPerHour('99.9')).toBe(99);
+  });
+});
+
+describe('revalleBulkSendBatchSize', () => {
+  const hour = (raw: string | undefined) =>
+    Array.from({ length: 60 }, (_, minute) => revalleBulkSendBatchSize(raw, minute));
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+  it('default sends one per minute, 60 in the hour', () => {
+    expect(hour(undefined).every((size) => size === 1)).toBe(true);
+    expect(hour('60').every((size) => size === 1)).toBe(true);
+  });
+
+  it('spreads the hourly rate over the minutes, exactly', () => {
+    for (const raw of ['1', '7', '30', '59', '61', '100', '400']) {
+      expect(sum(hour(raw))).toBe(Number(raw));
+      expect(Math.max(...hour(raw)) - Math.min(...hour(raw))).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('30 per hour sends one every other minute', () => {
+    expect(hour('30').slice(0, 4)).toEqual([0, 1, 0, 1]);
+  });
+
+  it('wraps minutes outside 0-59', () => {
+    expect(revalleBulkSendBatchSize('100', 61)).toBe(revalleBulkSendBatchSize('100', 1));
+    expect(revalleBulkSendBatchSize('100', -1)).toBe(revalleBulkSendBatchSize('100', 59));
   });
 });
 
@@ -76,27 +96,51 @@ describe('buildCollaboratorContractLine', () => {
 
 describe('collaboratorDocStatus', () => {
   it('queue status wins until the document is sent', () => {
-    expect(collaboratorDocStatus({ queueStatus: 'QUEUED', signingStatus: 'NOT_SIGNED', readStatus: null })).toBe(
-      'QUEUED',
-    );
-    expect(collaboratorDocStatus({ queueStatus: 'FAILED', signingStatus: 'NOT_SIGNED', readStatus: null })).toBe(
-      'FAILED',
-    );
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'QUEUED',
+        signingStatus: 'NOT_SIGNED',
+        readStatus: null,
+      }),
+    ).toBe('QUEUED');
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'FAILED',
+        signingStatus: 'NOT_SIGNED',
+        readStatus: null,
+      }),
+    ).toBe('FAILED');
   });
 
   it('after sending, signed / rejected / opened / sent', () => {
-    expect(collaboratorDocStatus({ queueStatus: 'SENT', signingStatus: 'SIGNED', readStatus: 'OPENED' })).toBe(
-      'SIGNED',
-    );
-    expect(collaboratorDocStatus({ queueStatus: 'SENT', signingStatus: 'REJECTED', readStatus: 'OPENED' })).toBe(
-      'REJECTED',
-    );
-    expect(collaboratorDocStatus({ queueStatus: 'SENT', signingStatus: 'NOT_SIGNED', readStatus: 'OPENED' })).toBe(
-      'OPENED',
-    );
-    expect(collaboratorDocStatus({ queueStatus: 'SENT', signingStatus: 'NOT_SIGNED', readStatus: 'NOT_OPENED' })).toBe(
-      'SENT',
-    );
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'SENT',
+        signingStatus: 'SIGNED',
+        readStatus: 'OPENED',
+      }),
+    ).toBe('SIGNED');
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'SENT',
+        signingStatus: 'REJECTED',
+        readStatus: 'OPENED',
+      }),
+    ).toBe('REJECTED');
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'SENT',
+        signingStatus: 'NOT_SIGNED',
+        readStatus: 'OPENED',
+      }),
+    ).toBe('OPENED');
+    expect(
+      collaboratorDocStatus({
+        queueStatus: 'SENT',
+        signingStatus: 'NOT_SIGNED',
+        readStatus: 'NOT_OPENED',
+      }),
+    ).toBe('SENT');
   });
 });
 
@@ -128,7 +172,16 @@ describe('buildCollaboratorStatusCsv', () => {
 describe('v.22 contract page', () => {
   it('the status CSV carries the CPF masked, never in full', () => {
     const csv = buildCollaboratorStatusCsv(
-      [{ name: 'Ana', email: 'a@x.com', cpf: '39053344705', status: 'SENT', failureCode: null, date: null }],
+      [
+        {
+          name: 'Ana',
+          email: 'a@x.com',
+          cpf: '39053344705',
+          status: 'SENT',
+          failureCode: null,
+          date: null,
+        },
+      ],
       { withMaskedCpf: true },
     );
 
@@ -138,11 +191,28 @@ describe('v.22 contract page', () => {
   it('is completed only once every document was created and answered', () => {
     const base = { status: 'SENDING' as const, paused: false, total: 3 };
 
-    expect(effectiveCollaboratorContractStatus({ ...base, finished: 3, isBuilding: false })).toBe('COMPLETED');
-    expect(effectiveCollaboratorContractStatus({ ...base, finished: 3, isBuilding: true })).toBe('SENDING');
-    expect(effectiveCollaboratorContractStatus({ ...base, paused: true, finished: 1, isBuilding: false })).toBe(
-      'PAUSED',
-    );
+    expect(
+      effectiveCollaboratorContractStatus({
+        ...base,
+        finished: 3,
+        isBuilding: false,
+      }),
+    ).toBe('COMPLETED');
+    expect(
+      effectiveCollaboratorContractStatus({
+        ...base,
+        finished: 3,
+        isBuilding: true,
+      }),
+    ).toBe('SENDING');
+    expect(
+      effectiveCollaboratorContractStatus({
+        ...base,
+        paused: true,
+        finished: 1,
+        isBuilding: false,
+      }),
+    ).toBe('PAUSED');
     expect(
       effectiveCollaboratorContractStatus({
         ...base,

@@ -18,6 +18,17 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.34',
+    tag: 'v2.21.1-revalle.34',
+    date: '2026-12-07',
+    title: 'Contratos para colaboradores saem aos poucos',
+    changes: [
+      'Os convites do Contrato para colaboradores saem um por minuto, 60 por hora, em vez de lotes a cada 15 minutos.',
+      'A estimativa de tempo antes de enviar já usa o ritmo novo.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.33',
     tag: 'v2.21.1-revalle.33',
     date: '2026-12-02',

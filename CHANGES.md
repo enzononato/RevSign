@@ -664,6 +664,8 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `revalle/docs/{admin-documentos,deploy,unidades-e-acesso}.md`, `.env.example`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/release-notes.ts`, `packages/lib/translations/revalle/pt-BR.po` (v.33) | Documentação, variável, tag `v2.21.1-revalle.33`, Novidades e textos novos | v.33 |
 | `packages/lib/revalle/insensitive-equals{,.test}.ts` (v.33, revisão) | `insensitiveEquals` e `insensitiveContains` (escapam `\`, `%` e `_`); o teste recusa `equals` com `insensitive` solto no servidor | v.33 |
 | `apps/remix/app/components/revalle/admin-documents/content-owners-warning.tsx` (v.33, revisão) | Aviso do painel: variável dos donos mal escrita | v.33 |
+| `packages/lib/jobs/definitions/internal/revalle-collaborator-send-sweep.ts`, `packages/lib/revalle/collaborator-contract{,.test}.ts`, `packages/lib/server-only/revalle/collaborator-contract/sweep.ts`, `apps/remix/app/routes/_authenticated+/contratos-colaboradores.novo.tsx` (v.34) | Fila do contrato para colaboradores a cada minuto, ritmo repartido pela hora (padrão 60) | v.34 |
+| `revalle/docs/{contrato-colaboradores,deploy}.md`, `.env.example`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/release-notes.ts` (v.34) | Documentação, tag `v2.21.1-revalle.34` e Novidades | v.34 |
 
 ## Checklist de atualização do upstream
 

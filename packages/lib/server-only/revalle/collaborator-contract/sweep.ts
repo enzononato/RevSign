@@ -16,7 +16,11 @@ const STALE_LOCK_MS = 10 * 60 * 1000;
 /** Planilha sem a vez de ninguém e parada há mais que isso sem terminar: o job caiu (ex.: o app reiniciou). */
 const STALLED_UPLOAD_MS = 15 * 60 * 1000;
 
-const SYSTEM_REQUEST_METADATA: ApiRequestMetadata = { source: 'app', auth: null, requestMetadata: {} };
+const SYSTEM_REQUEST_METADATA: ApiRequestMetadata = {
+  source: 'app',
+  auth: null,
+  requestMetadata: {},
+};
 
 /**
  * O rascunho que não vai mais sair é cancelado: nenhum documento com a marca "sem conta" fica esperando um envio que
@@ -50,15 +54,24 @@ const resumeStalledUploads = async (now: Date) => {
   for (const upload of stalled) {
     // Marca o novo disparo: a próxima varredura só dispara de novo se este também parar. Um disparo que ainda está
     // trabalhando segura a vez (`leaseUntil`) e o novo sai sem fazer nada.
-    await prisma.revalleBulkSendUpload.update({ where: { id: upload.id }, data: { updatedAt: now } });
-    await jobs.triggerJob({ name: 'internal.revalle-collaborator-bulk-send', payload: { uploadId: upload.id } });
+    await prisma.revalleBulkSendUpload.update({
+      where: { id: upload.id },
+      data: { updatedAt: now },
+    });
+    await jobs.triggerJob({
+      name: 'internal.revalle-collaborator-bulk-send',
+      payload: { uploadId: upload.id },
+    });
   }
 };
 
 /** Modelo apagado: a fila do contrato não sai mais; cada documento fica como "falhou" (TEMPLATE_DELETED), cancelado. */
 const failQueueOfDeletedTemplates = async () => {
   const orphaned = await prisma.revalleBulkSendQueue.findMany({
-    where: { status: RevalleBulkSendStatus.QUEUED, contract: { templateEnvelopeId: null } },
+    where: {
+      status: RevalleBulkSendStatus.QUEUED,
+      contract: { templateEnvelopeId: null },
+    },
     select: { id: true, envelopeId: true },
     take: 500,
   });
@@ -66,7 +79,11 @@ const failQueueOfDeletedTemplates = async () => {
   for (const row of orphaned) {
     await prisma.revalleBulkSendQueue.update({
       where: { id: row.id },
-      data: { status: RevalleBulkSendStatus.FAILED, lastErrorCode: 'TEMPLATE_DELETED', lockedAt: null },
+      data: {
+        status: RevalleBulkSendStatus.FAILED,
+        lastErrorCode: 'TEMPLATE_DELETED',
+        lockedAt: null,
+      },
     });
     await cancelDraft(row.envelopeId);
   }
@@ -75,8 +92,8 @@ const failQueueOfDeletedTemplates = async () => {
 };
 
 /**
- * Varredura da fila do contrato para colaboradores (a cada 15 minutos): envia até
- * `ceil(NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR / 4)` documentos (padrão 25), os mais antigos primeiro, dos contratos
+ * Varredura da fila do contrato para colaboradores (a cada minuto, v.34): envia a parte daquele minuto do ritmo
+ * `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR` (padrão 60 por hora = 1 por minuto), os mais antigos primeiro, dos contratos
  * não pausados cujo modelo ainda existe. Cada envio é o `sendDocument` normal (convite com o assunto automático e o
  * comprovante), feito como o dono do documento (quem enviou a planilha). A falha de um documento não para a fila: ele
  * volta para a fila e, na 3ª falha, fica como "falhou" com o código do erro e o rascunho é cancelado. O log nunca traz
@@ -86,9 +103,18 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
   await recoverRepresentativeOutcomes({ now });
   await resumeStalledUploads(now);
 
-  const result = { sent: 0, retried: 0, failed: await failQueueOfDeletedTemplates() };
+  const result = {
+    sent: 0,
+    retried: 0,
+    failed: await failQueueOfDeletedTemplates(),
+  };
 
-  const batchSize = revalleBulkSendBatchSize(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR'));
+  const batchSize = revalleBulkSendBatchSize(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR'), now.getMinutes());
+
+  // Ritmo abaixo de 60 por hora: neste minuto não sai ninguém (o resto da varredura já rodou).
+  if (batchSize === 0) {
+    return result;
+  }
   const unlocked = () => [{ lockedAt: null }, { lockedAt: { lt: new Date(Date.now() - STALE_LOCK_MS) } }];
 
   const candidates = await prisma.revalleBulkSendQueue.findMany({
@@ -126,7 +152,9 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
 
     try {
       if (!envelope) {
-        throw Object.assign(new Error('envelope not found'), { code: 'NOT_FOUND' });
+        throw Object.assign(new Error('envelope not found'), {
+          code: 'NOT_FOUND',
+        });
       }
 
       // Já saiu do rascunho (outro envio ganhou a corrida, ou alguém enviou à mão): conta como enviado.
@@ -141,7 +169,12 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
 
       await prisma.revalleBulkSendQueue.update({
         where: { id: candidate.id },
-        data: { status: RevalleBulkSendStatus.SENT, sentAt: new Date(), lockedAt: null, lastErrorCode: null },
+        data: {
+          status: RevalleBulkSendStatus.SENT,
+          sentAt: new Date(),
+          lockedAt: null,
+          lastErrorCode: null,
+        },
       });
 
       result.sent += 1;
@@ -156,7 +189,12 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
       if (current && current.status !== DocumentStatus.DRAFT) {
         await prisma.revalleBulkSendQueue.update({
           where: { id: candidate.id },
-          data: { status: RevalleBulkSendStatus.SENT, sentAt: new Date(), lockedAt: null, lastErrorCode: null },
+          data: {
+            status: RevalleBulkSendStatus.SENT,
+            sentAt: new Date(),
+            lockedAt: null,
+            lastErrorCode: null,
+          },
         });
 
         result.sent += 1;

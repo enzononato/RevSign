@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.33`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.33`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.34`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.34`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.33`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.34`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.33` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.34` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -658,8 +658,9 @@ envio: `contrato-colaboradores.md`.
 1. **Backup antes** (seção "Backup antes de atualizar").
 2. **Migração.** `20261123100000_revalle_collaborator_contract` roda sozinha na subida e só ACRESCENTA (tabelas e
    colunas novas). Nada existente é alterado.
-3. **Variável opcional.** `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR` (padrão `100`): quantos convites por hora saem da
-   fila do contrato. Mantenha no que o SMTP do cPanel aguenta. Cada rodada de 15 minutos envia 1/4 desse valor.
+3. **Variável opcional.** `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR` (padrão `100` até a v.33, `60` desde a v.34): quantos
+   convites por hora saem da fila do contrato. Mantenha no que o SMTP do cPanel aguenta. Até a v.33, cada rodada de 15
+   minutos enviava 1/4 desse valor; desde a v.34, veja a seção da v.34.
 4. **Tarefa nova.** `internal.revalle-collaborator-send-sweep`, a cada 15 minutos, envia a parte da fila. Não precisa
    configurar nada; ela nasce com o app.
 5. **Teste pequeno primeiro.** Assine um documento comum, use-o como contrato, ponha o campo de assinatura do
@@ -1028,3 +1029,24 @@ que só existe com a variável do passo 3.
    outro parecido (`axb@`): antes, quem tinha `_` no e-mail podia ver documentos recebidos por outra pessoa.
 7. **Voltar à imagem anterior (v.32).** Basta a tag: ela ignora as tabelas novas e a variável. Nela, todo admin Membro de um
    time volta a ver o time inteiro, sem registro.
+
+## Antes de atualizar (envio de 1 por minuto nos contratos, v.34)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.34` (e `revsign-backup` com a mesma tag). Funcionamento:
+`contrato-colaboradores.md`, seção "Depois de enviar".
+
+O que muda: a fila do **Contrato para colaboradores** deixa de sair em lotes a cada 15 minutos (25 de uma vez, no padrão
+antigo) e passa a sair **espaçada, a cada minuto**. O padrão cai de 100 para **60 por hora**, ou seja, 1 convite por minuto.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Sem migração.**
+3. **Variável.** `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR`:
+   - **não definida:** 60 por hora (1 por minuto);
+   - **definida:** o valor é repartido pelos 60 minutos. Se ela está com `100` no EasyPanel e você quer 60, troque para
+     `60` ou apague a linha.
+4. **O limite do cPanel vale para todos os e-mails da conta**, não só para os convites do contrato: o código de 6 dígitos,
+   os avisos de assinatura, os convites dos outros documentos e as notas fiscais saem pela mesma conta. Deixe folga.
+5. **Contrato que já está enviando** continua de onde parou, no ritmo novo. Nada é reenviado.
+6. **O registro de tarefas cresce mais:** a varredura grava uma linha em `BackgroundJob` por minuto (cerca de 1.440 por
+   dia). São linhas pequenas; não precisa fazer nada.
+7. **Voltar à imagem anterior (v.33).** Basta a tag: volta para os lotes a cada 15 minutos, com o padrão de 100 por hora.

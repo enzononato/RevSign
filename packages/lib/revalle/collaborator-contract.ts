@@ -10,10 +10,10 @@ import { escapeCsvCell } from './invoice/export-csv';
 export const REVALLE_COLLABORATOR_CONTRACT_MAX_ROWS = 3000;
 
 /** Documentos por hora quando `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR` não está definida (ou é inválida). */
-export const REVALLE_BULK_SEND_DEFAULT_PER_HOUR = 100;
+export const REVALLE_BULK_SEND_DEFAULT_PER_HOUR = 60;
 
-/** A varredura roda a cada 15 minutos: 4 vezes por hora. */
-export const REVALLE_BULK_SEND_SWEEPS_PER_HOUR = 4;
+/** v.34: a varredura roda a cada minuto: 60 vezes por hora (antes, a cada 15 minutos, em lotes). */
+export const REVALLE_BULK_SEND_SWEEPS_PER_HOUR = 60;
 
 /** Tentativas de envio de cada documento antes de ficar como "falhou". */
 export const REVALLE_BULK_SEND_MAX_ATTEMPTS = 3;
@@ -21,15 +21,27 @@ export const REVALLE_BULK_SEND_MAX_ATTEMPTS = 3;
 /** Signatário genérico do modelo criado a partir do documento do representante. */
 export const REVALLE_COLLABORATOR_RECIPIENT_NAME = 'Colaborador';
 
-/**
- * Quantos documentos cada varredura envia: o ritmo por hora dividido pelas 4 varreduras, arredondado para cima (100 por
- * hora = 25 a cada 15 minutos). Valor vazio, não numérico ou menor que 1 usa o padrão.
- */
-export const revalleBulkSendBatchSize = (perHourRaw: string | null | undefined): number => {
+/** O ritmo por hora configurado. Valor vazio, não numérico ou menor que 1 usa o padrão. */
+export const revalleBulkSendPerHour = (perHourRaw: string | null | undefined): number => {
   const parsed = Number((perHourRaw ?? '').trim());
-  const perHour = Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : REVALLE_BULK_SEND_DEFAULT_PER_HOUR;
 
-  return Math.ceil(perHour / REVALLE_BULK_SEND_SWEEPS_PER_HOUR);
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : REVALLE_BULK_SEND_DEFAULT_PER_HOUR;
+};
+
+/**
+ * Quantos documentos a varredura do minuto `minute` (0 a 59) envia. O ritmo por hora é repartido pelos 60 minutos sem
+ * sobra nem falta: 60 por hora = 1 por minuto; 100 por hora = 1 ou 2 (100 na hora); 30 por hora = 1 a cada 2 minutos.
+ */
+export const revalleBulkSendBatchSize = (perHourRaw: string | null | undefined, minute = 0): number => {
+  const perHour = revalleBulkSendPerHour(perHourRaw);
+  const slot =
+    ((Math.floor(minute) % REVALLE_BULK_SEND_SWEEPS_PER_HOUR) + REVALLE_BULK_SEND_SWEEPS_PER_HOUR) %
+    REVALLE_BULK_SEND_SWEEPS_PER_HOUR;
+
+  return (
+    Math.floor((perHour * (slot + 1)) / REVALLE_BULK_SEND_SWEEPS_PER_HOUR) -
+    Math.floor((perHour * slot) / REVALLE_BULK_SEND_SWEEPS_PER_HOUR)
+  );
 };
 
 export type RevalleCollaboratorRow = { name: string; email: string };
