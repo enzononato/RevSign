@@ -16,6 +16,7 @@ import {
   REVALLE_COLLABORATOR_DEFAULT_SENDER_NAME,
 } from '../../../revalle/collaborator-contract';
 import {
+  clampNameRect,
   clampSignatureRect,
   type SignatureRect,
   ZSignatureRectSchema,
@@ -50,6 +51,8 @@ export type CollaboratorContractDraftFields = {
   representativeEmail?: string | null;
   representativeRect?: SignatureRect | null;
   collaboratorRect?: SignatureRect | null;
+  /** v.36: quadro "Nome do colaborador"; null = tirado. */
+  nameRect?: SignatureRect | null;
 };
 
 const invalid = (message: string, statusCode = 400) =>
@@ -64,8 +67,10 @@ const notFound = () =>
 
 const ALREADY_SENT_MESSAGE = 'Este contrato já foi enviado.';
 
-const jsonRect = (rect: SignatureRect | null | undefined) =>
-  rect === undefined ? undefined : rect === null ? Prisma.DbNull : clampSignatureRect(rect);
+const jsonRect = (
+  rect: SignatureRect | null | undefined,
+  clampRect: (rect: SignatureRect) => SignatureRect = clampSignatureRect,
+) => (rect === undefined ? undefined : rect === null ? Prisma.DbNull : clampRect(rect));
 
 const draftData = (fields: CollaboratorContractDraftFields) => ({
   title: fields.title === undefined ? undefined : fields.title?.trim() || null,
@@ -103,6 +108,7 @@ export const saveCollaboratorContractDraft = async ({
     ...draftData(fields),
     representativeRect: jsonRect(fields.representativeRect),
     collaboratorRect: jsonRect(fields.collaboratorRect),
+    nameRect: jsonRect(fields.nameRect, clampNameRect),
   };
 
   if (!contractId) {
@@ -131,7 +137,7 @@ export const saveCollaboratorContractDraft = async ({
   return { contractId };
 };
 
-/** O PDF subido pelo assistente: existe, ainda não é de nenhum documento, e tem as páginas dos dois quadros. */
+/** O PDF subido pelo assistente: existe, ainda não é de nenhum documento, e tem as páginas dos quadros. */
 const assertContractPdf = async (documentDataId: string, rects: SignatureRect[]) => {
   const [documentData, usedBy] = await Promise.all([
     prisma.documentData.findUnique({ where: { id: documentDataId }, select: { type: true, data: true } }),
@@ -151,7 +157,7 @@ const assertContractPdf = async (documentDataId: string, rects: SignatureRect[])
   }
 
   if (rects.some((rect) => rect.page > pageCount)) {
-    throw invalid('Um quadro de assinatura está numa página que o PDF não tem.');
+    throw invalid('Um quadro está numa página que o PDF não tem.');
   }
 };
 
@@ -171,6 +177,7 @@ export const createCollaboratorContract = async ({
   representativeEmail,
   representativeRect,
   collaboratorRect,
+  nameRect,
   rows,
   requestMetadata,
 }: {
@@ -182,6 +189,8 @@ export const createCollaboratorContract = async ({
   representativeEmail: string;
   representativeRect: SignatureRect;
   collaboratorRect: SignatureRect;
+  /** v.36: quadro "Nome do colaborador" (opcional). */
+  nameRect?: SignatureRect | null;
   rows: ContractRowInput[];
   requestMetadata: ApiRequestMetadata;
 }): Promise<{ contractId: string; warning?: 'REPRESENTATIVE_NOT_SENT' }> => {
@@ -207,6 +216,7 @@ export const createCollaboratorContract = async ({
   const repEmail = normalizeEmail(representativeEmail);
   const repRect = clampSignatureRect(ZSignatureRectSchema.parse(representativeRect));
   const colabRect = clampSignatureRect(ZSignatureRectSchema.parse(collaboratorRect));
+  const colabNameRect = nameRect ? clampNameRect(ZSignatureRectSchema.parse(nameRect)) : null;
 
   if (!cleanTitle) {
     throw invalid('Dê um título ao contrato.');
@@ -220,7 +230,7 @@ export const createCollaboratorContract = async ({
     throw invalid('A lista precisa ter de 1 a 3.000 colaboradores.');
   }
 
-  await assertContractPdf(documentDataId, [repRect, colabRect]);
+  await assertContractPdf(documentDataId, colabNameRect ? [repRect, colabRect, colabNameRect] : [repRect, colabRect]);
 
   const parsed: ParsedRow[] = rows.map((row, index) => ({
     line: index + 1,
@@ -247,6 +257,7 @@ export const createCollaboratorContract = async ({
     representativeEmail: repEmail,
     representativeRect: repRect,
     collaboratorRect: colabRect,
+    nameRect: colabNameRect ?? Prisma.DbNull,
     sourcePdfDocumentDataId: documentDataId,
     status: RevalleCollaboratorContractStatus.AWAITING_REPRESENTATIVE,
     // Quem envia vira o dono (o time, o modelo e a resposta ao convite são dele), mesmo num rascunho de outro admin.
@@ -541,6 +552,7 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
       documentDataId: contract.sourcePdfDocumentDataId,
       representativeRect: parseRect(contract.representativeRect),
       collaboratorRect: parseRect(contract.collaboratorRect),
+      nameRect: parseRect(contract.nameRect),
       total: summary.total,
       isBuilding: summary.isBuilding,
       isLegacy: contract.representativeEnvelopeId === null && contract.status !== 'DRAFT',

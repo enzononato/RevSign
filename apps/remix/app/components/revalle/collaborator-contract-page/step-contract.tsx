@@ -10,7 +10,7 @@ import { type DragEvent, useId, useRef, useState } from 'react';
 import type { PdfDocumentState } from './contract-pdf';
 import { type BoxKind, type ContractBoxes, SignatureBoxesEditor } from './signature-boxes';
 
-// REVALLE (v.22): passo 1 do assistente: título, o PDF e os dois quadros de assinatura.
+// REVALLE (v.22): passo 1 do assistente: título, o PDF e os dois quadros de assinatura (v.36: e o do nome, opcional).
 
 export const CONTRACT_PDF_MAX_MB = 10;
 
@@ -26,6 +26,7 @@ export type StepContractProps = {
   onFile: (file: File) => void;
   boxes: ContractBoxes | null;
   onBoxChange: (kind: BoxKind, rect: SignatureRect) => void;
+  onToggleNameBox: () => void;
   currentPage: number;
   onPageChange: (page: number) => void;
 };
@@ -42,6 +43,7 @@ export const StepContract = ({
   onFile,
   boxes,
   onBoxChange,
+  onToggleNameBox,
   currentPage,
   onPageChange,
 }: StepContractProps) => {
@@ -173,7 +175,8 @@ export const StepContract = ({
             <p className="text-muted-foreground text-sm">
               <Trans>
                 Os dois quadros são obrigatórios. O representante assina no azul; cada colaborador, no verde.
-              </Trans>
+              </Trans>{' '}
+              <Trans>O quadro roxo, opcional, põe o nome de cada colaborador no PDF dele.</Trans>
             </p>
           </div>
 
@@ -194,6 +197,7 @@ export const StepContract = ({
                 pdf={pdfState.pdf}
                 boxes={boxes}
                 onChange={onBoxChange}
+                onToggleName={onToggleNameBox}
                 currentPage={currentPage}
                 onPageChange={onPageChange}
               />

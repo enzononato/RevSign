@@ -7901,3 +7901,36 @@ msgstr "Reenvios: {resendCount}"
 
 msgid "A pessoa abriu o documento muitas vezes: as visualizações mais recentes ficaram de fora. Os outros passos aparecem todos."
 msgstr "A pessoa abriu o documento muitas vezes: as visualizações mais recentes ficaram de fora. Os outros passos aparecem todos."
+
+msgid "Nome do colaborador"
+msgstr "Nome do colaborador"
+
+msgid "(opcional)"
+msgstr "(opcional)"
+
+msgid "Escreve o nome de cada colaborador, em maiúsculas, no PDF dele. Cobre o que estiver impresso no lugar."
+msgstr "Escreve o nome de cada colaborador, em maiúsculas, no PDF dele. Cobre o que estiver impresso no lugar."
+
+msgid "Adicionar o nome do colaborador"
+msgstr "Adicionar o nome do colaborador"
+
+msgid "Tirar o nome do colaborador"
+msgstr "Tirar o nome do colaborador"
+
+msgid "Tirar"
+msgstr "Tirar"
+
+msgid "No PDF de cada colaborador, o nome dele (o do RH) vai neste quadro, sobre fundo branco."
+msgstr "No PDF de cada colaborador, o nome dele (o do RH) vai neste quadro, sobre fundo branco."
+
+msgid "O quadro roxo, opcional, põe o nome de cada colaborador no PDF dele."
+msgstr "O quadro roxo, opcional, põe o nome de cada colaborador no PDF dele."
+
+msgid "Nome do colaborador no PDF"
+msgstr "Nome do colaborador no PDF"
+
+msgid "não"
+msgstr "não"
+
+msgid "sim, página {nameBoxPage}"
+msgstr "sim, página {nameBoxPage}"

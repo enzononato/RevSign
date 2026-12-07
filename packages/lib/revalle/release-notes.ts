@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.36',
+    tag: 'v2.21.1-revalle.36',
+    date: '2026-12-07',
+    title: 'O nome de cada pessoa no contrato dela',
+    changes: [
+      'No Contrato para colaboradores, um quadro opcional "Nome do colaborador" marca onde vai o nome de cada pessoa no PDF.',
+      'No documento de cada colaborador, o nome dele (o do RH) aparece ali em letras maiúsculas, sobre um fundo branco que cobre o que estava impresso.',
+      'O documento do representante não muda, e sem o quadro tudo continua como antes.',
+      'A revisão antes de enviar mostra se o nome vai no PDF e em que página.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.35',
     tag: 'v2.21.1-revalle.35',
     date: '2026-12-07',

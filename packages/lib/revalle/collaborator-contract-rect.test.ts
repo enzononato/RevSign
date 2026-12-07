@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { clampSignatureRect, mapRectToPage } from './collaborator-contract-rect';
+import {
+  clampNameRect,
+  clampSignatureRect,
+  mapRectToPage,
+  NAME_RECT_MIN_HEIGHT,
+  NAME_RECT_MIN_WIDTH,
+} from './collaborator-contract-rect';
 
 const A4 = { width: 600, height: 800 };
 
@@ -39,5 +45,40 @@ describe('mapRectToPage', () => {
       width: 100,
       height: 100,
     });
+  });
+});
+
+describe('clampNameRect (v.36)', () => {
+  it('accepts a thin box (the printed name line), smaller than a signature box', () => {
+    expect(clampNameRect({ page: 2, positionX: 20, positionY: 85, width: 30, height: 2 })).toEqual({
+      page: 2,
+      positionX: 20,
+      positionY: 85,
+      width: 30,
+      height: 2,
+    });
+  });
+
+  it('never goes below the name minimum nor outside the page', () => {
+    expect(clampNameRect({ page: 0, positionX: 98, positionY: 101, width: 0, height: 0 })).toEqual({
+      page: 1,
+      positionX: 100 - NAME_RECT_MIN_WIDTH,
+      positionY: 100 - NAME_RECT_MIN_HEIGHT,
+      width: NAME_RECT_MIN_WIDTH,
+      height: NAME_RECT_MIN_HEIGHT,
+    });
+  });
+
+  it('maps to the page without growing to the signature minimum', () => {
+    const box = mapRectToPage(
+      { page: 1, positionX: 10, positionY: 90, width: 50, height: 2 },
+      { ...A4, rotation: 0 },
+      clampNameRect,
+    );
+
+    expect(box.x).toBeCloseTo(60);
+    expect(box.y).toBeCloseTo(64);
+    expect(box.width).toBeCloseTo(300);
+    expect(box.height).toBeCloseTo(16);
   });
 });

@@ -672,6 +672,14 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `apps/remix/app/components/revalle/collaborator-contract-page/{contract-status,contract-history}.tsx` (v.35) | Colunas novas (cartões no celular) e o diálogo "Ver histórico" (tela cheia no celular) | v.35 |
 | `scripts/revalle/tests/collaborator-contract-page.test.mjs`, `browser/collaborator-contract-page-ui.browser.mjs`, `farol.test.mjs` (v.35) | Integração e navegador do histórico e das colunas; Novidades na v.35 | v.35 |
 | `revalle/docs/{contrato-colaboradores,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/release-notes.ts`, `packages/lib/translations/revalle/pt-BR.po` (v.35) | Documentação, tag `v2.21.1-revalle.35`, Novidades e textos novos | v.35 |
+| `packages/lib/revalle/collaborator-contract-name{,.test}.ts`, `packages/lib/revalle/collaborator-contract-rect{,.test}.ts` (v.36) | Puros: o nome em maiúsculas numa linha, a maior letra que cabe (teto 24 pt, encolhe sem piso), o retângulo e a linha de base em qualquer giro da página; quadro do nome com mínimo próprio (`clampNameRect`) | v.36 |
+| `packages/lib/server-only/revalle/collaborator-contract/name-stamp{,.test}.ts` (v.36) | Retângulo branco e o nome (Noto Sans, só as letras usadas) no PDF de cada colaborador, com libpdf | v.36 |
+| `packages/lib/server-only/revalle/collaborator-contract/{bulk-send,page-contract}.ts` (v.36) | Quadro "Nome do colaborador" no rascunho, no envio (página conferida) e na leitura; com ele, cada documento nasce do PDF da pessoa (`customDocumentData`, o arquivo à parte sai depois da cópia) | v.36 |
+| `packages/prisma/schema.prisma`, `packages/prisma/migrations/20261207100000_revalle_contrato_nome_colaborador` (v.36) | Coluna `nameRect` (JSONB, vazia) em `RevalleCollaboratorContract` | v.36 |
+| `packages/trpc/server/revalle-router/collaborator-contract/page/{save-draft,create,get}.types.ts` (v.36) | `nameRect` opcional nas rotas da página | v.36 |
+| `apps/remix/app/components/revalle/collaborator-contract-page/{signature-boxes,step-contract,step-review,contract-wizard}.tsx` (v.36) | Terceiro quadro, roxo e opcional ("Adicionar o nome do colaborador" / "Tirar"), e a linha "Nome do colaborador no PDF" na revisão | v.36 |
+| `scripts/revalle/tests/collaborator-contract-page.test.mjs`, `browser/collaborator-contract-page-ui.browser.mjs`, `collaborator-contract-page-ui.test.mjs`, `farol.test.mjs` (v.36) | Integração (nome do RH no PDF de cada um, nenhum no do representante, rascunho, quadro fora do PDF) e navegador (três quadros, revisão); Novidades na v.36 | v.36 |
+| `revalle/docs/{contrato-colaboradores,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/{release-notes.ts,farol/farol.test.ts}`, `packages/lib/translations/revalle/pt-BR.po` (v.36) | Documentação, tag `v2.21.1-revalle.36`, Novidades e textos novos | v.36 |
 
 ## Checklist de atualização do upstream
 

@@ -8,15 +8,19 @@ import {
   REVALLE_COLLABORATOR_CONTRACT_MAX_ROWS,
   type RevalleCollaboratorRow,
 } from '../../../revalle/collaborator-contract';
+import { type SignatureRect, ZSignatureRectSchema } from '../../../revalle/collaborator-contract-rect';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
+import { getFileServerSide } from '../../../universal/upload/get-file.server';
+import { putPdfFileServerSide } from '../../../universal/upload/put-file.server';
 import { mapSecondaryIdToTemplateId } from '../../../utils/envelope';
 import { logger } from '../../../utils/logger';
 import { createDocumentFromTemplate } from '../../template/create-document-from-template';
 import { type TBulkSendCsvError, validateBulkSendCsv } from '../../template/validate-bulk-send-csv';
 import { revalleErrorCode } from '../error-code';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { preloadCollaboratorNameFont, stampCollaboratorName } from './name-stamp';
 
 // v.22: a linha da página própria traz também o CPF da lista (11 números), que vai para a fila.
 const ZRows = z.array(z.object({ name: z.string(), email: z.string(), cpf: z.string().nullish() }));
@@ -161,6 +165,44 @@ export const uploadCollaboratorBulkSend = async ({
 
 const sameEmail = (email: string) => ({ email: insensitiveEquals(email) });
 
+/** v.36: o PDF do modelo e o quadro "Nome do colaborador": cada documento sai com o nome da pessoa. */
+type NameStamp = { rect: SignatureRect; templatePdf: Uint8Array; title: string };
+
+/**
+ * O que o quadro do nome precisa, lido uma vez por planilha: o quadro do contrato e o PDF do modelo (um arquivo só, o
+ * do assistente). A fonte é buscada antes: sem ela a planilha para aqui e o job tenta de novo, em vez de cada linha
+ * falhar. Sem o quadro (ou contrato da v.21): null, e os documentos saem como antes.
+ */
+const prepareNameStamp = async (nameRect: unknown, templateEnvelopeId: string): Promise<NameStamp | null> => {
+  const parsed = ZSignatureRectSchema.safeParse(nameRect);
+
+  if (!parsed.success) {
+    return null;
+  }
+
+  const item = await prisma.envelopeItem.findFirstOrThrow({
+    where: { envelopeId: templateEnvelopeId },
+    orderBy: { order: 'asc' },
+    select: { title: true, documentData: { select: { type: true, data: true } } },
+  });
+
+  await preloadCollaboratorNameFont();
+
+  return { rect: parsed.data, templatePdf: await getFileServerSide(item.documentData), title: item.title };
+};
+
+/** O PDF desta pessoa (o modelo com o nome dela), guardado à parte só até o documento copiá-lo. */
+const personalPdfOf = async (stamp: NameStamp, name: string): Promise<string> => {
+  const bytes = await stampCollaboratorName({ pdf: stamp.templatePdf, rect: stamp.rect, name });
+  const { documentData } = await putPdfFileServerSide({
+    name: stamp.title,
+    type: 'application/pdf',
+    arrayBuffer: async () => Promise.resolve(bytes.slice().buffer),
+  });
+
+  return documentData.id;
+};
+
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
@@ -204,6 +246,7 @@ export const processCollaboratorBulkSendUpload = async ({
       contract: {
         select: {
           id: true,
+          nameRect: true,
           templateEnvelope: { select: { id: true, secondaryId: true, title: true, teamId: true } },
         },
       },
@@ -225,6 +268,8 @@ export const processCollaboratorBulkSendUpload = async ({
       });
 
       const requestMetadata: ApiRequestMetadata = { source: 'app', auth: 'session', requestMetadata: {} };
+      const nameStamp =
+        upload.processedRows < rows.length ? await prepareNameStamp(upload.contract.nameRect, template.id) : null;
 
       for (let index = upload.processedRows; index < rows.length; index += 1) {
         const email = normalizeEmail(rows[index].email);
@@ -240,6 +285,7 @@ export const processCollaboratorBulkSendUpload = async ({
             email,
             name: rows[index].name,
             cpf: rows[index].cpf ?? null,
+            nameStamp,
             requestMetadata,
           });
         } catch (error) {
@@ -312,6 +358,7 @@ const processRow = async ({
   email,
   name,
   cpf,
+  nameStamp,
   requestMetadata,
 }: {
   contractId: string;
@@ -322,6 +369,7 @@ const processRow = async ({
   email: string;
   name: string;
   cpf: string | null;
+  nameStamp: NameStamp | null;
   requestMetadata: ApiRequestMetadata;
 }): Promise<RowOutcome> => {
   const existing = await prisma.revalleBulkSendQueue.findUnique({
@@ -349,17 +397,31 @@ const processRow = async ({
     select: { id: true },
   });
 
-  const envelopeId =
-    orphan?.id ??
-    (
-      await createDocumentFromTemplate({
-        id: { type: 'templateId', id: templateId },
-        userId: createdById,
-        teamId,
-        recipients: [{ id: templateRecipientId, email, name }],
-        requestMetadata,
-      })
-    ).id;
+  let envelopeId = orphan?.id;
+
+  if (!envelopeId) {
+    // v.36: com o quadro do nome, o documento nasce do PDF desta pessoa (o arquivo à parte sai depois da cópia).
+    const personalDataId = nameStamp ? await personalPdfOf(nameStamp, name) : null;
+
+    try {
+      envelopeId = (
+        await createDocumentFromTemplate({
+          id: { type: 'templateId', id: templateId },
+          userId: createdById,
+          teamId,
+          recipients: [{ id: templateRecipientId, email, name }],
+          customDocumentData: personalDataId ? [{ documentDataId: personalDataId }] : undefined,
+          requestMetadata,
+        })
+      ).id;
+    } finally {
+      if (personalDataId) {
+        await prisma.documentData
+          .deleteMany({ where: { id: personalDataId, envelopeItem: null } })
+          .catch(() => undefined);
+      }
+    }
+  }
 
   const recipient = await prisma.recipient.findFirstOrThrow({
     where: { envelopeId, ...sameEmail(email) },

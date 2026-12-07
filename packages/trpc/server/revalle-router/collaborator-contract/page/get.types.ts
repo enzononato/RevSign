@@ -15,6 +15,7 @@ export const ZGetCollaboratorContractResponseSchema = z.object({
     documentDataId: z.string().nullable(),
     representativeRect: ZSignatureRectSchema.nullable(),
     collaboratorRect: ZSignatureRectSchema.nullable(),
+    nameRect: ZSignatureRectSchema.nullable(),
     total: z.number(),
     /** Os documentos ainda estão sendo criados (depois que o representante assinou). */
     isBuilding: z.boolean(),

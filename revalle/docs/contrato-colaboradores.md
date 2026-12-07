@@ -22,6 +22,19 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
   colaborador** (verde). Cada um começa na última página e pode mudar de página. **Os dois são obrigatórios.**
 - Pelo teclado: setas movem o quadro, Shift + setas mudam o tamanho. O quadro nunca sai da página.
 - No celular a tela pede uma tela maior para posicionar os quadros.
+- Desde a v.36, um terceiro quadro, **opcional**: **Nome do colaborador** (roxo). Começa desligado; o botão **Adicionar o
+  nome do colaborador** põe o quadro logo abaixo do verde e **Tirar** o remove. Ele se move, muda de tamanho e de página
+  como os outros (mouse e teclado) e pode ser mais baixo que os de assinatura, para cobrir só a linha do nome.
+  - Para que serve: quando o PDF já traz um nome impresso embaixo da linha de assinatura do colaborador (por exemplo, o
+    de quem serviu de modelo). Ponha o quadro em cima desse nome.
+  - No **documento de cada colaborador**, um retângulo **branco** cobre tudo o que estiver dentro do quadro e o nome
+    dele é escrito ali em **maiúsculas**, preto, centralizado, numa linha só, com a maior letra que couber (nome comprido
+    fica com a letra menor). Vale o **nome do RH**, o mesmo da prévia; sem ele, o da planilha. A fonte é a Noto Sans (a
+    do carimbo), com acentos.
+  - **O texto impresso continua no arquivo**, por baixo do retângulo: some da tela e da impressão, mas ainda aparece se
+    alguém selecionar e copiar o texto do PDF. Se o resto do contrato traz dados de outra pessoa (num parágrafo, por
+    exemplo), eles continuam lá: o quadro só troca o nome.
+  - O **documento do representante não muda** (ele assina o PDF original). Contratos já enviados e os da v.21 também não.
 
 ### 2. Representante
 - O e-mail de quem assina pela empresa (tem de ser e-mail da empresa). Se o e-mail já tem conta, aparece "Conta: {nome}".
@@ -46,8 +59,8 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
   o valor falso/0/n/não. Qualquer outra situação conta como ativa.
 
 ### Revisar e enviar
-- Resumo: título, páginas, representante, quantos colaboradores e a **estimativa** ("cerca de N horas, X e-mails por
-  hora").
+- Resumo: título, páginas, representante, quantos colaboradores, **Nome do colaborador no PDF** ("sim, página N" ou
+  "não", v.36) e a **estimativa** ("cerca de N horas, X e-mails por hora").
 - **Nome do remetente**: o nome que aparece nos e-mails. Padrão **Revalle**.
 - **Enviar para o representante** pede confirmação ("Enviar para o representante e, depois que ele assinar, para N
   colaboradores?").
@@ -55,6 +68,7 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 ### Rascunhos
 - O contrato é salvo como **rascunho** sozinho, a partir do momento em que o PDF foi enviado ("Rascunho salvo").
 - Na lista, clique no rascunho para continuar de onde parou.
+- Os quadros (também o do nome, ligado ou não) ficam guardados no rascunho, com a posição e a página.
 - **A lista de colaboradores não fica guardada** no rascunho (por segurança, para não guardar CPF): ao retomar, cole ou
   suba a lista de novo.
 - **Excluir rascunho** apaga o rascunho e o PDF enviado (só rascunho; contrato já enviado não pode ser excluído).
@@ -155,11 +169,16 @@ Abre ao clicar num contrato já enviado.
 
 - `scripts/revalle/tests/collaborator-contract-page.test.mjs`: o motor (permissões, representante, fila, reenvio, gate
   do CPF, certificado, recusa; v.35: datas e reenvios da linha, histórico só com metadados, pessoa de outro contrato
-  recusada, planilha nova). Roda contra a stack local.
+  recusada, planilha nova; v.36: o quadro do nome no rascunho, quadro fora do PDF recusado, o nome do RH de cada um no PDF
+  dele e nenhum no do representante). Roda contra a stack local.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
-  1280 e 390 px com as colunas novas e o histórico, não admin). Roda com a imagem do Playwright.
+  1280 e 390 px com as colunas novas e o histórico, não admin; v.36: os três quadros, o do nome ligado e desligado e a
+  linha na revisão). Roda com a imagem do Playwright.
 - `packages/lib/revalle/collaborator-contract-history.test.ts` (Vitest): o texto de cada evento, o que fica fora, a
   primeira abertura, os reenvios e a planilha.
+- `packages/lib/revalle/collaborator-contract-{name,rect}.test.ts` e
+  `packages/lib/server-only/revalle/collaborator-contract/name-stamp.test.ts` (Vitest, v.36): o tamanho da letra (nome
+  curto, comprido, acentos), o quadro dentro da página, a página girada e o PDF com o nome.
 - Se o banco local foi apagado, rode antes `node scripts/revalle/tests/bootstrap-creds.mjs`: ele recria as contas e os
   tokens de teste.
 - Lembrete: a suíte antiga `collaborator-contract.test.mjs` (v.21) cobre os contratos da versão anterior.

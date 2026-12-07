@@ -3,6 +3,8 @@
 // o rascunho retomado pela lista, a página de acompanhamento a 1280 e 390 px e a conta comum sem acesso.
 // v.35: as colunas Enviado em, Abriu em, Assinou ou recusou em e Reenvios (cartões no celular) e o diálogo "Ver
 // histórico" (tela cheia a 390 px), sem CPF inteiro.
+// v.36: o quadro "Nome do colaborador" no passo 1 (desligado, ligado, roxo, teclado, "Tirar") e a linha "Nome do
+// colaborador no PDF" na revisão ("sim, página N" e "não").
 //
 // Entrada: a URL e o caso (`case`): 'wizard' (adminCookie, title, repEmail, list, listAfterEdit, expectedSummary,
 // expectedReady), 'draft' (adminCookie, title), 'resume' (adminCookie, title, draftId), 'file-upload' (adminCookie,
@@ -137,6 +139,44 @@ if (payload.case === 'wizard') {
 
     report(blueAfter.x - blueBefore.x > 1, 'as setas movem o quadro azul');
 
+    // v.36: o quadro "Nome do colaborador" começa desligado; ligado, nasce embaixo do verde, com outra cor.
+    report((await page.getByTestId('signature-box-name').count()) === 0, 'o quadro do nome começa desligado');
+    report(
+      (await text(page.getByTestId('signature-box-card-name'))).includes('Adicionar o nome do colaborador'),
+      'o cartão do nome oferece "Adicionar o nome do colaborador"',
+    );
+
+    await page.getByTestId('name-box-add').click();
+    await page.getByTestId('signature-box-name').waitFor();
+
+    const nameBox = await page.getByTestId('signature-box-name').boundingBox();
+    const greenBox = await page.getByTestId('signature-box-collaborator').boundingBox();
+    const borderOf = (kind) =>
+      page.getByTestId(`signature-box-${kind}`).evaluate((element) => getComputedStyle(element).borderTopColor);
+    const colors = new Set([await borderOf('representative'), await borderOf('collaborator'), await borderOf('name')]);
+
+    report(nameBox.y >= greenBox.y + greenBox.height - 1, 'o quadro do nome nasce embaixo do verde');
+    report(nameBox.height < greenBox.height, 'o quadro do nome é mais baixo que o de assinatura');
+    report(colors.size === 3, 'os três quadros têm cores diferentes');
+
+    await page.getByTestId('signature-box-name').focus();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Shift+ArrowRight');
+
+    const nameMoved = await page.getByTestId('signature-box-name').boundingBox();
+
+    report(nameMoved.y < nameBox.y, 'as setas movem o quadro do nome');
+    report(nameMoved.width > nameBox.width, 'Shift + setas mudam o tamanho do quadro do nome');
+
+    await page.getByTestId('signature-box-name').scrollIntoViewIfNeeded();
+    await shot(page, 'contrato-tres-quadros');
+
+    await page.getByTestId('name-box-remove').click();
+    report((await page.getByTestId('signature-box-name').count()) === 0, '"Tirar" tira o quadro do nome');
+
+    await page.getByTestId('name-box-add').click();
+    await page.getByTestId('signature-box-name').waitFor();
+
     await waitSaved(page);
     report(/[?&]id=/.test(page.url()), 'o endereço passa a ter o rascunho');
     await shot(page, 'contrato-passo-1-depois');
@@ -207,6 +247,19 @@ if (payload.case === 'wizard') {
       'o assunto com o remetente padrão "Revalle"',
     );
     report((await text(page.getByTestId('review-estimate'))).includes('e-mails por hora'), 'a estimativa de envio');
+
+    // v.36: a linha do quadro do nome, ligado e depois tirado.
+    const nameRow = await text(page.getByTestId('review-name-box'));
+
+    report(/^sim, página \d+/.test(nameRow), `a revisão mostra o nome do colaborador no PDF ("${nameRow}")`);
+    await shot(page, 'contrato-revisao-com-nome');
+
+    await page.getByTestId('review-name-box').getByRole('button', { name: 'Alterar' }).click();
+    await page.getByTestId('wizard-step-contract').waitFor();
+    await page.getByTestId('name-box-remove').click();
+    await page.getByRole('button', { name: '4. Revisar e enviar' }).click();
+    await page.getByTestId('wizard-step-review').waitFor();
+    report((await text(page.getByTestId('review-name-box'))).startsWith('não'), 'sem o quadro, a revisão diz "não"');
 
     await page.getByTestId('wizard-send').click();
 

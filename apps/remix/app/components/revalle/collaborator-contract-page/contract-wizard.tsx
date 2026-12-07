@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { countPdfPages, type PdfSource, usePdfDocument } from './contract-pdf';
 import { CONTRACTS_PATH, contractPath, contractPdfPath, EmptyState, errorMessage, PageCard } from './contract-ui';
-import { type BoxKind, type ContractBoxes, defaultBoxes, fitBoxesToPages } from './signature-boxes';
+import { type BoxKind, type ContractBoxes, defaultBoxes, defaultNameBox, fitBoxesToPages } from './signature-boxes';
 import { type ListMode, StepCollaborators } from './step-collaborators';
 import { CONTRACT_PDF_MAX_MB, StepContract } from './step-contract';
 import { StepRepresentative } from './step-representative';
@@ -33,6 +33,7 @@ type DraftFields = {
   representativeEmail: string | null;
   representativeRect: SignatureRect | null;
   collaboratorRect: SignatureRect | null;
+  nameRect: SignatureRect | null;
 };
 
 export type ContractWizardProps = {
@@ -131,7 +132,11 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     }
 
     if (contract.representativeRect && contract.collaboratorRect) {
-      setBoxes({ representative: contract.representativeRect, collaborator: contract.collaboratorRect });
+      setBoxes({
+        representative: contract.representativeRect,
+        collaborator: contract.collaboratorRect,
+        name: contract.nameRect,
+      });
       setCurrentPage(contract.collaboratorRect.page);
     }
 
@@ -142,6 +147,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       representativeEmail: contract.representativeEmail || null,
       representativeRect: contract.representativeRect,
       collaboratorRect: contract.collaboratorRect,
+      nameRect: contract.nameRect,
     } satisfies DraftFields);
 
     const firstMissing = !contract.title || !contract.documentDataId ? 0 : !contract.representativeEmail ? 1 : 2;
@@ -172,6 +178,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       representativeEmail: representativeEmail.trim() || null,
       representativeRect: boxes?.representative ?? null,
       collaboratorRect: boxes?.collaborator ?? null,
+      nameRect: boxes?.name ?? null,
     }),
     [title, senderName, documentDataId, representativeEmail, boxes],
   );
@@ -291,6 +298,17 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
 
   const onBoxChange = (kind: BoxKind, rect: SignatureRect) => {
     setBoxes((previous) => (previous ? { ...previous, [kind]: rect } : previous));
+  };
+
+  // v.36: o quadro do nome é opcional: começa desligado e nasce embaixo do quadro verde.
+  const onToggleNameBox = () => {
+    const name = boxes?.name ? null : boxes ? defaultNameBox(boxes.collaborator) : null;
+
+    setBoxes((previous) => (previous ? { ...previous, name } : previous));
+
+    if (name) {
+      setCurrentPage(name.page);
+    }
   };
 
   const domains = getClientAllowedDomains();
@@ -447,6 +465,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
         representativeEmail: representativeEmail.trim(),
         representativeRect: boxes.representative,
         collaboratorRect: boxes.collaborator,
+        nameRect: boxes.name,
         rows: readyRows,
       });
 
@@ -540,6 +559,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
             onFile={(file) => void onPdfFile(file)}
             boxes={boxes}
             onBoxChange={onBoxChange}
+            onToggleNameBox={onToggleNameBox}
             currentPage={currentPage}
             onPageChange={setCurrentPage}
           />
@@ -585,6 +605,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
             representativeAccountName={accountName}
             readyCount={readyRows.length}
             skippedCount={(preview?.rows.length ?? 0) - readyRows.length}
+            nameBoxPage={boxes?.name?.page ?? null}
             senderName={senderName}
             onSenderNameChange={setSenderName}
             perHour={perHour}

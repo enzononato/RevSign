@@ -1847,6 +1847,9 @@ model RevalleCollaboratorContract {
   /// Quadros de assinatura (`SignatureRect`: % da página vista na tela, página a partir de 1).
   representativeRect       Json?
   collaboratorRect         Json?
+  /// v.36: quadro "Nome do colaborador" (opcional, mesmo formato): no PDF de cada pessoa, um retângulo branco e o nome
+  /// dela (o do RH) em maiúsculas. Vazio = o PDF sai como na v.35.
+  nameRect                 Json?
   sourcePdfDocumentDataId  String?
   createdAt                DateTime                          @default(now())
   updatedAt                DateTime                          @updatedAt

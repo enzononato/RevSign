@@ -14,6 +14,8 @@ export const ZCreateCollaboratorContractRequestSchema = z.object({
   representativeEmail: z.string().trim().min(3).max(254),
   representativeRect: ZSignatureRectSchema,
   collaboratorRect: ZSignatureRectSchema,
+  /** v.36: quadro "Nome do colaborador" (opcional): o nome de cada pessoa no PDF dela. */
+  nameRect: ZSignatureRectSchema.nullish(),
   rows: z
     .array(
       z.object({

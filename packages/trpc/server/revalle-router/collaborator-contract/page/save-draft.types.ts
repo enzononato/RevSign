@@ -12,6 +12,8 @@ export const ZSaveCollaboratorContractDraftRequestSchema = z.object({
     representativeEmail: z.string().trim().max(254).nullish(),
     representativeRect: ZSignatureRectSchema.nullish(),
     collaboratorRect: ZSignatureRectSchema.nullish(),
+    /** v.36: quadro "Nome do colaborador"; null = tirado. */
+    nameRect: ZSignatureRectSchema.nullish(),
   }),
 });
 

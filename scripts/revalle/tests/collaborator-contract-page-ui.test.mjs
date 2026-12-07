@@ -2,7 +2,8 @@
 // "Como fica"). Casos:
 //   - o assistente completo: título, PDF, arrastar o quadro verde, representante, lista colada com erros na prévia,
 //     a lista mudada e Continuar na hora (confere de novo antes de seguir), revisar e enviar com a confirmação; o
-//     contrato fica "Aguardando representante" com só as linhas prontas;
+//     contrato fica "Aguardando representante" com só as linhas prontas; v.36: o quadro "Nome do colaborador" (desligado,
+//     ligado, teclado, "Tirar") e a linha dele na revisão ("sim, página N" e "não");
 //   - rascunho: só nasce com o PDF; o assistente fechado no meio fica como rascunho (nada enviado), continua pela lista
 //     e é excluído pela lista; no celular o passo 1 pede uma tela maior;
 //   - subir arquivo: .xlsx com o CPF numérico sem o zero à esquerda e .csv em Windows-1252 com acentos;

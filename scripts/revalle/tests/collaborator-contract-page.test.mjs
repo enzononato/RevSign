@@ -13,7 +13,10 @@
 //   - o representante recusa: o contrato fica "Recusado pelo representante" e nada entra na fila;
 //   - v.35: a linha mostra enviado em, abriu em, assinou em e os reenvios; "Ver histórico" traz os eventos na ordem, só
 //     metadados (sem código, valor de campo, CPF inteiro, data de nascimento nem token); a pessoa de outro contrato é
-//     recusada; a planilha tem as colunas novas e neutraliza fórmula.
+//     recusada; a planilha tem as colunas novas e neutraliza fórmula;
+//   - v.36: o rascunho guarda e devolve o quadro "Nome do colaborador" (e o tira); quadro numa página que o PDF não tem é
+//     recusado; com o quadro, o PDF de cada colaborador traz o nome do RH dele em maiúsculas (e não o de outro), o do
+//     representante não traz nenhum; sem o quadro, o PDF continua como antes.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
@@ -62,9 +65,20 @@ const colabB = `contrato-pag-b-${RUN}@revalle.com.br`;
 const colabOut = `contrato-pag-fora-${RUN}@revalle.com.br`;
 const title = `[TESTE] contrato página ${RUN}`;
 const rejectedTitle = `[TESTE] contrato recusado ${RUN}`;
+// v.36: contrato com o quadro "Nome do colaborador".
+const rep3Email = `contrato-pag-rep3-${RUN}@revalle.com.br`;
+const colabNameA = `contrato-pag-nome-a-${RUN}@revalle.com.br`;
+const colabNameB = `contrato-pag-nome-b-${RUN}@revalle.com.br`;
+const nameTitle = `[TESTE] contrato com nome ${RUN}`;
+const nameDraftTitle = `[TESTE] rascunho com nome ${RUN}`;
+// Nomes do RH (dev-seed.sql) em maiúsculas, como vão no PDF.
+const MARIA_PDF_NAME = 'MARIA TESTE DA SILVA';
+const FERNANDO_PDF_NAME = 'FERNANDO ENSAIO BARBOSA';
 
 const REP_RECT = { page: 1, positionX: 10, positionY: 70, width: 30, height: 8 };
 const COLAB_RECT = { page: 1, positionX: 55, positionY: 70, width: 30, height: 8 };
+// Cobre a terceira linha do PDF de teste (o "nome impresso").
+const NAME_RECT = { page: 1, positionX: 5, positionY: 7.6, width: 60, height: 2.5 };
 
 const user = { email: process.env.REVSIGN_USER_EMAIL, password: process.env.REVSIGN_USER_PASSWORD };
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
@@ -274,7 +288,7 @@ after(() => {
   cleanupLinks();
 
   // A fila deste teste não sai mais em outras varreduras (ex.: do cron da stack).
-  for (const contractId of [fx.contractId, fx.rejectedContractId].filter(Boolean)) {
+  for (const contractId of [fx.contractId, fx.rejectedContractId, fx.nameContractId].filter(Boolean)) {
     db(`update "RevalleCollaboratorContract" set paused = true where id = '${contractId}'`);
   }
 });
@@ -890,4 +904,174 @@ sessionTest('representante recusa: nada entra na fila', async () => {
   );
 
   assert.equal(missing.status, 404, missing.text);
+});
+
+// v.36: o texto do PDF de um documento (o arquivo que a pessoa recebe), numa linha só.
+const pdfTextOf = (envelopeId, name) => {
+  pdfOfItem(envelopeId, fx.dir, name);
+
+  return poppler(fx.dir, `pdftotext -raw /pdf/${name} -`).replace(/\s+/g, ' ');
+};
+
+sessionTest('v.36: rascunho guarda e devolve o quadro do nome; quadro fora do PDF é recusado', async () => {
+  const documentDataId = await uploadPdf(fx.adminCookie, ['Rascunho com nome', RUN]);
+  const draft = await page(
+    'mutation',
+    'saveDraft',
+    { data: { title: nameDraftTitle, documentDataId, representativeRect: REP_RECT, nameRect: NAME_RECT } },
+    fx.adminCookie,
+  );
+
+  assert.equal(draft.status, 200, draft.text);
+
+  const contractId = data(draft).contractId;
+  const got = data(await page('query', 'get', { contractId }, fx.adminCookie)).contract;
+
+  assert.deepEqual(got.nameRect, NAME_RECT);
+  assert.equal(got.collaboratorRect, null);
+
+  // Fora da página na tela: preso dentro dela (como os outros quadros), nunca maior que a página.
+  const moved = await page(
+    'mutation',
+    'saveDraft',
+    { contractId, data: { nameRect: { page: 1, positionX: 99, positionY: -3, width: 60, height: 0.1 } } },
+    fx.adminCookie,
+  );
+
+  assert.equal(moved.status, 200, moved.text);
+
+  const clamped = data(await page('query', 'get', { contractId }, fx.adminCookie)).contract.nameRect;
+
+  assert.equal(clamped.positionX + clamped.width, 100);
+  assert.equal(clamped.positionY, 0);
+  assert.ok(clamped.height >= 1.5 && clamped.height < 4, `altura ${clamped.height}`);
+
+  // "Tirar" apaga o quadro do rascunho.
+  const removed = await page('mutation', 'saveDraft', { contractId, data: { nameRect: null } }, fx.adminCookie);
+
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal(data(await page('query', 'get', { contractId }, fx.adminCookie)).contract.nameRect, null);
+
+  // Quadro numa página que o PDF (1 página) não tem: recusado, e o rascunho continua rascunho.
+  const outside = await page(
+    'mutation',
+    'create',
+    {
+      contractId,
+      title: nameDraftTitle,
+      documentDataId,
+      representativeEmail: rep3Email,
+      representativeRect: REP_RECT,
+      collaboratorRect: COLAB_RECT,
+      nameRect: { ...NAME_RECT, page: 2 },
+      rows: [{ name: 'Maria', email: colabNameA, cpf: MARIA.cpf }],
+    },
+    fx.adminCookie,
+  );
+
+  assert.equal(outside.status, 400, outside.text);
+  assert.ok(outside.text.includes('Um quadro está numa página que o PDF não tem.'), outside.text);
+  assert.equal(contractStatus(contractId), 'DRAFT');
+
+  const deleted = await page('mutation', 'deleteDraft', { contractId }, fx.adminCookie);
+
+  assert.equal(deleted.status, 200, deleted.text);
+});
+
+sessionTest('v.36: cada colaborador recebe o PDF com o nome do RH dele; o do representante não muda', async () => {
+  // O vínculo da Beatriz com os representantes anteriores sairia como conflito no portão deste e-mail.
+  cleanupLinks();
+
+  const documentDataId = await uploadPdf(fx.adminCookie, ['Contrato com nome', RUN, 'NOME IMPRESSO DE OUTRA PESSOA']);
+  const res = await page(
+    'mutation',
+    'create',
+    {
+      title: nameTitle,
+      documentDataId,
+      representativeEmail: rep3Email,
+      representativeRect: REP_RECT,
+      collaboratorRect: COLAB_RECT,
+      nameRect: NAME_RECT,
+      rows: [
+        // Vale o nome do RH, não o digitado.
+        { name: 'Maria digitada', email: colabNameA, cpf: MARIA.cpf },
+        { name: 'Fernando', email: colabNameB, cpf: FERNANDO.cpf },
+      ],
+    },
+    fx.adminCookie,
+  );
+
+  assert.equal(res.status, 200, res.text);
+  fx.nameContractId = data(res).contractId;
+  assert.deepEqual(
+    data(await page('query', 'get', { contractId: fx.nameContractId }, fx.adminCookie)).contract.nameRect,
+    NAME_RECT,
+  );
+
+  const repEnvelopeId = db(
+    `select "representativeEnvelopeId" from "RevalleCollaboratorContract" where id = '${fx.nameContractId}'`,
+  );
+
+  await waitNewMail(rep3Email, new Set(), {
+    matches: (mail) => (mail.Subject ?? '').includes(nameTitle),
+    what: 'convite do terceiro representante',
+  });
+
+  const rep = recipientOf(repEnvelopeId);
+  const cookie = { Cookie: await sessionFor(rep3Email) };
+  const fieldId = Number(db(`select id from "Field" where "recipientId" = ${rep.id} and type = 'SIGNATURE'`));
+
+  await passGateAsRepresentative(rep.token, cookie);
+
+  const signed = await trpc(
+    'envelope.field.sign',
+    { token: rep.token, fieldId, fieldValue: { type: 'SIGNATURE', value: 'Representante' } },
+    cookie,
+  );
+
+  assert.equal(signed.status, 200, signed.text);
+
+  const done = await completeWithCode({
+    token: rep.token,
+    documentId: documentIdOf(repEnvelopeId),
+    email: rep3Email,
+    headers: cookie,
+  });
+
+  assert.ok(done.ok, done.text);
+  await waitFor(() => envelopeStatus(repEnvelopeId) === 'COMPLETED', 'a selagem do documento do representante');
+
+  // A selagem já agenda a criação; rodar de novo não cria nada a mais.
+  assert.equal(await build(fx.nameContractId), 'COMPLETED');
+  await waitFor(() => queueCount(fx.nameContractId) === 2, 'a criação dos documentos com o nome');
+
+  const maria = pdfTextOf(queueRowOf(fx.nameContractId, colabNameA).envelopeId, 'nome-maria.pdf');
+  const fernando = pdfTextOf(queueRowOf(fx.nameContractId, colabNameB).envelopeId, 'nome-fernando.pdf');
+
+  assert.ok(maria.includes(MARIA_PDF_NAME), 'o PDF da Maria não traz o nome do RH dela');
+  assert.ok(!maria.includes(FERNANDO_PDF_NAME), 'o PDF da Maria traz o nome do Fernando');
+  assert.ok(!maria.toUpperCase().includes('MARIA DIGITADA'), 'o PDF da Maria traz o nome digitado');
+  assert.ok(fernando.includes(FERNANDO_PDF_NAME), 'o PDF do Fernando não traz o nome do RH dele');
+  assert.ok(!fernando.includes(MARIA_PDF_NAME), 'o PDF do Fernando traz o nome da Maria');
+  // O texto original continua no arquivo, embaixo do retângulo branco.
+  assert.ok(maria.includes('NOME IMPRESSO DE OUTRA PESSOA'), 'o texto original saiu do arquivo');
+
+  // O documento do representante (o PDF original assinado) não traz nenhum nome.
+  const representative = pdfTextOf(repEnvelopeId, 'nome-representante.pdf');
+
+  assert.ok(!representative.includes(MARIA_PDF_NAME), 'o PDF do representante traz o nome da Maria');
+  assert.ok(!representative.includes(FERNANDO_PDF_NAME), 'o PDF do representante traz o nome do Fernando');
+
+  // Sem o quadro (o primeiro contrato), o PDF do colaborador continua como antes.
+  if (fx.contractId) {
+    assert.equal(
+      db(`select coalesce("nameRect"::text, '-') from "RevalleCollaboratorContract" where id = '${fx.contractId}'`),
+      '-',
+    );
+
+    const plain = pdfTextOf(queueRowOf(fx.contractId, colabB).envelopeId, 'sem-nome.pdf');
+
+    assert.ok(!plain.includes(FERNANDO_PDF_NAME), 'o contrato sem o quadro escreveu o nome');
+  }
 });

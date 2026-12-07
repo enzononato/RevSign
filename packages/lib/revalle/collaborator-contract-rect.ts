@@ -19,12 +19,18 @@ export const ZSignatureRectSchema = z.object({
   height: z.number().finite(),
 });
 
+/**
+ * v.36: menor quadro "Nome do colaborador", em % da página. Mais baixo que o de assinatura: cobre só a linha do nome
+ * impresso (1,5% de uma A4 são 12,6 pt).
+ */
+export const NAME_RECT_MIN_WIDTH = 5;
+export const NAME_RECT_MIN_HEIGHT = 1.5;
+
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-/** O quadro preso dentro da página: tamanho entre o mínimo e 100%, e a posição sem passar da borda. */
-export const clampSignatureRect = (rect: SignatureRect): SignatureRect => {
-  const width = clamp(rect.width, SIGNATURE_RECT_MIN_WIDTH, 100);
-  const height = clamp(rect.height, SIGNATURE_RECT_MIN_HEIGHT, 100);
+const clampRect = (rect: SignatureRect, minWidth: number, minHeight: number): SignatureRect => {
+  const width = clamp(rect.width, minWidth, 100);
+  const height = clamp(rect.height, minHeight, 100);
 
   return {
     page: Math.max(1, Math.floor(rect.page)),
@@ -35,18 +41,28 @@ export const clampSignatureRect = (rect: SignatureRect): SignatureRect => {
   };
 };
 
+/** O quadro preso dentro da página: tamanho entre o mínimo e 100%, e a posição sem passar da borda. */
+export const clampSignatureRect = (rect: SignatureRect): SignatureRect =>
+  clampRect(rect, SIGNATURE_RECT_MIN_WIDTH, SIGNATURE_RECT_MIN_HEIGHT);
+
+/** v.36: o quadro "Nome do colaborador" preso dentro da página (mesma regra, com o mínimo dele). */
+export const clampNameRect = (rect: SignatureRect): SignatureRect =>
+  clampRect(rect, NAME_RECT_MIN_WIDTH, NAME_RECT_MIN_HEIGHT);
+
 export type PageGeometry = { width: number; height: number; rotation: 0 | 90 | 180 | 270 };
 
 /**
  * O quadro (preso dentro da página) em pontos do PDF, na página sem a rotação e com a origem no canto de baixo à
  * esquerda (como o pdf-lib desenha). `page.width`/`page.height` são os da página sem rotação. Com `/Rotate` 90 a tela
- * mostra a página girada no sentido horário: o canto de cima à esquerda da tela é o (0, 0) do PDF.
+ * mostra a página girada no sentido horário: o canto de cima à esquerda da tela é o (0, 0) do PDF. `clampRectToPage`
+ * escolhe o mínimo do quadro (o de assinatura, ou o do nome com `clampNameRect`).
  */
 export const mapRectToPage = (
   rect: SignatureRect,
   page: PageGeometry,
+  clampRectToPage: (rect: SignatureRect) => SignatureRect = clampSignatureRect,
 ): { x: number; y: number; width: number; height: number } => {
-  const { positionX, positionY, width, height } = clampSignatureRect(rect);
+  const { positionX, positionY, width, height } = clampRectToPage(rect);
   const { width: pageWidth, height: pageHeight } = page;
   const isQuarterTurn = page.rotation === 90 || page.rotation === 270;
 

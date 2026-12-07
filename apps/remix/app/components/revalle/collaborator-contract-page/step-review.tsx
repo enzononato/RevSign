@@ -26,6 +26,8 @@ export type StepReviewProps = {
   representativeAccountName: string | null;
   readyCount: number;
   skippedCount: number;
+  /** v.36: página do quadro "Nome do colaborador"; null = sem o quadro. */
+  nameBoxPage: number | null;
   senderName: string;
   onSenderNameChange: (value: string) => void;
   perHour: number;
@@ -39,6 +41,7 @@ export const StepReview = ({
   representativeAccountName,
   readyCount,
   skippedCount,
+  nameBoxPage,
   senderName,
   onSenderNameChange,
   perHour,
@@ -81,6 +84,13 @@ export const StepReview = ({
               })}`}
             </span>
           )}
+        </ReviewRow>
+        <ReviewRow
+          label={<Trans>Nome do colaborador no PDF</Trans>}
+          onEdit={() => onEditStep(0)}
+          testId="review-name-box"
+        >
+          {nameBoxPage === null ? <Trans>não</Trans> : <Trans>sim, página {nameBoxPage}</Trans>}
         </ReviewRow>
         <ReviewRow label={<Trans>Estimativa de envio</Trans>} testId="review-estimate">
           {hours <= 1 ? (
