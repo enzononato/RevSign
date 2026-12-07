@@ -20,7 +20,7 @@ import { createDocumentFromTemplate } from '../../template/create-document-from-
 import { type TBulkSendCsvError, validateBulkSendCsv } from '../../template/validate-bulk-send-csv';
 import { revalleErrorCode } from '../error-code';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
-import { preloadCollaboratorNameFont, stampCollaboratorName } from './name-stamp';
+import { assertCollaboratorNameStampWorks, stampCollaboratorName } from './name-stamp';
 
 // v.22: a linha da página própria traz também o CPF da lista (11 números), que vai para a fila.
 const ZRows = z.array(z.object({ name: z.string(), email: z.string(), cpf: z.string().nullish() }));
@@ -166,12 +166,13 @@ export const uploadCollaboratorBulkSend = async ({
 const sameEmail = (email: string) => ({ email: insensitiveEquals(email) });
 
 /** v.36: o PDF do modelo e o quadro "Nome do colaborador": cada documento sai com o nome da pessoa. */
-type NameStamp = { rect: SignatureRect; templatePdf: Uint8Array; title: string };
+type NameStamp = { rect: SignatureRect; templatePdf: Uint8Array; title: string; envelopeItemId: string };
 
 /**
  * O que o quadro do nome precisa, lido uma vez por planilha: o quadro do contrato e o PDF do modelo (um arquivo só, o
- * do assistente). A fonte é buscada antes: sem ela a planilha para aqui e o job tenta de novo, em vez de cada linha
- * falhar. Sem o quadro (ou contrato da v.21): null, e os documentos saem como antes.
+ * do assistente). Antes da primeira linha, um nome de teste no modelo: se a fonte não vem ou o PDF não sai, a planilha
+ * para aqui e o job tenta de novo, em vez de cada linha falhar (e a lista ser apagada no fim). Sem o quadro (ou
+ * contrato da v.21): null, e os documentos saem como antes.
  */
 const prepareNameStamp = async (nameRect: unknown, templateEnvelopeId: string): Promise<NameStamp | null> => {
   const parsed = ZSignatureRectSchema.safeParse(nameRect);
@@ -183,16 +184,21 @@ const prepareNameStamp = async (nameRect: unknown, templateEnvelopeId: string): 
   const item = await prisma.envelopeItem.findFirstOrThrow({
     where: { envelopeId: templateEnvelopeId },
     orderBy: { order: 'asc' },
-    select: { title: true, documentData: { select: { type: true, data: true } } },
+    select: { id: true, title: true, documentData: { select: { type: true, data: true } } },
   });
 
-  await preloadCollaboratorNameFont();
+  const templatePdf = await getFileServerSide(item.documentData);
 
-  return { rect: parsed.data, templatePdf: await getFileServerSide(item.documentData), title: item.title };
+  await assertCollaboratorNameStampWorks({ pdf: templatePdf, rect: parsed.data });
+
+  return { rect: parsed.data, templatePdf, title: item.title, envelopeItemId: item.id };
 };
 
 /** O PDF desta pessoa (o modelo com o nome dela), guardado à parte só até o documento copiá-lo. */
-const personalPdfOf = async (stamp: NameStamp, name: string): Promise<string> => {
+const personalPdfOf = async (
+  stamp: NameStamp,
+  name: string,
+): Promise<{ documentDataId: string; envelopeItemId: string }> => {
   const bytes = await stampCollaboratorName({ pdf: stamp.templatePdf, rect: stamp.rect, name });
   const { documentData } = await putPdfFileServerSide({
     name: stamp.title,
@@ -200,7 +206,7 @@ const personalPdfOf = async (stamp: NameStamp, name: string): Promise<string> =>
     arrayBuffer: async () => Promise.resolve(bytes.slice().buffer),
   });
 
-  return documentData.id;
+  return { documentDataId: documentData.id, envelopeItemId: stamp.envelopeItemId };
 };
 
 const isUniqueViolation = (error: unknown) =>
@@ -401,7 +407,8 @@ const processRow = async ({
 
   if (!envelopeId) {
     // v.36: com o quadro do nome, o documento nasce do PDF desta pessoa (o arquivo à parte sai depois da cópia).
-    const personalDataId = nameStamp ? await personalPdfOf(nameStamp, name) : null;
+    // Só o arquivo do modelo com o quadro troca de PDF (com `envelopeItemId`, nunca todos os arquivos).
+    const personal = nameStamp ? await personalPdfOf(nameStamp, name) : null;
 
     try {
       envelopeId = (
@@ -410,14 +417,14 @@ const processRow = async ({
           userId: createdById,
           teamId,
           recipients: [{ id: templateRecipientId, email, name }],
-          customDocumentData: personalDataId ? [{ documentDataId: personalDataId }] : undefined,
+          customDocumentData: personal ? [personal] : undefined,
           requestMetadata,
         })
       ).id;
     } finally {
-      if (personalDataId) {
+      if (personal) {
         await prisma.documentData
-          .deleteMany({ where: { id: personalDataId, envelopeItem: null } })
+          .deleteMany({ where: { id: personal.documentDataId, envelopeItem: null } })
           .catch(() => undefined);
       }
     }

@@ -242,7 +242,12 @@ export const createCollaboratorContract = async ({
   const preview = await validateCollaboratorRows(parsed);
   const ready = preview.rows
     .filter((row) => row.issues.length === 0)
-    .map((row) => ({ name: (row.hrName ?? row.name).trim(), email: normalizeEmail(row.email), cpf: row.cpf }));
+    .map((row) => ({
+      // O nome do RH; vazio ou só espaços, o da planilha (v.36: é ele que vai no PDF com o quadro do nome).
+      name: row.hrName?.trim() || row.name.trim(),
+      email: normalizeEmail(row.email),
+      cpf: row.cpf,
+    }));
 
   if (ready.length === 0) {
     throw invalid('Nenhum colaborador da lista está pronto para receber o contrato.');

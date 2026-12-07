@@ -1,6 +1,7 @@
 import {
   clampNameRect,
   clampSignatureRect,
+  defaultNameRect,
   NAME_RECT_MIN_HEIGHT,
   NAME_RECT_MIN_WIDTH,
   SIGNATURE_RECT_MIN_HEIGHT,
@@ -61,15 +62,11 @@ export const defaultBoxes = (pageCount: number): ContractBoxes => ({
   name: null,
 });
 
-/** v.36: o quadro do nome nasce logo abaixo do quadro verde, na mesma página e com a mesma largura. */
-export const defaultNameBox = (collaborator: SignatureRect): SignatureRect =>
-  clampNameRect({
-    page: collaborator.page,
-    positionX: collaborator.positionX,
-    positionY: collaborator.positionY + collaborator.height + 0.5,
-    width: collaborator.width,
-    height: 2.5,
-  });
+/**
+ * v.36: o quadro do nome nasce junto do quadro verde (mesma página e largura): embaixo, ou em cima se embaixo não cabe.
+ * Nunca por cima dele (regra em `defaultNameRect`, com teste).
+ */
+export const defaultNameBox = (collaborator: SignatureRect): SignatureRect => defaultNameRect(collaborator);
 
 /** Quadro de um rascunho antigo numa página que o PDF novo não tem: volta para a última. */
 export const fitBoxesToPages = (boxes: ContractBoxes, pageCount: number): ContractBoxes => ({

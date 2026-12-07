@@ -680,6 +680,7 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `apps/remix/app/components/revalle/collaborator-contract-page/{signature-boxes,step-contract,step-review,contract-wizard}.tsx` (v.36) | Terceiro quadro, roxo e opcional ("Adicionar o nome do colaborador" / "Tirar"), e a linha "Nome do colaborador no PDF" na revisão | v.36 |
 | `scripts/revalle/tests/collaborator-contract-page.test.mjs`, `browser/collaborator-contract-page-ui.browser.mjs`, `collaborator-contract-page-ui.test.mjs`, `farol.test.mjs` (v.36) | Integração (nome do RH no PDF de cada um, nenhum no do representante, rascunho, quadro fora do PDF) e navegador (três quadros, revisão); Novidades na v.36 | v.36 |
 | `revalle/docs/{contrato-colaboradores,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/{release-notes.ts,farol/farol.test.ts}`, `packages/lib/translations/revalle/pt-BR.po` (v.36) | Documentação, tag `v2.21.1-revalle.36`, Novidades e textos novos | v.36 |
+| `packages/lib/revalle/collaborator-contract-{rect,name}{,.test}.ts`, `.../collaborator-contract/{name-stamp{,.test},bulk-send,page-contract}.ts`, `signature-boxes.tsx` (v.36, revisão) | Área visível como no pdf.js (`pageViewBox`: CropBox ∩ MediaBox com a origem); nome de teste antes da primeira linha; `envelopeItemId` no PDF da pessoa; NFC; nome do RH vazio cai no da planilha; fonte com prazo de 15 s; quadro do nome nunca nasce sobre o verde | v.36 |
 
 ## Checklist de atualização do upstream
 

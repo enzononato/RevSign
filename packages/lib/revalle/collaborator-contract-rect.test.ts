@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   clampNameRect,
   clampSignatureRect,
+  defaultNameRect,
   mapRectToPage,
   NAME_RECT_MIN_HEIGHT,
   NAME_RECT_MIN_WIDTH,
+  pageViewBox,
 } from './collaborator-contract-rect';
 
 const A4 = { width: 600, height: 800 };
@@ -80,5 +82,51 @@ describe('clampNameRect (v.36)', () => {
     expect(box.y).toBeCloseTo(64);
     expect(box.width).toBeCloseTo(300);
     expect(box.height).toBeCloseTo(16);
+  });
+});
+
+describe('pageViewBox (v.36): the box pdf.js shows, from the raw /MediaBox and /CropBox corners', () => {
+  it('plain A4: the MediaBox itself', () => {
+    expect(pageViewBox([0, 0, 595, 842])).toEqual({ x: 0, y: 0, width: 595, height: 842 });
+  });
+
+  it('MediaBox with an offset: width and height are x2 - x1 and y2 - y1', () => {
+    expect(pageViewBox([20, 20, 615, 862])).toEqual({ x: 20, y: 20, width: 595, height: 842 });
+  });
+
+  it('smaller CropBox: the intersection of both', () => {
+    expect(pageViewBox([20, 20, 615, 862], [50, 50, 545, 792])).toEqual({ x: 50, y: 50, width: 495, height: 742 });
+    expect(pageViewBox([0, 0, 595, 842], [-10, 100, 300, 900])).toEqual({ x: 0, y: 100, width: 300, height: 742 });
+  });
+
+  it('corners in any order, and a CropBox outside the page falls back to the MediaBox', () => {
+    expect(pageViewBox([615, 862, 20, 20])).toEqual({ x: 20, y: 20, width: 595, height: 842 });
+    expect(pageViewBox([0, 0, 595, 842], [700, 900, 800, 1000])).toEqual({ x: 0, y: 0, width: 595, height: 842 });
+  });
+
+  it('no MediaBox: US Letter, like pdf.js', () => {
+    expect(pageViewBox(null)).toEqual({ x: 0, y: 0, width: 612, height: 792 });
+  });
+});
+
+describe('defaultNameRect (v.36): the name box starts next to the green box, never over it', () => {
+  const overlaps = (a: { positionY: number; height: number }, b: { positionY: number; height: number }) =>
+    a.positionY < b.positionY + b.height && b.positionY < a.positionY + a.height;
+
+  it('just below the green box, same page, x and width', () => {
+    const green = { page: 3, positionX: 56, positionY: 80, width: 36, height: 9 };
+    const name = defaultNameRect(green);
+
+    expect(name).toMatchObject({ page: 3, positionX: 56, width: 36 });
+    expect(name.positionY).toBeGreaterThanOrEqual(89);
+    expect(overlaps(name, green)).toBe(false);
+  });
+
+  it('green box at the bottom of the page: the name box goes just above it', () => {
+    const green = { page: 1, positionX: 0, positionY: 91, width: 36, height: 9 };
+    const name = defaultNameRect(green);
+
+    expect(name.positionY + name.height).toBeLessThanOrEqual(91);
+    expect(overlaps(name, green)).toBe(false);
   });
 });

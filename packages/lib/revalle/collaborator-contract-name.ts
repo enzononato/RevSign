@@ -17,9 +17,12 @@ export type NameFont = {
   heightAtSize: (size: number) => number;
 };
 
-/** O nome como vai no PDF: uma linha, sem espaços repetidos, em maiúsculas (com os acentos). */
+/**
+ * O nome como vai no PDF: uma linha, sem espaços repetidos, em maiúsculas (com os acentos). Acento separado da letra
+ * (NFD) vira uma letra só (NFC): solto, ele seria desenhado na altura da minúscula, em cima da maiúscula.
+ */
 export const collaboratorNameText = (name: string): string =>
-  name.replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR');
+  name.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR').normalize('NFC');
 
 /** Folga de cada lado, na horizontal: o texto não encosta na borda do quadro. */
 const sidePadding = (width: number) => Math.min(1.5, width * 0.05);
@@ -71,7 +74,8 @@ export type CollaboratorNameLayout = {
 
 /**
  * Onde vão o retângulo branco e o nome. O quadro chega em % da página vista na tela (como os de assinatura); a página
- * pode ter `/Rotate`, e o texto gira junto para ficar na horizontal de quem lê.
+ * pode ter `/Rotate`, e o texto gira junto para ficar na horizontal de quem lê. `page` é a parte visível da página
+ * (`pageViewBox`: CropBox ∩ MediaBox, sem a rotação); `x` e `y` são a origem dela, somada em tudo o que sai daqui.
  */
 export const layoutCollaboratorName = ({
   text,
@@ -81,10 +85,11 @@ export const layoutCollaboratorName = ({
 }: {
   text: string;
   rect: SignatureRect;
-  page: PageGeometry;
+  page: PageGeometry & { x?: number; y?: number };
   font: NameFont;
 }): CollaboratorNameLayout => {
-  const cover = mapRectToPage(rect, page, clampNameRect);
+  const local = mapRectToPage(rect, page, clampNameRect);
+  const cover = { ...local, x: local.x + (page.x ?? 0), y: local.y + (page.y ?? 0) };
   const isQuarterTurn = page.rotation === 90 || page.rotation === 270;
 
   // O quadro como aparece na tela.

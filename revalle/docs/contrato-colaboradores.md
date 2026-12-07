@@ -29,8 +29,12 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
     de quem serviu de modelo). Ponha o quadro em cima desse nome.
   - No **documento de cada colaborador**, um retângulo **branco** cobre tudo o que estiver dentro do quadro e o nome
     dele é escrito ali em **maiúsculas**, preto, centralizado, numa linha só, com a maior letra que couber (nome comprido
-    fica com a letra menor). Vale o **nome do RH**, o mesmo da prévia; sem ele, o da planilha. A fonte é a Noto Sans (a
-    do carimbo), com acentos.
+    fica com a letra menor). Vale o **nome do RH**, o mesmo da prévia; se ele estiver vazio, o da planilha. Se os dois
+    estiverem vazios, o quadro fica só com o fundo branco (sem nome). A fonte é a Noto Sans (a do carimbo), com acentos.
+  - O quadro cai no mesmo lugar que aparece na tela, também em PDF com margem de página deslocada ou recortada (a área
+    visível é a que a prévia mostra).
+  - Antes de criar os documentos, o sistema testa o nome no PDF uma vez: se a fonte não carregar, nenhum documento é
+    marcado como "Falhou"; a criação tenta de novo sozinha.
   - **O texto impresso continua no arquivo**, por baixo do retângulo: some da tela e da impressão, mas ainda aparece se
     alguém selecionar e copiar o texto do PDF. Se o resto do contrato traz dados de outra pessoa (num parágrafo, por
     exemplo), eles continuam lá: o quadro só troca o nome.

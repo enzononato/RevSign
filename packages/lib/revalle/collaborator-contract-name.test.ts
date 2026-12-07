@@ -27,6 +27,13 @@ describe('collaboratorNameText', () => {
     expect(collaboratorNameText('Maria Teste da Silva')).toBe('MARIA TESTE DA SILVA');
     expect(collaboratorNameText('   ')).toBe('');
   });
+
+  it('joins decomposed accents (NFD) into one letter', () => {
+    const decomposed = 'Jose\u0301 Conceic\u0327a\u0303o';
+
+    expect(collaboratorNameText(decomposed)).toBe('JOSÉ CONCEIÇÃO');
+    expect(collaboratorNameText(decomposed)).toHaveLength('JOSÉ CONCEIÇÃO'.length);
+  });
 });
 
 describe('fitCollaboratorNameFontSize', () => {
@@ -94,6 +101,19 @@ describe('layoutCollaboratorName', () => {
     expect(layout.x + textWidth / 2).toBeCloseTo(60 + 150);
     // A altura das maiúsculas fica no meio do quadro.
     expect(layout.y + (COLLABORATOR_NAME_CAP_HEIGHT * layout.size) / 2).toBeCloseTo(64 + 8);
+  });
+
+  it('visible box with an offset (MediaBox [20 20 615 862] cut by CropBox [50 50 545 792]): measured from it', () => {
+    const view = { x: 50, y: 50, width: 495, height: 742 };
+    const rect = { page: 1, positionX: 20, positionY: 30, width: 40, height: 4 };
+    const layout = layoutCollaboratorName({ text: 'ANA', rect, page: { ...view, rotation: 0 }, font: MONO });
+
+    // Da esquerda: 50 + 20% de 495. De cima: 30% de 742, então o pé do quadro fica em 50 + 742 - 222,6 - 29,68.
+    expect(layout.cover.x).toBeCloseTo(50 + 99);
+    expect(layout.cover.width).toBeCloseTo(198);
+    expect(layout.cover.height).toBeCloseTo(29.68);
+    expect(layout.cover.y).toBeCloseTo(50 + 742 - 222.6 - 29.68);
+    expect(layout.x + MONO.widthOfTextAtSize('ANA', layout.size) / 2).toBeCloseTo(50 + 99 + 99);
   });
 
   it('page turned 90°: the text turns with it and stays centered in the box', () => {

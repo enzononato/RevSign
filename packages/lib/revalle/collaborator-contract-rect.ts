@@ -49,6 +49,62 @@ export const clampSignatureRect = (rect: SignatureRect): SignatureRect =>
 export const clampNameRect = (rect: SignatureRect): SignatureRect =>
   clampRect(rect, NAME_RECT_MIN_WIDTH, NAME_RECT_MIN_HEIGHT);
 
+/**
+ * v.36: o quadro do nome nasce logo abaixo do quadro verde (mesma página, x e largura). Se embaixo não cabe na página,
+ * nasce logo acima dele: nunca em cima do quadro de assinatura.
+ */
+export const defaultNameRect = (collaborator: SignatureRect): SignatureRect => {
+  const gap = 0.5;
+  const height = 2.5;
+  const below = collaborator.positionY + collaborator.height + gap;
+  const positionY = below + height <= 100 ? below : Math.max(collaborator.positionY - gap - height, 0);
+
+  return clampNameRect({
+    page: collaborator.page,
+    positionX: collaborator.positionX,
+    positionY,
+    width: collaborator.width,
+    height,
+  });
+};
+
+/** Um retângulo do PDF: canto de baixo à esquerda e tamanho, em pontos. */
+export type PdfBox = { x: number; y: number; width: number; height: number };
+
+/** Os 4 números de `/MediaBox` ou `/CropBox` (x1 y1 x2 y2, em qualquer ordem de cantos). */
+export type PdfBoxCorners = readonly [number, number, number, number];
+
+/** A US Letter que o pdf.js usa quando a página não tem `/MediaBox`. */
+const LETTER_CORNERS: PdfBoxCorners = [0, 0, 612, 792];
+
+const normalizeCorners = ([x1, y1, x2, y2]: PdfBoxCorners) =>
+  [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)] as const;
+
+/**
+ * v.36: a parte da página que o pdf.js mostra (e onde o assistente desenha os quadros): a `/CropBox` cortada pela
+ * `/MediaBox`, com o deslocamento da origem. CropBox ausente, ou fora da página: a MediaBox inteira.
+ */
+export const pageViewBox = (mediaBox: PdfBoxCorners | null, cropBox?: PdfBoxCorners | null): PdfBox => {
+  const media = normalizeCorners(mediaBox ?? LETTER_CORNERS);
+  let view = media;
+
+  if (cropBox) {
+    const crop = normalizeCorners(cropBox);
+    const cut = [
+      Math.max(media[0], crop[0]),
+      Math.max(media[1], crop[1]),
+      Math.min(media[2], crop[2]),
+      Math.min(media[3], crop[3]),
+    ] as const;
+
+    if (cut[2] > cut[0] && cut[3] > cut[1]) {
+      view = cut;
+    }
+  }
+
+  return { x: view[0], y: view[1], width: view[2] - view[0], height: view[3] - view[1] };
+};
+
 export type PageGeometry = { width: number; height: number; rotation: 0 | 90 | 180 | 270 };
 
 /**
