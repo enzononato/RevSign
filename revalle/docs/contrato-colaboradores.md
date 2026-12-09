@@ -118,8 +118,12 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
    cada pessoa é gerado nessa hora: o Word preenchido com os dados dela, conferido contra o modelo (os quadros e as linhas
    de assinatura no mesmo lugar) e com a assinatura e o carimbo do representante copiados do modelo assinado para o
    quadro azul. Se o layout de uma pessoa mudar, só ela fica sem documento (entra em "não puderam receber o documento"; no log, o
-   código `WORD_LAYOUT_CHANGED`); se o Gotenberg
-   estiver fora do ar, a criação para e tenta de novo sozinha, sem perder ninguém.
+   código `WORD_LAYOUT_CHANGED`). Antes da primeira pessoa, o Word é convertido de novo e comparado com o modelo: se não
+   sai igual (outra versão do Gotenberg ou das fontes, ou um campo de data do Word perto das assinaturas), a criação para
+   sem gastar ninguém (código `WORD_MODEL_CHANGED`). Gotenberg fora do ar (`WORD_CONVERSION_FAILED`) ou desligado
+   (`WORD_CONVERSION_OFF`): a criação para e tenta de novo sozinha. Depois de **10 falhas seguidas** (umas 2 horas), quem
+   faltava conta como "não puderam receber o documento", para a lista não ficar guardada nem o contrato travado: corrija
+   o Gotenberg e envie essas pessoas num contrato novo. Evite campo de data automático do Word no modelo.
 3. Se ele **recusar**, o contrato fica **Recusado pelo representante** e nada é enviado aos colaboradores.
 4. Se o envio ao representante **falhar** (aparece "Não foi possível enviar para o representante. Tente de novo."), use
    **Reenviar para o representante**. O mesmo botão serve se ele não recebeu o e-mail.
