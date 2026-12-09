@@ -21,9 +21,9 @@ import { createDocumentFromTemplate } from '../../template/create-document-from-
 import { type TBulkSendCsvError, validateBulkSendCsv } from '../../template/validate-bulk-send-csv';
 import { revalleErrorCode } from '../error-code';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
-import { convertWordToPdf } from './gotenberg';
+import { convertWordToPdf, isWordConversionEnabled } from './gotenberg';
 import { assertCollaboratorNameStampWorks, stampCollaboratorName } from './name-stamp';
-import { buildPersonalWordPdf, type WordBoxes } from './word-document';
+import { buildPersonalWordPdf, compareWordLayout, type WordBoxes } from './word-document';
 
 // v.22: a linha da página própria traz também o CPF da lista (11 números), que vai para a fila.
 // v.37: com Word, também os campos da pessoa (das planilhas de dados).
@@ -38,6 +38,38 @@ const ZRows = z.array(
 
 /** Quanto vale a vez de quem cria os documentos; renovada a cada linha (uma linha leva bem menos que isso). */
 const LEASE_MS = 5 * 60 * 1000;
+
+// v.37: o retry do job e a varredura de 15 em 15 minutos tentam de novo; com 10 falhas seguidas (umas 2 horas), o
+// conversor não vai voltar sozinho e a planilha termina, para a lista não ficar guardada nem o contrato travado.
+const WORD_MAX_FAILURES = 10;
+
+const WORD_RETRY_CODES = new Set(['WORD_CONVERSION_FAILED', 'WORD_CONVERSION_OFF', 'WORD_MODEL_CHANGED']);
+
+const wordError = (code: string) => Object.assign(new Error(code), { code });
+
+/** Mais uma falha do conversor nesta planilha; `true` quando chegou ao limite (e o contador volta a 0). */
+const reachedWordFailureLimit = async (uploadId: string, error: unknown) => {
+  const { wordFailures } = await prisma.revalleBulkSendUpload.update({
+    where: { id: uploadId },
+    data: { wordFailures: { increment: 1 } },
+    select: { wordFailures: true },
+  });
+
+  logger.warn({
+    msg: '[RevSign] contrato para colaboradores: conversor do Word falhou',
+    uploadId,
+    code: revalleErrorCode(error),
+    attempt: wordFailures,
+  });
+
+  if (wordFailures < WORD_MAX_FAILURES) {
+    return false;
+  }
+
+  await prisma.revalleBulkSendUpload.update({ where: { id: uploadId }, data: { wordFailures: 0 } });
+
+  return true;
+};
 
 export const COLLABORATOR_UPLOAD_IN_PROGRESS_MESSAGE =
   'Os documentos da planilha anterior ainda estão sendo criados. Espere terminar para enviar outra planilha.';
@@ -248,19 +280,31 @@ const prepareWordStamp = async (
     }),
   ]);
 
-  const docx = new Uint8Array(wordModel.data);
+  if (!isWordConversionEnabled()) {
+    throw wordError('WORD_CONVERSION_OFF');
+  }
 
-  await convertWordToPdf(docx);
+  const docx = new Uint8Array(wordModel.data);
+  // O PDF que o representante recebeu (antes da assinatura): é contra ele que o layout de cada pessoa é conferido.
+  const model = await getFileServerSide({ type: modelData.type, data: modelData.initialData });
+  const boxes = {
+    representative: ZSignatureRectSchema.parse(contract.representativeRect),
+    collaborator: ZSignatureRectSchema.parse(contract.collaboratorRect),
+  };
+
+  // O mesmo Word convertido de novo tem de sair igual ao modelo. Se não sai (outra versão do conversor ou das fontes,
+  // um campo de data do Word), toda linha falharia: para antes da primeira, sem gastar nenhuma.
+  const sample = await convertWordToPdf(docx);
+
+  if ((await compareWordLayout({ model, personal: sample, boxes })).length > 0) {
+    throw wordError('WORD_MODEL_CHANGED');
+  }
 
   return {
     docx,
-    // O PDF que o representante recebeu (antes da assinatura): é contra ele que o layout de cada pessoa é conferido.
-    model: await getFileServerSide({ type: modelData.type, data: modelData.initialData }),
+    model,
     signedModel: await getFileServerSide(item.documentData),
-    boxes: {
-      representative: ZSignatureRectSchema.parse(contract.representativeRect),
-      collaborator: ZSignatureRectSchema.parse(contract.collaboratorRect),
-    },
+    boxes,
     title: item.title,
     envelopeItemId: item.id,
   };
@@ -381,10 +425,27 @@ export const processCollaboratorBulkSendUpload = async ({
       });
 
       const requestMetadata: ApiRequestMetadata = { source: 'app', auth: 'session', requestMetadata: {} };
-      const personalPdf =
-        upload.processedRows < rows.length ? await preparePersonalPdf(upload.contract, template.id) : null;
+      let personalPdf: PersonalPdf | null = null;
+      let firstRow = upload.processedRows;
 
-      for (let index = upload.processedRows; index < rows.length; index += 1) {
+      if (firstRow < rows.length) {
+        try {
+          personalPdf = await preparePersonalPdf(upload.contract, template.id);
+        } catch (error) {
+          if (!WORD_RETRY_CODES.has(revalleErrorCode(error)) || !(await reachedWordFailureLimit(uploadId, error))) {
+            throw error;
+          }
+
+          // Desistiu: as linhas restantes contam como falha e a planilha termina.
+          await prisma.revalleBulkSendUpload.update({
+            where: { id: uploadId },
+            data: { processedRows: rows.length, failedCount: { increment: rows.length - firstRow } },
+          });
+          firstRow = rows.length;
+        }
+      }
+
+      for (let index = firstRow; index < rows.length; index += 1) {
         const email = normalizeEmail(rows[index].email);
         let outcome: RowOutcome;
 
@@ -403,8 +464,12 @@ export const processCollaboratorBulkSendUpload = async ({
             requestMetadata,
           });
         } catch (error) {
-          // v.37: o Gotenberg caiu no meio: a planilha para nesta linha (sem marcar falha) e o job tenta de novo.
-          if (revalleErrorCode(error) === 'WORD_CONVERSION_FAILED') {
+          // v.37: o Gotenberg caiu no meio: a planilha para nesta linha (sem marcar falha) e o job tenta de novo, até o
+          // limite; aí só esta linha falha e a próxima segue.
+          if (
+            revalleErrorCode(error) === 'WORD_CONVERSION_FAILED' &&
+            !(await reachedWordFailureLimit(uploadId, error))
+          ) {
             throw error;
           }
 
@@ -424,6 +489,7 @@ export const processCollaboratorBulkSendUpload = async ({
           data: {
             processedRows: index + 1,
             leaseUntil: leaseFrom(),
+            wordFailures: 0,
             createdCount: { increment: outcome === 'CREATED' ? 1 : 0 },
             skippedCount: { increment: outcome === 'SKIPPED' ? 1 : 0 },
             failedCount: { increment: outcome === 'FAILED' ? 1 : 0 },

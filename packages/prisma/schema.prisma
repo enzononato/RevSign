@@ -1853,7 +1853,7 @@ model RevalleCollaboratorContract {
   sourcePdfDocumentDataId  String?
   /// v.37: o contrato em Word (com campos como {{NOME}}). Vazio = o PDF subido vale para todos, como antes.
   wordModelId              String?                           @unique
-  wordModel                RevalleWordModel?                 @relation(fields: [wordModelId], references: [id], onDelete: SetNull)
+  wordModel                RevalleWordModel?                 @relation(fields: [wordModelId], references: [id], onDelete: Restrict)
   createdAt                DateTime                          @default(now())
   updatedAt                DateTime                          @updatedAt
   uploads                  RevalleBulkSendUpload[]
@@ -1905,6 +1905,8 @@ model RevalleBulkSendUpload {
   createdCount  Int                         @default(0)
   skippedCount  Int                         @default(0)
   failedCount   Int                         @default(0)
+  /// v.37: tentativas seguidas em que o conversor do Word falhou (volta a 0 a cada linha feita).
+  wordFailures  Int                         @default(0)
   /// Quem está criando os documentos agora (renovado a cada linha). Outro disparo só entra depois que ele vence.
   leaseUntil    DateTime?
   completedAt   DateTime?

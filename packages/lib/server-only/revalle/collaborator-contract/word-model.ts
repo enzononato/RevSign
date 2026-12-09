@@ -155,6 +155,18 @@ export const assertWordModelFor = async ({
   return { id: model.id, placeholders: parseWordPlaceholders(model.placeholders) };
 };
 
+/** O PDF de um Word sem o Word junto: cada pessoa receberia os `{{campos}}` em branco. */
+export const assertNotWordModelPdf = async (documentDataId: string) => {
+  const model = await prisma.revalleWordModel.findFirst({
+    where: { pdfDocumentDataId: documentDataId },
+    select: { id: true },
+  });
+
+  if (model) {
+    throw invalid('Suba o Word do contrato de novo.');
+  }
+};
+
 const ZValues = z
   .record(z.string().max(60), z.string().max(WORD_MAX_VALUE_LENGTH))
   .refine((values) => Object.keys(values).length <= WORD_MAX_PLACEHOLDERS + 3);

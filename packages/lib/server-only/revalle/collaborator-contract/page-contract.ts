@@ -38,7 +38,7 @@ import { isWordConversionEnabled, WORD_CONVERSION_OFF_MESSAGE } from './gotenber
 import { sendToRepresentative } from './representative';
 import { ensureCollaboratorContractTeam } from './team';
 import { validateCollaboratorRows } from './validate-rows';
-import { assertWordModelFor, parseWordPlaceholders } from './word-model';
+import { assertNotWordModelPdf, assertWordModelFor, parseWordPlaceholders } from './word-model';
 
 // REVALLE (v.22): contrato para colaboradores pela página própria (só administrador do sistema). O assistente grava o
 // rascunho; "Enviar para o representante" confere tudo de novo no servidor, guarda a lista (só as linhas prontas) e
@@ -247,6 +247,10 @@ export const createCollaboratorContract = async ({
   await assertContractPdf(documentDataId, colabNameRect ? [repRect, colabRect, colabNameRect] : [repRect, colabRect]);
 
   const wordModel = wordModelId ? await assertWordModelFor({ wordModelId, documentDataId, contractId }) : null;
+
+  if (!wordModel) {
+    await assertNotWordModelPdf(documentDataId);
+  }
 
   if (wordModel && !isWordConversionEnabled()) {
     throw invalid(WORD_CONVERSION_OFF_MESSAGE);

@@ -47,6 +47,19 @@ describe('extractWordPlaceholders', () => {
     expect(() => extractWordPlaceholders(zipSync({ 'a.txt': strToU8('x') }))).toThrow(WordTemplateError);
   });
 
+  it('does not pair braces across paragraphs and refuses broken files without crashing', () => {
+    const docx = docxOf(`<w:p>${run('Total {{')}</w:p><w:p>${run('NOME}} e {{CPF}}')}</w:p>`);
+
+    expect(extractWordPlaceholders(docx)).toEqual([{ key: 'CPF', label: 'CPF', optional: false }]);
+    expect(plainText(documentXml(fillWordTemplate(docx, { CPF: '1' })))).toBe('Total {{NOME}} e 1');
+
+    expect(() => extractWordPlaceholders(docxOf(`<w:p>${run('&#x110000; {{NOME}}')}</w:p>`))).not.toThrow();
+    // Um arquivo que se diz enorme por dentro (bomba de zip) é recusado antes de ser aberto.
+    const bomb = zipSync({ 'word/document.xml': strToU8('<w:document/>'), 'x.bin': new Uint8Array(101 * 1024 * 1024) });
+
+    expect(() => extractWordPlaceholders(bomb)).toThrow(WordTemplateError);
+  });
+
   it('refuses more than 30 fields', () => {
     const many = Array.from({ length: 31 }, (_, index) => `{{CAMPO${index}}}`).join(' ');
 

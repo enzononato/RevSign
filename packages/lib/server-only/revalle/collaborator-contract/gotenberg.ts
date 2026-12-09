@@ -53,7 +53,13 @@ export const convertWordToPdf = async (docx: Uint8Array): Promise<Uint8Array> =>
     throw conversionError(response.status === 400 ? 'WORD_UNREADABLE' : 'WORD_CONVERSION_FAILED');
   }
 
-  const pdf = new Uint8Array(await response.arrayBuffer());
+  let pdf: Uint8Array;
+
+  try {
+    pdf = new Uint8Array(await response.arrayBuffer());
+  } catch {
+    throw conversionError('WORD_CONVERSION_FAILED');
+  }
 
   if (pdf.length < 5 || new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') {
     throw conversionError('WORD_CONVERSION_FAILED');

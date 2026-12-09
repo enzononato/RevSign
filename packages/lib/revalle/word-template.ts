@@ -60,8 +60,12 @@ const decodeXml = (text: string) =>
 
     const code = name.startsWith('#x') ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10);
 
-    return Number.isFinite(code) ? String.fromCodePoint(code) : entity;
+    const isXmlChar = code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0x10ffff);
+
+    return isXmlChar && !isNonCharacter(code) ? String.fromCodePoint(code) : entity;
   });
+
+const isNonCharacter = (code: number) => (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff;
 
 const encodeXml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -78,11 +82,28 @@ const parseLabel = (raw: string): { label: string; optional: boolean } | null =>
   return { label, optional };
 };
 
+// O fflate aloca o tamanho que cada arquivo do .docx declara: sem teto, um Word de 5 MB pode pedir gigabytes de memória.
+const WORD_MAX_UNZIPPED_BYTES = 100 * 1024 * 1024;
+const WORD_MAX_ZIP_ENTRIES = 2000;
+
 const readParts = (docx: Uint8Array): Record<string, Uint8Array> => {
   let files: Record<string, Uint8Array>;
+  let unzippedBytes = 0;
+  let entries = 0;
 
   try {
-    files = unzipSync(docx);
+    files = unzipSync(docx, {
+      filter: (file) => {
+        unzippedBytes += file.originalSize;
+        entries += 1;
+
+        if (unzippedBytes > WORD_MAX_UNZIPPED_BYTES || entries > WORD_MAX_ZIP_ENTRIES) {
+          throw new WordTemplateError('WORD_INVALID');
+        }
+
+        return true;
+      },
+    });
   } catch {
     throw new WordTemplateError('WORD_INVALID');
   }
@@ -96,8 +117,11 @@ const readParts = (docx: Uint8Array): Record<string, Uint8Array> => {
 
 type TextNode = { start: number; end: number; attrs: string; text: string };
 
-/** Troca os campos de um XML do Word; `replace` devolve o texto do campo ou null para deixá-lo como está. */
-const replaceInXml = (xml: string, replace: (raw: string) => string | null): string => {
+// Um campo nunca atravessa parágrafos (nem células, que terminam num parágrafo): "{{" no fim de um e "NOME}}" no
+// começo do outro não formam campo.
+const paragraphsOf = (xml: string) => xml.split(/(?<=<\/w:p>)/);
+
+const replaceInParagraph = (xml: string, replace: (raw: string) => string | null): string => {
   const nodes: TextNode[] = [];
 
   for (const match of xml.matchAll(TEXT_NODE)) {
@@ -177,6 +201,12 @@ const replaceInXml = (xml: string, replace: (raw: string) => string | null): str
   return result + xml.slice(cursor);
 };
 
+/** Troca os campos de um XML do Word; `replace` devolve o texto do campo ou null para deixá-lo como está. */
+const replaceInXml = (xml: string, replace: (raw: string) => string | null): string =>
+  paragraphsOf(xml)
+    .map((paragraph) => replaceInParagraph(paragraph, replace))
+    .join('');
+
 /** Os campos do Word, na ordem em que aparecem (cada um uma vez; obrigatório vence opcional). */
 export const extractWordPlaceholders = (docx: Uint8Array): WordPlaceholder[] => {
   const files = readParts(docx);
@@ -187,9 +217,11 @@ export const extractWordPlaceholders = (docx: Uint8Array): WordPlaceholder[] => 
       continue;
     }
 
-    const text = [...strFromU8(bytes).matchAll(TEXT_NODE)].map((match) => decodeXml(match[2])).join('');
+    const paragraphs = paragraphsOf(strFromU8(bytes)).map((paragraph) =>
+      [...paragraph.matchAll(TEXT_NODE)].map((match) => decodeXml(match[2])).join(''),
+    );
 
-    for (const match of text.matchAll(PLACEHOLDER)) {
+    for (const match of paragraphs.flatMap((text) => [...text.matchAll(PLACEHOLDER)])) {
       const parsed = parseLabel(match[1]);
 
       if (!parsed) {
@@ -217,7 +249,7 @@ export const extractWordPlaceholders = (docx: Uint8Array): WordPlaceholder[] => 
 const cleanValue = (value: string) =>
   value
     // biome-ignore lint/suspicious/noControlCharactersInRegex: caracteres de controle não podem ir para o XML do Word
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\ufffe\uffff]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, WORD_MAX_VALUE_LENGTH);

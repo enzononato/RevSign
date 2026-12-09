@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFName, type PDFPage } from '@cantoo/pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 import { mapRectToPage, type SignatureRect } from '../../../revalle/collaborator-contract-rect';
@@ -148,22 +148,55 @@ export const compareWordLayout = async ({
   return problems;
 };
 
+const xObjectNames = (page: PDFPage) => {
+  const xObjects = page.node.Resources()?.lookup(PDFName.of('XObject'));
+
+  return xObjects instanceof PDFDict ? xObjects.keys().map((name) => name.asString()) : [];
+};
+
 /**
- * Copia o quadro do representante (com a folga) do modelo assinado para o mesmo lugar do PDF da pessoa: um retângulo
- * branco por baixo e o recorte da página assinada por cima.
+ * A selagem desenha os campos assinados numa camada à parte (um Form XObject novo na página). Deixa na página assinada
+ * só essa camada: recortar a página inteira levaria junto, invisível, o texto do modelo com os `{{campos}}` (aparece ao
+ * copiar ou buscar no PDF da pessoa). Sem camada nova (página girada ou outro jeito de selar): `false`.
+ */
+const keepOnlySealLayer = (signedPage: PDFPage, modelPage: PDFPage) => {
+  if (signedPage.getRotation().angle % 360 !== 0) {
+    return false;
+  }
+
+  const modelNames = new Set(xObjectNames(modelPage));
+  const sealNames = xObjectNames(signedPage).filter((name) => !modelNames.has(name));
+
+  if (sealNames.length === 0) {
+    return false;
+  }
+
+  const content = sealNames.map((name) => `q ${name} Do Q`).join('\n');
+
+  signedPage.node.set(PDFName.of('Contents'), signedPage.doc.context.register(signedPage.doc.context.stream(content)));
+
+  return true;
+};
+
+/**
+ * Copia o quadro do representante (com a folga) do modelo assinado para o mesmo lugar do PDF da pessoa: só a camada da
+ * assinatura e do carimbo, por cima do texto da pessoa (igual ao do modelo nesse trecho, conferido antes).
  */
 export const copyRepresentativeBox = async ({
   personal,
+  model,
   signedModel,
   rect,
 }: {
   personal: Uint8Array;
+  model: Uint8Array;
   signedModel: Uint8Array;
   rect: SignatureRect;
 }): Promise<Uint8Array> => {
   const doc = await PDFDocument.load(personal);
   const page = doc.getPage(rect.page - 1);
   const source = (await PDFDocument.load(signedModel)).getPage(rect.page - 1);
+  const modelPage = (await PDFDocument.load(model)).getPage(rect.page - 1);
   const media = page.getMediaBox();
   const box = mapRectToPage(rect, { width: media.width, height: media.height, rotation: 0 });
   const region = {
@@ -172,15 +205,13 @@ export const copyRepresentativeBox = async ({
     right: media.x + box.x + box.width + REGION_PADDING_PT,
     top: media.y + box.y + box.height + REGION_PADDING_PT,
   };
+
+  if (!keepOnlySealLayer(source, modelPage)) {
+    throw Object.assign(new Error('WORD_SEAL_LAYER_NOT_FOUND'), { code: 'WORD_SEAL_LAYER_NOT_FOUND' });
+  }
+
   const embedded = await doc.embedPage(source, region);
 
-  page.drawRectangle({
-    x: region.left,
-    y: region.bottom,
-    width: region.right - region.left,
-    height: region.top - region.bottom,
-    color: rgb(1, 1, 1),
-  });
   page.drawPage(embedded, { x: region.left, y: region.bottom });
 
   return await doc.save();
@@ -226,5 +257,5 @@ export const buildPersonalWordPdf = async ({
     throw layoutError();
   }
 
-  return await copyRepresentativeBox({ personal: pdf, signedModel, rect: boxes.representative });
+  return await copyRepresentativeBox({ personal: pdf, model, signedModel, rect: boxes.representative });
 };
