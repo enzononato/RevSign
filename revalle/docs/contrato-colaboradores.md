@@ -17,7 +17,7 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 
 ### 1. Contrato
 - **Título**, por exemplo "Termo de confidencialidade 2026".
-- **PDF**: um arquivo, até **10 MB**.
+- **PDF** (até **10 MB**) ou, desde a v.37, **Word** (`.docx`, até **5 MB**): veja "Contrato em Word (v.37)" abaixo.
 - Dois quadros para arrastar até o lugar certo no PDF: **Assinatura do representante** (azul) e **Assinatura do
   colaborador** (verde). Cada um começa na última página e pode mudar de página. **Os dois são obrigatórios.**
 - Pelo teclado: setas movem o quadro, Shift + setas mudam o tamanho. O quadro nunca sai da página.
@@ -40,6 +40,26 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
     exemplo), eles continuam lá: o quadro só troca o nome.
   - O **documento do representante não muda** (ele assina o PDF original). Contratos já enviados e os da v.21 também não.
 
+### Contrato em Word (v.37)
+- Escreva no Word os campos entre chaves duplas, onde os dados de cada pessoa entram: `{{NOME}}`, `{{CPF}}`, `{{RG}}`,
+  `{{ENDEREÇO}}`, `{{NÚMERO}}`, `{{BAIRRO}}`, `{{CIDADE}}`, `{{UF}}`, `{{CEP}}`... O texto se ajusta sozinho (nada de
+  quadro de tamanho fixo). A formatação do campo (negrito, fonte) é a da primeira letra dele.
+- De onde vem cada campo:
+  - `{{NOME}}`: o **nome do RH** (o mesmo da prévia).
+  - `{{CPF}}`: o CPF da lista, no formato `000.000.000-00`. `{{EMAIL}}`: o e-mail da lista.
+  - Os outros: das **planilhas de dados** do passo 3. O nome do campo é o **título da coluna**, sem diferença de
+    maiúsculas, acentos, espaços, `_`, `-` e `.` (`{{NÚMERO}}` acha a coluna "Numero"; `{{UF END}}` acha "UF End").
+  - Campo que pode ficar vazio leva `?` no fim: `{{COMPLEMENTO?}}`. Sem `?`, a pessoa com o campo vazio fica com erro
+    ("Falta COMPLEMENTO") e não recebe o contrato.
+- Ao subir, o sistema converte o Word em PDF (serviço **Gotenberg**) e mostra a prévia com os campos à mostra e a lista
+  **Campos do Word**. É **esse PDF, com os campos**, que o representante assina: ele assina o modelo uma vez.
+- Os quadros **azul** e **verde** são desenhados como no PDF. **Desenhe-os fora do texto que muda** de pessoa para pessoa
+  (por exemplo, acima da linha de assinatura, e não em cima do `{{NOME}}` impresso embaixo dela). O quadro roxo do nome
+  não aparece: o nome vem do `{{NOME}}`.
+- Deixe **espaço livre antes das assinaturas** no Word: um endereço longo empurra o texto para baixo.
+- **Fontes:** Arial, Times New Roman, Calibri e Cambria saem com as mesmas medidas. Outras saem com uma parecida.
+- `.doc` antigo não é aceito: no Word, **Salvar como → .docx**.
+
 ### 2. Representante
 - O e-mail de quem assina pela empresa (tem de ser e-mail da empresa). Se o e-mail já tem conta, aparece "Conta: {nome}".
 - Ele recebe o contrato **primeiro**. Quem não tem conta precisa criar uma para assinar.
@@ -61,10 +81,24 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
   gera um arquivo com elas.
 - Regra do "inativo": a situação do RH que contém *inativ*, *deslig*, *demit*, *rescis* ou *falecid* bloqueia, e também
   o valor falso/0/n/não. Qualquer outra situação conta como ativa.
+- **Com Word (v.37)**, aparece **Dados para o Word**:
+  - **Escolher planilhas de dados**: uma ou várias (`.xlsx` ou `.csv`), por exemplo as do DP, uma por unidade. A
+    primeira aba de cada uma precisa de uma coluna **CPF** nas primeiras 10 linhas (a linha de títulos pode vir depois de
+    um título). Elas se juntam à lista **pelo CPF** (CPF salvo como número, sem os zeros da frente, também vale). As
+    planilhas são lidas no navegador: só as colunas dos campos vão para o servidor.
+  - Cada campo aparece em verde (achou a coluna) ou vermelho ("nenhuma planilha tem a coluna ...").
+  - Erros novos na prévia: **Sem dados na planilha de dados** (o CPF não está em nenhuma planilha) e **Falta RG** (o
+    campo obrigatório está vazio para essa pessoa).
+  - **Conferência do layout**: o sistema monta um exemplo com o **texto mais longo de cada campo** entre as pessoas
+    prontas e compara com o modelo. Passa quando, dentro dos dois quadros, o texto é o mesmo do modelo e o que está dos
+    quadros para baixo (as linhas de assinatura, os nomes) não mudou de lugar. Se não passa, aparece o motivo (o texto
+    entra no quadro azul ou verde, empurrou as linhas de assinatura, ou ganhou página) e o **Continuar** fica bloqueado
+    até ajustar o Word ou os quadros. **Ver o exemplo** abre o PDF desse exemplo.
+  - `.xls` antigo não é lido: no Excel, **Salvar como → .xlsx**.
 
 ### Revisar e enviar
 - Resumo: título, páginas, representante, quantos colaboradores, **Nome do colaborador no PDF** ("sim, página N" ou
-  "não", v.36) e a **estimativa** ("cerca de N horas, X e-mails por hora").
+  "não", v.36; com Word, **Modelo em Word** e o nome do arquivo) e a **estimativa** ("cerca de N horas, X e-mails por hora").
 - **Nome do remetente**: o nome que aparece nos e-mails. Padrão **Revalle**.
 - **Enviar para o representante** pede confirmação ("Enviar para o representante e, depois que ele assinar, para N
   colaboradores?").
@@ -80,7 +114,12 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 ## Depois de enviar
 
 1. O **representante** recebe o contrato primeiro.
-2. Quando ele **assina**, a fila dos colaboradores começa **sozinha**. Não há botão de liberar.
+2. Quando ele **assina**, a fila dos colaboradores começa **sozinha**. Não há botão de liberar. Com Word (v.37), o PDF de
+   cada pessoa é gerado nessa hora: o Word preenchido com os dados dela, conferido contra o modelo (os quadros e as linhas
+   de assinatura no mesmo lugar) e com a assinatura e o carimbo do representante copiados do modelo assinado para o
+   quadro azul. Se o layout de uma pessoa mudar, só ela fica sem documento (entra em "não puderam receber o documento"; no log, o
+   código `WORD_LAYOUT_CHANGED`); se o Gotenberg
+   estiver fora do ar, a criação para e tenta de novo sozinha, sem perder ninguém.
 3. Se ele **recusar**, o contrato fica **Recusado pelo representante** e nada é enviado aos colaboradores.
 4. Se o envio ao representante **falhar** (aparece "Não foi possível enviar para o representante. Tente de novo."), use
    **Reenviar para o representante**. O mesmo botão serve se ele não recebeu o e-mail.
@@ -133,6 +172,8 @@ Abre ao clicar num contrato já enviado.
 ## Como o colaborador assina
 
 - **Não precisa de conta**, mesmo com e-mail da empresa. Quem já tem conta entra normalmente.
+- Desde a v.37, a página de assinatura diz **"Documento enviado por {representante}"** (o nome do RH de quem assinou
+  pela empresa), e não o administrador que montou o contrato.
 - O sistema **sempre pede CPF e data de nascimento**, em toda assinatura. A data é conferida na base do RH.
 - **Só vale o CPF da lista**: o documento fica amarrado ao CPF daquela pessoa. Outro CPF, mesmo existente na base,
   conta como erro (mensagem genérica, como no termo do Patrimônio). Isso impede alguém de assinar pelo outro.
@@ -167,14 +208,18 @@ Abre ao clicar num contrato já enviado.
 
 - O CPF aparece **mascarado** na tela e no arquivo baixado.
 - Os registros técnicos (logs) **não trazem nome, e-mail nem CPF**.
-- A lista enviada é **apagada** depois de processada; ficam só as linhas da fila.
+- A lista enviada é **apagada** depois de processada; ficam só as linhas da fila. Com Word, os campos de cada pessoa
+  (RG, endereço...) vão junto com a lista e são apagados com ela; ficam só no PDF do documento dela.
+- O Word fica guardado com o contrato. Um Word subido e nunca usado num contrato é apagado depois de 2 dias.
 
 ## Testes
 
 - `scripts/revalle/tests/collaborator-contract-page.test.mjs`: o motor (permissões, representante, fila, reenvio, gate
   do CPF, certificado, recusa; v.35: datas e reenvios da linha, histórico só com metadados, pessoa de outro contrato
   recusada, planilha nova; v.36: o quadro do nome no rascunho, quadro fora do PDF recusado, o nome do RH de cada um no PDF
-  dele e nenhum no do representante). Roda contra a stack local.
+  dele e nenhum no do representante; v.37: Word inválido recusado, campos lidos, junção pelo CPF com "Falta RG",
+  conferência do layout, os dados de cada um no PDF dele com a assinatura do representante, e "Documento enviado por" o
+  representante). Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
   1280 e 390 px com as colunas novas e o histórico, não admin; v.36: os três quadros, o do nome ligado e desligado e a
   linha na revisão). Roda com a imagem do Playwright.

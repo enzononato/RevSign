@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.36`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.36`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.37`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.37`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.36`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.37`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.36` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.37` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -378,6 +378,7 @@ Legenda de "segredo?": **sim** = nunca no repositório, só no EasyPanel e no co
 | `TZ` | Fuso horário (horas no certificado e no log). A inativação pela folha roda às 03:00 desse fuso (v.26): sem a variável, roda às 03:00 UTC (meia-noite na Bahia) | `America/Bahia` | não |
 | `NEXT_PRIVATE_INTERNAL_WEBAPP_URL` | Endereço do app para ele mesmo | `http://localhost:3000` | não |
 | `NEXT_PUBLIC_UPLOAD_TRANSPORT` | Onde guardar os PDFs (no banco) | `database` | não |
+| `NEXT_PRIVATE_REVALLE_GOTENBERG_URL` | v.37: endereço interno do Gotenberg, que converte o contrato em Word para PDF. Vazia: o contrato em Word fica desligado (o PDF continua) | `http://<projeto>_revsign-gotenberg:3000` | não |
 | `NEXT_PRIVATE_JOBS_PROVIDER` | Fila de tarefas interna | `local` | não |
 | `NEXT_PRIVATE_SMTP_TRANSPORT` | Tipo de envio de e-mail | `smtp-auth` | não |
 | `NEXT_PRIVATE_SIGNING_TRANSPORT` | Onde fica o certificado de assinatura | `local` | não |
@@ -1086,3 +1087,41 @@ documento do representante não muda; sem o quadro, nada muda.
 3. **Sem variável nova.** A fonte do nome é a Inter em negrito, que já vem na imagem (`/fonts/inter-bold.ttf`).
 4. **Voltar à imagem anterior (v.35).** Basta a tag: a coluna nova fica no banco e é ignorada. Contratos criados com o
    quadro que ainda estiverem criando documentos passam a criá-los sem o nome; os documentos já criados mantêm o nome.
+
+## Antes de atualizar (contrato em Word, v.37)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.37` (e `revsign-backup` com a mesma tag). Funcionamento:
+`contrato-colaboradores.md`, seção "Contrato em Word (v.37)".
+
+O que muda: no **Contrato para colaboradores**, o contrato pode subir em **Word (.docx)** com campos como `{{NOME}}`,
+`{{CPF}}`, `{{RG}}` e `{{ENDEREÇO}}`. Cada colaborador recebe o PDF com os dados dele no próprio texto. Quem converte o
+Word em PDF é um serviço novo, o **Gotenberg**. Sem ele, o contrato em PDF continua funcionando como antes; só o Word
+fica desligado. Também: na página de assinatura dos documentos do contrato, "Documento enviado por" mostra o
+representante (antes mostrava o administrador).
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Criar o serviço Gotenberg** (uma vez), no mesmo projeto do `revsign`:
+   1. **+ Service** → **App**. Em **Service Name**, escreva `revsign-gotenberg` → **Create**.
+   2. Aba **Source** → **Docker Image** → `gotenberg/gotenberg:9.13.0-libreoffice` → **Save**.
+   3. **Não crie domínio** nem publique porta para ele. O Gotenberg não tem senha: ele só pode ser alcançado de dentro
+      da VPS, pelo nome interno.
+   4. Aba **Resources** (se houver): memória de pelo menos **1 GB** (o LibreOffice usa uns 300 a 500 MB convertendo).
+   5. **Deploy** e espere ficar verde. A porta interna é a **3000**.
+   6. O nome interno é `<projeto>_revsign-gotenberg` (o mesmo formato do banco no passo 2; por exemplo,
+      `revsign_revsign-gotenberg` se o projeto se chama `revsign`).
+3. **Variável nova no `revsign`** (aba **Environment**):
+   `NEXT_PRIVATE_REVALLE_GOTENBERG_URL=http://<projeto>_revsign-gotenberg:3000` → **Save**.
+4. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.37` → **Deploy**.
+5. **Migração** (`20261209100000_revalle_contrato_modelo_word`, roda sozinha no start): cria a tabela `RevalleWordModel`
+   (o Word de cada contrato) e a coluna `wordModelId` (vazia) em `RevalleCollaboratorContract`. Nenhum contrato existente
+   muda.
+6. **Conferir:** em **Contratos para colaboradores → Novo contrato**, suba um .docx com `{{NOME}}`. Em poucos segundos
+   aparecem a prévia e a lista "Campos do Word". Se aparecer "A conversão de Word não está ligada neste servidor", falta a
+   variável do passo 3; se aparecer "A conversão do Word não respondeu", o `revsign-gotenberg` está parado ou o nome
+   interno está errado.
+7. **Fontes:** o Gotenberg traz fontes com as mesmas medidas de Arial, Times New Roman, Calibri e Cambria. Um Word com
+   outra fonte (rara) sai com uma parecida; confira no **Ver o exemplo** do passo 3 do assistente.
+8. **Planilhas `.xls` antigas** (como as do DP) não são lidas: abra no Excel e use **Salvar como → .xlsx**.
+9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
+   em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
+   ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.

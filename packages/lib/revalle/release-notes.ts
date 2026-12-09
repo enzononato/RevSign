@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.37',
+    tag: 'v2.21.1-revalle.37',
+    date: '2026-12-09',
+    title: 'Contrato em Word com os dados de cada pessoa',
+    changes: [
+      'No Contrato para colaboradores, o contrato pode subir em Word, com campos como {{NOME}}, {{CPF}}, {{RG}} e {{ENDEREÇO}}.',
+      'Cada colaborador recebe o documento com os dados dele escritos no próprio texto, vindos da base do RH, da lista e das planilhas de dados.',
+      'Antes de enviar, o sistema testa o texto mais longo de cada campo e avisa se ele chegaria perto das assinaturas.',
+      'Na página de assinatura desses contratos, aparece que o documento foi enviado pelo representante da empresa.',
+    ],
+    later: ['Contratos de empresas diferentes (cada uma com o seu representante) num envio só.'],
+  },
+  {
     version: 'v.36',
     tag: 'v2.21.1-revalle.36',
     date: '2026-12-07',
