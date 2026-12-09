@@ -19,6 +19,12 @@
 //     representante não traz nenhum; sem o quadro, o PDF continua como antes; cada palavra do nome fica dentro do
 //     quadro (pdftotext -bbox) e o nome impresso embaixo some da página renderizada (retângulo branco); o PDF à parte
 //     de cada pessoa não sobra no banco.
+//   - v.37: contrato em Word: só admin sobe o Word (403); arquivo que não é Word é recusado; os campos aparecem; o Word
+//     de um rascunho não vale com outro PDF; a conferência junta as planilhas de dados pelo CPF e marca "Falta RG"; o
+//     exemplo do pior caso acusa a linha de assinatura empurrada (MOVED) e passa com textos curtos; no envio, a linha sem
+//     RG fica de fora; cada colaborador recebe o PDF com os dados dele no texto (CPF formatado, RG, endereço, o nome do
+//     RH) e a assinatura do representante copiada no quadro azul; o do representante é o modelo com os campos; a página
+//     de assinatura diz "Documento enviado por" o representante (não o admin).
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
@@ -28,6 +34,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+
+import { strToU8, zipSync } from 'fflate';
 
 import { sessionFor } from './account-helpers.mjs';
 import {
@@ -74,6 +82,11 @@ const colabNameB = `contrato-pag-nome-b-${RUN}@revalle.com.br`;
 const nameTitle = `[TESTE] contrato com nome ${RUN}`;
 const nameDraftTitle = `[TESTE] rascunho com nome ${RUN}`;
 // Nomes do RH (dev-seed.sql) em maiúsculas, como vão no PDF.
+const rep4Email = `contrato-pag-rep4-${RUN}@revalle.com.br`;
+const colabWordA = `contrato-pag-word-a-${RUN}@revalle.com.br`;
+const colabWordB = `contrato-pag-word-b-${RUN}@revalle.com.br`;
+const wordTitle = `[TESTE] contrato em Word ${RUN}`;
+
 const MARIA_PDF_NAME = 'MARIA TESTE DA SILVA';
 const FERNANDO_PDF_NAME = 'FERNANDO ENSAIO BARBOSA';
 
@@ -290,7 +303,9 @@ after(() => {
   cleanupLinks();
 
   // A fila deste teste não sai mais em outras varreduras (ex.: do cron da stack).
-  for (const contractId of [fx.contractId, fx.rejectedContractId, fx.nameContractId].filter(Boolean)) {
+  for (const contractId of [fx.contractId, fx.rejectedContractId, fx.nameContractId, fx.wordContractId].filter(
+    Boolean,
+  )) {
     db(`update "RevalleCollaboratorContract" set paused = true where id = '${contractId}'`);
   }
 });
@@ -320,6 +335,12 @@ sessionTest('não admin: 403 em todas as rotas da página', async () => {
     ['mutation', 'setPaused', { contractId: id, paused: true }],
     ['mutation', 'exportCsv', { contractId: id }],
     ['mutation', 'previewRows', { text: `Maria;${colabA};${MARIA.cpf}` }],
+    ['mutation', 'uploadWordModel', { fileName: 'x.docx', docxBase64: 'eA==' }],
+    [
+      'mutation',
+      'previewWordDocument',
+      { contractId: id, values: {}, representativeRect: REP_RECT, collaboratorRect: COLAB_RECT },
+    ],
   ];
 
   for (const [kind, procedure, input] of calls) {
@@ -1234,3 +1255,300 @@ sessionTest('v.36: cada colaborador recebe o PDF com o nome do RH dele; o do rep
     assert.ok(!plain.includes(FERNANDO_PDF_NAME), 'o contrato sem o quadro escreveu o nome');
   }
 });
+
+// v.37: um Word mínimo (A4, Arial 11) com o campo {{NOME}} partido em dois pedaços, como o corretor do Word deixa.
+const wordRun = (text) =>
+  `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const wordParagraph = (...runs) => `<w:p>${runs.join('')}</w:p>`;
+
+const wordDocx = () => {
+  const body = [
+    wordParagraph(wordRun('TERMO ADITIVO AO CONTRATO DE TRABALHO')),
+    wordParagraph(
+      wordRun('Empregado: {{NO'),
+      wordRun('ME}}, brasileiro, CPF {{CPF}}, RG {{RG}}, residente na {{ENDEREÇO}}, {{CIDADE}}.'),
+    ),
+    wordParagraph(wordRun(`Contrato de teste ${RUN}.`)),
+    ...Array.from({ length: 8 }, () => wordParagraph(wordRun(' '))),
+    wordParagraph(wordRun('______________________                    ______________________')),
+    wordParagraph(wordRun('REVENDA VALLE')),
+  ].join('');
+
+  return Buffer.from(
+    zipSync({
+      '[Content_Types].xml': strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+      ),
+      '_rels/.rels': strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+      ),
+      'word/document.xml': strToU8(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1701" w:bottom="1417" w:left="1701"/></w:sectPr></w:body></w:document>`,
+      ),
+    }),
+  ).toString('base64');
+};
+
+const MARIA_WORD_FIELDS = { RG: '12.345.678 SSP/BA', ENDERECO: 'Rua das Flores, 100', CIDADE: 'Juazeiro' };
+
+sessionTest(
+  'v.37: subir o Word: só um .docx de verdade; os campos aparecem; o Word não vale com outro PDF',
+  async () => {
+    const notWord = await page(
+      'mutation',
+      'uploadWordModel',
+      { fileName: 'contrato.docx', docxBase64: Buffer.from('não é um Word').toString('base64') },
+      fx.adminCookie,
+    );
+
+    assert.equal(notWord.status, 400, notWord.text);
+    assert.ok(notWord.text.includes('não é um Word (.docx) válido'), notWord.text);
+
+    const uploaded = await page(
+      'mutation',
+      'uploadWordModel',
+      { fileName: 'termo.docx', docxBase64: wordDocx() },
+      fx.adminCookie,
+    );
+
+    assert.equal(uploaded.status, 200, uploaded.text);
+
+    const word = data(uploaded);
+
+    assert.deepEqual(
+      word.placeholders.map((placeholder) => placeholder.key),
+      ['NOME', 'CPF', 'RG', 'ENDERECO', 'CIDADE'],
+    );
+    assert.equal(Buffer.from(word.pdfBase64, 'base64').subarray(0, 5).toString(), '%PDF-');
+
+    // O Word com o PDF de outro arquivo: recusado.
+    const otherPdf = await uploadPdf(fx.adminCookie, ['Outro PDF', RUN]);
+    const mismatch = await page(
+      'mutation',
+      'saveDraft',
+      { data: { title: wordTitle, documentDataId: otherPdf, wordModelId: word.wordModelId } },
+      fx.adminCookie,
+    );
+
+    assert.equal(mismatch.status, 400, mismatch.text);
+    assert.ok(mismatch.text.includes('Suba o Word do contrato de novo.'), mismatch.text);
+
+    fx.word = word;
+  },
+);
+
+/** O quadro (em % da página) que acaba 6 pt acima da linha de assinatura do modelo, à esquerda ou à direita. */
+const boxAboveSignatureLine = (pdfName, side) => {
+  const pageWords = wordsOfFirstPage(pdfName);
+  const line = pageWords.words.filter((word) => word.text.startsWith('____')).sort((a, b) => a.x - b.x)[
+    side === 'left' ? 0 : 1
+  ];
+
+  assert.ok(line, `${pdfName}: sem a linha de assinatura`);
+
+  const height = 6.5;
+  const bottom = ((line.y - 6) / pageWords.height) * 100;
+
+  return {
+    page: 1,
+    positionX: (line.x / pageWords.width) * 100,
+    positionY: bottom - height,
+    width: 30,
+    height,
+  };
+};
+
+sessionTest(
+  'v.37: com Word, cada colaborador recebe os dados dele no texto e a assinatura do representante',
+  async () => {
+    needs('word');
+    cleanupLinks();
+
+    writeFileSync(path.join(fx.dir, 'word-modelo.pdf'), Buffer.from(fx.word.pdfBase64, 'base64'));
+
+    const repRect = boxAboveSignatureLine('word-modelo.pdf', 'left');
+    const colabRect = boxAboveSignatureLine('word-modelo.pdf', 'right');
+    const draft = await page(
+      'mutation',
+      'saveDraft',
+      {
+        data: {
+          title: wordTitle,
+          documentDataId: fx.word.documentDataId,
+          wordModelId: fx.word.wordModelId,
+          representativeEmail: rep4Email,
+          representativeRect: repRect,
+          collaboratorRect: colabRect,
+          nameRect: NAME_RECT,
+        },
+      },
+      fx.adminCookie,
+    );
+
+    assert.equal(draft.status, 200, draft.text);
+
+    const contractId = data(draft).contractId;
+    const got = data(await page('query', 'get', { contractId }, fx.adminCookie)).contract;
+
+    assert.equal(got.wordModel.id, fx.word.wordModelId);
+    // Com Word, o quadro do nome não vale (o nome vem de {{NOME}}).
+    assert.equal(got.nameRect, null);
+
+    // A conferência junta as planilhas pelo CPF: a Maria tem tudo; o Fernando não tem RG.
+    const preview = data(
+      await page(
+        'mutation',
+        'previewRows',
+        {
+          text: `Nome;E-mail;CPF\nMaria;${colabWordA};${MARIA.cpf}\nFernando;${colabWordB};${FERNANDO.cpf}`,
+          wordModelId: fx.word.wordModelId,
+          wordData: [
+            { cpf: MARIA.cpf, fields: MARIA_WORD_FIELDS },
+            { cpf: FERNANDO.cpf, fields: { ENDERECO: 'Rua B, 2', CIDADE: 'Petrolina' } },
+          ],
+        },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.equal(preview.ready, 1);
+    assert.deepEqual(preview.rows[0].issues, []);
+    assert.deepEqual(preview.rows[0].fields, MARIA_WORD_FIELDS);
+    assert.deepEqual(preview.rows[1].issues, ['Falta RG']);
+
+    // O exemplo do pior caso: endereço curto cabe; endereço enorme empurra a linha de assinatura.
+    const values = { NOME: 'Maria Teste da Silva', CPF: '390.533.447-05', ...MARIA_WORD_FIELDS };
+    const fits = data(
+      await page(
+        'mutation',
+        'previewWordDocument',
+        { contractId, values, representativeRect: repRect, collaboratorRect: colabRect },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.deepEqual(fits.problems, []);
+
+    const tooLong = data(
+      await page(
+        'mutation',
+        'previewWordDocument',
+        {
+          contractId,
+          values: { ...values, ENDERECO: 'Rua muito comprida '.repeat(15) },
+          representativeRect: repRect,
+          collaboratorRect: colabRect,
+        },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.ok(tooLong.problems.includes('MOVED'), JSON.stringify(tooLong.problems));
+
+    // No envio, a linha sem RG fica de fora (o servidor confere de novo).
+    const res = await page(
+      'mutation',
+      'create',
+      {
+        contractId,
+        title: wordTitle,
+        documentDataId: fx.word.documentDataId,
+        wordModelId: fx.word.wordModelId,
+        representativeEmail: rep4Email,
+        representativeRect: repRect,
+        collaboratorRect: colabRect,
+        rows: [
+          { name: 'Maria', email: colabWordA, cpf: MARIA.cpf, fields: MARIA_WORD_FIELDS },
+          {
+            name: 'Fernando',
+            email: colabWordB,
+            cpf: FERNANDO.cpf,
+            fields: { ENDERECO: 'Rua B, 2', CIDADE: 'Petrolina' },
+          },
+        ],
+      },
+      fx.adminCookie,
+    );
+
+    assert.equal(res.status, 200, res.text);
+    fx.wordContractId = contractId;
+    assert.equal(db(`select "totalRows" from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`), '1');
+
+    const repEnvelopeId = db(
+      `select "representativeEnvelopeId" from "RevalleCollaboratorContract" where id = '${contractId}'`,
+    );
+
+    await waitNewMail(rep4Email, new Set(), {
+      matches: (mail) => (mail.Subject ?? '').includes(wordTitle),
+      what: 'convite do representante do contrato em Word',
+    });
+
+    const rep = recipientOf(repEnvelopeId);
+    const cookie = { Cookie: await sessionFor(rep4Email) };
+    const fieldId = Number(db(`select id from "Field" where "recipientId" = ${rep.id} and type = 'SIGNATURE'`));
+
+    await passGateAsRepresentative(rep.token, cookie);
+
+    const signed = await trpc(
+      'envelope.field.sign',
+      { token: rep.token, fieldId, fieldValue: { type: 'SIGNATURE', value: 'Representante' } },
+      cookie,
+    );
+
+    assert.equal(signed.status, 200, signed.text);
+
+    const done = await completeWithCode({
+      token: rep.token,
+      documentId: documentIdOf(repEnvelopeId),
+      email: rep4Email,
+      headers: cookie,
+    });
+
+    assert.ok(done.ok, done.text);
+    await waitFor(() => envelopeStatus(repEnvelopeId) === 'COMPLETED', 'a selagem do documento do representante');
+    assert.equal(await build(contractId), 'COMPLETED');
+    await waitFor(() => queueCount(contractId) === 1, 'a criação do documento a partir do Word');
+
+    const mariaEnvelopeId = queueRowOf(contractId, colabWordA).envelopeId;
+    const maria = pdfTextOf(mariaEnvelopeId, 'word-maria.pdf');
+
+    for (const expected of [
+      'Maria Teste da Silva',
+      '390.533.447-05',
+      '12.345.678 SSP/BA',
+      'Rua das Flores, 100',
+      'Juazeiro',
+    ]) {
+      assert.ok(maria.includes(expected), `o PDF da Maria não traz "${expected}"`);
+    }
+
+    assert.ok(!maria.includes('{{'), 'o PDF da Maria ainda tem campo do Word');
+    // O carimbo do representante veio do modelo assinado para o quadro azul.
+    assert.ok(maria.includes('Assinado eletronicamente por'), 'o PDF da Maria não traz a assinatura do representante');
+    assertNoTemporaryPdf(mariaEnvelopeId);
+
+    // O documento do representante é o modelo, com os campos à mostra.
+    assert.ok(pdfTextOf(repEnvelopeId, 'word-representante.pdf').includes('{{RG}}'), 'o modelo perdeu os campos');
+
+    // A página de assinatura da Maria: "Documento enviado por" o representante, não o admin.
+    for (let i = 0; i < 10 && queueCount(contractId, 'QUEUED') > 0; i += 1) {
+      assert.equal(await sweep(), 'COMPLETED');
+    }
+
+    assert.equal(queueCount(contractId, 'SENT'), 1);
+
+    const representativeName = db(
+      `select "representativeName" from "RevalleCollaboratorContract" where id = '${contractId}'`,
+    );
+    const adminName = db(`select coalesce(name, '') from "User" where id = ${fx.adminId}`);
+    const signPage = await (await fetch(`${BASE_URL}/sign/${recipientOf(mariaEnvelopeId).token}`)).text();
+
+    assert.ok(representativeName, 'o contrato não guardou o nome do representante');
+    assert.ok(
+      signPage.includes(`Documento enviado por ${representativeName}`) ||
+        signPage.includes(`Documento enviado por <!-- -->${representativeName}`),
+      'a página de assinatura não mostra o representante',
+    );
+    assert.ok(!adminName || !signPage.includes(`enviado por ${adminName}`), 'a página de assinatura mostra o admin');
+  },
+);

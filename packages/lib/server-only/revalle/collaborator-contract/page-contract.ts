@@ -25,6 +25,7 @@ import type { ParsedRow } from '../../../revalle/collaborator-rows';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
+import { pickWordFields, type WordFields, wordRowIssues } from '../../../revalle/word-fields';
 import { FIELD_SIGNATURE_META_DEFAULT_VALUES } from '../../../types/field-meta';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
@@ -33,16 +34,18 @@ import { createEnvelope } from '../../envelope/create-envelope';
 import { isRevalleExternalEmail } from '../assert-recipient-domains';
 import { revalleErrorCode } from '../error-code';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { isWordConversionEnabled, WORD_CONVERSION_OFF_MESSAGE } from './gotenberg';
 import { sendToRepresentative } from './representative';
 import { ensureCollaboratorContractTeam } from './team';
 import { validateCollaboratorRows } from './validate-rows';
+import { assertWordModelFor, parseWordPlaceholders } from './word-model';
 
 // REVALLE (v.22): contrato para colaboradores pela página própria (só administrador do sistema). O assistente grava o
 // rascunho; "Enviar para o representante" confere tudo de novo no servidor, guarda a lista (só as linhas prontas) e
 // manda o documento ao representante. Os documentos dos colaboradores nascem quando ele assina (`build-documents.ts`).
 
 /** Linha da lista já conferida na prévia; aqui é conferida de novo. */
-export type ContractRowInput = { name: string; email: string; cpf: string };
+export type ContractRowInput = { name: string; email: string; cpf: string; fields?: WordFields };
 
 export type CollaboratorContractDraftFields = {
   title?: string | null;
@@ -53,6 +56,8 @@ export type CollaboratorContractDraftFields = {
   collaboratorRect?: SignatureRect | null;
   /** v.36: quadro "Nome do colaborador"; null = tirado. */
   nameRect?: SignatureRect | null;
+  /** v.37: o contrato em Word; null = o PDF subido vale para todos. */
+  wordModelId?: string | null;
 };
 
 const invalid = (message: string, statusCode = 400) =>
@@ -104,11 +109,17 @@ export const saveCollaboratorContractDraft = async ({
     throw invalid('Suba o PDF do contrato de novo.');
   }
 
+  if (fields.wordModelId) {
+    await assertWordModelFor({ wordModelId: fields.wordModelId, documentDataId: fields.documentDataId, contractId });
+  }
+
   const data = {
     ...draftData(fields),
     representativeRect: jsonRect(fields.representativeRect),
     collaboratorRect: jsonRect(fields.collaboratorRect),
-    nameRect: jsonRect(fields.nameRect, clampNameRect),
+    // v.37: com Word, o nome vem de {{NOME}} (o quadro do nome não vale).
+    nameRect: fields.wordModelId ? Prisma.DbNull : jsonRect(fields.nameRect, clampNameRect),
+    wordModelId: fields.wordModelId,
   };
 
   if (!contractId) {
@@ -178,6 +189,7 @@ export const createCollaboratorContract = async ({
   representativeRect,
   collaboratorRect,
   nameRect,
+  wordModelId,
   rows,
   requestMetadata,
 }: {
@@ -191,6 +203,8 @@ export const createCollaboratorContract = async ({
   collaboratorRect: SignatureRect;
   /** v.36: quadro "Nome do colaborador" (opcional). */
   nameRect?: SignatureRect | null;
+  /** v.37: o contrato em Word (cada pessoa recebe o documento com os dados dela). */
+  wordModelId?: string | null;
   rows: ContractRowInput[];
   requestMetadata: ApiRequestMetadata;
 }): Promise<{ contractId: string; warning?: 'REPRESENTATIVE_NOT_SENT' }> => {
@@ -216,7 +230,7 @@ export const createCollaboratorContract = async ({
   const repEmail = normalizeEmail(representativeEmail);
   const repRect = clampSignatureRect(ZSignatureRectSchema.parse(representativeRect));
   const colabRect = clampSignatureRect(ZSignatureRectSchema.parse(collaboratorRect));
-  const colabNameRect = nameRect ? clampNameRect(ZSignatureRectSchema.parse(nameRect)) : null;
+  const colabNameRect = nameRect && !wordModelId ? clampNameRect(ZSignatureRectSchema.parse(nameRect)) : null;
 
   if (!cleanTitle) {
     throw invalid('Dê um título ao contrato.');
@@ -232,6 +246,14 @@ export const createCollaboratorContract = async ({
 
   await assertContractPdf(documentDataId, colabNameRect ? [repRect, colabRect, colabNameRect] : [repRect, colabRect]);
 
+  const wordModel = wordModelId ? await assertWordModelFor({ wordModelId, documentDataId, contractId }) : null;
+
+  if (wordModel && !isWordConversionEnabled()) {
+    throw invalid(WORD_CONVERSION_OFF_MESSAGE);
+  }
+
+  const fieldsByLine = new Map(rows.map((row, index) => [index + 1, row.fields]));
+
   const parsed: ParsedRow[] = rows.map((row, index) => ({
     line: index + 1,
     name: row.name.trim(),
@@ -241,12 +263,18 @@ export const createCollaboratorContract = async ({
 
   const preview = await validateCollaboratorRows(parsed);
   const ready = preview.rows
-    .filter((row) => row.issues.length === 0)
+    // v.37: com Word, a linha sem os dados de um campo obrigatório fica de fora (como na conferência).
+    .filter(
+      (row) =>
+        row.issues.length === 0 &&
+        (!wordModel || wordRowIssues(wordModel.placeholders, fieldsByLine.get(row.line)).length === 0),
+    )
     .map((row) => ({
       // O nome do RH; vazio ou só espaços, o da planilha (v.36: é ele que vai no PDF com o quadro do nome).
       name: row.hrName?.trim() || row.name.trim(),
       email: normalizeEmail(row.email),
       cpf: row.cpf,
+      ...(wordModel ? { fields: pickWordFields(wordModel.placeholders, fieldsByLine.get(row.line)) } : {}),
     }));
 
   if (ready.length === 0) {
@@ -264,6 +292,7 @@ export const createCollaboratorContract = async ({
     collaboratorRect: colabRect,
     nameRect: colabNameRect ?? Prisma.DbNull,
     sourcePdfDocumentDataId: documentDataId,
+    wordModelId: wordModel?.id ?? null,
     status: RevalleCollaboratorContractStatus.AWAITING_REPRESENTATIVE,
     // Quem envia vira o dono (o time, o modelo e a resposta ao convite são dele), mesmo num rascunho de outro admin.
     createdById: userId,
@@ -528,7 +557,10 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
 
   const contract = await prisma.revalleCollaboratorContract.findUnique({
     where: { id: contractId },
-    include: { templateEnvelope: { select: { title: true } } },
+    include: {
+      templateEnvelope: { select: { title: true } },
+      wordModel: { select: { id: true, fileName: true, placeholders: true } },
+    },
   });
 
   if (!contract) {
@@ -558,6 +590,13 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
       representativeRect: parseRect(contract.representativeRect),
       collaboratorRect: parseRect(contract.collaboratorRect),
       nameRect: parseRect(contract.nameRect),
+      wordModel: contract.wordModel
+        ? {
+            id: contract.wordModel.id,
+            fileName: contract.wordModel.fileName,
+            placeholders: parseWordPlaceholders(contract.wordModel.placeholders),
+          }
+        : null,
       total: summary.total,
       isBuilding: summary.isBuilding,
       isLegacy: contract.representativeEnvelopeId === null && contract.status !== 'DRAFT',

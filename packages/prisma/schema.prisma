@@ -1582,27 +1582,27 @@ enum RevalleInvoiceFileKind {
 /// centro, validação da Contabilidade e aprovação do Financeiro). A linha do envio (`RevalleInvoiceClassification`) guarda
 /// o espelho (cópia da nota única; nulo com várias), gravado só por `syncInvoiceEnvelopeMirror`.
 model RevalleInvoiceFile {
-  id                        String                   @id @default(cuid())
+  id                        String                       @id @default(cuid())
   envelopeId                String
-  envelope                  Envelope                 @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
-  envelopeItemId            String                   @unique
-  envelopeItem              EnvelopeItem             @relation(fields: [envelopeItemId], references: [id], onDelete: Cascade)
+  envelope                  Envelope                     @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  envelopeItemId            String                       @unique
+  envelopeItem              EnvelopeItem                 @relation(fields: [envelopeItemId], references: [id], onDelete: Cascade)
   kind                      RevalleInvoiceFileKind
-  detectedBy                RevalleInvoiceDetectedBy @default(TEXT)
+  detectedBy                RevalleInvoiceDetectedBy     @default(TEXT)
   /// Quem disse o tipo do arquivo (o remetente) e quando (sem FK, como choiceById).
   kindChangedById           Int?
   kindChangedAt             DateTime?
-  signals                   String[]                 @default([])
+  signals                   String[]                     @default([])
   /// SHA-256 deste arquivo (o PDF enviado, `initialData`).
   fileSha256                String?
-  suggestionStatus          RevalleSuggestionStatus  @default(SKIPPED)
+  suggestionStatus          RevalleSuggestionStatus      @default(SKIPPED)
   /// NF: como na linha do envio; BOLETO: { ...BoletoData, model } ou { failure }.
   suggestion                Json?
-  suggestionAttempts        Int                      @default(0)
+  suggestionAttempts        Int                          @default(0)
   supplierName              String?
   invoiceNumber             String?
   totalAmountCents          Int?
-  accessKeys                String[]                 @default([])
+  accessKeys                String[]                     @default([])
   /// Dados do boleto (beneficiário, CNPJ, valor, vencimento, linha digitável).
   boletoData                Json?
   choiceCode                String?
@@ -1619,8 +1619,8 @@ model RevalleInvoiceFile {
   approvedAt                DateTime?
   approvedAccountName       String?
   approvedByName            String?
-  createdAt                 DateTime                 @default(now())
-  updatedAt                 DateTime                 @updatedAt
+  createdAt                 DateTime                     @default(now())
+  updatedAt                 DateTime                     @updatedAt
   /// v.29: a conferência automática da nota e o que o Financeiro ou a Contabilidade marcou depois de conferir na Receita.
   check                     RevalleInvoiceCheck?
   receitaChecks             RevalleInvoiceReceitaCheck[]
@@ -1851,6 +1851,9 @@ model RevalleCollaboratorContract {
   /// dela (o do RH) em maiúsculas. Vazio = o PDF sai como na v.35.
   nameRect                 Json?
   sourcePdfDocumentDataId  String?
+  /// v.37: o contrato em Word (com campos como {{NOME}}). Vazio = o PDF subido vale para todos, como antes.
+  wordModelId              String?                           @unique
+  wordModel                RevalleWordModel?                 @relation(fields: [wordModelId], references: [id], onDelete: SetNull)
   createdAt                DateTime                          @default(now())
   updatedAt                DateTime                          @updatedAt
   uploads                  RevalleBulkSendUpload[]
@@ -1858,6 +1861,23 @@ model RevalleCollaboratorContract {
 
   @@index([sourceEnvelopeId])
   @@index([status])
+}
+
+/// REVALLE (v.37): o contrato em Word (.docx) subido no assistente: o arquivo, os campos encontrados e o PDF do modelo
+/// (o Word sem preencher, convertido pelo Gotenberg), que é o PDF do rascunho e o que o representante assina. Sem
+/// contrato há mais de 2 dias, a varredura apaga.
+model RevalleWordModel {
+  id                String                       @id @default(cuid())
+  createdById       Int
+  fileName          String
+  data              Bytes
+  /// `WordPlaceholder[]` (key, label, optional).
+  placeholders      Json
+  pdfDocumentDataId String
+  createdAt         DateTime                     @default(now())
+  contract          RevalleCollaboratorContract?
+
+  @@index([createdAt])
 }
 
 /// REVALLE (v.22): situação do contrato para colaboradores criado pela página própria.

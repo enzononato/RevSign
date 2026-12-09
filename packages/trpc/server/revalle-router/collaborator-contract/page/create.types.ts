@@ -1,7 +1,7 @@
 import { REVALLE_COLLABORATOR_CONTRACT_MAX_ROWS } from '@documenso/lib/revalle/collaborator-contract';
 import { z } from 'zod';
 
-import { ZContractIdSchema, ZSignatureRectSchema } from './shared.types';
+import { ZContractIdSchema, ZSignatureRectSchema, ZWordFieldsSchema } from './shared.types';
 
 export const ZCreateCollaboratorContractRequestSchema = z.object({
   /** O rascunho do assistente que está sendo enviado (sem ele, nasce um contrato novo). */
@@ -16,12 +16,15 @@ export const ZCreateCollaboratorContractRequestSchema = z.object({
   collaboratorRect: ZSignatureRectSchema,
   /** v.36: quadro "Nome do colaborador" (opcional): o nome de cada pessoa no PDF dela. */
   nameRect: ZSignatureRectSchema.nullish(),
+  /** v.37: o contrato em Word (o PDF é o do modelo); cada linha leva os campos dela. */
+  wordModelId: z.string().min(1).max(64).nullish(),
   rows: z
     .array(
       z.object({
         name: z.string().max(255),
         email: z.string().max(254),
         cpf: z.string().max(20),
+        fields: ZWordFieldsSchema.optional(),
       }),
     )
     .min(1)

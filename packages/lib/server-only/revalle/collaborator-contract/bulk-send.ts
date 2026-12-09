@@ -11,6 +11,7 @@ import {
 import { type SignatureRect, ZSignatureRectSchema } from '../../../revalle/collaborator-contract-rect';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
+import { wordValuesOf } from '../../../revalle/word-template';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../../universal/upload/put-file.server';
@@ -20,10 +21,20 @@ import { createDocumentFromTemplate } from '../../template/create-document-from-
 import { type TBulkSendCsvError, validateBulkSendCsv } from '../../template/validate-bulk-send-csv';
 import { revalleErrorCode } from '../error-code';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { convertWordToPdf } from './gotenberg';
 import { assertCollaboratorNameStampWorks, stampCollaboratorName } from './name-stamp';
+import { buildPersonalWordPdf, type WordBoxes } from './word-document';
 
 // v.22: a linha da página própria traz também o CPF da lista (11 números), que vai para a fila.
-const ZRows = z.array(z.object({ name: z.string(), email: z.string(), cpf: z.string().nullish() }));
+// v.37: com Word, também os campos da pessoa (das planilhas de dados).
+const ZRows = z.array(
+  z.object({
+    name: z.string(),
+    email: z.string(),
+    cpf: z.string().nullish(),
+    fields: z.record(z.string(), z.string()).nullish(),
+  }),
+);
 
 /** Quanto vale a vez de quem cria os documentos; renovada a cada linha (uma linha leva bem menos que isso). */
 const LEASE_MS = 5 * 60 * 1000;
@@ -194,19 +205,110 @@ const prepareNameStamp = async (nameRect: unknown, templateEnvelopeId: string): 
   return { rect: parsed.data, templatePdf, title: item.title, envelopeItemId: item.id };
 };
 
-/** O PDF desta pessoa (o modelo com o nome dela), guardado à parte só até o documento copiá-lo. */
+/** v.37: o Word, o modelo sem assinatura (para conferir o layout), o modelo assinado (o recorte do representante). */
+type WordStamp = {
+  docx: Uint8Array;
+  model: Uint8Array;
+  signedModel: Uint8Array;
+  boxes: WordBoxes;
+  title: string;
+  envelopeItemId: string;
+};
+
+/** Como sai o PDF de cada pessoa: o modelo com o nome (v.36) ou o Word preenchido (v.37). */
+type PersonalPdf = { kind: 'name'; stamp: NameStamp } | { kind: 'word'; stamp: WordStamp };
+
+/**
+ * O que o Word precisa, lido uma vez por planilha. Antes da primeira linha, uma conversão de teste: Gotenberg fora do ar
+ * para a planilha aqui e o job tenta de novo, sem gastar nenhuma linha.
+ */
+const prepareWordStamp = async (
+  contract: {
+    wordModelId: string | null;
+    representativeRect: unknown;
+    collaboratorRect: unknown;
+    sourcePdfDocumentDataId: string | null;
+  },
+  templateEnvelopeId: string,
+): Promise<WordStamp | null> => {
+  if (!contract.wordModelId) {
+    return null;
+  }
+
+  const [wordModel, modelData, item] = await Promise.all([
+    prisma.revalleWordModel.findUniqueOrThrow({ where: { id: contract.wordModelId }, select: { data: true } }),
+    prisma.documentData.findUniqueOrThrow({
+      where: { id: contract.sourcePdfDocumentDataId ?? '' },
+      select: { type: true, initialData: true },
+    }),
+    prisma.envelopeItem.findFirstOrThrow({
+      where: { envelopeId: templateEnvelopeId },
+      orderBy: { order: 'asc' },
+      select: { id: true, title: true, documentData: { select: { type: true, data: true } } },
+    }),
+  ]);
+
+  const docx = new Uint8Array(wordModel.data);
+
+  await convertWordToPdf(docx);
+
+  return {
+    docx,
+    // O PDF que o representante recebeu (antes da assinatura): é contra ele que o layout de cada pessoa é conferido.
+    model: await getFileServerSide({ type: modelData.type, data: modelData.initialData }),
+    signedModel: await getFileServerSide(item.documentData),
+    boxes: {
+      representative: ZSignatureRectSchema.parse(contract.representativeRect),
+      collaborator: ZSignatureRectSchema.parse(contract.collaboratorRect),
+    },
+    title: item.title,
+    envelopeItemId: item.id,
+  };
+};
+
+/** O PDF desta pessoa (o modelo com o nome dela, ou o Word com os dados dela), guardado à parte só até o documento copiá-lo. */
 const personalPdfOf = async (
-  stamp: NameStamp,
-  name: string,
+  personal: PersonalPdf,
+  row: { name: string; email: string; cpf: string | null; fields?: Record<string, string> | null },
 ): Promise<{ documentDataId: string; envelopeItemId: string }> => {
-  const bytes = await stampCollaboratorName({ pdf: stamp.templatePdf, rect: stamp.rect, name });
+  const bytes =
+    personal.kind === 'name'
+      ? await stampCollaboratorName({ pdf: personal.stamp.templatePdf, rect: personal.stamp.rect, name: row.name })
+      : await buildPersonalWordPdf({
+          docx: personal.stamp.docx,
+          values: wordValuesOf({ name: row.name, cpf: row.cpf ?? '', email: row.email, fields: row.fields }),
+          model: personal.stamp.model,
+          signedModel: personal.stamp.signedModel,
+          boxes: personal.stamp.boxes,
+        });
   const { documentData } = await putPdfFileServerSide({
-    name: stamp.title,
+    name: personal.stamp.title,
     type: 'application/pdf',
     arrayBuffer: async () => Promise.resolve(bytes.slice().buffer),
   });
 
-  return { documentDataId: documentData.id, envelopeItemId: stamp.envelopeItemId };
+  return { documentDataId: documentData.id, envelopeItemId: personal.stamp.envelopeItemId };
+};
+
+const preparePersonalPdf = async (
+  contract: {
+    nameRect: unknown;
+    wordModelId: string | null;
+    representativeRect: unknown;
+    collaboratorRect: unknown;
+    sourcePdfDocumentDataId: string | null;
+  },
+  templateEnvelopeId: string,
+): Promise<PersonalPdf | null> => {
+  const word = await prepareWordStamp(contract, templateEnvelopeId);
+
+  if (word) {
+    return { kind: 'word', stamp: word };
+  }
+
+  const name = await prepareNameStamp(contract.nameRect, templateEnvelopeId);
+
+  return name ? { kind: 'name', stamp: name } : null;
 };
 
 const isUniqueViolation = (error: unknown) =>
@@ -253,6 +355,10 @@ export const processCollaboratorBulkSendUpload = async ({
         select: {
           id: true,
           nameRect: true,
+          wordModelId: true,
+          representativeRect: true,
+          collaboratorRect: true,
+          sourcePdfDocumentDataId: true,
           templateEnvelope: { select: { id: true, secondaryId: true, title: true, teamId: true } },
         },
       },
@@ -261,7 +367,8 @@ export const processCollaboratorBulkSendUpload = async ({
 
   const contractId = upload.contract.id;
   const template = upload.contract.templateEnvelope;
-  const rows: Array<RevalleCollaboratorRow & { cpf?: string | null }> = ZRows.parse(upload.rows);
+  const rows: Array<RevalleCollaboratorRow & { cpf?: string | null; fields?: Record<string, string> | null }> =
+    ZRows.parse(upload.rows);
 
   try {
     if (template) {
@@ -274,8 +381,8 @@ export const processCollaboratorBulkSendUpload = async ({
       });
 
       const requestMetadata: ApiRequestMetadata = { source: 'app', auth: 'session', requestMetadata: {} };
-      const nameStamp =
-        upload.processedRows < rows.length ? await prepareNameStamp(upload.contract.nameRect, template.id) : null;
+      const personalPdf =
+        upload.processedRows < rows.length ? await preparePersonalPdf(upload.contract, template.id) : null;
 
       for (let index = upload.processedRows; index < rows.length; index += 1) {
         const email = normalizeEmail(rows[index].email);
@@ -291,10 +398,16 @@ export const processCollaboratorBulkSendUpload = async ({
             email,
             name: rows[index].name,
             cpf: rows[index].cpf ?? null,
-            nameStamp,
+            fields: rows[index].fields ?? null,
+            personalPdf,
             requestMetadata,
           });
         } catch (error) {
+          // v.37: o Gotenberg caiu no meio: a planilha para nesta linha (sem marcar falha) e o job tenta de novo.
+          if (revalleErrorCode(error) === 'WORD_CONVERSION_FAILED') {
+            throw error;
+          }
+
           outcome = 'FAILED';
 
           // Só a linha e o código: nunca nome nem e-mail.
@@ -364,7 +477,8 @@ const processRow = async ({
   email,
   name,
   cpf,
-  nameStamp,
+  fields,
+  personalPdf,
   requestMetadata,
 }: {
   contractId: string;
@@ -375,7 +489,8 @@ const processRow = async ({
   email: string;
   name: string;
   cpf: string | null;
-  nameStamp: NameStamp | null;
+  fields: Record<string, string> | null;
+  personalPdf: PersonalPdf | null;
   requestMetadata: ApiRequestMetadata;
 }): Promise<RowOutcome> => {
   const existing = await prisma.revalleBulkSendQueue.findUnique({
@@ -406,9 +521,9 @@ const processRow = async ({
   let envelopeId = orphan?.id;
 
   if (!envelopeId) {
-    // v.36: com o quadro do nome, o documento nasce do PDF desta pessoa (o arquivo à parte sai depois da cópia).
-    // Só o arquivo do modelo com o quadro troca de PDF (com `envelopeItemId`, nunca todos os arquivos).
-    const personal = nameStamp ? await personalPdfOf(nameStamp, name) : null;
+    // v.36: com o quadro do nome (v.37: ou com Word), o documento nasce do PDF desta pessoa (o arquivo à parte sai
+    // depois da cópia). Só o arquivo do modelo troca de PDF (com `envelopeItemId`, nunca todos os arquivos).
+    const personal = personalPdf ? await personalPdfOf(personalPdf, { name, email, cpf, fields }) : null;
 
     try {
       envelopeId = (

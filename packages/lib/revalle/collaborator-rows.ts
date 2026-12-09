@@ -8,9 +8,13 @@ export type RowIssue =
   | 'CPF não está na base do RH'
   | 'Colaborador inativo no RH'
   | 'CPF repetido na lista'
-  | 'E-mail repetido na lista';
+  | 'E-mail repetido na lista'
+  // v.37: contrato em Word.
+  | 'Sem dados na planilha de dados'
+  | `Falta ${string}`;
 
-export type PreviewRow = ParsedRow & { hrName: string | null; issues: RowIssue[] };
+/** v.37: com Word, `fields` traz os campos desta pessoa (das planilhas de dados). */
+export type PreviewRow = ParsedRow & { hrName: string | null; issues: RowIssue[]; fields?: Record<string, string> };
 
 export type PreviewResult = { rows: PreviewRow[]; ready: number; withErrors: number; duplicates: number };
 

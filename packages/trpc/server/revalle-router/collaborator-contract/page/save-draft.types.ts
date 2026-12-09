@@ -14,6 +14,8 @@ export const ZSaveCollaboratorContractDraftRequestSchema = z.object({
     collaboratorRect: ZSignatureRectSchema.nullish(),
     /** v.36: quadro "Nome do colaborador"; null = tirado. */
     nameRect: ZSignatureRectSchema.nullish(),
+    /** v.37: o contrato em Word; null = o PDF subido vale para todos. */
+    wordModelId: z.string().min(1).max(64).nullish(),
   }),
 });
 

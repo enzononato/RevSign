@@ -14,6 +14,18 @@ export type RevalleGateLoaderPayload = {
   senderName: string | null;
 };
 
+// v.37: no documento de um contrato para colaboradores, quem envia é o representante que assinou pela empresa (não o
+// administrador dono do documento).
+const SENDER_SELECT = {
+  user: { select: { name: true } },
+  revalleBulkSendQueue: { select: { contract: { select: { representativeName: true } } } },
+} as const;
+
+const senderNameOf = (envelope: {
+  user: { name: string | null };
+  revalleBulkSendQueue: { contract: { representativeName: string | null } } | null;
+}) => envelope.revalleBulkSendQueue?.contract.representativeName?.trim() || envelope.user.name;
+
 /**
  * Consulta leve (sem carregar documento, campos ou arquivos) usada pelos loaders da página de assinatura.
  * Devolve o payload mínimo da tela do portão, ou null quando o portão não se aplica ou já foi passado.
@@ -26,7 +38,7 @@ export const getRevalleGateLoaderPayload = async (
   // com a versão escondida das listas (excluída) e antes de qualquer dado do documento.
   const superseded = await prisma.recipient.findFirst({
     where: { token, envelope: { type: EnvelopeType.DOCUMENT } },
-    select: { id: true, name: true, email: true, envelope: { select: { user: { select: { name: true } } } } },
+    select: { id: true, name: true, email: true, envelope: { select: SENDER_SELECT } },
   });
 
   if (superseded && (await isSupersededPendingVersion({ recipientId: superseded.id }))) {
@@ -34,7 +46,7 @@ export const getRevalleGateLoaderPayload = async (
       revalleGate: { status: 'SUPERSEDED' },
       token,
       recipientName: greetingName(superseded.name, superseded.email),
-      senderName: superseded.envelope.user.name,
+      senderName: senderNameOf(superseded.envelope),
     };
   }
 
@@ -51,7 +63,7 @@ export const getRevalleGateLoaderPayload = async (
       role: true,
       signingStatus: true,
       name: true,
-      envelope: { select: { user: { select: { name: true } } } },
+      envelope: { select: SENDER_SELECT },
     },
   });
 
@@ -70,7 +82,7 @@ export const getRevalleGateLoaderPayload = async (
     token,
     // Sem nome ainda (só o e-mail no envio): "Olá, e-mail", nunca "Olá, ".
     recipientName: greetingName(recipient.name, recipient.email),
-    senderName: recipient.envelope.user.name,
+    senderName: senderNameOf(recipient.envelope),
   };
 };
 

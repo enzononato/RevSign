@@ -90,7 +90,8 @@ export type SignatureBoxesEditorProps = {
   boxes: ContractBoxes;
   onChange: (kind: BoxKind, rect: SignatureRect) => void;
   /** v.36: liga ou desliga o quadro "Nome do colaborador". */
-  onToggleName: () => void;
+  /** v.37: sem ele (contrato em Word, o nome vem de {{NOME}}), o quadro do nome não aparece. */
+  onToggleName?: () => void;
   currentPage: number;
   onPageChange: (page: number) => void;
 };
@@ -290,6 +291,10 @@ export const SignatureBoxesEditor = ({
           const selectId = `${helpId}-${kind}-page`;
 
           if (!rect) {
+            if (!onToggleName) {
+              return null;
+            }
+
             // v.36: o quadro do nome desligado: só o convite para pôr.
             return (
               <div

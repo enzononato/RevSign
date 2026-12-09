@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ZContractIdSchema, ZContractStatusSchema, ZSignatureRectSchema } from './shared.types';
+import { ZContractIdSchema, ZContractStatusSchema, ZSignatureRectSchema, ZWordPlaceholderSchema } from './shared.types';
 
 export const ZGetCollaboratorContractRequestSchema = z.object({ contractId: ZContractIdSchema });
 
@@ -16,6 +16,10 @@ export const ZGetCollaboratorContractResponseSchema = z.object({
     representativeRect: ZSignatureRectSchema.nullable(),
     collaboratorRect: ZSignatureRectSchema.nullable(),
     nameRect: ZSignatureRectSchema.nullable(),
+    /** v.37: o contrato em Word, quando foi subido um. */
+    wordModel: z
+      .object({ id: z.string(), fileName: z.string(), placeholders: z.array(ZWordPlaceholderSchema) })
+      .nullable(),
     total: z.number(),
     /** Os documentos ainda estão sendo criados (depois que o representante assinou). */
     isBuilding: z.boolean(),

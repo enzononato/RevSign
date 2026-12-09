@@ -3,6 +3,8 @@ import { AppError } from '@documenso/lib/errors/app-error';
 import type { SignatureRect } from '@documenso/lib/revalle/collaborator-contract-rect';
 import type { PreviewResult } from '@documenso/lib/revalle/collaborator-rows';
 import { formatDomainList, getClientAllowedDomains, isExternalEmail } from '@documenso/lib/revalle/recipient-domains';
+import { buildWordDataIndex, longestWordValues, wordDataKeys } from '@documenso/lib/revalle/word-fields';
+import { formatCpfForWord } from '@documenso/lib/revalle/word-template';
 import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -13,10 +15,11 @@ import { Link, useNavigate } from 'react-router';
 import { countPdfPages, type PdfSource, usePdfDocument } from './contract-pdf';
 import { CONTRACTS_PATH, contractPath, contractPdfPath, EmptyState, errorMessage, PageCard } from './contract-ui';
 import { type BoxKind, type ContractBoxes, defaultBoxes, defaultNameBox, fitBoxesToPages } from './signature-boxes';
-import { type ListMode, StepCollaborators } from './step-collaborators';
-import { CONTRACT_PDF_MAX_MB, StepContract } from './step-contract';
+import { type ListInput, type ListMode, StepCollaborators } from './step-collaborators';
+import { CONTRACT_PDF_MAX_MB, CONTRACT_WORD_MAX_MB, StepContract, type WizardWordModel } from './step-contract';
 import { StepRepresentative } from './step-representative';
 import { ConfirmSendDialog, StepReview } from './step-review';
+import { StepWordData, type WordDataTable, type WordLayoutCheck } from './step-word-data';
 
 // REVALLE (v.22): assistente "Novo contrato": Contrato → Representante → Colaboradores → Revisar e enviar. O rascunho é
 // gravado sozinho (sem a lista, que não fica guardada) e pode ser retomado pela lista (`?id=`).
@@ -34,6 +37,7 @@ type DraftFields = {
   representativeRect: SignatureRect | null;
   collaboratorRect: SignatureRect | null;
   nameRect: SignatureRect | null;
+  wordModelId: string | null;
 };
 
 export type ContractWizardProps = {
@@ -69,6 +73,8 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [boxes, setBoxes] = useState<ContractBoxes | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  // v.37: o contrato em Word (null = PDF).
+  const [wordModel, setWordModel] = useState<WizardWordModel | null>(null);
   const pdfState = usePdfDocument(pdfSource);
   const pageCount = pdfState.status === 'ready' ? pdfState.pdf.numPages : null;
 
@@ -85,6 +91,11 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [isCheckingList, setIsCheckingList] = useState(false);
   const checkNowRef = useRef<(() => Promise<PreviewResult | null>) | null>(null);
+  const listInputRef = useRef<ListInput | null>(null);
+  // v.37: as planilhas de dados (ficam só no navegador) e a conferência do layout no exemplo do pior caso.
+  const [wordTables, setWordTables] = useState<WordDataTable[]>([]);
+  const [layoutCheck, setLayoutCheck] = useState<WordLayoutCheck>({ status: 'idle' });
+  const layoutRequestRef = useRef(0);
   // Na aba "Colar", a caixa vale: texto mudado depois da última conferência ainda não pode ser enviado.
   const isListStale =
     listMode === 'paste' && listText.trim() !== '' && (previewOrigin !== 'paste' || listText !== previewText);
@@ -105,6 +116,12 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     meta: { doNotInvalidateQueryOnMutation: true },
   });
   const createMutation = trpc.revalle.collaboratorContract.page.create.useMutation();
+  const uploadWordMutation = trpc.revalle.collaboratorContract.page.uploadWordModel.useMutation({
+    meta: { doNotInvalidateQueryOnMutation: true },
+  });
+  const previewWordMutation = trpc.revalle.collaboratorContract.page.previewWordDocument.useMutation({
+    meta: { doNotInvalidateQueryOnMutation: true },
+  });
 
   // Continua o rascunho: os campos, o PDF (pela rota do administrador) e o primeiro passo que falta.
   useEffect(() => {
@@ -126,6 +143,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     setSenderName(contract.senderName ?? '');
     setRepresentativeEmail(contract.representativeEmail ?? '');
     setDocumentDataId(contract.documentDataId);
+    setWordModel(contract.wordModel);
 
     if (contract.documentDataId) {
       setPdfSource({ kind: 'url', url: contractPdfPath(contract.id) });
@@ -135,7 +153,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       setBoxes({
         representative: contract.representativeRect,
         collaborator: contract.collaboratorRect,
-        name: contract.nameRect,
+        name: contract.wordModel ? null : contract.nameRect,
       });
       setCurrentPage(contract.collaboratorRect.page);
     }
@@ -147,7 +165,8 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       representativeEmail: contract.representativeEmail || null,
       representativeRect: contract.representativeRect,
       collaboratorRect: contract.collaboratorRect,
-      nameRect: contract.nameRect,
+      nameRect: contract.wordModel ? null : contract.nameRect,
+      wordModelId: contract.wordModel?.id ?? null,
     } satisfies DraftFields);
 
     const firstMissing = !contract.title || !contract.documentDataId ? 0 : !contract.representativeEmail ? 1 : 2;
@@ -179,8 +198,9 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       representativeRect: boxes?.representative ?? null,
       collaboratorRect: boxes?.collaborator ?? null,
       nameRect: boxes?.name ?? null,
+      wordModelId: wordModel?.id ?? null,
     }),
-    [title, senderName, documentDataId, representativeEmail, boxes],
+    [title, senderName, documentDataId, representativeEmail, boxes, wordModel],
   );
 
   /** Grava o rascunho, uma gravação de cada vez (a primeira cria o contrato e as outras esperam o id). */
@@ -246,11 +266,59 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     return () => clearTimeout(timer);
   }, [draftFields, isHydrated]);
 
-  const onPdfFile = async (file: File) => {
+  /** v.37: Word vira o PDF do modelo no servidor (o Gotenberg); os campos aparecem embaixo. */
+  const onWordFile = async (file: File) => {
+    if (file.size > CONTRACT_WORD_MAX_MB * 1024 * 1024) {
+      setPdfError(
+        t`O Word tem mais de ${CONTRACT_WORD_MAX_MB} MB. Diminua o arquivo (imagens grandes) e tente de novo.`,
+      );
+
+      return;
+    }
+
+    setIsUploading(true);
+
+    try {
+      const uploaded = await uploadWordMutation.mutateAsync({
+        fileName: file.name,
+        docxBase64: await fileToBase64(file),
+      });
+
+      setDocumentDataId(uploaded.documentDataId);
+      setFileName(file.name);
+      setWordModel({ id: uploaded.wordModelId, fileName: uploaded.fileName, placeholders: uploaded.placeholders });
+      setBoxes((previous) => (previous ? { ...previous, name: null } : previous));
+      setWordTables([]);
+      setLayoutCheck({ status: 'idle' });
+      setPdfSource({ kind: 'bytes', data: base64ToBytes(uploaded.pdfBase64) });
+    } catch (err) {
+      setPdfError(errorMessage(err, t`Não foi possível subir o Word agora. Tente de novo em instantes.`));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const onContractFile = async (file: File) => {
     setPdfError(null);
 
+    if (file.name.toLowerCase().endsWith('.docx')) {
+      await onWordFile(file);
+
+      return;
+    }
+
+    if (file.name.toLowerCase().endsWith('.doc')) {
+      setPdfError(t`Arquivos .doc antigos não são lidos. No Word, salve como .docx e escolha de novo.`);
+
+      return;
+    }
+
+    await onPdfFile(file);
+  };
+
+  const onPdfFile = async (file: File) => {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setPdfError(t`Escolha um arquivo PDF.`);
+      setPdfError(t`Escolha um arquivo PDF ou Word (.docx).`);
 
       return;
     }
@@ -288,6 +356,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
 
       setDocumentDataId(uploaded.id);
       setFileName(file.name);
+      setWordModel(null);
       setPdfSource({ kind: 'bytes', data: bytes });
     } catch {
       setPdfError(t`Não foi possível subir o PDF agora. Tente de novo em instantes.`);
@@ -317,9 +386,83 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     () =>
       (preview?.rows ?? [])
         .filter((row) => row.issues.length === 0)
-        .map((row) => ({ name: row.name, email: row.email, cpf: row.cpf })),
-    [preview],
+        .map((row) => ({
+          name: row.name,
+          email: row.email,
+          cpf: row.cpf,
+          ...(wordModel ? { fields: row.fields ?? {} } : {}),
+        })),
+    [preview, wordModel],
   );
+
+  const wordIndex = useMemo(
+    () =>
+      buildWordDataIndex(
+        wordTables.map((table) => table.rows),
+        wordDataKeys(wordModel?.placeholders ?? []),
+      ),
+    [wordTables, wordModel],
+  );
+
+  const wordInput = useMemo(
+    () => (wordModel ? { wordModelId: wordModel.id, wordData: wordIndex.entries } : null),
+    [wordModel, wordIndex],
+  );
+
+  /** v.37: o exemplo do pior caso (o valor mais longo de cada campo entre as pessoas prontas) contra os quadros. */
+  const checkLayout = async () => {
+    const contractId = contractIdRef.current;
+    const readyPreview = (preview?.rows ?? []).filter((row) => row.issues.length === 0);
+
+    if (!wordModel || !boxes || !contractId || readyPreview.length === 0) {
+      setLayoutCheck({ status: 'idle' });
+
+      return;
+    }
+
+    const request = ++layoutRequestRef.current;
+    const values = longestWordValues(
+      readyPreview.map((row) => ({
+        ...(row.fields ?? {}),
+        NOME: row.hrName?.trim() || row.name,
+        CPF: formatCpfForWord(row.cpf),
+        EMAIL: row.email,
+      })),
+    );
+
+    setLayoutCheck({ status: 'checking' });
+
+    try {
+      await saveChainRef.current.catch(() => undefined);
+
+      const result = await previewWordMutation.mutateAsync({
+        contractId,
+        values,
+        representativeRect: boxes.representative,
+        collaboratorRect: boxes.collaborator,
+      });
+
+      if (request === layoutRequestRef.current) {
+        setLayoutCheck({ status: 'done', problems: result.problems, pdfBase64: result.pdfBase64 });
+      }
+    } catch (err) {
+      if (request === layoutRequestRef.current) {
+        setLayoutCheck({
+          status: 'error',
+          message: errorMessage(err, t`Não foi possível gerar o exemplo do Word. Tente de novo.`),
+        });
+      }
+    }
+  };
+
+  // A lista conferida (ou os quadros) mudou: confere o layout de novo.
+  useEffect(() => {
+    if (!wordModel) {
+      return;
+    }
+
+    void checkLayout();
+  }, [preview, wordModel, boxes?.representative, boxes?.collaborator]);
 
   /** O erro de cada passo, ou null quando dá para seguir. */
   const stepError = (index: number): string | null => {
@@ -329,11 +472,11 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
       }
 
       if (isUploading) {
-        return t`Espere o PDF terminar de subir.`;
+        return t`Espere o arquivo terminar de subir.`;
       }
 
       if (!documentDataId) {
-        return t`Suba o PDF do contrato.`;
+        return t`Suba o contrato (PDF ou Word).`;
       }
 
       if (!boxes || pdfState.status !== 'ready') {
@@ -370,6 +513,20 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
 
       if (readyRows.length === 0) {
         return t`Nenhuma linha está pronta. Corrija a planilha e cole de novo.`;
+      }
+
+      if (wordModel) {
+        if (layoutCheck.status === 'checking' || layoutCheck.status === 'idle') {
+          return t`Espere o exemplo do Word ficar pronto.`;
+        }
+
+        if (layoutCheck.status === 'error') {
+          return layoutCheck.message;
+        }
+
+        if (layoutCheck.problems.length > 0) {
+          return t`No exemplo mais longo, o texto muda de lugar perto das assinaturas. Ajuste o Word ou os quadros.`;
+        }
       }
 
       return null;
@@ -465,7 +622,8 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
         representativeEmail: representativeEmail.trim(),
         representativeRect: boxes.representative,
         collaboratorRect: boxes.collaborator,
-        nameRect: boxes.name,
+        nameRect: wordModel ? null : boxes.name,
+        wordModelId: wordModel?.id ?? null,
         rows: readyRows,
       });
 
@@ -556,12 +714,13 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
             pdfState={pdfState}
             pdfError={pdfStepError}
             isUploading={isUploading}
-            onFile={(file) => void onPdfFile(file)}
+            onFile={(file) => void onContractFile(file)}
             boxes={boxes}
             onBoxChange={onBoxChange}
             onToggleNameBox={onToggleNameBox}
             currentPage={currentPage}
             onPageChange={setCurrentPage}
+            wordModel={wordModel}
           />
         )}
 
@@ -594,7 +753,22 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
             onCheckingChange={setIsCheckingList}
             isResumed={draftId !== null}
             error={currentError}
+            wordInput={wordInput}
+            lastInputRef={listInputRef}
           />
+        )}
+
+        {step === 2 && wordModel && (
+          <div className="mt-6">
+            <StepWordData
+              placeholders={wordModel.placeholders}
+              tables={wordTables}
+              onTablesChange={setWordTables}
+              index={wordIndex}
+              layout={layoutCheck}
+              onRetryLayout={() => void checkLayout()}
+            />
+          </div>
         )}
 
         {step === 3 && (
@@ -606,6 +780,7 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
             readyCount={readyRows.length}
             skippedCount={(preview?.rows.length ?? 0) - readyRows.length}
             nameBoxPage={boxes?.name?.page ?? null}
+            wordFileName={wordModel?.fileName ?? null}
             senderName={senderName}
             onSenderNameChange={setSenderName}
             perHour={perHour}
@@ -650,6 +825,20 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     </div>
   );
 };
+
+const fileToBase64 = async (file: File): Promise<string> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+
+  // Em pedaços: `String.fromCharCode(...bytes)` estoura a pilha num arquivo de alguns MB.
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+
+  return btoa(binary);
+};
+
+const base64ToBytes = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 
 type UploadResult = { id: string } | { error: 'INVALID' | 'UNAVAILABLE' };
 

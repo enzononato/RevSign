@@ -28,6 +28,8 @@ export type StepReviewProps = {
   skippedCount: number;
   /** v.36: página do quadro "Nome do colaborador"; null = sem o quadro. */
   nameBoxPage: number | null;
+  /** v.37: contrato em Word: o nome do arquivo (null = PDF). */
+  wordFileName: string | null;
   senderName: string;
   onSenderNameChange: (value: string) => void;
   perHour: number;
@@ -42,6 +44,7 @@ export const StepReview = ({
   readyCount,
   skippedCount,
   nameBoxPage,
+  wordFileName,
   senderName,
   onSenderNameChange,
   perHour,
@@ -85,13 +88,22 @@ export const StepReview = ({
             </span>
           )}
         </ReviewRow>
-        <ReviewRow
-          label={<Trans>Nome do colaborador no PDF</Trans>}
-          onEdit={() => onEditStep(0)}
-          testId="review-name-box"
-        >
-          {nameBoxPage === null ? <Trans>não</Trans> : <Trans>sim, página {nameBoxPage}</Trans>}
-        </ReviewRow>
+        {wordFileName ? (
+          <ReviewRow label={<Trans>Modelo em Word</Trans>} onEdit={() => onEditStep(0)} testId="review-word">
+            {wordFileName}
+            <span className="block font-normal text-muted-foreground text-sm">
+              <Trans>Cada colaborador recebe o documento com os dados dele no texto.</Trans>
+            </span>
+          </ReviewRow>
+        ) : (
+          <ReviewRow
+            label={<Trans>Nome do colaborador no PDF</Trans>}
+            onEdit={() => onEditStep(0)}
+            testId="review-name-box"
+          >
+            {nameBoxPage === null ? <Trans>não</Trans> : <Trans>sim, página {nameBoxPage}</Trans>}
+          </ReviewRow>
+        )}
         <ReviewRow label={<Trans>Estimativa de envio</Trans>} testId="review-estimate">
           {hours <= 1 ? (
             <Trans>cerca de 1 hora, {perHourLabel} e-mails por hora</Trans>

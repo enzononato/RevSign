@@ -6,11 +6,13 @@ import { getCollaboratorContractRoute } from './get';
 import { getCollaboratorHistoryRoute } from './history';
 import { listCollaboratorContractsRoute } from './list';
 import { previewRowsRoute } from './preview-rows';
+import { previewWordDocumentRoute } from './preview-word-document';
 import { resendCollaboratorInviteRoute } from './resend';
 import { resendCollaboratorContractRepresentativeRoute } from './resend-representative';
 import { findCollaboratorContractRowsRoute } from './rows';
 import { saveCollaboratorContractDraftRoute } from './save-draft';
 import { setCollaboratorContractPausedRoute } from './set-paused';
+import { uploadWordModelRoute } from './upload-word-model';
 
 // REVALLE (v.22): `revalle.collaboratorContract.page.*`, a página "Contratos para colaboradores" (só administrador).
 export const collaboratorContractPageRouter = router({
@@ -26,4 +28,6 @@ export const collaboratorContractPageRouter = router({
   setPaused: setCollaboratorContractPausedRoute,
   exportCsv: exportCollaboratorContractCsvRoute,
   previewRows: previewRowsRoute,
+  uploadWordModel: uploadWordModelRoute,
+  previewWordDocument: previewWordDocumentRoute,
 });

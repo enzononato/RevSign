@@ -16,6 +16,7 @@ import { isTspEnvelope } from '../../types/signature-level';
 import { isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { isRecipientExpired } from '../../utils/recipients';
 import { isRecipientAuthorized } from '../document/is-recipient-authorized';
+import { collaboratorContractSenderName } from '../revalle/collaborator-contract/sender-name'; // REVALLE: v.37
 import { getTeamSettings } from '../team/get-team-settings';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 
@@ -278,6 +279,13 @@ export const getEnvelopeForRecipientSigning = async ({
         email: envelope.team.teamEmail?.email || '',
         name: envelope.team.name || '',
       };
+
+  // REVALLE (v.37): documento de contrato para colaboradores: quem envia é o representante.
+  const revalleRepresentativeName = await collaboratorContractSenderName(envelope.id);
+
+  if (revalleRepresentativeName) {
+    sender.name = revalleRepresentativeName;
+  }
 
   return ZEnvelopeForSigningResponse.parse({
     envelope,

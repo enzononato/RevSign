@@ -6,6 +6,7 @@ import {
 } from '@documenso/lib/revalle/collaborator-rows';
 import { maskCpf } from '@documenso/lib/revalle/cpf';
 import { escapeCsvCell } from '@documenso/lib/revalle/invoice/export-csv';
+import type { WordDataEntry } from '@documenso/lib/revalle/word-fields';
 import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -16,7 +17,6 @@ import { Textarea } from '@documenso/ui/primitives/textarea';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon, DownloadIcon, FileSpreadsheetIcon, Loader2Icon, UploadIcon, XIcon } from 'lucide-react';
 import { type DragEvent, type MutableRefObject, useEffect, useId, useRef, useState } from 'react';
-
 import { downloadText, errorMessage, formatCount } from './contract-ui';
 import { readSpreadsheetFile, SpreadsheetError } from './read-spreadsheet';
 
@@ -45,7 +45,13 @@ export type StepCollaboratorsProps = {
   /** Rascunho retomado: a lista não fica guardada. */
   isResumed: boolean;
   error: string | null;
+  /** v.37: contrato em Word: os dados das planilhas vão junto com a conferência (mudou, confere de novo). */
+  wordInput: { wordModelId: string; wordData: WordDataEntry[] } | null;
+  /** A última lista conferida (fica no assistente: voltar ao passo e mudar os dados confere a mesma lista). */
+  lastInputRef: MutableRefObject<ListInput | null>;
 };
+
+export type ListInput = { text: string } | { rows: string[][] };
 
 const PASTE_DEBOUNCE_MS = 700;
 
@@ -64,6 +70,8 @@ export const StepCollaborators = ({
   onCheckingChange,
   isResumed,
   error,
+  wordInput,
+  lastInputRef,
 }: StepCollaboratorsProps) => {
   const { t } = useLingui();
 
@@ -91,7 +99,7 @@ export const StepCollaborators = ({
   };
 
   /** Confere a lista no servidor; respostas atrasadas (a pessoa já colou outra) são ignoradas. */
-  const check = async (input: { text: string } | { rows: string[][] }): Promise<PreviewResult | null> => {
+  const check = async (input: ListInput): Promise<PreviewResult | null> => {
     const request = ++requestRef.current;
     const origin: ListMode = 'text' in input ? 'paste' : 'file';
     const sourceText = 'text' in input ? input.text : null;
@@ -119,10 +127,11 @@ export const StepCollaborators = ({
       return null;
     }
 
+    lastInputRef.current = input;
     setChecking(true);
 
     try {
-      const result = await previewRows.mutateAsync(input);
+      const result = await previewRows.mutateAsync(wordInput ? { ...input, ...wordInput } : input);
 
       if (request !== requestRef.current) {
         return null;
@@ -175,6 +184,21 @@ export const StepCollaborators = ({
   }, [text, mode]);
 
   checkNowRef.current = () => check({ text });
+
+  // v.37: planilhas de dados mudaram: a lista já conferida é conferida de novo com os dados novos.
+  const isFirstWordInput = useRef(true);
+
+  useEffect(() => {
+    if (isFirstWordInput.current) {
+      isFirstWordInput.current = false;
+
+      return;
+    }
+
+    if (lastInputRef.current) {
+      void check(lastInputRef.current);
+    }
+  }, [wordInput]);
 
   useEffect(
     () => () => {

@@ -1,4 +1,4 @@
-# RevSign — complemento SÓ PARA TESTES do ensaio local: servidor FALSO do Gemini (Fase 5) e integração com o
+# RevSign — complemento SÓ PARA TESTES do ensaio local: servidor FALSO do Gemini (Fase 5), o Gotenberg (v.37) e a integração com o
 # Patrimônio ligada com valores de teste (avisos para o receptor que patrimonio.test.mjs sobe na máquina, porta 8799,
 # pelo nome patrimonio-hook).
 #
@@ -29,9 +29,20 @@ services:
       timeout: 2s
       retries: 15
 
+  # v.37: Word → PDF do contrato para colaboradores (o mesmo serviço da produção, só na rede interna da stack).
+  gotenberg:
+    image: gotenberg/gotenberg:9.13.0-libreoffice
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://127.0.0.1:3000/health']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   documenso:
     depends_on:
       fake-gemini:
+        condition: service_healthy
+      gotenberg:
         condition: service_healthy
     environment:
       GEMINI_API_KEY: test-key
@@ -51,5 +62,7 @@ services:
       # v.33: donos de "Ver o conteúdo de todos os documentos". Vazia por padrão (as outras suítes rodam como na v.32). Para a
       # parte LIGADA de admin-documents.test.mjs, suba com o e-mail de REVSIGN_ADMIN_EMAIL nesta variável do terminal.
       NEXT_PRIVATE_REVALLE_CONTENT_OWNERS: ${NEXT_PRIVATE_REVALLE_CONTENT_OWNERS:-}
+      # v.37: contrato em Word.
+      NEXT_PRIVATE_REVALLE_GOTENBERG_URL: http://gotenberg:3000
     extra_hosts:
       - patrimonio-hook:host-gateway

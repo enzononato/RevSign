@@ -19,3 +19,11 @@ export const ZContractStatusSchema = z.enum([
 export const ZCollaboratorDocStatusSchema = z.enum(['QUEUED', 'FAILED', 'SENT', 'OPENED', 'SIGNED', 'REJECTED']);
 
 export const ZOkResponseSchema = z.object({ ok: z.literal(true) });
+
+/** v.37: os campos do contrato em Word (como estão no Word e o nome comparável). */
+export const ZWordPlaceholderSchema = z.object({ key: z.string(), label: z.string(), optional: z.boolean() });
+
+/** v.37: valores dos campos de uma pessoa (pelo nome comparável). */
+export const ZWordFieldsSchema = z
+  .record(z.string().max(60), z.string().max(300))
+  .refine((fields) => Object.keys(fields).length <= 40, { message: 'Campos demais.' });

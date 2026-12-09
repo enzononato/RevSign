@@ -9,6 +9,7 @@ import { logger } from '../../../utils/logger';
 import { sendDocument } from '../../document/send-document';
 import { revalleErrorCode } from '../error-code';
 import { recoverRepresentativeOutcomes } from './representative';
+import { deleteOrphanWordModels } from './word-model';
 
 /** Linha presa por uma varredura que caiu no meio: depois disso, outra varredura pode pegá-la. */
 const STALE_LOCK_MS = 10 * 60 * 1000;
@@ -102,6 +103,13 @@ const failQueueOfDeletedTemplates = async () => {
 export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: Date } = {}) => {
   await recoverRepresentativeOutcomes({ now });
   await resumeStalledUploads(now);
+  // v.37: um modelo em Word que ninguém usou não fica guardado (pode ter dado de quem o escreveu).
+  await deleteOrphanWordModels(now).catch((error) =>
+    logger.warn({
+      msg: '[RevSign] contrato para colaboradores: limpeza de modelos Word falhou',
+      code: revalleErrorCode(error),
+    }),
+  );
 
   const result = {
     sent: 0,
