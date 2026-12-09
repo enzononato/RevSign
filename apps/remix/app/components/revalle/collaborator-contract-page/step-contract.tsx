@@ -17,6 +17,10 @@ import { type BoxKind, type ContractBoxes, SignatureBoxesEditor } from './signat
 export const CONTRACT_PDF_MAX_MB = 10;
 export const CONTRACT_WORD_MAX_MB = 5;
 
+// Fora da mensagem: chaves dentro de <Trans> viram sintaxe da tradução.
+const NAME_FIELD_EXAMPLE = '{{NOME}}';
+const OPTIONAL_FIELD_EXAMPLE = '{{COMPLEMENTO?}}';
+
 export type WizardWordModel = { id: string; fileName: string; placeholders: WordPlaceholder[] };
 
 export type StepContractProps = {
@@ -134,7 +138,7 @@ export const StepContract = ({
             <p className="text-muted-foreground">
               <Trans>
                 PDF até {CONTRACT_PDF_MAX_MB} MB, ou Word (.docx) até {CONTRACT_WORD_MAX_MB} MB com campos como{' '}
-                {'{{NOME}}'} para preencher com os dados de cada colaborador.
+                {NAME_FIELD_EXAMPLE} para preencher com os dados de cada colaborador.
               </Trans>
             </p>
           </div>
@@ -252,7 +256,9 @@ const WordFieldsPanel = ({ wordModel }: { wordModel: WizardWordModel }) => {
 
       {wordModel.placeholders.length === 0 ? (
         <p className="font-semibold text-warning-text" data-testid="word-fields-none">
-          <Trans>Este Word não tem campos entre chaves duplas, como {'{{NOME}}'}: todos recebem o mesmo texto.</Trans>
+          <Trans>
+            Este Word não tem campos entre chaves duplas, como {NAME_FIELD_EXAMPLE}: todos recebem o mesmo texto.
+          </Trans>
         </p>
       ) : (
         <ul className="flex flex-wrap gap-1.5" aria-label={t`Campos do Word`}>
@@ -271,7 +277,7 @@ const WordFieldsPanel = ({ wordModel }: { wordModel: WizardWordModel }) => {
       <p className="text-muted-foreground">
         <Trans>
           NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o
-          nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {'{{COMPLEMENTO?}}'}.
+          nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}.
         </Trans>
       </p>
     </div>

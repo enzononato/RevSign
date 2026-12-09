@@ -7934,3 +7934,122 @@ msgstr "não"
 
 msgid "sim, página {nameBoxPage}"
 msgstr "sim, página {nameBoxPage}"
+
+# v.37: contrato para colaboradores a partir de um modelo Word.
+
+msgid ".xlsx ou .csv, uma ou várias."
+msgstr ".xlsx ou .csv, uma ou várias."
+
+msgid "{0}: arquivos .xls antigos não são lidos. No Excel, salve como .xlsx e escolha de novo."
+msgstr "{0}: arquivos .xls antigos não são lidos. No Excel, salve como .xlsx e escolha de novo."
+
+msgid "{0}: não foi possível ler. Escolha um .xlsx ou .csv que abra no Excel."
+msgstr "{0}: não foi possível ler. Escolha um .xlsx ou .csv que abra no Excel."
+
+msgid "Arquivos .doc antigos não são lidos. No Word, salve como .docx e escolha de novo."
+msgstr "Arquivos .doc antigos não são lidos. No Word, salve como .docx e escolha de novo."
+
+msgid "Arraste o PDF ou o Word até aqui ou escolha o arquivo."
+msgstr "Arraste o PDF ou o Word até aqui ou escolha o arquivo."
+
+msgid "Cada colaborador recebe o documento com os dados dele no texto."
+msgstr "Cada colaborador recebe o documento com os dados dele no texto."
+
+msgid "Campos do Word"
+msgstr "Campos do Word"
+
+msgid "Contrato (PDF ou Word)"
+msgstr "Contrato (PDF ou Word)"
+
+msgid "Dados para o Word"
+msgstr "Dados para o Word"
+
+msgid "Deixe mais espaço antes das assinaturas no Word (ou mova os quadros no passo 1) e suba de novo."
+msgstr "Deixe mais espaço antes das assinaturas no Word (ou mova os quadros no passo 1) e suba de novo."
+
+msgid "Desenhe os quadros fora do texto que muda de pessoa para pessoa (o representante assina este modelo, com os campos à mostra)."
+msgstr "Desenhe os quadros fora do texto que muda de pessoa para pessoa (o representante assina este modelo, com os campos à mostra)."
+
+msgid "Enviando o arquivo…"
+msgstr "Enviando o arquivo…"
+
+msgid "Escolha um arquivo PDF ou Word (.docx)."
+msgstr "Escolha um arquivo PDF ou Word (.docx)."
+
+msgid "Escolher planilhas de dados"
+msgstr "Escolher planilhas de dados"
+
+msgid "Espere o arquivo terminar de subir."
+msgstr "Espere o arquivo terminar de subir."
+
+msgid "Espere o exemplo do Word ficar pronto."
+msgstr "Espere o exemplo do Word ficar pronto."
+
+msgid "Este Word não tem campos entre chaves duplas, como {NAME_FIELD_EXAMPLE}: todos recebem o mesmo texto."
+msgstr "Este Word não tem campos entre chaves duplas, como {NAME_FIELD_EXAMPLE}: todos recebem o mesmo texto."
+
+msgid "Gerando o exemplo com o texto mais longo de cada campo…"
+msgstr "Gerando o exemplo com o texto mais longo de cada campo…"
+
+msgid "Modelo em Word"
+msgstr "Modelo em Word"
+
+msgid "Não foi possível gerar o exemplo do Word. Tente de novo."
+msgstr "Não foi possível gerar o exemplo do Word. Tente de novo."
+
+msgid "Não foi possível subir o Word agora. Tente de novo em instantes."
+msgstr "Não foi possível subir o Word agora. Tente de novo em instantes."
+
+msgid "nenhuma planilha tem a coluna \"{0}\""
+msgstr "nenhuma planilha tem a coluna \"{0}\""
+
+msgid "No exemplo com o texto mais longo de cada campo, o layout muda:"
+msgstr "No exemplo com o texto mais longo de cada campo, o layout muda:"
+
+msgid "No exemplo mais longo, o texto muda de lugar perto das assinaturas. Ajuste o Word ou os quadros."
+msgstr "No exemplo mais longo, o texto muda de lugar perto das assinaturas. Ajuste o Word ou os quadros."
+
+msgid "NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
+msgstr "NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
+
+msgid "O exemplo com o texto mais longo de cada campo cabe: os quadros de assinatura ficam livres."
+msgstr "O exemplo com o texto mais longo de cada campo cabe: os quadros de assinatura ficam livres."
+
+msgid "O texto acima ficou mais longo e empurrou as linhas de assinatura para baixo dos quadros."
+msgstr "O texto acima ficou mais longo e empurrou as linhas de assinatura para baixo dos quadros."
+
+msgid "O texto entra no quadro azul (do representante)."
+msgstr "O texto entra no quadro azul (do representante)."
+
+msgid "O texto entra no quadro verde (do colaborador)."
+msgstr "O texto entra no quadro verde (do colaborador)."
+
+msgid "O texto ganhou ou perdeu página: os quadros de assinatura ficariam no lugar errado."
+msgstr "O texto ganhou ou perdeu página: os quadros de assinatura ficariam no lugar errado."
+
+msgid "O Word tem mais de {CONTRACT_WORD_MAX_MB} MB. Diminua o arquivo (imagens grandes) e tente de novo."
+msgstr "O Word tem mais de {CONTRACT_WORD_MAX_MB} MB. Diminua o arquivo (imagens grandes) e tente de novo."
+
+msgid "PDF até {CONTRACT_PDF_MAX_MB} MB, ou Word (.docx) até {CONTRACT_WORD_MAX_MB} MB com campos como {NAME_FIELD_EXAMPLE} para preencher com os dados de cada colaborador."
+msgstr "PDF até {CONTRACT_PDF_MAX_MB} MB, ou Word (.docx) até {CONTRACT_WORD_MAX_MB} MB com campos como {NAME_FIELD_EXAMPLE} para preencher com os dados de cada colaborador."
+
+msgid "Planilhas de dados"
+msgstr "Planilhas de dados"
+
+msgid "Suba as planilhas com os dados dos colaboradores (por exemplo, as do DP, uma por unidade). Elas se juntam à lista pelo CPF. A primeira aba de cada planilha precisa ter uma coluna CPF."
+msgstr "Suba as planilhas com os dados dos colaboradores (por exemplo, as do DP, uma por unidade). Elas se juntam à lista pelo CPF. A primeira aba de cada planilha precisa ter uma coluna CPF."
+
+msgid "Suba o contrato (PDF ou Word)."
+msgstr "Suba o contrato (PDF ou Word)."
+
+msgid "Tirar {0}"
+msgstr "Tirar {0}"
+
+msgid "Trocar o arquivo"
+msgstr "Trocar o arquivo"
+
+msgid "Uma das planilhas não tem coluna CPF nas primeiras linhas e foi ignorada."
+msgstr "Uma das planilhas não tem coluna CPF nas primeiras linhas e foi ignorada."
+
+msgid "Ver o exemplo"
+msgstr "Ver o exemplo"
