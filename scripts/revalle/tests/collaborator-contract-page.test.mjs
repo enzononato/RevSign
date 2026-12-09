@@ -49,6 +49,7 @@ import {
   mailsTo,
   poppler,
   requestEmailCode,
+  retryCreateOnStaleSocket,
   signIn,
   textPdfBuffer,
   trpc,
@@ -1294,21 +1295,21 @@ const MARIA_WORD_FIELDS = { RG: '12.345.678 SSP/BA', ENDERECO: 'Rua das Flores, 
 sessionTest(
   'v.37: subir o Word: só um .docx de verdade; os campos aparecem; o Word não vale com outro PDF',
   async () => {
-    const notWord = await page(
-      'mutation',
-      'uploadWordModel',
-      { fileName: 'contrato.docx', docxBase64: Buffer.from('não é um Word').toString('base64') },
-      fx.adminCookie,
+    // O caso anterior fica parado no poppler e o socket guardado pode ter fechado: subir de novo só deixa um modelo órfão.
+    const notWord = await retryCreateOnStaleSocket(() =>
+      page(
+        'mutation',
+        'uploadWordModel',
+        { fileName: 'contrato.docx', docxBase64: Buffer.from('não é um Word').toString('base64') },
+        fx.adminCookie,
+      ),
     );
 
     assert.equal(notWord.status, 400, notWord.text);
     assert.ok(notWord.text.includes('não é um Word (.docx) válido'), notWord.text);
 
-    const uploaded = await page(
-      'mutation',
-      'uploadWordModel',
-      { fileName: 'termo.docx', docxBase64: wordDocx() },
-      fx.adminCookie,
+    const uploaded = await retryCreateOnStaleSocket(() =>
+      page('mutation', 'uploadWordModel', { fileName: 'termo.docx', docxBase64: wordDocx() }, fx.adminCookie),
     );
 
     assert.equal(uploaded.status, 200, uploaded.text);
