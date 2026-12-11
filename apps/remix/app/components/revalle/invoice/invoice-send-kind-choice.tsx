@@ -174,7 +174,11 @@ export const InvoiceSendKindChoice = ({
                 {isMoving ? <Trans>Trocando…</Trans> : <Trans>Trocar a unidade</Trans>}
               </DropdownMenuTrigger>
 
-              <DropdownMenuContent align="end" className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
+              {/* Acima do diálogo de envio (z-[1000]): com o z-50 padrão, o menu abria escondido atrás dele. */}
+              <DropdownMenuContent
+                align="end"
+                className="z-[1001] max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto"
+              >
                 {/* v.38: o rascunho vai junto (arquivo, quem assina e o que já foi escolhido). */}
                 <DropdownMenuLabel
                   className="font-normal text-muted-foreground text-xs"
