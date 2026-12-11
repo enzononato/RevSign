@@ -1,11 +1,10 @@
 import { prisma } from '@documenso/prisma';
-import { OrganisationType, RevalleCollaboratorContractStatus } from '@prisma/client';
+import { OrganisationGroupType, OrganisationType, RevalleCollaboratorContractStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { standardTeamKey } from '../../../revalle/standard-teams';
 import { isAdmin } from '../../../utils/is-admin';
-import { buildTeamWhereQuery } from '../../../utils/teams';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
 
 // REVALLE (v.40): o admin escolhe os times padrão (Departamento Pessoal, Gente…) que acompanham um contrato. Quem está
@@ -29,10 +28,19 @@ const isUserAdmin = async (userId: number) => {
 
 /** Os times padrão da pessoa: os nomes dos times dela nas unidades que batem com a lista central. */
 export const findUserStandardTeamIds = async (userId: number): Promise<string[]> => {
+  // Só quem está no time (grupo INTERNAL_TEAM), como na tela Pessoas. O admin e o gerente da organização entram em todos
+  // os times pelos grupos da organização, mas não fazem parte deles: não ganham os contratos dos times por isso.
   const teams = await prisma.team.findMany({
     where: {
-      ...buildTeamWhereQuery({ teamId: undefined, userId }),
       organisation: { type: OrganisationType.ORGANISATION, revalleUnit: { isNot: null } },
+      teamGroups: {
+        some: {
+          organisationGroup: {
+            type: OrganisationGroupType.INTERNAL_TEAM,
+            organisationGroupMembers: { some: { organisationMember: { userId } } },
+          },
+        },
+      },
     },
     select: { name: true, url: true },
   });

@@ -612,17 +612,19 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
       paused: contract.paused,
       senderName: contract.senderName,
       representativeEmail: contract.representativeEmail,
-      documentDataId: contract.sourcePdfDocumentDataId,
-      representativeRect: parseRect(contract.representativeRect),
-      collaboratorRect: parseRect(contract.collaboratorRect),
-      nameRect: parseRect(contract.nameRect),
-      wordModel: contract.wordModel
-        ? {
-            id: contract.wordModel.id,
-            fileName: contract.wordModel.fileName,
-            placeholders: parseWordPlaceholders(contract.wordModel.placeholders),
-          }
-        : null,
+      // v.40: o que só serve ao assistente (PDF, quadros, Word) vai só para o admin.
+      documentDataId: access.isAdmin ? contract.sourcePdfDocumentDataId : null,
+      representativeRect: access.isAdmin ? parseRect(contract.representativeRect) : null,
+      collaboratorRect: access.isAdmin ? parseRect(contract.collaboratorRect) : null,
+      nameRect: access.isAdmin ? parseRect(contract.nameRect) : null,
+      wordModel:
+        access.isAdmin && contract.wordModel
+          ? {
+              id: contract.wordModel.id,
+              fileName: contract.wordModel.fileName,
+              placeholders: parseWordPlaceholders(contract.wordModel.placeholders),
+            }
+          : null,
       total: summary.total,
       isBuilding: summary.isBuilding,
       isLegacy: contract.representativeEnvelopeId === null && contract.status !== 'DRAFT',

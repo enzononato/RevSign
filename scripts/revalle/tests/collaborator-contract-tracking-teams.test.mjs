@@ -4,7 +4,8 @@
 //   - quem está no Departamento Pessoal de uma unidade vê "Contratos" no menu e, na lista, só o contrato liberado (nem o
 //     outro enviado, nem o rascunho); abre a página, a tabela, baixa a situação e pausa/retoma; não abre o outro
 //     contrato (403 e a página volta para a lista); não vê a lista de times para escolher;
-//   - quem está em outro time (Financeiro) continua sem acesso (403, sem o item no menu);
+//   - quem está em outro time (Financeiro) continua sem acesso (403, sem o item no menu), mesmo sendo admin da
+//     organização da unidade (o grupo da organização dá acesso aos times, mas não faz a pessoa parte deles);
 //   - desmarcar o time tira o acesso na hora.
 //
 // Sessão do admin: REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs. Nunca imprime senha nem token.
@@ -96,11 +97,19 @@ before(async () => {
   await putInUnitTeam(fin.id, juazeiro, 'Financeiro');
   fx.dpCookie = dp.cookie;
   fx.finCookie = fin.cookie;
+  fx.finId = fin.id;
+  fx.juazeiro = juazeiro;
+  fx.accounts = [dp.id, fin.id];
 });
 
 after(() => {
   if (fx.tracked) {
     db(`delete from "RevalleCollaboratorContract" where id in ('${fx.tracked}', '${fx.other}', '${fx.draft}')`);
+  }
+
+  // As contas de teste saem dos times e das organizações (o resto da stack não as vê mais).
+  if (fx.accounts?.length) {
+    db(`delete from "OrganisationMember" where "userId" in (${fx.accounts.join(',')})`);
   }
 });
 
@@ -222,7 +231,20 @@ sessionTest('o DP vê só o contrato liberado e faz o acompanhamento', async () 
   assert.equal((await getPage('/contratos-colaboradores/novo', fx.dpCookie)).status, 302);
 });
 
-sessionTest('outro time (Financeiro) continua sem acesso', async () => {
+sessionTest('outro time (Financeiro) continua sem acesso, mesmo como admin da organização da unidade', async () => {
+  // Admin da organização de Juazeiro: entra em todos os times pelo grupo da organização, mas não está no DP.
+  const memberId = db(
+    `select id from "OrganisationMember" where "userId" = ${fx.finId} and "organisationId" = '${fx.juazeiro}'`,
+  );
+  const adminGroup = db(
+    `select id from "OrganisationGroup" where "organisationId" = '${fx.juazeiro}' and type = 'INTERNAL_ORGANISATION' and "organisationRole" = 'ADMIN'`,
+  );
+
+  assert.ok(memberId && adminGroup, 'membro e grupo de admin da organização');
+  db(
+    `insert into "OrganisationGroupMember" (id, "groupId", "organisationMemberId") values ('ogm-acomp-${RUN}', '${adminGroup}', '${memberId}') on conflict do nothing`,
+  );
+
   assert.equal((await page('query', 'list', {}, fx.finCookie)).status, 403);
   assert.equal((await page('query', 'get', { contractId: fx.tracked }, fx.finCookie)).status, 403);
 
