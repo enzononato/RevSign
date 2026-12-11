@@ -246,7 +246,7 @@ A tela já vem marcada, nesta ordem:
   Quem está em dois ou mais times de unidade vê **Trocar a unidade**: "De que unidade é esta nota? O rascunho vai
   junto." Ele lista os times da pessoa. Desde a v.38, escolher outro leva o rascunho (o arquivo, quem assina e o que já
   foi preenchido) para o time dela naquela unidade e abre o mesmo rascunho lá; é só clicar em enviar de novo. Antes era
-  preciso subir o arquivo de novo no outro time. A nota fica na unidade escolhida, e o Financeiro dela é quem vê.
+  preciso subir o arquivo de novo no outro time (e o menu abria escondido atrás do diálogo, corrigido na v.38). A nota fica na unidade escolhida, e o Financeiro dela é quem vê.
   - Só o rascunho da própria pessoa, ainda não enviado, e só para os times de unidade dela (outra unidade: "Escolha um
     time de uma das suas unidades."). Nova versão de uma nota (correção do Financeiro) não muda por aqui: o admin usa
     **Mudar de unidade** na página da nota.
