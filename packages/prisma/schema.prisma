@@ -1858,6 +1858,8 @@ model RevalleCollaboratorContract {
   updatedAt                DateTime                          @updatedAt
   uploads                  RevalleBulkSendUpload[]
   queue                    RevalleBulkSendQueue[]
+  /// v.40: os times padrão que acompanham este contrato (além dos admins).
+  trackingTeams            RevalleCollaboratorContractTeam[]
 
   @@index([sourceEnvelopeId])
   @@index([status])
@@ -2053,13 +2055,30 @@ model RevalleUnitChoice {
 /// REVALLE (v.32): a lista central dos times padrão, os mesmos em todas as unidades. Vazia até o admin clicar em "Criar os
 /// times padrão". O time de cada unidade é achado pelo nome (sem acento nem maiúsculas, `nameKey`).
 model RevalleStandardTeam {
-  id          String   @id @default(cuid())
-  name        String
-  nameKey     String   @unique
-  position    Int
-  createdById Int?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id               String                            @id @default(cuid())
+  name             String
+  nameKey          String                            @unique
+  position         Int
+  createdById      Int?
+  createdAt        DateTime                          @default(now())
+  updatedAt        DateTime                          @updatedAt
+  /// v.40: contratos para colaboradores que este time acompanha.
+  trackedContracts RevalleCollaboratorContractTeam[]
+}
+
+/// REVALLE (v.40): um time padrão que acompanha um contrato para colaboradores. Quem está num time com esse nome, em
+/// qualquer unidade, vê o contrato em "Contratos" e faz no acompanhamento o mesmo que o admin (reenviar, pausar,
+/// histórico, baixar a situação). Criar contrato e escolher os times continuam só do admin.
+model RevalleCollaboratorContractTeam {
+  contractId     String
+  contract       RevalleCollaboratorContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  standardTeamId String
+  standardTeam   RevalleStandardTeam         @relation(fields: [standardTeamId], references: [id], onDelete: Cascade)
+  grantedById    Int
+  createdAt      DateTime                    @default(now())
+
+  @@id([contractId, standardTeamId])
+  @@index([standardTeamId])
 }
 
 /// REVALLE: tentativas de "setor sem time" (unidade + setor sem time correspondente).

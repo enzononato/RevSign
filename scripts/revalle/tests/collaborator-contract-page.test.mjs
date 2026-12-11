@@ -335,6 +335,7 @@ sessionTest('não admin: 403 em todas as rotas da página', async () => {
     ['mutation', 'resendRepresentative', { contractId: id }],
     ['mutation', 'setPaused', { contractId: id, paused: true }],
     ['mutation', 'exportCsv', { contractId: id }],
+    ['mutation', 'setTrackingTeams', { contractId: id, standardTeamIds: [] }],
     ['mutation', 'previewRows', { text: `Maria;${colabA};${MARIA.cpf}` }],
     ['mutation', 'uploadWordModel', { fileName: 'x.docx', docxBase64: 'eA==' }],
     [

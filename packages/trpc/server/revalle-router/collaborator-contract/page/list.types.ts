@@ -5,6 +5,8 @@ import { ZContractStatusSchema } from './shared.types';
 export const ZListCollaboratorContractsRequestSchema = z.object({}).optional();
 
 export const ZListCollaboratorContractsResponseSchema = z.object({
+  /** v.40: false para quem só acompanha (time liberado): sem rascunhos nem "Novo contrato". */
+  isAdmin: z.boolean(),
   contracts: z.array(
     z.object({
       id: z.string(),

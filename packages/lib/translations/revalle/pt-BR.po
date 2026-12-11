@@ -8063,3 +8063,40 @@ msgstr "Trocando…"
 
 msgid "Não foi possível trocar a unidade"
 msgstr "Não foi possível trocar a unidade"
+
+# v.40 — times que acompanham o contrato
+msgid "Contratos"
+msgstr "Contratos"
+
+msgid "Escolher times"
+msgstr "Escolher times"
+
+msgid "Não foi possível salvar os times"
+msgstr "Não foi possível salvar os times"
+
+msgid "Nenhum contrato liberado para o seu time no momento."
+msgstr "Nenhum contrato liberado para o seu time no momento."
+
+msgid "Nenhum time padrão cadastrado. Crie em Admin → Unidades e times."
+msgstr "Nenhum time padrão cadastrado. Crie em Admin → Unidades e times."
+
+msgid "Os contratos que o seu time acompanha: quem já recebeu, abriu e assinou, e quem falta cobrar."
+msgstr "Os contratos que o seu time acompanha: quem já recebeu, abriu e assinou, e quem falta cobrar."
+
+msgid "Quem está nesses times, em qualquer unidade, vê este contrato em \"Contratos\" e pode cobrar."
+msgstr "Quem está nesses times, em qualquer unidade, vê este contrato em \"Contratos\" e pode cobrar."
+
+msgid "Quem está num time marcado, em qualquer unidade, vê o contrato e faz o acompanhamento: reenviar, pausar, ver o histórico e baixar a situação."
+msgstr "Quem está num time marcado, em qualquer unidade, vê o contrato e faz o acompanhamento: reenviar, pausar, ver o histórico e baixar a situação."
+
+msgid "só os administradores."
+msgstr "só os administradores."
+
+msgid "Times que acompanham este contrato"
+msgstr "Times que acompanham este contrato"
+
+msgid "Times que acompanham salvos"
+msgstr "Times que acompanham salvos"
+
+msgid "Times que acompanham:"
+msgstr "Times que acompanham:"

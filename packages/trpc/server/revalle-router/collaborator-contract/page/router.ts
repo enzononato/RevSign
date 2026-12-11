@@ -12,9 +12,11 @@ import { resendCollaboratorContractRepresentativeRoute } from './resend-represen
 import { findCollaboratorContractRowsRoute } from './rows';
 import { saveCollaboratorContractDraftRoute } from './save-draft';
 import { setCollaboratorContractPausedRoute } from './set-paused';
+import { setCollaboratorContractTrackingTeamsRoute } from './set-tracking-teams';
 import { uploadWordModelRoute } from './upload-word-model';
 
 // REVALLE (v.22): `revalle.collaboratorContract.page.*`, a página "Contratos para colaboradores" (só administrador).
+// v.40: o acompanhamento também para os times que acompanham o contrato (`collaboratorContractTrackingProcedure`).
 export const collaboratorContractPageRouter = router({
   create: createCollaboratorContractRoute,
   saveDraft: saveCollaboratorContractDraftRoute,
@@ -26,6 +28,7 @@ export const collaboratorContractPageRouter = router({
   resend: resendCollaboratorInviteRoute,
   resendRepresentative: resendCollaboratorContractRepresentativeRoute,
   setPaused: setCollaboratorContractPausedRoute,
+  setTrackingTeams: setCollaboratorContractTrackingTeamsRoute,
   exportCsv: exportCollaboratorContractCsvRoute,
   previewRows: previewRowsRoute,
   uploadWordModel: uploadWordModelRoute,

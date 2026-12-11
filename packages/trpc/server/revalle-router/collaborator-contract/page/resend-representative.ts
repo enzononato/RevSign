@@ -1,13 +1,13 @@
 import { resendToRepresentative } from '@documenso/lib/server-only/revalle/collaborator-contract/representative';
 
-import { collaboratorContractPageProcedure } from './page-procedure';
+import { collaboratorContractTrackingProcedure } from './page-procedure';
 import {
   ZResendCollaboratorContractRepresentativeRequestSchema,
   ZResendCollaboratorContractRepresentativeResponseSchema,
 } from './resend-representative.types';
 
 /** "Reenviar para o representante" (enquanto o contrato espera por ele). */
-export const resendCollaboratorContractRepresentativeRoute = collaboratorContractPageProcedure
+export const resendCollaboratorContractRepresentativeRoute = collaboratorContractTrackingProcedure
   .input(ZResendCollaboratorContractRepresentativeRequestSchema)
   .output(ZResendCollaboratorContractRepresentativeResponseSchema)
   .mutation(async ({ ctx, input }) => {

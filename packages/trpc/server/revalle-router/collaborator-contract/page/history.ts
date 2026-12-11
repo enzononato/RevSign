@@ -1,10 +1,10 @@
 import { getCollaboratorHistory } from '@documenso/lib/server-only/revalle/collaborator-contract/page-tracking';
 
 import { ZGetCollaboratorHistoryRequestSchema, ZGetCollaboratorHistoryResponseSchema } from './history.types';
-import { collaboratorContractPageProcedure } from './page-procedure';
+import { collaboratorContractTrackingProcedure } from './page-procedure';
 
 /** "Ver histórico" de uma pessoa do contrato (404 se ela não é deste contrato). */
-export const getCollaboratorHistoryRoute = collaboratorContractPageProcedure
+export const getCollaboratorHistoryRoute = collaboratorContractTrackingProcedure
   .input(ZGetCollaboratorHistoryRequestSchema)
   .output(ZGetCollaboratorHistoryResponseSchema)
   .query(async ({ ctx, input }) => {

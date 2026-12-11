@@ -4,6 +4,7 @@ import { OrganisationProvider } from '@documenso/lib/client-only/providers/organ
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
 import { isUnitChoiceExemptPath, UNIT_CHOICE_PATH } from '@documenso/lib/revalle/unit-choice'; // REVALLE:
+import { canTrackCollaboratorContracts } from '@documenso/lib/server-only/revalle/collaborator-contract/tracking-access'; // REVALLE:
 import { mustConfirmUnitChoice } from '@documenso/lib/server-only/revalle/unit-choice/gate'; // REVALLE:
 import { findRevalleUnitTeams, getPrimaryUnitTeamUrl } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { getSiteSettings } from '@documenso/lib/server-only/site-settings/get-site-settings';
@@ -58,6 +59,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     isAdmin: sessionUser ? isAdmin(sessionUser) : false,
   };
 
+  // REVALLE (v.40): "Contratos" no menu para quem está num time que acompanha um contrato (o admin já tem o item).
+  const canTrackContracts =
+    sessionUser && !isAdmin(sessionUser)
+      ? await canTrackCollaboratorContracts(sessionUser.id).catch(() => false)
+      : false;
+
   return {
     banner,
     // REVALLE: último time aberto, para o menu sair certo já na renderização do servidor (ver shell-nav).
@@ -65,6 +72,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     unitTeamUrl: primaryUnitTeamUrl ?? unitTeams[0]?.url ?? null, // REVALLE:
     unitTeamIds: unitTeams.map((team) => team.id), // REVALLE:
     unitChoiceGate, // REVALLE:
+    canTrackContracts, // REVALLE:
   };
 }
 

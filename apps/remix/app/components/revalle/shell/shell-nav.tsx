@@ -36,7 +36,7 @@ const subscribeToNothing = () => () => {};
  */
 const useLayoutTeamData = () =>
   useRouteLoaderData('routes/_authenticated+/_layout') as
-    | { lastTeamUrl?: string | null; unitTeamUrl?: string | null }
+    | { lastTeamUrl?: string | null; unitTeamUrl?: string | null; canTrackContracts?: boolean }
     | undefined;
 
 export const useLastTeamUrl = () => {
@@ -60,6 +60,7 @@ const useShellNavLinks = (): ShellNavLink[] => {
   const currentTeam = useOptionalCurrentTeam();
   const lastTeamUrl = useLastTeamUrl();
   const unitTeamUrl = useLayoutTeamData()?.unitTeamUrl ?? null; // v.26: o time da unidade, sem último time aberto
+  const canTrackContracts = useLayoutTeamData()?.canTrackContracts ?? false; // v.40: time que acompanha um contrato
 
   return useMemo(() => {
     const teamUrl = pickDocumentsTeamUrl({
@@ -84,7 +85,8 @@ const useShellNavLinks = (): ShellNavLink[] => {
         isActive: startsWithSegment(pathname, '/notas-fiscais'),
         counter: 'invoices',
       },
-      // REVALLE (v.22): contrato para colaboradores, só para o administrador do sistema.
+      // REVALLE (v.22): contrato para colaboradores, para o administrador do sistema. v.40: "Contratos" para quem está
+      // num time que acompanha um contrato (só os liberados ao time).
       ...(isAdmin(user)
         ? [
             {
@@ -93,7 +95,15 @@ const useShellNavLinks = (): ShellNavLink[] => {
               isActive: startsWithSegment(pathname, '/contratos-colaboradores'),
             },
           ]
-        : []),
+        : canTrackContracts
+          ? [
+              {
+                href: '/contratos-colaboradores',
+                label: msg`Contratos`,
+                isActive: startsWithSegment(pathname, '/contratos-colaboradores'),
+              },
+            ]
+          : []),
       { href: '/inbox', label: msg`Inbox`, isActive: startsWithSegment(pathname, '/inbox'), counter: 'inbox' },
       { href: '/verificar', label: msg`Verify document`, isActive: false },
       { href: '/settings/profile', label: msg`Settings`, isActive: SETTINGS_PATH.test(pathname) },
@@ -104,7 +114,7 @@ const useShellNavLinks = (): ShellNavLink[] => {
     }
 
     return links;
-  }, [currentTeam, lastTeamUrl, organisations, pathname, unitTeamUrl, user]);
+  }, [canTrackContracts, currentTeam, lastTeamUrl, organisations, pathname, unitTeamUrl, user]);
 };
 
 export type ShellNavListProps = {

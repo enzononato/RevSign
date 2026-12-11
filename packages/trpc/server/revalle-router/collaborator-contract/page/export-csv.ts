@@ -4,10 +4,10 @@ import {
   ZExportCollaboratorContractCsvRequestSchema,
   ZExportCollaboratorContractCsvResponseSchema,
 } from './export-csv.types';
-import { collaboratorContractPageProcedure } from './page-procedure';
+import { collaboratorContractTrackingProcedure } from './page-procedure';
 
 /** "Baixar situação". */
-export const exportCollaboratorContractCsvRoute = collaboratorContractPageProcedure
+export const exportCollaboratorContractCsvRoute = collaboratorContractTrackingProcedure
   .input(ZExportCollaboratorContractCsvRequestSchema)
   .output(ZExportCollaboratorContractCsvResponseSchema)
   .mutation(async ({ ctx, input }) => {

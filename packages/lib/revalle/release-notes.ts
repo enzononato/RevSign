@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.40',
+    tag: 'v2.21.1-revalle.40',
+    date: '2026-12-11',
+    title: 'Times acompanham contratos para colaboradores',
+    changes: [
+      'Na página de um contrato enviado, o admin escolhe os times que acompanham, como o Departamento Pessoal.',
+      'Quem está num desses times, em qualquer unidade, vê "Contratos" no menu, só com os contratos liberados ao time.',
+      'O time faz o mesmo acompanhamento do admin: ver quem abriu e assinou, reenviar, pausar, ver o histórico e baixar a situação.',
+      'Criar contrato e escolher os times continuam só com o admin; desmarcar um time tira o acesso na hora.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.39',
     tag: 'v2.21.1-revalle.39',
     date: '2026-12-11',

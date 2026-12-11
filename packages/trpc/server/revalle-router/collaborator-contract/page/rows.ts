@@ -1,10 +1,10 @@
 import { findCollaboratorContractRows } from '@documenso/lib/server-only/revalle/collaborator-contract/page-tracking';
 
-import { collaboratorContractPageProcedure } from './page-procedure';
+import { collaboratorContractTrackingProcedure } from './page-procedure';
 import { ZFindCollaboratorContractRowsRequestSchema, ZFindCollaboratorContractRowsResponseSchema } from './rows.types';
 
 /** Tabela da página do contrato (filtro, busca e páginas). */
-export const findCollaboratorContractRowsRoute = collaboratorContractPageProcedure
+export const findCollaboratorContractRowsRoute = collaboratorContractTrackingProcedure
   .input(ZFindCollaboratorContractRowsRequestSchema)
   .output(ZFindCollaboratorContractRowsResponseSchema)
   .query(async ({ ctx, input }) => {

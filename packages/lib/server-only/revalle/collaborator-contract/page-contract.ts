@@ -37,6 +37,13 @@ import { assertCollaboratorContractAdmin } from './create-from-envelope';
 import { isWordConversionEnabled, WORD_CONVERSION_OFF_MESSAGE } from './gotenberg';
 import { sendToRepresentative } from './representative';
 import { ensureCollaboratorContractTeam } from './team';
+import {
+  assertCanTrackCollaboratorContract,
+  findContractTrackingTeams,
+  findStandardTeamOptions,
+  findTrackableContractIds,
+  TRACKING_FORBIDDEN_MESSAGE,
+} from './tracking-access';
 import { validateCollaboratorRows } from './validate-rows';
 import { assertNotWordModelPdf, assertWordModelFor, parseWordPlaceholders } from './word-model';
 
@@ -471,9 +478,19 @@ const summaryOf = async (contract: { id: string; status: RevalleCollaboratorCont
 
 /** Lista "Contratos para colaboradores": os da página própria e os da v.21 (só leitura da situação). */
 export const listCollaboratorContracts = async ({ userId }: { userId: number }) => {
-  await assertCollaboratorContractAdmin(userId);
+  // v.40: o admin vê todos; quem está num time que acompanha, só os liberados ao time (nunca rascunho). Sem nenhum, 403.
+  const scope = await findTrackableContractIds(userId);
+
+  if (scope !== 'ALL' && scope.length === 0) {
+    throw new AppError(AppErrorCode.FORBIDDEN, {
+      message: TRACKING_FORBIDDEN_MESSAGE,
+      userMessage: TRACKING_FORBIDDEN_MESSAGE,
+      statusCode: 403,
+    });
+  }
 
   const contracts = await prisma.revalleCollaboratorContract.findMany({
+    where: scope === 'ALL' ? {} : { id: { in: scope } },
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
@@ -487,6 +504,7 @@ export const listCollaboratorContracts = async ({ userId }: { userId: number }) 
   });
 
   return {
+    isAdmin: scope === 'ALL',
     contracts: await Promise.all(
       contracts.map(async (contract) => {
         const summary = await summaryOf(contract);
@@ -557,7 +575,8 @@ const representativeOf = async (representativeEnvelopeId: string | null) => {
  * situação e o representante. Sem a lista de colaboradores (ver `rows`) e nunca com CPF.
  */
 export const getCollaboratorContract = async ({ userId, contractId }: { userId: number; contractId: string }) => {
-  await assertCollaboratorContractAdmin(userId);
+  // v.40: também quem está num time que acompanha (só contrato enviado).
+  const access = await assertCanTrackCollaboratorContract({ userId, contractId });
 
   const contract = await prisma.revalleCollaboratorContract.findUnique({
     where: { id: contractId },
@@ -571,9 +590,12 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
     throw notFound();
   }
 
-  const [summary, representative] = await Promise.all([
+  const [summary, representative, trackingTeams, standardTeams] = await Promise.all([
     summaryOf(contract),
     representativeOf(contract.representativeEnvelopeId ?? contract.sourceEnvelopeId),
+    findContractTrackingTeams(contract.id),
+    // A lista para escolher os times só vai para o admin.
+    access.isAdmin ? findStandardTeamOptions() : Promise.resolve([]),
   ]);
 
   const parseRect = (value: unknown) => {
@@ -607,6 +629,10 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
       createdAt: contract.createdAt,
     },
     counts: summary.counts,
+    /** v.40: quem pode escolher os times que acompanham (o admin). */
+    canManage: access.isAdmin,
+    trackingTeams,
+    standardTeams,
     representative: representative
       ? {
           ...representative,

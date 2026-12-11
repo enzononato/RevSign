@@ -37,6 +37,7 @@ import { Link, useLocation } from 'react-router';
 import type { z } from 'zod';
 
 import { ContractHistoryDialog, type HistoryTarget } from './contract-history';
+import { ContractTrackingTeams } from './contract-tracking-teams';
 import {
   CONTRACTS_PATH,
   ContractStatusPill,
@@ -261,7 +262,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
         className="inline-flex items-center gap-1.5 rounded-sm font-bold text-brand-text text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeftIcon className="h-4 w-4" aria-hidden />
-        <Trans>Contratos para colaboradores</Trans>
+        {data.canManage ? <Trans>Contratos para colaboradores</Trans> : <Trans>Contratos</Trans>}
       </Link>
 
       <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -321,6 +322,14 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
       </div>
 
       <StageTrack data={data} />
+
+      <ContractTrackingTeams
+        contractId={contractId}
+        canManage={data.canManage}
+        trackingTeams={data.trackingTeams}
+        standardTeams={data.standardTeams}
+        onSaved={reload}
+      />
 
       {contract.status === 'REJECTED_BY_REPRESENTATIVE' && (
         <Notice tone="danger" testId="contract-rejected">

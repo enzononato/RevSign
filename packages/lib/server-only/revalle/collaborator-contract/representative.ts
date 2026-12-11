@@ -9,7 +9,7 @@ import { resendDocument } from '../../document/resend-document';
 import { sendDocument } from '../../document/send-document';
 import { revalleErrorCode } from '../error-code';
 import { lockCollaboratorContract } from './build-documents';
-import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { assertCanTrackCollaboratorContract } from './tracking-access';
 
 export const COLLABORATOR_CONTRACT_BUILD_JOB_ID = 'internal.revalle-collaborator-contract-build';
 
@@ -215,7 +215,7 @@ export const sendToRepresentative = async ({
   });
 };
 
-/** "Reenviar para o representante" (só admin, só enquanto o contrato espera por ele). */
+/** "Reenviar para o representante" (admin ou time que acompanha, v.40; só enquanto o contrato espera por ele). */
 export const resendToRepresentative = async ({
   contractId,
   userId,
@@ -225,7 +225,7 @@ export const resendToRepresentative = async ({
   userId: number;
   requestMetadata: ApiRequestMetadata;
 }): Promise<void> => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
 
   const contract = await prisma.revalleCollaboratorContract.findUnique({
     where: { id: contractId },

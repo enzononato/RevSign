@@ -4,8 +4,10 @@ Para quem: administradores do RevSign. Serve quando a empresa tem **um contrato 
 assinar**. O representante da empresa assina primeiro; depois cada colaborador recebe por e-mail o seu próprio
 documento, já com a assinatura do representante, e assina **sem precisar de conta**.
 
-**Só administradores do sistema** veem e usam a página. No menu lateral, o item é **Contratos para colaboradores**
-(logo abaixo de Notas fiscais). Quem não é admin não vê o item, e o endereço da página manda de volta para o início.
+**Administradores do sistema** veem e usam a página. No menu lateral, o item é **Contratos para colaboradores**
+(logo abaixo de Notas fiscais). Desde a v.40, o admin também pode liberar um contrato para **times** (veja "Times que
+acompanham"): quem está num desses times vê o item **Contratos**, só com os contratos liberados. Os outros não veem o
+item, e o endereço da página manda de volta para o início.
 
 A página substituiu as telas da v.21 (modelo, envio em massa por planilha e quadro "Envio para colaboradores"), que
 foram removidas. Contratos criados na v.21 continuam funcionando: aparecem na lista com a marca "versão anterior" e só
@@ -163,7 +165,7 @@ Abre ao clicar num contrato já enviado.
     documento de novo"). Se a pessoa abriu o documento mais de 1.000 vezes, as visualizações mais recentes ficam de fora
     e a tela avisa; os outros passos aparecem sempre todos.
   - A cópia do documento concluído enviada ao dono não entra (não é um e-mail da pessoa).
-  - Só o administrador do sistema vê, e só de uma pessoa daquele contrato.
+  - Só o administrador do sistema (ou um time que acompanha o contrato, v.40) vê, e só de uma pessoa daquele contrato.
 - **Reenviar** por pessoa (para quem já recebeu o convite e ainda não assinou): no máximo **1 vez a cada 10 minutos**
   por pessoa.
 - **Pausar envio** e **Retomar envio**, com confirmação. A fila para e volta de onde parou.
@@ -172,6 +174,25 @@ Abre ao clicar num contrato já enviado.
   falha (v.35). Contratos da
   versão anterior também baixam, com as colunas que tiverem (sem CPF).
 - A página **se atualiza sozinha a cada 30 segundos** (enquanto a aba está visível).
+
+## Times que acompanham (v.40)
+
+Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) acompanhar um contrato sem ser admin.
+- Na página de um contrato **já enviado**, o bloco **Times que acompanham** mostra os times liberados ("só os
+  administradores", sem nenhum). O admin clica em **Escolher times**, marca os **times padrão** (a lista de **Admin →
+  Unidades e times**) e **Salvar**. Rascunho não tem esse bloco.
+- Liberar um time vale para **todas as unidades**: quem está no Departamento Pessoal de qualquer unidade vê o contrato.
+- Quem está num time liberado vê **Contratos** no menu lateral, com **só** os contratos liberados ao time dele (nunca
+  rascunhos, nem os outros contratos), e sem **Novo contrato**.
+- Na página do contrato, o time faz **o mesmo acompanhamento do admin**: contagens, filtros, busca, a tabela com nome,
+  e-mail e CPF mascarado de todas as unidades, **Ver histórico**, **Reenviar**, **Reenviar para o representante**,
+  **Pausar/Retomar envio** e **Baixar situação**. Ele vê quais times acompanham, mas não muda.
+- **Só o admin** cria contrato, mexe em rascunho e escolhe os times. Desmarcar um time tira o acesso na hora.
+- Quem é admin ou gerente da organização de uma unidade conta como membro de todos os times dela (regra do Documenso) e
+  também vê os contratos liberados a qualquer time.
+- Rotas: `revalle.collaboratorContract.page.setTrackingTeams` (admin); `list`, `get`, `rows`, `history`, `resend`,
+  `resendRepresentative`, `setPaused` e `exportCsv` aceitam admin ou time que acompanha o contrato (403 para os outros).
+  Tabela `RevalleCollaboratorContractTeam` (contrato + time padrão + quem liberou).
 
 ## Como o colaborador assina
 

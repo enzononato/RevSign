@@ -17,3 +17,10 @@ export const collaboratorContractPageProcedure = authenticatedProcedure.use(asyn
 
   return await next();
 });
+
+/**
+ * REVALLE (v.40): o acompanhamento (lista, página do contrato, tabela, histórico, reenviar, pausar, baixar a situação).
+ * Admin ou quem está num time que acompanha o contrato: a camada de baixo confere contrato a contrato
+ * (`tracking-access.ts`), com 403 para os outros.
+ */
+export const collaboratorContractTrackingProcedure = authenticatedProcedure;

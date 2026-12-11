@@ -37,6 +37,11 @@ export const ZGetCollaboratorContractResponseSchema = z.object({
     /** Linhas da lista que não viraram documento (erro ao criar); não aparecem em `rows`. */
     notCreated: z.number(),
   }),
+  /** v.40: o admin escolhe os times que acompanham; os outros só veem a lista. */
+  canManage: z.boolean(),
+  trackingTeams: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** A lista central de times padrão (vazia para quem não é admin). */
+  standardTeams: z.array(z.object({ id: z.string(), name: z.string() })),
   representative: z
     .object({
       status: z.enum(['NOT_SENT', 'SENT', 'OPENED', 'SIGNED', 'REJECTED']),

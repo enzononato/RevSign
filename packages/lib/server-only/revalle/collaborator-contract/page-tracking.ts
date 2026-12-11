@@ -27,11 +27,12 @@ import { maskCpf, normalizeCpf } from '../../../revalle/cpf';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { resendDocument } from '../../document/resend-document';
 import { describeUserAgent } from '../proof/user-agent';
-import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { assertCanTrackCollaboratorContract } from './tracking-access';
 
 // REVALLE (v.22): acompanhamento do contrato para colaboradores na página própria (só administrador do sistema): a
 // tabela com busca e filtro, "Reenviar" por pessoa, "Pausar/Retomar envio" e "Baixar situação". CPF sempre mascarado.
 // v.35: por pessoa, enviado em, abriu em, assinou/recusou em e reenvios (na tabela e na planilha) e "Ver histórico".
+// v.40: também quem está num time que acompanha o contrato (`tracking-access.ts`).
 
 export type CollaboratorRowsFilter = 'ALL' | RevalleCollaboratorDocStatus;
 
@@ -201,7 +202,7 @@ export const findCollaboratorContractRows = async ({
   page: number;
   perPage: number;
 }) => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
   await findContractOrThrow(contractId);
 
   const where: Prisma.RevalleBulkSendQueueWhereInput = {
@@ -269,7 +270,7 @@ export const resendCollaboratorInvite = async ({
   requestMetadata: ApiRequestMetadata;
   now?: Date;
 }): Promise<{ ok: true }> => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
 
   const row = await prisma.revalleBulkSendQueue.findFirst({
     where: { id: queueId, contractId },
@@ -348,7 +349,7 @@ export const setCollaboratorContractPagePaused = async ({
   contractId: string;
   paused: boolean;
 }): Promise<{ ok: true }> => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
 
   const contract = await findContractOrThrow(contractId);
 
@@ -388,7 +389,7 @@ export const exportCollaboratorContractPageCsv = async ({
   userId: number;
   contractId: string;
 }) => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
   await findContractOrThrow(contractId);
 
   const [rows, activity] = await Promise.all([
@@ -442,7 +443,7 @@ const historyLogSelect = {
 
 /**
  * v.35: "Ver histórico" de uma pessoa: a linha do tempo do documento dela, só metadados (ver
- * `buildCollaboratorHistory`), mais "Abriu em" e "Reenvios" pela mesma regra da tabela. Só administrador do sistema; a
+ * `buildCollaboratorHistory`), mais "Abriu em" e "Reenvios" pela mesma regra da tabela. Admin ou time que acompanha (v.40); a
  * pessoa (linha da fila) tem de ser do contrato pedido, senão 404, como no "Reenviar". Só busca os tipos de evento que
  * podem aparecer: os campos preenchidos (desenho e texto da assinatura) nem saem do banco.
  */
@@ -455,7 +456,7 @@ export const getCollaboratorHistory = async ({
   contractId: string;
   queueId: string;
 }) => {
-  await assertCollaboratorContractAdmin(userId);
+  await assertCanTrackCollaboratorContract({ userId, contractId });
 
   const row = await prisma.revalleBulkSendQueue.findFirst({
     where: { id: queueId, contractId },

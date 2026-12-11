@@ -1,5 +1,6 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
+import { canTrackCollaboratorContracts } from '@documenso/lib/server-only/revalle/collaborator-contract/tracking-access';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -30,7 +31,8 @@ import { appMetaTags } from '~/utils/meta';
 
 import type { Route } from './+types/contratos-colaboradores._index';
 
-// REVALLE (v.22): lista "Contratos para colaboradores" (só administrador do sistema).
+// REVALLE (v.22): lista "Contratos para colaboradores" (administrador do sistema). v.40: "Contratos" para quem está num
+// time que acompanha um contrato: só os liberados ao time, sem rascunhos nem "Novo contrato".
 
 export function meta() {
   return appMetaTags(msg`Contratos para colaboradores`);
@@ -39,14 +41,16 @@ export function meta() {
 export async function loader({ request }: Route.LoaderArgs) {
   const { user } = await getOptionalSession(request);
 
-  if (!user || !isAdmin(user)) {
+  // v.40: também quem está num time que acompanha um contrato (vê só os liberados ao time).
+  if (!user || (!isAdmin(user) && !(await canTrackCollaboratorContracts(user.id)))) {
     throw redirect('/');
   }
 
-  return null;
+  return { isAdmin: isAdmin(user) };
 }
 
-export default function CollaboratorContractsPage() {
+export default function CollaboratorContractsPage({ loaderData }: Route.ComponentProps) {
+  const isAdminView = loaderData.isAdmin;
   const { data, isPending, isError, refetch } = trpc.revalle.collaboratorContract.page.list.useQuery(undefined, {
     refetchInterval: 30_000,
   });
@@ -81,17 +85,23 @@ export default function CollaboratorContractsPage() {
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="font-black font-display text-[30px] leading-[1.05] tracking-[-0.03em] md:text-[36px]">
-            <Trans>Contratos para colaboradores</Trans>
+            {isAdminView ? <Trans>Contratos para colaboradores</Trans> : <Trans>Contratos</Trans>}
           </h1>
           <p className="mt-2 max-w-2xl text-muted-foreground">
-            <Trans>
-              Um contrato assinado pelo representante da empresa e enviado para cada colaborador assinar, com o
-              acompanhamento de quem já assinou.
-            </Trans>
+            {isAdminView ? (
+              <Trans>
+                Um contrato assinado pelo representante da empresa e enviado para cada colaborador assinar, com o
+                acompanhamento de quem já assinou.
+              </Trans>
+            ) : (
+              <Trans>
+                Os contratos que o seu time acompanha: quem já recebeu, abriu e assinou, e quem falta cobrar.
+              </Trans>
+            )}
           </p>
         </div>
 
-        {contracts.length > 0 && (
+        {isAdminView && contracts.length > 0 && (
           <Button asChild>
             <Link to={newContractPath()} data-testid="contracts-new">
               <PlusIcon className="mr-2 h-4 w-4" aria-hidden />
@@ -175,7 +185,15 @@ export default function CollaboratorContractsPage() {
           );
         })}
 
-        {data && contracts.length === 0 && (
+        {data && contracts.length === 0 && !isAdminView && (
+          <EmptyState testId="contracts-empty">
+            <p className="max-w-md">
+              <Trans>Nenhum contrato liberado para o seu time no momento.</Trans>
+            </p>
+          </EmptyState>
+        )}
+
+        {data && contracts.length === 0 && isAdminView && (
           <EmptyState testId="contracts-empty">
             <p className="max-w-md">
               <Trans>
