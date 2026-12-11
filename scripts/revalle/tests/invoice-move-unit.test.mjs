@@ -532,3 +532,53 @@ sessionTest('Pessoas: trocar a principal sem levar deixa a nota; com levar, ela 
 
   assert.equal(cleared.person.flags.invoicesOutsidePrimary, false);
 });
+
+// v.38: no envio, quem está em mais de uma unidade escolhe de que unidade é a nota e o rascunho vai junto. Roda depois do
+// caso de cima: a pessoa está em A e em B (principal B).
+sessionTest('v.38: no envio, a pessoa leva o próprio rascunho para o time dela em outra unidade', async () => {
+  const draft = await retryCreateOnStaleSocket(() =>
+    createEnvelope({
+      recipients: [{ email: `mover-rascunho-dest-${RUN}@revalle.com.br` }],
+      title: `[TESTE NF] mover rascunho ${RUN}`,
+    }),
+  );
+
+  assert.equal(draft.status, 200, draft.text);
+  db(`update "Envelope" set "teamId" = ${units.B.teamId}, "userId" = ${sender.id} where id = '${draft.id}'`);
+
+  const moveDraft = (cookie, input) => trpcAs(cookie, 'mutation', 'revalle.invoice.moveDraftUnit', input);
+
+  // Para um time fora das unidades dela: recusado.
+  const outside = await moveDraft(sender.cookie, { envelopeId: draft.id, teamId: outsideTeamId });
+
+  assert.equal(outside.status, 400, outside.text);
+  assert.ok(outside.text.includes('Escolha um time de uma das suas unidades.'), outside.text);
+
+  // O rascunho de outra pessoa e um documento já enviado: não encontrados.
+  const notOwner = await moveDraft(userCookie, { envelopeId: draft.id, teamId: units.A.teamId });
+
+  assert.equal(notOwner.status, 404, notOwner.text);
+
+  const sent = await moveDraft(sender.cookie, { envelopeId: docs.sent, teamId: units.A.teamId });
+
+  assert.equal(sent.status, 404, sent.text);
+  assert.equal(envelopeRow(draft.id).teamId, units.B.teamId, 'o rascunho saiu do lugar numa recusa');
+
+  const moved = await ok(moveDraft(sender.cookie, { envelopeId: draft.id, teamId: units.A.teamId }));
+
+  assert.equal(moved.unitName, units.A.name);
+  assert.equal(moved.teamName, units.A.teamName);
+  assert.equal(envelopeRow(draft.id).teamId, units.A.teamId);
+
+  const events = movedEvents(draft.id);
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0].data.fromUnitName, units.B.name);
+  assert.equal(events[0].data.toUnitName, units.A.name);
+  assert.equal(events[0].data.movedByUserId, sender.id);
+  assert.equal(events[0].data.origin, 'MANUAL');
+
+  // De novo para o mesmo time: nada muda, nenhum evento a mais.
+  await ok(moveDraft(sender.cookie, { envelopeId: draft.id, teamId: units.A.teamId }));
+  assert.equal(movedEvents(draft.id).length, 1);
+});

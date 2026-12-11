@@ -12,6 +12,7 @@ import { findInvoiceAccountsRoute } from './find-accounts';
 import { getInvoiceRoute } from './get';
 import { markAsInvoiceRoute } from './mark-as-invoice';
 import { markReceitaCheckRoute } from './mark-receita';
+import { invoiceMoveDraftUnitRoute } from './move-draft-unit';
 import { invoiceMoveUnitOptionsRoute, invoiceMoveUnitRoute } from './move-unit';
 import { invoicePendingCountsRoute } from './pending-counts';
 import { recheckInvoiceRoute } from './recheck';
@@ -44,4 +45,5 @@ export const invoiceRouter = router({
   markReceita: markReceitaCheckRoute, // v.29: "Conferir na Receita"
   moveUnitOptions: invoiceMoveUnitOptionsRoute, // v.30: "Mudar de unidade" (só o admin)
   moveUnit: invoiceMoveUnitRoute,
+  moveDraftUnit: invoiceMoveDraftUnitRoute, // v.38: a unidade da nota no envio (o rascunho da própria pessoa)
 });

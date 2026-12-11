@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.38',
+    tag: 'v2.21.1-revalle.38',
+    date: '2026-12-11',
+    title: 'Escolher a unidade da nota fiscal no envio',
+    changes: [
+      'Quem está em mais de uma unidade escolhe, no envio da nota fiscal, de que unidade ela é ("Trocar a unidade").',
+      'O rascunho vai junto para a unidade escolhida, com o arquivo e o que já foi preenchido: não é preciso subir o arquivo de novo.',
+      'A nota fica na unidade escolhida e o Financeiro dela é quem recebe.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.37',
     tag: 'v2.21.1-revalle.37',
     date: '2026-12-09',

@@ -241,10 +241,18 @@ A tela já vem marcada, nesta ordem:
 - Quem não tem time de unidade não vê **Documentos** no menu. Vai para "Suas unidades" ou para a **Caixa de entrada**.
 - No envio de **nota fiscal**, uma linha em destaque mostra a unidade:
 
-  > Enviando pela unidade **Juazeiro** · Compras
+  > Nota da unidade **Ribeira do Pombal** · Compras
 
-  Quem está em dois ou mais times de unidade vê **Trocar**. Ele lista os times da pessoa. O rascunho fica no time em
-  que foi criado: "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
+  Quem está em dois ou mais times de unidade vê **Trocar a unidade**: "De que unidade é esta nota? O rascunho vai
+  junto." Ele lista os times da pessoa. Desde a v.38, escolher outro leva o rascunho (o arquivo, quem assina e o que já
+  foi preenchido) para o time dela naquela unidade e abre o mesmo rascunho lá; é só clicar em enviar de novo. Antes era
+  preciso subir o arquivo de novo no outro time. A nota fica na unidade escolhida, e o Financeiro dela é quem vê.
+  - Só o rascunho da própria pessoa, ainda não enviado, e só para os times de unidade dela (outra unidade: "Escolha um
+    time de uma das suas unidades."). Nova versão de uma nota (correção do Financeiro) não muda por aqui: o admin usa
+    **Mudar de unidade** na página da nota.
+  - O histórico do documento ganha "Mudado da unidade … para a unidade …" (fora do PDF), como mudança à mão: **Levar os
+    documentos para o time de cada pessoa** não a desfaz.
+  - Rota: `revalle.invoice.moveDraftUnit`.
 
 ## Página Pessoas
 

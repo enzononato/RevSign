@@ -6769,8 +6769,8 @@ msgid "Usar o do RH para {confirmName}?"
 msgstr "Usar o do RH para {confirmName}?"
 
 # v.27 — unidade do colaborador
-msgid "Enviando pela unidade {unidade} · {time}"
-msgstr "Enviando pela unidade {unidade} · {time}"
+msgid "Nota da unidade {unidade} · {time}"
+msgstr "Nota da unidade {unidade} · {time}"
 
 msgid "Espaço pessoal desativado"
 msgstr "Espaço pessoal desativado"
@@ -6778,8 +6778,8 @@ msgstr "Espaço pessoal desativado"
 msgid "O espaço pessoal foi desativado. Use o time da sua unidade."
 msgstr "O espaço pessoal foi desativado. Use o time da sua unidade."
 
-msgid "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
-msgstr "Este rascunho fica neste time. No outro time, envie o arquivo de novo."
+msgid "De que unidade é esta nota? O rascunho vai junto."
+msgstr "De que unidade é esta nota? O rascunho vai junto."
 
 msgid "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."
 msgstr "Nas unidades, quem entra no time, o papel de cada um e os grupos são definidos pelo administrador do sistema, na página Pessoas. Fale com o TI."
@@ -8053,3 +8053,13 @@ msgstr "Uma das planilhas não tem coluna CPF nas primeiras linhas e foi ignorad
 
 msgid "Ver o exemplo"
 msgstr "Ver o exemplo"
+
+# v.38 — unidade da nota no envio
+msgid "Trocar a unidade"
+msgstr "Trocar a unidade"
+
+msgid "Trocando…"
+msgstr "Trocando…"
+
+msgid "Não foi possível trocar a unidade"
+msgstr "Não foi possível trocar a unidade"

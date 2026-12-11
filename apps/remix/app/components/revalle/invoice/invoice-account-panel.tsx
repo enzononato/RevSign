@@ -384,6 +384,7 @@ export const InvoiceAccountPanel = ({
     state.isInvoice === 'YES' ? 'INVOICE' : state.isInvoice === 'NO' ? 'SIGN_ONLY' : null;
   const sendKindChoiceOf = (className?: string) => (
     <InvoiceSendKindChoice
+      envelopeId={envelopeId}
       className={className}
       value={pendingSendKind ?? detectedSendKind}
       disabled={isBusy}

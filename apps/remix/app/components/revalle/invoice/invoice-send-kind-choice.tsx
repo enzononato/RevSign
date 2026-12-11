@@ -1,5 +1,7 @@
 import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import { AppError } from '@documenso/lib/errors/app-error';
+import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import {
@@ -11,10 +13,11 @@ import {
   DropdownMenuTrigger,
 } from '@documenso/ui/primitives/dropdown-menu';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
+import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon } from 'lucide-react';
 import { useMemo } from 'react';
-import { Link, useRouteLoaderData } from 'react-router';
+import { useLocation, useRouteLoaderData } from 'react-router';
 
 import { useOptionalCurrentTeam } from '~/providers/team';
 
@@ -22,6 +25,8 @@ import { useOptionalCurrentTeam } from '~/providers/team';
 export type InvoiceSendKind = 'SIGN_ONLY' | 'INVOICE';
 
 export type InvoiceSendKindChoiceProps = {
+  /** O rascunho do envio: "Trocar" leva ele para o time da pessoa na outra unidade (v.38). */
+  envelopeId: string;
   /** `null` enquanto a pessoa não respondeu (arquivo sem texto): nenhuma opção marcada. */
   value: InvoiceSendKind | null;
   disabled?: boolean;
@@ -33,8 +38,16 @@ export type InvoiceSendKindChoiceProps = {
  * Escolha do topo do diálogo de envio: só assinar ou nota fiscal. Cartões de rádio (o cartão inteiro escolhe), no mesmo
  * desenho da escolha "Como enviar" do diálogo. Setas do teclado trocam a opção (Radix).
  */
-export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: InvoiceSendKindChoiceProps) => {
+export const InvoiceSendKindChoice = ({
+  envelopeId,
+  value,
+  disabled,
+  className,
+  onChange,
+}: InvoiceSendKindChoiceProps) => {
   const { t } = useLingui();
+  const { toast } = useToast();
+  const location = useLocation();
 
   // v.26: nota fiscal só sai de um time de unidade. O aviso vem antes do envio; o servidor recusa com o mesmo texto.
   const currentTeam = useOptionalCurrentTeam();
@@ -44,7 +57,8 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
 
   // v.27: no envio de nota, a unidade e o time em destaque, para quem está em várias unidades não mandar pela errada.
   // "Trocar" abre aqui mesmo o seletor dos times de unidade da pessoa (o seletor do menu fica inerte atrás do diálogo,
-  // e no celular ele está dentro do menu fechado). Escolher um time abre os documentos dele.
+  // e no celular ele está dentro do menu fechado). v.38: escolher leva o rascunho junto para aquele time (antes era
+  // preciso subir o arquivo de novo) e abre o mesmo rascunho lá; é só clicar em enviar de novo.
   const { organisations } = useSession();
   const currentOrganisation = useOptionalCurrentOrganisation();
   const isInUnitTeam =
@@ -61,6 +75,21 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
         .map((team) => ({ id: team.id, url: team.url, label: `${organisation.name} · ${team.name}` })),
     );
   }, [organisations, layoutData?.unitTeamIds]);
+
+  const { mutate: moveDraftUnit, isPending: isMoving } = trpc.revalle.invoice.moveDraftUnit.useMutation({
+    onSuccess: ({ teamUrl }) => {
+      // A mesma página do rascunho, agora no time da outra unidade. Carga inteira: o editor guarda o rascunho com o time
+      // antigo e, numa navegação comum, mandaria para a lista de documentos.
+      window.location.assign(`${location.pathname.replace(/^\/t\/[^/]+/, `/t/${teamUrl}`)}${location.search}`);
+    },
+    onError: (error) => {
+      toast({
+        title: t`Não foi possível trocar a unidade`,
+        description: AppError.parseError(error).userMessage || t`Tente de novo.`,
+        variant: 'destructive',
+      });
+    },
+  });
 
   const options = [
     {
@@ -130,7 +159,7 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
         >
           <p className="min-w-0 text-foreground text-sm">
             <Trans>
-              Enviando pela unidade {unidade} · {time}
+              Nota da unidade {unidade} · {time}
             </Trans>
           </p>
 
@@ -139,36 +168,41 @@ export const InvoiceSendKindChoice = ({ value, disabled, className, onChange }: 
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                disabled={disabled}
+                disabled={disabled || isMoving}
                 data-testid="invoice-send-unit-switch"
               >
-                <Trans>Trocar</Trans>
+                {isMoving ? <Trans>Trocando…</Trans> : <Trans>Trocar a unidade</Trans>}
               </DropdownMenuTrigger>
 
               <DropdownMenuContent align="end" className="max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
-                {/* O rascunho não vai junto: fica neste time, e o envio recomeça no time escolhido. */}
+                {/* v.38: o rascunho vai junto (arquivo, quem assina e o que já foi escolhido). */}
                 <DropdownMenuLabel
                   className="font-normal text-muted-foreground text-xs"
                   data-testid="invoice-send-unit-hint"
                 >
-                  <Trans>Este rascunho fica neste time. No outro time, envie o arquivo de novo.</Trans>
+                  <Trans>De que unidade é esta nota? O rascunho vai junto.</Trans>
                 </DropdownMenuLabel>
 
                 <DropdownMenuSeparator />
 
                 {unitTeamChoices.map((choice) => (
-                  <DropdownMenuItem key={choice.id} asChild>
-                    <Link
-                      to={`/t/${choice.url}/documents`}
-                      className="flex items-center gap-2"
-                      aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
-                    >
-                      <CheckIcon
-                        className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
-                        aria-hidden
-                      />
-                      <span className="min-w-0 truncate">{choice.label}</span>
-                    </Link>
+                  <DropdownMenuItem
+                    key={choice.id}
+                    className="flex items-center gap-2"
+                    aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
+                    disabled={isMoving}
+                    data-testid={`invoice-send-unit-choice-${choice.id}`}
+                    onSelect={() => {
+                      if (choice.id !== currentTeam?.id) {
+                        moveDraftUnit({ envelopeId, teamId: choice.id });
+                      }
+                    }}
+                  >
+                    <CheckIcon
+                      className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 truncate">{choice.label}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

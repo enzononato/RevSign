@@ -1,12 +1,12 @@
 import { prisma } from '@documenso/prisma';
-import { EnvelopeType, OrganisationType, RevalleInvoiceStatus, Role } from '@prisma/client';
+import { DocumentStatus, EnvelopeType, OrganisationType, RevalleInvoiceStatus, Role } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { revalleErrorCode } from '../error-code';
 import { loadPeopleUnits } from '../people/load';
-import { assertNotPersonalTeam, getPrimaryUnitTeamForMove } from '../visibility/unit-team';
+import { assertNotPersonalTeam, findRevalleUnitTeams, getPrimaryUnitTeamForMove } from '../visibility/unit-team';
 import { loadInvoiceChainRows, lockChain, MOVE_TX_OPTIONS } from './chain-lock';
 import { chainHead, type InvoiceChainRow, normalizeMoveReason, planChainMove } from './move-invoice-unit-plan';
 import { type Actor, loadActor, loadSystemAccounts, type MoveOrigin, moveChainToTeamInTx } from './organize-by-hr';
@@ -428,4 +428,76 @@ export const moveSentInvoicesToPrimary = async ({
   );
 
   return { moved, failed };
+};
+
+/**
+ * v.38: no envio, quem está em mais de uma unidade escolhe de que unidade é a nota. O rascunho (dele, ainda não enviado)
+ * vai para o time dele na unidade escolhida, com o arquivo e o que já foi preenchido. Só entre os times de unidade da
+ * própria pessoa: nunca para uma unidade em que ela não está. Fica no histórico como mudança à mão (fora do PDF).
+ */
+export const moveOwnDraftToUnitTeam = async ({
+  envelopeId,
+  teamId,
+  userId,
+  requestMetadata,
+}: {
+  envelopeId: string;
+  teamId: number;
+  userId: number;
+  requestMetadata?: ApiRequestMetadata;
+}): Promise<{ teamUrl: string; unitName: string; teamName: string }> => {
+  const draft = await prisma.envelope.findFirst({
+    where: { id: envelopeId, userId, type: EnvelopeType.DOCUMENT, status: DocumentStatus.DRAFT, deletedAt: null },
+    select: {
+      id: true,
+      teamId: true,
+      revalleInvoice: { select: { previousEnvelopeId: true, supersededByEnvelopeId: true } },
+    },
+  });
+
+  // Nova versão de uma nota (correção do Financeiro) fica com as outras versões: muda só pela "Mudar de unidade".
+  if (!draft || draft.revalleInvoice?.previousEnvelopeId || draft.revalleInvoice?.supersededByEnvelopeId) {
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Rascunho não encontrado.',
+      userMessage: 'Rascunho não encontrado. Só o rascunho que você subiu e ainda não enviou muda de unidade.',
+    });
+  }
+
+  const unitTeamIds = new Set((await findRevalleUnitTeams(userId)).map((team) => team.id));
+
+  if (!unitTeamIds.has(draft.teamId) || !unitTeamIds.has(teamId)) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'REVALLE_DRAFT_UNIT_NOT_YOURS',
+      userMessage: 'Escolha um time de uma das suas unidades.',
+      statusCode: 400,
+    });
+  }
+
+  const target = await loadTargetTeam(teamId);
+
+  if (draft.teamId !== target.id) {
+    const actor = await loadActor(userId);
+
+    try {
+      await prisma.$transaction(
+        async (tx) =>
+          await moveChainToTeamInTx(tx, {
+            envelopeIds: [draft.id],
+            toTeamId: target.id,
+            // Enviado no meio (outra aba): não muda mais.
+            where: { teamId: { not: target.id }, status: DocumentStatus.DRAFT, deletedAt: null },
+            actor,
+            requestMetadata,
+            origin: 'MANUAL',
+          }),
+        MOVE_TX_OPTIONS,
+      );
+    } catch (error) {
+      console.error(`[revalle] Unidade da nota no envio: falhou (${revalleErrorCode(error)}).`);
+
+      throw toMoveError(error);
+    }
+  }
+
+  return { teamUrl: target.url, unitName: target.organisation.name, teamName: target.name };
 };
