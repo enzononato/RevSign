@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.38`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.38`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.39`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.39`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.38`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.39`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.38` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.39` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1127,6 +1127,19 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (unidade só, no envio da nota, v.39)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.39` (e `revsign-backup` com a mesma tag). No envio da nota fiscal,
+**Trocar a unidade** lista só as unidades (sem o time) e a linha em destaque mostra "Nota da unidade <unidade>". A nota
+vai para o time da pessoa na unidade escolhida.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.39` → **Deploy**. Sem migração e sem
+   variável nova. Quem ainda está na v.36 pode ir direto para a .39 (traz a v.37 e a v.38).
+3. **Conferir:** com uma conta em duas unidades, suba um PDF, abra o envio, escolha **Nota fiscal** e clique em
+   **Trocar a unidade**: o menu mostra cada unidade uma vez, sem o time.
+4. **Voltar à imagem anterior (v.38).** Basta a tag.
+
 ## Antes de atualizar (unidade da nota no envio, v.38)
 
 Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.38` (e `revsign-backup` com a mesma tag). Traz tudo da v.37: quem
@@ -1142,5 +1155,5 @@ era preciso subir o arquivo de novo. Funcionamento: `unidades-e-acesso.md`, "Sua
    da da v.37 e sem variável nova.
 3. **Conferir:** com uma conta que está em duas unidades, suba um PDF, abra o envio, escolha **Nota fiscal** e clique em
    **Trocar a unidade**. Ao escolher a outra unidade, a página recarrega com o mesmo rascunho na unidade nova; a linha
-   passa a mostrar "Nota da unidade <outra> · <time>".
+   passa a mostrar "Nota da unidade <outra>".
 4. **Voltar à imagem anterior (v.37).** Basta a tag. As notas que já mudaram de unidade ficam onde estão.

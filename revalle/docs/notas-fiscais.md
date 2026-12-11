@@ -102,8 +102,8 @@ o mesmo PDF for enviado de novo, a sugestão vem do cache, sem nova chamada. Por
 ## 4. O que o remetente vê
 
 1. Ele sobe o PDF e clica em **Enviar documento**. Se for NF, o diálogo mostra o bloco **Nota fiscal · Conta contábil**.
-   Desde a v.27, uma linha em destaque mostra por qual unidade a nota sai ("Enviando pela unidade **Juazeiro** ·
-   Compras"), com **Trocar** para quem está em mais de um time de unidade (`unidades-e-acesso.md`).
+   Desde a v.27, uma linha em destaque mostra de que unidade é a nota ("Nota da unidade **Juazeiro**"), com
+   **Trocar a unidade** para quem está em mais de uma unidade (`unidades-e-acesso.md`).
 2. Enquanto a IA pensa, aparece "Buscando sugestão…" (até uns 20 segundos). Depois, a sugestão com o motivo e o
    botão **Usar sugestão**. Ele também pode buscar outra conta na lista (por número ou nome). Sem a sugestão (IA fora do
    ar, por exemplo), ele escolhe na lista do mesmo jeito. Se a lista de contas estiver vazia, o bloco diz "Nenhuma

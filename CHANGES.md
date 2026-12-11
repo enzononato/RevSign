@@ -695,6 +695,7 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `packages/trpc/server/revalle-router/invoice/move-draft-unit{,.types}.ts`, `router.ts`, `packages/lib/server-only/revalle/units/move-invoice-unit.ts` (`moveOwnDraftToUnitTeam`) (v.38) | No envio da nota, a pessoa leva o próprio rascunho (não enviado, não versão de nota) para o time dela em outra unidade; evento `REVALLE_MOVED_TO_UNIT` com `origin: MANUAL` | v.38 |
 | `apps/remix/app/components/revalle/invoice/{invoice-send-kind-choice,invoice-account-panel}.tsx` (v.38) | "Nota da unidade … · …" e "Trocar a unidade": escolher move o rascunho e recarrega a página no time novo; o menu passa a abrir acima do diálogo (`z-[1001]`; com `z-50` ficava escondido atrás dele desde a v.27) | v.38 |
 | `scripts/revalle/tests/invoice-move-unit.test.mjs`, `farol.test.mjs`, `revalle/docs/{unidades-e-acesso,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/{release-notes.ts,farol/farol.test.ts}`, `packages/lib/translations/revalle/pt-BR.po` (v.38) | Integração (dono move, recusas de outra unidade, de outra pessoa e de enviado), documentação, tag `v2.21.1-revalle.38`, Novidades e textos | v.38 |
+| `apps/remix/app/components/revalle/invoice/invoice-send-kind-choice.tsx` (v.39) | "Trocar a unidade" lista cada unidade uma vez, sem o time; a nota vai para o time da pessoa nela (o atual, o de mesmo nome ou o primeiro). A linha mostra "Nota da unidade …" | v.39 |
 
 ## Checklist de atualização do upstream
 

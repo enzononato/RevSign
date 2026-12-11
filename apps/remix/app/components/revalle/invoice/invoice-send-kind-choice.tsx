@@ -63,18 +63,24 @@ export const InvoiceSendKindChoice = ({
   const currentOrganisation = useOptionalCurrentOrganisation();
   const isInUnitTeam =
     value === 'INVOICE' && currentTeam !== null && (layoutData?.unitTeamIds ?? []).includes(currentTeam.id);
-  // A unidade em negrito, como na spec; como valor (elemento), o texto continua "Enviando pela unidade {unidade} · {time}".
+  // A unidade em negrito, como na spec (v.39: sem o time; o texto é "Nota da unidade {unidade}").
   const unidade = <strong className="font-bold">{currentOrganisation?.name ?? ''}</strong>;
-  const time = currentTeam?.name ?? '';
-  const unitTeamChoices = useMemo(() => {
+  // v.39: a nota é da unidade; o time é só onde a pessoa está nela. O menu lista as unidades, uma vez cada, e a nota vai
+  // para o time da pessoa naquela unidade: o atual, na unidade atual; nas outras, o time de mesmo nome (o time padrão
+  // tem o mesmo nome em todas as unidades) ou, sem ele, o primeiro.
+  const unitChoices = useMemo(() => {
     const unitTeamIds = new Set(layoutData?.unitTeamIds ?? []);
 
-    return organisations.flatMap((organisation) =>
-      organisation.teams
-        .filter((team) => unitTeamIds.has(team.id))
-        .map((team) => ({ id: team.id, url: team.url, label: `${organisation.name} · ${team.name}` })),
-    );
-  }, [organisations, layoutData?.unitTeamIds]);
+    return organisations.flatMap((organisation) => {
+      const teams = organisation.teams.filter((team) => unitTeamIds.has(team.id));
+      const team =
+        teams.find((candidate) => candidate.id === currentTeam?.id) ??
+        teams.find((candidate) => candidate.name === currentTeam?.name) ??
+        teams[0];
+
+      return team ? [{ teamId: team.id, organisationId: organisation.id, label: organisation.name }] : [];
+    });
+  }, [organisations, layoutData?.unitTeamIds, currentTeam?.id, currentTeam?.name]);
 
   const { mutate: moveDraftUnit, isPending: isMoving } = trpc.revalle.invoice.moveDraftUnit.useMutation({
     onSuccess: ({ teamUrl }) => {
@@ -158,13 +164,11 @@ export const InvoiceSendKindChoice = ({
           data-testid="invoice-send-unit"
         >
           <p className="min-w-0 text-foreground text-sm">
-            <Trans>
-              Nota da unidade {unidade} · {time}
-            </Trans>
+            <Trans>Nota da unidade {unidade}</Trans>
           </p>
 
-          {/* Só com mais de um time de unidade há para onde trocar. */}
-          {unitTeamChoices.length > 1 && (
+          {/* Só com mais de uma unidade há para onde trocar. */}
+          {unitChoices.length > 1 && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -189,21 +193,24 @@ export const InvoiceSendKindChoice = ({
 
                 <DropdownMenuSeparator />
 
-                {unitTeamChoices.map((choice) => (
+                {unitChoices.map((choice) => (
                   <DropdownMenuItem
-                    key={choice.id}
+                    key={choice.organisationId}
                     className="flex items-center gap-2"
-                    aria-current={choice.id === currentTeam?.id ? 'true' : undefined}
+                    aria-current={choice.teamId === currentTeam?.id ? 'true' : undefined}
                     disabled={isMoving}
-                    data-testid={`invoice-send-unit-choice-${choice.id}`}
+                    data-testid={`invoice-send-unit-choice-${choice.teamId}`}
                     onSelect={() => {
-                      if (choice.id !== currentTeam?.id) {
-                        moveDraftUnit({ envelopeId, teamId: choice.id });
+                      if (choice.teamId !== currentTeam?.id) {
+                        moveDraftUnit({ envelopeId, teamId: choice.teamId });
                       }
                     }}
                   >
                     <CheckIcon
-                      className={cn('h-4 w-4 shrink-0', choice.id === currentTeam?.id ? 'opacity-100' : 'opacity-0')}
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        choice.teamId === currentTeam?.id ? 'opacity-100' : 'opacity-0',
+                      )}
                       aria-hidden
                     />
                     <span className="min-w-0 truncate">{choice.label}</span>

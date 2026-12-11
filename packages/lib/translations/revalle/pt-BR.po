@@ -6769,8 +6769,8 @@ msgid "Usar o do RH para {confirmName}?"
 msgstr "Usar o do RH para {confirmName}?"
 
 # v.27 — unidade do colaborador
-msgid "Nota da unidade {unidade} · {time}"
-msgstr "Nota da unidade {unidade} · {time}"
+msgid "Nota da unidade {unidade}"
+msgstr "Nota da unidade {unidade}"
 
 msgid "Espaço pessoal desativado"
 msgstr "Espaço pessoal desativado"

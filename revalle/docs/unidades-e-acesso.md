@@ -241,10 +241,11 @@ A tela já vem marcada, nesta ordem:
 - Quem não tem time de unidade não vê **Documentos** no menu. Vai para "Suas unidades" ou para a **Caixa de entrada**.
 - No envio de **nota fiscal**, uma linha em destaque mostra a unidade:
 
-  > Nota da unidade **Ribeira do Pombal** · Compras
+  > Nota da unidade **Ribeira do Pombal**
 
   Quem está em dois ou mais times de unidade vê **Trocar a unidade**: "De que unidade é esta nota? O rascunho vai
-  junto." Ele lista os times da pessoa. Desde a v.38, escolher outro leva o rascunho (o arquivo, quem assina e o que já
+  junto." Ele lista as **unidades** da pessoa, uma vez cada, sem o time (v.39): a nota é da unidade, e vai para o
+  time da pessoa nela (o time de mesmo nome, que é o padrão; sem ele, o primeiro). Desde a v.38, escolher outro leva o rascunho (o arquivo, quem assina e o que já
   foi preenchido) para o time dela naquela unidade e abre o mesmo rascunho lá; é só clicar em enviar de novo. Antes era
   preciso subir o arquivo de novo no outro time (e o menu abria escondido atrás do diálogo, corrigido na v.38). A nota fica na unidade escolhida, e o Financeiro dela é quem vê.
   - Só o rascunho da própria pessoa, ainda não enviado, e só para os times de unidade dela (outra unidade: "Escolha um

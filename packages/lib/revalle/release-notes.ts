@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.39',
+    tag: 'v2.21.1-revalle.39',
+    date: '2026-12-11',
+    title: 'Trocar a unidade da nota mostra só as unidades',
+    changes: [
+      'No envio da nota fiscal, "Trocar a unidade" lista só as unidades, sem o time: a nota é da unidade.',
+      'A nota vai para o time da pessoa na unidade escolhida, sem precisar escolher o time.',
+      'A faixa do envio mostra "Nota da unidade" e o nome da unidade.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.38',
     tag: 'v2.21.1-revalle.38',
     date: '2026-12-11',
