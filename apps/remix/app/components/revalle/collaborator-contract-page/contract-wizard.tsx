@@ -421,6 +421,8 @@ export const ContractWizard = ({ draftId, perHour }: ContractWizardProps) => {
     }
 
     const request = ++layoutRequestRef.current;
+    // v.42: `fields` da conferência já traz os dados da empresa da revenda de cada pessoa (do servidor): o exemplo usa a
+    // razão social e o endereço mais longos entre as pessoas prontas.
     const values = longestWordValues(
       readyPreview.map((row) => ({
         ...(row.fields ?? {}),

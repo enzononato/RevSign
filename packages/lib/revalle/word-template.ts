@@ -1,5 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
+import { UNIT_COMPANY_WORD_KEYS } from './unit-companies';
+
 // REVALLE (v.37): o contrato em Word (.docx) com campos como {{NOME}} e {{ENDEREÇO}}, preenchido para cada colaborador.
 // O Word guarda o texto em pedaços (`<w:t>`), e o corretor ou uma troca de formatação parte um campo em vários pedaços:
 // os campos são procurados no texto juntado e o valor vai no primeiro pedaço (com a formatação dele).
@@ -13,8 +15,8 @@ export type WordPlaceholder = {
   optional: boolean;
 };
 
-/** Campos que vêm da lista e do RH, não das planilhas de dados. */
-export const WORD_BUILTIN_KEYS = ['NOME', 'CPF', 'EMAIL'] as const;
+/** Campos que vêm da lista e do RH, não das planilhas de dados (v.42: também os da empresa da revenda do RH). */
+export const WORD_BUILTIN_KEYS = ['NOME', 'CPF', 'EMAIL', ...UNIT_COMPANY_WORD_KEYS] as const;
 
 export const WORD_MAX_PLACEHOLDERS = 30;
 export const WORD_MAX_VALUE_LENGTH = 300;

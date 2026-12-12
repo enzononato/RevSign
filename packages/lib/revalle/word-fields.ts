@@ -1,4 +1,5 @@
 import { normalizeCpf } from './cpf';
+import { findUnitCompany, isUnitCompanyWordKey, unitCompanyWordValues } from './unit-companies';
 import { foldPlaceholderKey, WORD_BUILTIN_KEYS, WORD_MAX_VALUE_LENGTH, type WordPlaceholder } from './word-template';
 
 // REVALLE (v.37): as planilhas de dados (as do DP) para os campos do Word. Cada planilha tem uma linha de títulos com
@@ -130,6 +131,45 @@ export const pickWordFields = (placeholders: WordPlaceholder[], fields: WordFiel
   }
 
   return picked;
+};
+
+/** v.42: o erro da prévia quando o Word usa os dados da empresa e a unidade do RH não leva a uma revenda da tabela. */
+export const UNIT_COMPANY_MISSING_ISSUE = 'Revenda do RH sem dados da empresa';
+
+/**
+ * O que vai para o documento desta pessoa e o que falta (v.42). Os campos das planilhas (`pickWordFields`) mais os da
+ * empresa da revenda, que o servidor tira da unidade do RH (`hr`; null quando o CPF não está no RH): um valor das
+ * planilhas com o nome de um campo da empresa nunca entra. Revenda sem empresa na tabela é erro, a não ser que todos os
+ * campos da empresa no Word tenham `?`.
+ */
+export const wordRowData = (
+  placeholders: WordPlaceholder[],
+  fields: WordFields | undefined,
+  hr: { unidade: string | null } | null,
+): { issues: string[]; fields: WordFields } => {
+  const issues = wordRowIssues(placeholders, fields);
+  const picked = pickWordFields(placeholders, fields);
+  const companyPlaceholders = placeholders.filter((placeholder) => isUnitCompanyWordKey(placeholder.key));
+
+  if (companyPlaceholders.length === 0 || !hr) {
+    return { issues, fields: picked };
+  }
+
+  const company = findUnitCompany(hr.unidade);
+
+  if (!company) {
+    const isRequired = companyPlaceholders.some((placeholder) => !placeholder.optional);
+
+    return { issues: isRequired ? [...issues, UNIT_COMPANY_MISSING_ISSUE] : issues, fields: picked };
+  }
+
+  const values = unitCompanyWordValues(company);
+
+  for (const placeholder of companyPlaceholders) {
+    picked[placeholder.key] = values[placeholder.key];
+  }
+
+  return { issues, fields: picked };
 };
 
 /** O pior caso para a conferência do layout: o valor mais longo de cada campo entre as pessoas. */

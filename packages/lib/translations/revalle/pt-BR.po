@@ -8237,3 +8237,8 @@ msgstr "Todas as notas do envio voltam a aguardar a aprovação do Financeiro (a
 
 msgid "Ver notas deste fornecedor"
 msgstr "Ver notas deste fornecedor"
+
+# v.42 — dados da empresa pela revenda
+
+msgid "vem da revenda do colaborador (RH)"
+msgstr "vem da revenda do colaborador (RH)"

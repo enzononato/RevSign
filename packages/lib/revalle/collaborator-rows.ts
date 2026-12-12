@@ -11,7 +11,9 @@ export type RowIssue =
   | 'E-mail repetido na lista'
   // v.37: contrato em Word.
   | 'Sem dados na planilha de dados'
-  | `Falta ${string}`;
+  | `Falta ${string}`
+  // v.42: o Word usa os dados da empresa e a unidade do RH não tem empresa na tabela.
+  | 'Revenda do RH sem dados da empresa';
 
 /** v.37: com Word, `fields` traz os campos desta pessoa (das planilhas de dados). */
 export type PreviewRow = ParsedRow & { hrName: string | null; issues: RowIssue[]; fields?: Record<string, string> };

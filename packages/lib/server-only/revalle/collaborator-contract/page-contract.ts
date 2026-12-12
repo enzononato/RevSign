@@ -25,7 +25,7 @@ import type { ParsedRow } from '../../../revalle/collaborator-rows';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
-import { pickWordFields, type WordFields, wordRowIssues } from '../../../revalle/word-fields';
+import { type WordFields, wordRowData } from '../../../revalle/word-fields';
 import { FIELD_SIGNATURE_META_DEFAULT_VALUES } from '../../../types/field-meta';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
@@ -275,17 +275,19 @@ export const createCollaboratorContract = async ({
   const preview = await validateCollaboratorRows(parsed);
   const ready = preview.rows
     // v.37: com Word, a linha sem os dados de um campo obrigatório fica de fora (como na conferência).
-    .filter(
-      (row) =>
-        row.issues.length === 0 &&
-        (!wordModel || wordRowIssues(wordModel.placeholders, fieldsByLine.get(row.line)).length === 0),
-    )
+    // v.42: os dados da empresa saem aqui da unidade do RH e ficam gravados com os campos da linha: o documento (e cada
+    // nova tentativa de criá-lo) usa o que a conferência mostrou, sem consultar o RH de novo.
     .map((row) => ({
+      row,
+      word: wordModel ? wordRowData(wordModel.placeholders, fieldsByLine.get(row.line), row.hr) : null,
+    }))
+    .filter(({ row, word }) => row.issues.length === 0 && (!word || word.issues.length === 0))
+    .map(({ row, word }) => ({
       // O nome do RH; vazio ou só espaços, o da planilha (v.36: é ele que vai no PDF com o quadro do nome).
       name: row.hrName?.trim() || row.name.trim(),
       email: normalizeEmail(row.email),
       cpf: row.cpf,
-      ...(wordModel ? { fields: pickWordFields(wordModel.placeholders, fieldsByLine.get(row.line)) } : {}),
+      ...(word ? { fields: word.fields } : {}),
     }));
 
   if (ready.length === 0) {

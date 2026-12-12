@@ -2,13 +2,18 @@ import {
   MAX_COLLABORATOR_ROWS,
   type ParsedRow,
   type PreviewResult,
+  type PreviewRow,
   parseCollaboratorTable,
   parseCollaboratorText,
   type RowIssue,
 } from '@documenso/lib/revalle/collaborator-rows';
 import { normalizeCpf } from '@documenso/lib/revalle/cpf';
-import { pickWordFields, wordRowIssues } from '@documenso/lib/revalle/word-fields';
-import { validateCollaboratorRows } from '@documenso/lib/server-only/revalle/collaborator-contract/validate-rows';
+import { wordRowData } from '@documenso/lib/revalle/word-fields';
+import {
+  type ValidatedRow,
+  type ValidatedRows,
+  validateCollaboratorRows,
+} from '@documenso/lib/server-only/revalle/collaborator-contract/validate-rows';
 import { parseWordPlaceholders } from '@documenso/lib/server-only/revalle/collaborator-contract/word-model';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { prisma } from '@documenso/prisma';
@@ -46,18 +51,21 @@ export const previewRowsRoute = authenticatedProcedure
     const result = await validateCollaboratorRows(parsed);
 
     if (!input.wordModelId) {
-      return result;
+      return { ...result, rows: result.rows.map(withoutHr) };
     }
 
     return await withWordFields(result, input.wordModelId, input.wordData ?? []);
   });
 
+/** v.42: a unidade do RH fica no servidor. */
+const withoutHr = ({ hr: _hr, ...row }: ValidatedRow): PreviewRow => row;
+
 /**
  * v.37: junta os dados das planilhas pelo CPF e marca o que falta para o documento de cada pessoa. A contagem muda: a
- * linha sem os dados de um campo obrigatório fica com erro.
+ * linha sem os dados de um campo obrigatório fica com erro. v.42: mais os dados da empresa da revenda do RH.
  */
 const withWordFields = async (
-  result: PreviewResult,
+  result: ValidatedRows,
   wordModelId: string,
   wordData: Array<{ cpf: string; fields: Record<string, string> }>,
 ): Promise<PreviewResult> => {
@@ -77,9 +85,10 @@ const withWordFields = async (
   let withErrors = 0;
 
   const rows = result.rows.map((row) => {
-    const fields = byCpf.get(row.cpf);
+    // v.42: os dados da empresa vêm da unidade do RH desta pessoa (o que vier das planilhas com esse nome é ignorado).
+    const word = wordRowData(placeholders, byCpf.get(row.cpf), row.hr);
     const wasReady = row.issues.length === 0;
-    const issues: RowIssue[] = [...row.issues, ...(wordRowIssues(placeholders, fields) as RowIssue[])];
+    const issues: RowIssue[] = [...row.issues, ...(word.issues as RowIssue[])];
 
     if (issues.length === 0) {
       ready += 1;
@@ -87,7 +96,7 @@ const withWordFields = async (
       withErrors += 1;
     }
 
-    return { ...row, issues, fields: pickWordFields(placeholders, fields) };
+    return { ...withoutHr(row), issues, fields: word.fields };
   });
 
   return {

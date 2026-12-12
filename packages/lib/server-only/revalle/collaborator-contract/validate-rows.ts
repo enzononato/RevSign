@@ -43,15 +43,23 @@ const lookupByCpf = async (cpfs: string[]): Promise<Map<string, Colaborador>> =>
   return found;
 };
 
+/**
+ * v.42: a linha conferida traz também a unidade do RH (`hr`; null quando o CPF não está no RH), para os dados da empresa
+ * do contrato em Word. Só para o servidor: as rotas não devolvem `hr` ao navegador.
+ */
+export type ValidatedRow = PreviewRow & { hr: { unidade: string | null } | null };
+
+export type ValidatedRows = Omit<PreviewResult, 'rows'> & { rows: ValidatedRow[] };
+
 /** Confere a lista contra o RH. Em repetição, a primeira ocorrência vale e as seguintes são marcadas. */
-export const validateCollaboratorRows = async (rows: ParsedRow[]): Promise<PreviewResult> => {
+export const validateCollaboratorRows = async (rows: ParsedRow[]): Promise<ValidatedRows> => {
   const validCpfs = [...new Set(rows.filter((row) => isValidCpf(row.cpf)).map((row) => row.cpf))];
   const hr = await lookupByCpf(validCpfs);
 
   const seenCpf = new Set<string>();
   const seenEmail = new Set<string>();
 
-  const previewRows: PreviewRow[] = rows.map((row) => {
+  const previewRows: ValidatedRow[] = rows.map((row) => {
     const issues: RowIssue[] = [];
     const email = row.email.trim().toLowerCase();
     const emailOk = ZEmail.safeParse(email).success;
@@ -87,7 +95,13 @@ export const validateCollaboratorRows = async (rows: ParsedRow[]): Promise<Previ
     }
 
     // O e-mail da lista vale para o envio; o do RH não precisa coincidir (o portão confere só o CPF).
-    return { ...row, email, hrName: colaborador?.nome ?? null, issues };
+    return {
+      ...row,
+      email,
+      hrName: colaborador?.nome ?? null,
+      issues,
+      hr: colaborador ? { unidade: colaborador.unidade } : null,
+    };
   });
 
   const isDuplicateIssue = (issue: RowIssue) =>

@@ -28,7 +28,8 @@
 -- 11 a 14 são exclusivos da inativação pela folha (scripts/revalle/tests/hr-inactivation.test.mjs); nenhum outro teste
 -- os usa (o vínculo e-mail ↔ CPF é único por CPF).
 -- 15 a 18 são exclusivos da unidade pelo código do RH (v.28, scripts/revalle/tests/units-hr-code.test.mjs): unidade em
--- código ("RV-TS") e setor com o sufixo do código ("ESTAGIO - TS"), como na base real. Nenhum outro teste os usa.
+-- código ("RV-TS") e setor com o sufixo do código ("ESTAGIO - TS"), como na base real. Nenhum outro teste os grava; o
+-- 15 só aparece na conferência do contrato em Word (v.42, collaborator-contract-page.test.mjs: unidade sem revenda).
 --
 -- Role de leitura: revsign_leitura / revsign_leitura_dev (só desenvolvimento).
 -- Só enxerga a view; a tabela rh_colaboradores é negada.

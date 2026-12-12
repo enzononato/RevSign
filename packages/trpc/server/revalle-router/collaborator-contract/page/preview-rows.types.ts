@@ -21,7 +21,7 @@ export const ZPreviewRowsRequestSchema = z
     message: 'Informe a lista.',
   });
 
-// v.37: com Word, também "Sem dados na planilha de dados" e "Falta <campo>".
+// v.37: com Word, também "Sem dados na planilha de dados" e "Falta <campo>"; v.42: "Revenda do RH sem dados da empresa".
 const ZRowIssueSchema = z.custom<RowIssue>((value) => typeof value === 'string');
 
 export const ZPreviewResultSchema = z.object({

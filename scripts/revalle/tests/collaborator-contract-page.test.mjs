@@ -25,6 +25,9 @@
 //     RG fica de fora; cada colaborador recebe o PDF com os dados dele no texto (CPF formatado, RG, endereço, o nome do
 //     RH) e a assinatura do representante copiada no quadro azul; o do representante é o modelo com os campos; a página
 //     de assinatura diz "Documento enviado por" o representante (não o admin).
+//   - v.42: Word com {{EMPRESA}}, {{CNPJ EMPRESA}}, {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}}: cada colaborador recebe os
+//     dados da revenda dele no RH (Maria, Juazeiro; Fernando, Serrinha); a unidade do RH sem revenda na tabela dá
+//     "Revenda do RH sem dados da empresa"; uma coluna EMPRESA das planilhas (ou do navegador) é ignorada.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
@@ -87,6 +90,15 @@ const rep4Email = `contrato-pag-rep4-${RUN}@revalle.com.br`;
 const colabWordA = `contrato-pag-word-a-${RUN}@revalle.com.br`;
 const colabWordB = `contrato-pag-word-b-${RUN}@revalle.com.br`;
 const wordTitle = `[TESTE] contrato em Word ${RUN}`;
+// v.42: Word com os dados da empresa pela revenda do RH.
+const rep5Email = `contrato-pag-rep5-${RUN}@revalle.com.br`;
+const colabCompanyA = `contrato-pag-empresa-a-${RUN}@revalle.com.br`;
+const colabCompanyB = `contrato-pag-empresa-b-${RUN}@revalle.com.br`;
+const colabCompanyOut = `contrato-pag-empresa-fora-${RUN}@revalle.com.br`;
+const companyTitle = `[TESTE] contrato com a empresa ${RUN}`;
+// Pessoa 15 do dev-seed.sql (bloco unidade-codigo-rh): ativa, unidade "RV-TS", que não é de nenhuma revenda da tabela.
+// Só entra na conferência (nada é gravado para ela).
+const CODIGO_RH = { cpf: '43000000186' };
 
 const MARIA_PDF_NAME = 'MARIA TESTE DA SILVA';
 const FERNANDO_PDF_NAME = 'FERNANDO ENSAIO BARBOSA';
@@ -304,9 +316,13 @@ after(() => {
   cleanupLinks();
 
   // A fila deste teste não sai mais em outras varreduras (ex.: do cron da stack).
-  for (const contractId of [fx.contractId, fx.rejectedContractId, fx.nameContractId, fx.wordContractId].filter(
-    Boolean,
-  )) {
+  for (const contractId of [
+    fx.contractId,
+    fx.rejectedContractId,
+    fx.nameContractId,
+    fx.wordContractId,
+    fx.companyContractId,
+  ].filter(Boolean)) {
     db(`update "RevalleCollaboratorContract" set paused = true where id = '${contractId}'`);
   }
 });
@@ -1263,8 +1279,8 @@ const wordRun = (text) =>
   `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const wordParagraph = (...runs) => `<w:p>${runs.join('')}</w:p>`;
 
-const wordDocx = () => {
-  const body = [
+const wordDocx = () =>
+  wordDocxOf([
     wordParagraph(wordRun('TERMO ADITIVO AO CONTRATO DE TRABALHO')),
     wordParagraph(
       wordRun('Empregado: {{NO'),
@@ -1274,7 +1290,10 @@ const wordDocx = () => {
     ...Array.from({ length: 8 }, () => wordParagraph(wordRun(' '))),
     wordParagraph(wordRun('______________________                    ______________________')),
     wordParagraph(wordRun('REVENDA VALLE')),
-  ].join('');
+  ]);
+
+const wordDocxOf = (paragraphs) => {
+  const body = paragraphs.join('');
 
   return Buffer.from(
     zipSync({
@@ -1552,5 +1571,223 @@ sessionTest(
       'a página de assinatura não mostra o representante',
     );
     assert.ok(!adminName || !signPage.includes(`enviado por ${adminName}`), 'a página de assinatura mostra o admin');
+  },
+);
+
+// v.42: os campos da empresa ficam depois das linhas de assinatura, sozinhos, um por parágrafo e o endereço por último: o
+// endereço pode quebrar a linha sem mudar o lugar do texto fixo (a conferência do layout só olha o texto sem campo).
+const companyWordDocx = () =>
+  wordDocxOf([
+    wordParagraph(wordRun('TERMO ADITIVO AO CONTRATO DE TRABALHO (EMPRESA)')),
+    wordParagraph(wordRun('Empregado: {{NOME}}.')),
+    wordParagraph(wordRun(`Contrato de teste da empresa ${RUN}.`)),
+    ...Array.from({ length: 8 }, () => wordParagraph(wordRun(' '))),
+    wordParagraph(wordRun('______________________                    ______________________')),
+    wordParagraph(wordRun('{{EMPRESA}}')),
+    wordParagraph(wordRun('{{CNPJ EMPRESA}}')),
+    wordParagraph(wordRun('{{CIDADE EMPRESA}}')),
+    wordParagraph(wordRun('{{ENDEREÇO EMPRESA}}')),
+  ]);
+
+// Os dados das revendas da Maria (Juazeiro) e do Fernando (Serrinha), de packages/lib/revalle/unit-companies.ts.
+const JUAZEIRO_COMPANY = {
+  EMPRESA: 'REVENDA VALLE DA INTEGRAÇÃO LTDA',
+  CNPJEMPRESA: '04.690.106/0001-15',
+  ENDERECOEMPRESA: '01, 0, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733',
+  CIDADEEMPRESA: 'JUAZEIRO/BA',
+};
+const SERRINHA_COMPANY = {
+  EMPRESA: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
+  CNPJEMPRESA: '54.677.520/0002-43',
+  ENDERECOEMPRESA: 'LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
+  CIDADEEMPRESA: 'SERRINHA/BA',
+};
+const SPREADSHEET_COMPANY = 'Empresa da planilha';
+
+sessionTest(
+  'v.42: com Word, cada colaborador recebe os dados da empresa da revenda dele no RH; a planilha não muda a empresa',
+  async () => {
+    cleanupLinks();
+
+    const uploaded = await retryCreateOnStaleSocket(() =>
+      page(
+        'mutation',
+        'uploadWordModel',
+        { fileName: 'termo-empresa.docx', docxBase64: companyWordDocx() },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.equal(uploaded.status, 200, uploaded.text);
+
+    const word = data(uploaded);
+
+    assert.deepEqual(
+      word.placeholders.map((placeholder) => placeholder.key),
+      ['NOME', 'EMPRESA', 'CNPJEMPRESA', 'CIDADEEMPRESA', 'ENDERECOEMPRESA'],
+    );
+
+    writeFileSync(path.join(fx.dir, 'empresa-modelo.pdf'), Buffer.from(word.pdfBase64, 'base64'));
+
+    const repRect = boxAboveSignatureLine('empresa-modelo.pdf', 'left');
+    const colabRect = boxAboveSignatureLine('empresa-modelo.pdf', 'right');
+    const draft = await page(
+      'mutation',
+      'saveDraft',
+      {
+        data: {
+          title: companyTitle,
+          documentDataId: word.documentDataId,
+          wordModelId: word.wordModelId,
+          representativeEmail: rep5Email,
+          representativeRect: repRect,
+          collaboratorRect: colabRect,
+        },
+      },
+      fx.adminCookie,
+    );
+
+    assert.equal(draft.status, 200, draft.text);
+
+    const contractId = data(draft).contractId;
+    // Uma coluna EMPRESA nas planilhas de dados (o navegador nem a procura; aqui vai direto para a API): ignorada.
+    const spreadsheet = { EMPRESA: SPREADSHEET_COMPANY, CNPJEMPRESA: '00.000.000/0000-00' };
+    const preview = data(
+      await page(
+        'mutation',
+        'previewRows',
+        {
+          text: [
+            'Nome;E-mail;CPF',
+            `Maria;${colabCompanyA};${MARIA.cpf}`,
+            `Fernando;${colabCompanyB};${FERNANDO.cpf}`,
+            `Código;${colabCompanyOut};${CODIGO_RH.cpf}`,
+          ].join('\n'),
+          wordModelId: word.wordModelId,
+          wordData: [
+            { cpf: MARIA.cpf, fields: spreadsheet },
+            { cpf: CODIGO_RH.cpf, fields: spreadsheet },
+          ],
+        },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.equal(preview.ready, 2);
+    assert.equal(preview.withErrors, 1);
+    assert.deepEqual(preview.rows[0].issues, []);
+    assert.deepEqual(preview.rows[0].fields, JUAZEIRO_COMPANY);
+    assert.deepEqual(preview.rows[1].issues, []);
+    assert.deepEqual(preview.rows[1].fields, SERRINHA_COMPANY);
+    assert.deepEqual(preview.rows[2].issues, ['Revenda do RH sem dados da empresa']);
+    assert.deepEqual(preview.rows[2].fields, {});
+    // A unidade do RH não volta para o navegador.
+    assert.ok(
+      preview.rows.every((row) => !('hr' in row) && !('unidade' in row)),
+      'a conferência devolveu a unidade',
+    );
+
+    // O exemplo do pior caso com o endereço mais longo das pessoas prontas cabe.
+    const fits = data(
+      await page(
+        'mutation',
+        'previewWordDocument',
+        {
+          contractId,
+          values: { NOME: 'Fernando Ensaio Barbosa', ...SERRINHA_COMPANY },
+          representativeRect: repRect,
+          collaboratorRect: colabRect,
+        },
+        fx.adminCookie,
+      ),
+    );
+
+    assert.deepEqual(fits.problems, []);
+
+    // No envio, o navegador manda a empresa da planilha: o servidor tira de novo do RH e a linha sem revenda fica de fora.
+    const res = await page(
+      'mutation',
+      'create',
+      {
+        contractId,
+        title: companyTitle,
+        documentDataId: word.documentDataId,
+        wordModelId: word.wordModelId,
+        representativeEmail: rep5Email,
+        representativeRect: repRect,
+        collaboratorRect: colabRect,
+        rows: [
+          { name: 'Maria', email: colabCompanyA, cpf: MARIA.cpf, fields: spreadsheet },
+          { name: 'Fernando', email: colabCompanyB, cpf: FERNANDO.cpf, fields: {} },
+          { name: 'Código', email: colabCompanyOut, cpf: CODIGO_RH.cpf, fields: { ...JUAZEIRO_COMPANY } },
+        ],
+      },
+      fx.adminCookie,
+    );
+
+    assert.equal(res.status, 200, res.text);
+    fx.companyContractId = contractId;
+    assert.equal(db(`select "totalRows" from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`), '2');
+
+    // Os dados da empresa ficam gravados com a linha (cada nova tentativa de criar o documento usa os mesmos).
+    const stored = db(`select rows::text from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`);
+
+    assert.ok(stored.includes(JUAZEIRO_COMPANY.CNPJEMPRESA), 'a linha da Maria não guardou o CNPJ de Juazeiro');
+    assert.ok(stored.includes(SERRINHA_COMPANY.CNPJEMPRESA), 'a linha do Fernando não guardou o CNPJ de Serrinha');
+    assert.ok(!stored.includes(SPREADSHEET_COMPANY), 'a empresa da planilha foi gravada');
+
+    const repEnvelopeId = db(
+      `select "representativeEnvelopeId" from "RevalleCollaboratorContract" where id = '${contractId}'`,
+    );
+
+    await waitNewMail(rep5Email, new Set(), {
+      matches: (mail) => (mail.Subject ?? '').includes(companyTitle),
+      what: 'convite do representante do contrato com a empresa',
+    });
+
+    const rep = recipientOf(repEnvelopeId);
+    const cookie = { Cookie: await sessionFor(rep5Email) };
+    const fieldId = Number(db(`select id from "Field" where "recipientId" = ${rep.id} and type = 'SIGNATURE'`));
+
+    await passGateAsRepresentative(rep.token, cookie);
+
+    const signed = await trpc(
+      'envelope.field.sign',
+      { token: rep.token, fieldId, fieldValue: { type: 'SIGNATURE', value: 'Representante' } },
+      cookie,
+    );
+
+    assert.equal(signed.status, 200, signed.text);
+
+    const done = await completeWithCode({
+      token: rep.token,
+      documentId: documentIdOf(repEnvelopeId),
+      email: rep5Email,
+      headers: cookie,
+    });
+
+    assert.ok(done.ok, done.text);
+    await waitFor(() => envelopeStatus(repEnvelopeId) === 'COMPLETED', 'a selagem do documento do representante');
+    assert.equal(await build(contractId), 'COMPLETED');
+    await waitFor(() => queueCount(contractId) === 2, 'a criação dos documentos a partir do Word com a empresa');
+
+    // Sem espaços: o endereço pode quebrar em qualquer ponto da linha.
+    const squash = (text) => text.replace(/\s+/g, '');
+    const maria = squash(pdfTextOf(queueRowOf(contractId, colabCompanyA).envelopeId, 'empresa-maria.pdf'));
+    const fernando = squash(pdfTextOf(queueRowOf(contractId, colabCompanyB).envelopeId, 'empresa-fernando.pdf'));
+
+    for (const [who, text, own, other] of [
+      ['Maria', maria, JUAZEIRO_COMPANY, SERRINHA_COMPANY],
+      ['Fernando', fernando, SERRINHA_COMPANY, JUAZEIRO_COMPANY],
+    ]) {
+      for (const expected of Object.values(own)) {
+        assert.ok(text.includes(squash(expected)), `o PDF de ${who} não traz "${expected}"`);
+      }
+
+      assert.ok(!text.includes(other.CNPJEMPRESA), `o PDF de ${who} traz o CNPJ de outra revenda`);
+      assert.ok(!text.includes(squash(SPREADSHEET_COMPANY)), `o PDF de ${who} traz a empresa da planilha`);
+      assert.ok(!text.includes('00.000.000/0000-00'), `o PDF de ${who} traz o CNPJ da planilha`);
+      assert.ok(!text.includes('{{'), `o PDF de ${who} ainda tem campo do Word`);
+    }
   },
 );

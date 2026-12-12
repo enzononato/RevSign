@@ -1,4 +1,5 @@
-import type { WordDataIndex } from '@documenso/lib/revalle/word-fields';
+import { isUnitCompanyWordKey } from '@documenso/lib/revalle/unit-companies';
+import { isBuiltinWordKey, type WordDataIndex } from '@documenso/lib/revalle/word-fields';
 import type { WordPlaceholder } from '@documenso/lib/revalle/word-template';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -52,7 +53,9 @@ export const StepWordData = ({
   const [readError, setReadError] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
 
-  const dataPlaceholders = placeholders.filter((placeholder) => !['NOME', 'CPF', 'EMAIL'].includes(placeholder.key));
+  const dataPlaceholders = placeholders.filter((placeholder) => !isBuiltinWordKey(placeholder.key));
+  // v.42: os dados da empresa não vêm das planilhas: o servidor tira da revenda do colaborador no RH.
+  const companyPlaceholders = placeholders.filter((placeholder) => isUnitCompanyWordKey(placeholder.key));
 
   const onFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) {
@@ -191,6 +194,20 @@ export const StepWordData = ({
             })}
           </ul>
         </>
+      )}
+
+      {companyPlaceholders.length > 0 && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm" data-testid="word-company-fields">
+          {companyPlaceholders.map((placeholder) => (
+            <li key={placeholder.key} className="inline-flex items-center gap-1 font-semibold text-success">
+              <CheckIcon className="h-4 w-4" aria-hidden />
+              <span className="font-mono">{`{{${placeholder.label}}}`}</span>
+              <span className="font-normal text-muted-foreground">
+                <Trans>vem da revenda do colaborador (RH)</Trans>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       <LayoutStatus layout={layout} onRetry={onRetryLayout} />
