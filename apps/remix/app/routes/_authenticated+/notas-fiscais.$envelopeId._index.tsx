@@ -146,13 +146,16 @@ const InvoiceReadData = ({
           <InvoiceRow label={<Trans>Supplier</Trans>}>
             <span className="flex flex-col items-end gap-0.5 sm:items-start">
               {supplierName}
-              <Link
-                to={`/notas-fiscais?busca=${encodeURIComponent(supplierName)}`}
-                className="font-bold text-brand-text text-xs hover:underline"
-                data-testid="invoice-view-supplier-link"
-              >
-                <Trans>Ver notas deste fornecedor</Trans>
-              </Link>
+              {supplierName.trim().length >= 2 && (
+                <Link
+                  // A busca aceita até 100 caracteres: um nome maior busca pelo começo.
+                  to={`/notas-fiscais?busca=${encodeURIComponent(supplierName.trim().slice(0, 100))}`}
+                  className="font-bold text-brand-text text-xs hover:underline"
+                  data-testid="invoice-view-supplier-link"
+                >
+                  <Trans>Ver notas deste fornecedor</Trans>
+                </Link>
+              )}
             </span>
           </InvoiceRow>
         )}
