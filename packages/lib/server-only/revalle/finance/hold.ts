@@ -12,7 +12,7 @@ import { lockInvoiceEnvelope, syncInvoiceEnvelopeMirror } from '../invoice/invoi
  * antes da Fase 6 nunca pula o Financeiro). `APPROVED` fica: é uma nova versão já aprovada pela correção do Financeiro
  * (ou, antes da v.41, com a aprovação copiada pela correção do centro da Contabilidade). `SUPERSEDED` fica: esta marca
  * roda antes da transação do envio, e um envio atrasado (leu o rascunho, outro envio saiu e a versão foi substituída)
- * não pode trazer a versão de volta.
+ * não pode trazer a versão de volta. `CANCELLED` (v.41) fica: a nota cancelada pelo Financeiro nunca volta à fila.
  */
 export const markInvoiceAwaitingApproval = async (envelopeId: string) => {
   await prisma.revalleInvoiceClassification.updateMany({
@@ -21,7 +21,11 @@ export const markInvoiceAwaitingApproval = async (envelopeId: string) => {
       isInvoice: RevalleInvoiceStatus.YES,
       OR: [
         { financeStatus: null },
-        { financeStatus: { notIn: [RevalleFinanceStatus.APPROVED, RevalleFinanceStatus.SUPERSEDED] } },
+        {
+          financeStatus: {
+            notIn: [RevalleFinanceStatus.APPROVED, RevalleFinanceStatus.SUPERSEDED, RevalleFinanceStatus.CANCELLED],
+          },
+        },
       ],
     },
     data: { financeStatus: RevalleFinanceStatus.PENDING_APPROVAL },

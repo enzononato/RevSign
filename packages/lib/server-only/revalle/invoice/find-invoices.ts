@@ -21,6 +21,7 @@ import {
   invoiceViewPath,
   NEW_VERSION_DRAFT_STATUSES,
 } from '../../../revalle/finance/finance-status';
+import { type InvoiceCancelled, toInvoiceCancelled } from '../../../revalle/finance/invoice-cancel';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { costCenterLabel, costCenterName } from '../../../revalle/invoice/cost-centers';
 import { buildInvoiceExportCsv, type InvoiceExportRow } from '../../../revalle/invoice/export-csv';
@@ -119,6 +120,11 @@ export type InvoiceListRow = {
    * "Conferida: problema"); nula sem conferência pronta.
    */
   checkMark: InvoiceCheckMark | null;
+  /**
+   * v.41: cancelada pelo Financeiro (o envio inteiro): quando, quem, o motivo e se alguma nota já estava aprovada. Nula
+   * se não foi cancelada.
+   */
+  cancelled: InvoiceCancelled | null;
 };
 
 export type FindInvoicesOptions = InvoiceViewer & {
@@ -230,6 +236,8 @@ const financeFilterWhere = (filter: FinanceFilter | undefined): Prisma.RevalleIn
       return stateIs(RevalleFinanceStatus.SUPERSEDED);
     case 'antigas':
       return stateIs(RevalleFinanceStatus.LEGACY);
+    case 'canceladas':
+      return stateIs(RevalleFinanceStatus.CANCELLED);
     default:
       return null;
   }
@@ -384,7 +392,17 @@ const envelopeSelect = {
     orderBy: [{ signingOrder: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
     select: { name: true, email: true, signingStatus: true, role: true, sendStatus: true, readStatus: true }, // REVALLE: estágio no tooltip
   },
-  revalleInvoice: { select: { financeStatus: true, version: true } },
+  revalleInvoice: {
+    select: {
+      financeStatus: true,
+      version: true,
+      // v.41: a marca de cancelada pelo Financeiro.
+      cancelledAt: true,
+      cancelledByName: true,
+      cancelReason: true,
+      cancelledAfterApproval: true,
+    },
+  },
   // Fase 9: as notas do envio, para a posição de cada uma (1 de 3...).
   revalleInvoiceFiles: {
     where: nfFile,
@@ -548,6 +566,7 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
         status: file.check?.status ?? null,
         receitaResult: file.check?.receitaResult ?? null,
       }),
+      cancelled: envelope.revalleInvoice ? toInvoiceCancelled(envelope.revalleInvoice) : null,
     };
   });
 };
@@ -686,6 +705,9 @@ export const exportInvoicesCsv = async ({
       accessKeys: row.accessKeys,
       isPossibleDuplicate: row.isPossibleDuplicate,
       checkMark: row.checkMark ? INVOICE_CHECK_MARK_LABELS[row.checkMark] : null,
+      cancelledAt: row.cancelled?.at ?? null,
+      cancelledBy: row.cancelled?.byName ?? null,
+      cancelReason: row.cancelled?.reason ?? null,
     }),
   );
 

@@ -46,10 +46,11 @@ type AnnotationFieldRow = {
   envelopeItemId: string;
 };
 
-/** A nota entra se o Financeiro aprovou a conta dela (mesma regra do certificado). */
+/** A nota entra se o Financeiro aprovou a conta dela (mesma regra do certificado; v.41: também a cancelada depois). */
 const isAccountApproved = (financeStatus: RevalleFinanceStatus | null, approvedAt: Date | null) =>
   fileFinanceStatus(financeStatus, approvedAt) === RevalleFinanceStatus.APPROVED ||
-  (financeStatus === RevalleFinanceStatus.SUPERSEDED && approvedAt !== null);
+  ((financeStatus === RevalleFinanceStatus.SUPERSEDED || financeStatus === RevalleFinanceStatus.CANCELLED) &&
+    approvedAt !== null);
 
 const fieldOf = (picked: AnnotationFieldRow | null): RevalleInvoiceAnnotation['field'] =>
   picked

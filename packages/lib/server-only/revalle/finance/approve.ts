@@ -11,6 +11,7 @@ import {
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { jobs } from '../../../jobs/client';
+import { CANCEL_ALREADY_CANCELLED_MESSAGE } from '../../../revalle/finance/invoice-cancel';
 import { isCostCenterCode } from '../../../revalle/invoice/cost-centers';
 import { fileFinanceStatus, invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -104,6 +105,11 @@ export const approveInvoiceAccount = async ({
   // precisa saber que a nota mudou, não que ela sumiu.
   if (row.financeStatus === RevalleFinanceStatus.SUPERSEDED) {
     throw invalid(STATE_CHANGED_MESSAGE);
+  }
+
+  // v.41: cancelada pelo Financeiro (com a página aberta, alguém cancelou no meio).
+  if (row.financeStatus === RevalleFinanceStatus.CANCELLED) {
+    throw invalid(CANCEL_ALREADY_CANCELLED_MESSAGE);
   }
 
   if (envelope.deletedAt) {

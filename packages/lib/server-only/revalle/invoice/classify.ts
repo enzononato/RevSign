@@ -12,7 +12,7 @@ import {
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
+import { type FinanceStatus, isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
 import { boletoLineData, mergeBoletoData, readStoredBoletoData } from '../../../revalle/invoice/boleto';
 import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
@@ -83,7 +83,7 @@ export type InvoiceState = {
   /** Fase 7: centro de custo escolhido (lista fixa); a conta e o centro são exigidos juntos no primeiro envio. */
   costCenter: { code: string; name: string } | null;
   /** Fase 6: estado no Financeiro (nulo = não é NF, ou NF em rascunho que ainda não foi enviada). */
-  financeStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'SUPERSEDED' | 'LEGACY' | null;
+  financeStatus: FinanceStatus | null;
   /**
    * Nova versão em rascunho que quem tem acesso a ela pode enviar (o envio falhou): `APPROVED` sem reserva de envio
    * (`approvedAt` nulo), ou uma correção do centro, que não tem reserva. A conta e o centro continuam travados.

@@ -84,9 +84,29 @@ export const isSupersededUnsealed = async (envelopeId: string): Promise<boolean>
 };
 
 /**
+ * v.41: NF cancelada pelo Financeiro antes de concluir (o envelope virou CANCELLED): nunca é selada, por nenhum caminho
+ * (reselagem pelo admin, remoção do último destinatário, disparo atrasado). A cancelada já selada continua COMPLETED e a
+ * reselagem dela segue normal.
+ */
+export const isCancelledUnsealed = async (envelopeId: string): Promise<boolean> => {
+  const row = await prisma.revalleInvoiceClassification.findFirst({
+    where: {
+      envelopeId,
+      isInvoice: RevalleInvoiceStatus.YES,
+      financeStatus: RevalleFinanceStatus.CANCELLED,
+      envelope: { status: { not: DocumentStatus.COMPLETED } },
+    },
+    select: { envelopeId: true },
+  });
+
+  return row !== null;
+};
+
+/**
  * Na transação final da selagem: trava a linha da NF (`FOR UPDATE`) e confere de novo se ela foi substituída. A troca
  * de conta e a correção do centro gravam `SUPERSEDED` nessa mesma linha, então ficam em ordem: se a troca venceu, a
  * selagem não conclui; se a selagem venceu, a troca encontra a versão concluída (que continua concluída e visível).
+ * v.41: o cancelamento do Financeiro trava a mesma linha e grava `CANCELLED`: se ele venceu, a selagem não conclui.
  */
 export const lockSupersededInvoiceForSealing = async (tx: Prisma.TransactionClient, envelopeId: string) => {
   const rows = await tx.$queryRaw<{ financeStatus: string | null }[]>`
@@ -95,16 +115,18 @@ export const lockSupersededInvoiceForSealing = async (tx: Prisma.TransactionClie
     WHERE "envelopeId" = ${envelopeId} AND "isInvoice" = 'YES'
     FOR UPDATE`;
 
-  return rows[0]?.financeStatus === RevalleFinanceStatus.SUPERSEDED;
+  const financeStatus = rows[0]?.financeStatus;
+
+  return financeStatus === RevalleFinanceStatus.SUPERSEDED || financeStatus === RevalleFinanceStatus.CANCELLED;
 };
 
 /**
  * O guard de cada ponto que dispara `internal.seal-document` (e do próprio job): `true` = não selar agora. Versão
- * substituída ou NF esperando a aprovação do Financeiro: retida. Só decide, sem aviso por e-mail: o Financeiro vê a NF
+ * substituída, NF cancelada pelo Financeiro (v.41) ou NF esperando a aprovação do Financeiro: retida. Só decide, sem aviso por e-mail: o Financeiro vê a NF
  * retida na página Notas fiscais e a aprovação dispara a selagem.
  */
 export const holdSealForFinance = async (envelopeId: string): Promise<boolean> => {
-  if (await isSupersededUnsealed(envelopeId)) {
+  if ((await isSupersededUnsealed(envelopeId)) || (await isCancelledUnsealed(envelopeId))) {
     return true;
   }
 

@@ -39,12 +39,25 @@ const MAX_DUPLICATES = 5;
 
 const SENT = DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT;
 
-// `not` do Prisma deixa de fora as linhas nulas (SQL `<>` com NULL): a NF ainda sem estado no Financeiro precisa entrar.
-const isNotSuperseded = {
-  OR: [{ financeStatus: null }, { financeStatus: { not: RevalleFinanceStatus.SUPERSEDED } }],
+/**
+ * Estados no Financeiro em que a NF não está mais viva: substituída por uma nova versão ou (v.41) cancelada pelo
+ * Financeiro. A cancelada já selada continua COMPLETED no envelope: é esta marca que a tira da busca, e o reenvio
+ * corrigido do mesmo PDF não aparece como duplicada.
+ */
+const DEAD_FINANCE_STATUSES: RevalleFinanceStatus[] = [RevalleFinanceStatus.SUPERSEDED, RevalleFinanceStatus.CANCELLED];
+
+const isDeadFinanceStatus = (financeStatus: RevalleFinanceStatus | null) =>
+  financeStatus !== null && DEAD_FINANCE_STATUSES.includes(financeStatus);
+
+// `notIn` do Prisma deixa de fora as linhas nulas (SQL `<>` com NULL): a NF ainda sem estado no Financeiro precisa entrar.
+const isLiveFinanceStatus = {
+  OR: [{ financeStatus: null }, { financeStatus: { notIn: DEAD_FINANCE_STATUSES } }],
 } satisfies Prisma.RevalleInvoiceClassificationWhereInput;
 
-/** O envelope que vale como "a outra nota": enviado, sem recusa, sem cancelamento e sem exclusão. */
+/**
+ * O envelope que vale como "a outra nota": enviado, sem recusa, sem cancelamento e sem exclusão. Quem usa junta sempre
+ * `isLiveFinanceStatus` na linha da NF, que tira também a cancelada pelo Financeiro (v.41) que ficou COMPLETED.
+ */
 const liveSentEnvelope = {
   type: EnvelopeType.DOCUMENT,
   status: { in: [DocumentStatus.PENDING, DocumentStatus.COMPLETED] },
@@ -153,7 +166,7 @@ export const findInvoiceDuplicates = async (
 ): Promise<InvoiceDuplicate[]> => {
   const match = matchConditions([row]);
 
-  if (row.financeStatus === RevalleFinanceStatus.SUPERSEDED || match.length === 0) {
+  if (isDeadFinanceStatus(row.financeStatus) || match.length === 0) {
     return [];
   }
 
@@ -163,7 +176,7 @@ export const findInvoiceDuplicates = async (
 
   return await findOtherInvoices(row.envelopeId, {
     isInvoice: RevalleInvoiceStatus.YES,
-    AND: [isNotSuperseded, { OR: match }],
+    AND: [isLiveFinanceStatus, { OR: match }],
   });
 };
 
@@ -186,7 +199,7 @@ export const findInvoiceFileDuplicates = async (
 ): Promise<InvoiceDuplicate[]> => {
   const match = matchConditions([file]);
 
-  if (envelopeFinanceStatus === RevalleFinanceStatus.SUPERSEDED || match.length === 0) {
+  if (isDeadFinanceStatus(envelopeFinanceStatus) || match.length === 0) {
     return [];
   }
 
@@ -196,7 +209,7 @@ export const findInvoiceFileDuplicates = async (
 
   return await findOtherInvoices(
     file.envelopeId,
-    { isInvoice: RevalleInvoiceStatus.YES, AND: [isNotSuperseded] },
+    { isInvoice: RevalleInvoiceStatus.YES, AND: [isLiveFinanceStatus] },
     fileMatchWhere(match),
   );
 };
@@ -217,7 +230,7 @@ export const findEnvelopeNoteDuplicatesOrEmpty = async ({
   const byFile = new Map<string, InvoiceDuplicate[]>(files.map((file) => [file.id, []]));
   const searchable = files.filter((file) => matchConditions([file]).length > 0);
 
-  if (financeStatus === RevalleFinanceStatus.SUPERSEDED || searchable.length === 0) {
+  if (isDeadFinanceStatus(financeStatus) || searchable.length === 0) {
     return { byFile, union: [] };
   }
 
@@ -232,7 +245,7 @@ export const findEnvelopeNoteDuplicatesOrEmpty = async ({
         id: file.id,
         duplicates: await findOtherInvoices(
           envelopeId,
-          { isInvoice: RevalleInvoiceStatus.YES, AND: [isNotSuperseded] },
+          { isInvoice: RevalleInvoiceStatus.YES, AND: [isLiveFinanceStatus] },
           fileMatchWhere(matchConditions([file])),
         ),
       })),
@@ -270,7 +283,7 @@ export const findDuplicateFileIds = async (files: DuplicateSearchFile[]): Promis
       OR: match,
       envelope: {
         ...liveSentEnvelope,
-        revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES, AND: [isNotSuperseded] },
+        revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES, AND: [isLiveFinanceStatus] },
       },
     },
     select: { id: true, envelopeId: true, accessKeys: true, fileSha256: true },
@@ -307,7 +320,7 @@ export const findDuplicateFileIds = async (files: DuplicateSearchFile[]): Promis
               type: EnvelopeType.DOCUMENT,
               status: DocumentStatus.DRAFT,
               deletedAt: null,
-              revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES, AND: [isNotSuperseded] },
+              revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES, AND: [isLiveFinanceStatus] },
             },
             select: { id: true },
           })

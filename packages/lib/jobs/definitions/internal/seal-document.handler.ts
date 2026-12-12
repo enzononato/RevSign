@@ -337,8 +337,8 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
 
     // REVALLE: `revalleCompleted` = false quando a NF foi substituída pelo Financeiro durante a selagem (nada gravado).
     const revalleCompleted = await prisma.$transaction(async (tx) => {
-      // REVALLE: a troca de conta que chegou durante a selagem vence (linha da NF travada); recusa e reselagem de
-      // versão já concluída seguem.
+      // REVALLE: a troca de conta (v.41: ou o cancelamento do Financeiro) que chegou durante a selagem vence (linha da
+      // NF travada); recusa e reselagem de versão já concluída seguem.
       if (
         !isRejected &&
         envelope.status !== DocumentStatus.COMPLETED &&

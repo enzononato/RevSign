@@ -208,9 +208,11 @@ const buildApprovedAccountLine = async (row: {
   approvedByName: string | null;
   documentLabel?: string;
 }): Promise<string | null> => {
+  // v.41: a cancelada pelo Financeiro depois de aprovada também mantém a linha na reselagem (o que foi assinado não muda).
   const isApproved =
     row.financeStatus === RevalleFinanceStatus.APPROVED ||
-    (row.financeStatus === RevalleFinanceStatus.SUPERSEDED && row.approvedAt !== null);
+    ((row.financeStatus === RevalleFinanceStatus.SUPERSEDED || row.financeStatus === RevalleFinanceStatus.CANCELLED) &&
+      row.approvedAt !== null);
 
   if (!isApproved || !row.choiceCode || !row.approvedAt || row.approvedById === null) {
     return null;

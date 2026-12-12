@@ -1,3 +1,4 @@
+import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
 import { z } from 'zod';
 
 /** Fase 8: fornecedor, número e valor que a IA leu da NF (podem estar errados; a tela diz que vieram da IA). */
@@ -99,7 +100,7 @@ export const ZInvoiceDocumentStateSchema = z.object({
   choice: ZInvoiceChoiceSchema,
   costCenter: ZInvoiceCostCenterSchema,
   /** Só NF: a situação desta nota no Financeiro (nulo nos outros tipos). */
-  financeStatus: z.enum(['PENDING_APPROVAL', 'APPROVED', 'SUPERSEDED', 'LEGACY']).nullable(),
+  financeStatus: z.enum(FINANCE_STATUSES).nullable(),
   /** Só BOLETO (nulo nos outros tipos). */
   boleto: ZInvoiceBoletoStateSchema.nullable(),
 });
@@ -117,7 +118,7 @@ export const ZInvoiceStateSchema = z.object({
   choice: ZInvoiceChoiceSchema,
   /** Fase 7: centro de custo (lista fixa), exigido junto com a conta no primeiro envio. */
   costCenter: ZInvoiceCostCenterSchema,
-  financeStatus: z.enum(['PENDING_APPROVAL', 'APPROVED', 'SUPERSEDED', 'LEGACY']).nullable(),
+  financeStatus: z.enum(FINANCE_STATUSES).nullable(),
   /** Nova versão em rascunho cujo envio falhou: o rascunho pode ser enviado, com a conta e o centro travados. */
   isFinanceSendReleased: z.boolean(),
   /** Versão substituída: a nova versão (link no cartão do remetente) e o que mudou. */

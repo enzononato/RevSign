@@ -2,7 +2,7 @@
  * Situação da NF no Financeiro (Fase 6), como a página "Notas fiscais", a página da NF e a planilha mostram. Os mesmos
  * textos nos três lugares (o app é só pt-BR).
  */
-export const FINANCE_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'SUPERSEDED', 'LEGACY'] as const;
+export const FINANCE_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'SUPERSEDED', 'LEGACY', 'CANCELLED'] as const;
 
 export type FinanceStatus = (typeof FINANCE_STATUSES)[number];
 
@@ -11,11 +11,12 @@ export const FINANCE_STATUS_LABELS: Record<FinanceStatus, string> = {
   APPROVED: 'Aprovada',
   SUPERSEDED: 'Substituída',
   LEGACY: 'Antiga, sem aprovação',
+  CANCELLED: 'Cancelada pelo Financeiro',
 };
 
 /**
  * Texto da situação de uma NF. Rascunho aprovado = o envio do Financeiro (ou da nova versão) ainda não saiu; recusada
- * antes da aprovação não aguarda mais nada. Sem estado (NF de antes da Fase 6 em rascunho, ou não é NF): vazio.
+ * antes da aprovação não aguarda mais nada. Cancelada pelo Financeiro (v.41) vale sobre o estado do envio, inclusive o selado. Sem estado (NF de antes da Fase 6 em rascunho, ou não é NF): vazio.
  */
 export const financeStatusLabel = (financeStatus: FinanceStatus | null, envelopeStatus: string): string => {
   if (!financeStatus) {
@@ -54,6 +55,7 @@ export const FINANCE_FILTERS = [
   'aprovadas',
   'substituidas',
   'antigas',
+  'canceladas',
   'todas',
 ] as const;
 
@@ -65,6 +67,7 @@ export const FINANCE_FILTER_LABELS: Record<FinanceFilter, string> = {
   aprovadas: 'Aprovadas',
   substituidas: 'Substituídas',
   antigas: 'Antigas, sem aprovação',
+  canceladas: 'Canceladas',
   todas: 'Todas',
 };
 

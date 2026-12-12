@@ -85,6 +85,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_MOVED_TO_UNIT', // REVALLE: documento ou modelo levado do espaço pessoal para o time da unidade (v.27)
   'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: nota conferida na Receita pelo Financeiro ou pela Contabilidade (v.29, fora do PDF)
   'REVALLE_MOVE_REVERTED', // REVALLE: documento devolvido ao espaço pessoal pelo reparo da mudança de 01/12 (v.30, fora do PDF)
+  'REVALLE_INVOICE_CANCELLED', // REVALLE: nota cancelada pelo Financeiro, com o motivo (v.41; nada é apagado)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1086,6 +1087,16 @@ export const ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema = z.object
   }),
 });
 
+// REVALLE: (v.41) o Financeiro cancelou a nota (o envio inteiro), com o motivo. Nada é apagado: o PDF e o histórico
+// ficam. `afterApproval`: alguma NF do envio já estava aprovada. Quem cancelou fica no `userId`/`name`/`email` do evento.
+export const ZDocumentAuditLogEventRevalleInvoiceCancelledSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_CANCELLED),
+  data: z.object({
+    reason: z.string(),
+    afterApproval: z.boolean(),
+  }),
+});
+
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
@@ -1150,6 +1161,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleMovedToUnitSchema, // REVALLE: v.27
     ZDocumentAuditLogEventRevalleMoveRevertedSchema, // REVALLE: v.30
     ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema, // REVALLE: v.29
+    ZDocumentAuditLogEventRevalleInvoiceCancelledSchema, // REVALLE: v.41
   ]),
 );
 

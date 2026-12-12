@@ -520,7 +520,12 @@ const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loade
     recipientWithFields,
   } = data;
 
-  if (document.deletedAt || document.status === DocumentStatus.REJECTED) {
+  // REVALLE: (v.41) a NF cancelada pelo Financeiro (envelope CANCELLED) mostra o mesmo cartão: assinar já falha no servidor.
+  if (
+    document.deletedAt ||
+    document.status === DocumentStatus.REJECTED ||
+    document.status === DocumentStatus.CANCELLED
+  ) {
     return <RevalleCancelledDocument document={{ title: document.title }} isLoggedIn={Boolean(user)} />;
   }
 
@@ -582,7 +587,12 @@ const SigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV2Loade
 
   const { envelope, recipient } = data.envelopeForSigning;
 
-  if (envelope.deletedAt || envelope.status === DocumentStatus.REJECTED) {
+  // REVALLE: (v.41) a NF cancelada pelo Financeiro (envelope CANCELLED) mostra o mesmo cartão.
+  if (
+    envelope.deletedAt ||
+    envelope.status === DocumentStatus.REJECTED ||
+    envelope.status === DocumentStatus.CANCELLED
+  ) {
     return <RevalleCancelledDocument document={{ title: envelope.title }} isLoggedIn={Boolean(user)} />;
   }
 

@@ -75,6 +75,12 @@ export type RevalleProofLookup = {
    * Nesse caso `invoice.account`, `invoice.approval` e `costCenter` ficam nulos e `invoice.isAwaitingApproval` falso.
    */
   invoiceDocuments: RevalleProofInvoiceDocumentLookup[] | null;
+  /**
+   * v.41: NF cancelada pelo Financeiro (com o motivo, sem apagar): quando. A página diz que a nota foi cancelada e não a
+   * mostra como válida, mesmo selada (o envelope selado continua COMPLETED). Nulo em qualquer outro documento. Nada do
+   * motivo nem de quem cancelou: a página é pública.
+   */
+  cancelled: { at: Date } | null;
 };
 
 export type RevalleProofInvoiceDocumentLookup = {
@@ -85,10 +91,12 @@ export type RevalleProofInvoiceDocumentLookup = {
   isAwaitingApproval: boolean;
 };
 
+// v.41: a cancelada mostra a conta e a aprovação que tinha (o histórico fica); `cancelled` diz que ela não vale mais.
 const FINANCE_STATUSES_SHOWN: RevalleFinanceStatus[] = [
   RevalleFinanceStatus.PENDING_APPROVAL,
   RevalleFinanceStatus.APPROVED,
   RevalleFinanceStatus.SUPERSEDED,
+  RevalleFinanceStatus.CANCELLED,
 ];
 
 /**
@@ -150,6 +158,7 @@ export const findRevalleProofByCode = async (code: string): Promise<RevalleProof
                   supersedeKind: true,
                   supersededEnvelopeItemId: true,
                   costCenterCode: true,
+                  cancelledAt: true,
                 },
               },
             },
@@ -166,9 +175,21 @@ export const findRevalleProofByCode = async (code: string): Promise<RevalleProof
     invoiceRow.financeStatus === RevalleFinanceStatus.SUPERSEDED &&
     invoiceRow.supersededAt !== null;
 
+  // v.41: NF cancelada pelo Financeiro (a marca na linha da NF). Pendente, o envelope virou CANCELLED; selada, continua
+  // COMPLETED. Nos dois casos a consulta mostra a prova com a marca de cancelada.
+  const cancelledAt =
+    invoiceRow?.isInvoice === RevalleInvoiceStatus.YES && invoiceRow.financeStatus === RevalleFinanceStatus.CANCELLED
+      ? invoiceRow.cancelledAt
+      : null;
+
   // Excluído ou cancelado: some da consulta pública. A versão de NF substituída pelo Financeiro é escondida das listas
-  // como excluída, mas quem tem o código dela vê que foi substituída.
-  if (!envelope || (envelope.deletedAt && !isSuperseded) || envelope.status === DocumentStatus.CANCELLED) {
+  // como excluída, mas quem tem o código dela vê que foi substituída; a NF cancelada pelo Financeiro (v.41) também
+  // aparece, como cancelada.
+  if (
+    !envelope ||
+    (envelope.deletedAt && !isSuperseded) ||
+    (envelope.status === DocumentStatus.CANCELLED && cancelledAt === null)
+  ) {
     return null;
   }
 
@@ -219,6 +240,7 @@ export const findRevalleProofByCode = async (code: string): Promise<RevalleProof
     finalSha256: items.length === 1 ? items[0].finalSha256 : null,
     items,
     signers,
+    cancelled: cancelledAt ? { at: cancelledAt } : null,
   };
 
   // Fase 9: com 2+ notas, um bloco por nota; com uma (ou envio de antes da Fase 9 sem as linhas por arquivo), como antes.

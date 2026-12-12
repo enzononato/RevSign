@@ -17,6 +17,18 @@ describe('financeStatusLabel', () => {
     expect(financeStatusLabel(null, 'COMPLETED')).toBe('');
   });
 
+  it('v.41: cancelada pelo Financeiro vale sobre o estado do envio (pendente cancelado ou selado)', () => {
+    expect(FINANCE_STATUSES).toContain('CANCELLED');
+    expect(financeStatusLabel('CANCELLED', 'CANCELLED')).toBe('Cancelada pelo Financeiro');
+    expect(financeStatusLabel('CANCELLED', 'COMPLETED')).toBe('Cancelada pelo Financeiro');
+  });
+
+  it('v.41: o filtro "Canceladas" (financeiro=canceladas) vem antes de "Todas"', () => {
+    expect(FINANCE_FILTERS).toContain('canceladas');
+    expect(FINANCE_FILTER_LABELS.canceladas).toBe('Canceladas');
+    expect(FINANCE_FILTERS.at(-1)).toBe('todas');
+  });
+
   it('o filtro padrão do Financeiro se chama "Aguardando o Financeiro"', () => {
     expect(FINANCE_FILTER_LABELS.pendentes).toBe('Aguardando o Financeiro');
   });

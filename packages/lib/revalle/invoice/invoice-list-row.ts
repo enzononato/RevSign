@@ -3,6 +3,7 @@
  * que `findInvoices` devolve; quem decide permissão continua sendo o servidor e a página da NF. Fase 9: a linha é de uma
  * nota (`financeStatus` da nota; `status`, `deleted` e `recipients` do envio).
  */
+import type { FinanceStatus } from '../finance/finance-status';
 
 export type InvoiceListRowSigner = {
   name: string;
@@ -12,7 +13,7 @@ export type InvoiceListRowSigner = {
 
 export type InvoiceListRowState = {
   status: 'PENDING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED' | 'DRAFT';
-  financeStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'SUPERSEDED' | 'LEGACY' | null;
+  financeStatus: FinanceStatus | null;
   deleted: boolean;
   recipients: InvoiceListRowSigner[];
 };
@@ -63,6 +64,11 @@ export const invoiceRowAction = (row: InvoiceListRowState, viewer: InvoiceListVi
 
   if (viewer.isFinance && isAwaitingFinance(row)) {
     return { kind: 'approve' };
+  }
+
+  // v.41: cancelada pelo Financeiro, mesmo selada (o envelope fica COMPLETED).
+  if (row.financeStatus === 'CANCELLED') {
+    return { kind: 'cancelled' };
   }
 
   if (row.financeStatus === 'SUPERSEDED') {

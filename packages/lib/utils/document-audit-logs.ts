@@ -893,6 +893,15 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE: (v.41) nota cancelada pelo Financeiro (nada é apagado).
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_CANCELLED }, ({ data }) => {
+      const reason = data.reason;
+      const text = data.afterApproval
+        ? msg`Nota cancelada pelo Financeiro depois de aprovada. Motivo: ${reason}`
+        : msg`Nota cancelada pelo Financeiro. Motivo: ${reason}`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     .exhaustive();
 
   let selectedDescription = description.anonymous;

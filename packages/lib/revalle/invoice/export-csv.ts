@@ -30,6 +30,10 @@ export type InvoiceExportRow = {
   isPossibleDuplicate: boolean;
   /** v.29: a marca da conferência da nota ("Conferência: ok", "Conferência: atenção", "Conferida na Receita"...). */
   checkMark?: string | null;
+  /** v.41: cancelada pelo Financeiro: quando, quem e o motivo (vazios se não foi cancelada). */
+  cancelledAt?: Date | null;
+  cancelledBy?: string | null;
+  cancelReason?: string | null;
 };
 
 const HEADER = [
@@ -59,8 +63,12 @@ const HEADER = [
   // Fase 8: a chave e a marca da duplicada, por último.
   'chave_acesso',
   'possivel_duplicada',
-  // v.29: a conferência da nota, por último.
+  // v.29: a conferência da nota.
   'conferencia',
+  // v.41: o cancelamento pelo Financeiro, por último.
+  'cancelada_em',
+  'cancelada_por',
+  'motivo_cancelamento',
 ];
 
 const BOM = '﻿';
@@ -124,6 +132,9 @@ export const buildInvoiceExportCsv = (rows: InvoiceExportRow[]): string => {
       row.accessKeys.map(formatAccessKey).join(' / '),
       row.isPossibleDuplicate ? 'sim' : '',
       row.checkMark ?? '',
+      formatDate(row.cancelledAt ?? null),
+      row.cancelledBy ?? '',
+      row.cancelReason ?? '',
     ]
       .map(escapeCsvCell)
       .join(';');

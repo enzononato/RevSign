@@ -44,6 +44,13 @@ export const ZInvoiceListRowSchema = z.object({
   link: z.string().nullable(),
   /** v.29: a marca da conferência da nota; nula sem conferência pronta. */
   checkMark: z.enum(INVOICE_CHECK_MARKS).nullable(),
+  /**
+   * v.41: cancelada pelo Financeiro (o envio inteiro): quando, quem (nome congelado), o motivo e se alguma nota já estava
+   * aprovada (a marca discreta "já aprovada"). Nula se não foi cancelada.
+   */
+  cancelled: z
+    .object({ at: z.date(), byName: z.string().nullable(), reason: z.string(), afterApproval: z.boolean() })
+    .nullable(),
   /** REVALLE (redesign v3): quem assina, na ordem de assinatura; sem cópia nem visualizador. */
   recipients: z.array(
     z.object({

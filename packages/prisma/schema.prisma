@@ -1554,6 +1554,15 @@ model RevalleInvoiceClassification {
   /// Conta e centro no PDF: true = envio de antes do bloco (ou nova versão dele), a selagem escreve o texto sozinha
   /// acima da primeira assinatura de cada nota. false = só onde o remetente pôs o bloco "Conta e centro de custo".
   autoAnnotation            Boolean                  @default(false)
+  /// v.41: cancelada pelo Financeiro (nunca apaga): quando, quem (sem FK), o nome congelado e o motivo. A nota some da
+  /// fila e da busca de duplicada; o PDF e o histórico ficam. Com o envelope ainda PENDING ele vira CANCELLED; o
+  /// selado fica COMPLETED e é esta marca que diz "cancelada" na tela e no /verificar.
+  cancelledAt               DateTime?
+  cancelledById             Int?
+  cancelledByName           String?
+  cancelReason              String?
+  /// Alguma NF do envelope já estava aprovada pelo Financeiro quando foi cancelada.
+  cancelledAfterApproval    Boolean                  @default(false)
   createdAt                 DateTime                 @default(now())
   updatedAt                 DateTime                 @updatedAt
 
@@ -1726,6 +1735,8 @@ enum RevalleFinanceStatus {
   APPROVED
   SUPERSEDED
   LEGACY
+  /// v.41: cancelada pelo Financeiro (com motivo, sem apagar).
+  CANCELLED
 }
 
 /// REVALLE: o que mudou numa versão substituída (Fase 7).

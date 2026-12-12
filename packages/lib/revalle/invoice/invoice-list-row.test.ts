@@ -52,6 +52,16 @@ describe('invoiceRowAction', () => {
     });
   });
 
+  it('v.41: a note cancelled by Financeiro is "cancelled" even when sealed, and leaves the queue', () => {
+    expect(invoiceRowAction(row({ status: 'CANCELLED', financeStatus: 'CANCELLED' }), finance)).toEqual({
+      kind: 'cancelled',
+    });
+    expect(invoiceRowAction(row({ status: 'COMPLETED', financeStatus: 'CANCELLED' }), finance)).toEqual({
+      kind: 'cancelled',
+    });
+    expect(isAwaitingFinance(row({ status: 'PENDING', financeStatus: 'CANCELLED' }))).toBe(false);
+  });
+
   it('shows the first pending signer, by e-mail when there is no name', () => {
     expect(invoiceRowAction(row(), none)).toEqual({ kind: 'waiting', firstName: 'paulo.lima' });
   });

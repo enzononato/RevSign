@@ -35,7 +35,7 @@ describe('buildInvoiceExportCsv', () => {
 
     expect(csv.startsWith('﻿')).toBe(true);
     expect(lines(csv)[0]).toBe(
-      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia',
+      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento',
     );
   });
 
@@ -67,21 +67,23 @@ describe('buildInvoiceExportCsv', () => {
 
     expect(header).not.toContain('validacao_contabilidade');
     expect(header).not.toContain('validado_por');
-    expect(header).toHaveLength(23);
+    expect(header).toHaveLength(26);
   });
 
   it('Fase 7: o centro (código e nome), vazio sem centro', () => {
     const withoutCenter = buildInvoiceExportCsv([{ ...baseRow, costCenterCode: null, costCenterName: null }]);
 
-    expect(lines(withoutCenter)[1]?.endsWith(';Aguardando aprovação;;;;;;;;;')).toBe(true);
-    expect(lines(buildInvoiceExportCsv([baseRow]))[1]?.endsWith(';Aguardando aprovação;;101;Puxada;;;;;;')).toBe(true);
+    expect(lines(withoutCenter)[1]?.endsWith(';Aguardando aprovação;;;;;;;;;;;;')).toBe(true);
+    expect(lines(buildInvoiceExportCsv([baseRow]))[1]?.endsWith(';Aguardando aprovação;;101;Puxada;;;;;;;;;')).toBe(
+      true,
+    );
   });
 
   it('escreve uma linha completa com datas de Brasília', () => {
     const csv = buildInvoiceExportCsv([baseRow]);
 
     expect(lines(csv)[1]).toBe(
-      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;2.1.03;Fornecedores;pagar;2.1.03;alta;sim;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;',
+      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;2.1.03;Fornecedores;pagar;2.1.03;alta;sim;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;;;;',
     );
   });
 
@@ -126,7 +128,7 @@ describe('buildInvoiceExportCsv', () => {
     expect(csv).toContain(';"\'\rCR";');
     expect(first?.startsWith('42;')).toBe(true);
     expect(first).toContain(';2.1.03;');
-    expect(first?.endsWith(';https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;')).toBe(
+    expect(first?.endsWith(';https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;;;;')).toBe(
       true,
     );
   });
@@ -145,14 +147,14 @@ describe('buildInvoiceExportCsv', () => {
     ]);
 
     expect(lines(csv)[1]).toBe(
-      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;;;;;;;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;',
+      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;;;;;;;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;;;;',
     );
   });
 
   it('Fase 8: fornecedor, número da NF e valor vêm depois do centro e as anteriores não mudam de posição', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
-    expect(header).toHaveLength(23);
+    expect(header).toHaveLength(26);
     expect(header.slice(15, 17)).toEqual(['centro_custo', 'nome_centro_custo']);
     expect(header.slice(17, 20)).toEqual(['fornecedor', 'numero_nf', 'valor']);
   });
@@ -162,14 +164,14 @@ describe('buildInvoiceExportCsv', () => {
       { ...baseRow, supplierName: 'ACME LTDA', invoiceNumber: '12345', totalAmountCents: 123456 },
     ]);
 
-    expect(lines(csv)[1]?.endsWith(';101;Puxada;ACME LTDA;12345;1234,56;;;')).toBe(true);
-    expect(lines(csv)[1]?.split(';')).toHaveLength(23);
+    expect(lines(csv)[1]?.endsWith(';101;Puxada;ACME LTDA;12345;1234,56;;;;;;')).toBe(true);
+    expect(lines(csv)[1]?.split(';')).toHaveLength(26);
   });
 
   it('Fase 8: texto lido do documento com ponto e vírgula fica entre aspas', () => {
     const csv = buildInvoiceExportCsv([{ ...baseRow, supplierName: 'Comércio; "Bom" Ltda' }]);
 
-    expect(lines(csv)[1]?.endsWith(';"Comércio; ""Bom"" Ltda";;;;;')).toBe(true);
+    expect(lines(csv)[1]?.endsWith(';"Comércio; ""Bom"" Ltda";;;;;;;;')).toBe(true);
   });
 
   it('Fase 8: célula de texto que começa com =, +, - ou @ sai com apóstrofo, em todas as colunas de texto', () => {
@@ -221,14 +223,14 @@ describe('buildInvoiceExportCsv', () => {
     const csv = buildInvoiceExportCsv([{ ...baseRow, totalAmountCents: 5, invoiceNumber: '000123' }]);
 
     expect(lines(csv)[1]?.startsWith('42;')).toBe(true);
-    expect(lines(csv)[1]?.endsWith(';;000123;0,05;;;')).toBe(true);
+    expect(lines(csv)[1]?.endsWith(';;000123;0,05;;;;;;')).toBe(true);
     expect(lines(csv)[1]).toContain(';29/10/2026 14:30;');
   });
 
   it('Fase 8: chave_acesso e possivel_duplicada vêm por último e as anteriores não mudam de posição', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
-    expect(header).toHaveLength(23);
+    expect(header).toHaveLength(26);
     expect(header.slice(17, 20)).toEqual(['fornecedor', 'numero_nf', 'valor']);
     expect(header.slice(20, 22)).toEqual(['chave_acesso', 'possivel_duplicada']);
   });
@@ -268,10 +270,10 @@ describe('buildInvoiceExportCsv', () => {
     expect(lines(csv)[1]).not.toContain('não');
   });
 
-  it('v.29: conferencia vem por último, com a marca da nota ou vazia', () => {
+  it('v.29: conferencia vem depois da duplicada, com a marca da nota ou vazia', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('\uFEFF', '').split(';') ?? [];
 
-    expect(header.at(-1)).toBe('conferencia');
+    expect(header.at(-4)).toBe('conferencia');
     expect(header.slice(20, 22)).toEqual(['chave_acesso', 'possivel_duplicada']);
 
     const csv = buildInvoiceExportCsv([
@@ -279,7 +281,42 @@ describe('buildInvoiceExportCsv', () => {
       { ...baseRow, id: 43, checkMark: null },
     ]);
 
-    expect(lines(csv)[1]?.split(';').at(-1)).toBe('Conferência: atenção');
-    expect(lines(csv)[2]?.split(';').at(-1)).toBe('');
+    expect(lines(csv)[1]?.split(';').at(-4)).toBe('Conferência: atenção');
+    expect(lines(csv)[2]?.split(';').at(-4)).toBe('');
+  });
+
+  it('v.41: cancelada_em, cancelada_por e motivo_cancelamento vêm por último; as anteriores não mudam de posição', () => {
+    const header = lines(buildInvoiceExportCsv([]))[0]?.replace('\uFEFF', '').split(';') ?? [];
+
+    expect(header.slice(20, 23)).toEqual(['chave_acesso', 'possivel_duplicada', 'conferencia']);
+    expect(header.slice(23)).toEqual(['cancelada_em', 'cancelada_por', 'motivo_cancelamento']);
+  });
+
+  it('v.41: a nota cancelada pelo Financeiro sai com quando (Brasília), quem e o motivo; as outras, vazias', () => {
+    const csv = buildInvoiceExportCsv([
+      {
+        ...baseRow,
+        financeStatus: 'Cancelada pelo Financeiro',
+        cancelledAt: new Date('2026-12-12T13:05:00.000Z'),
+        cancelledBy: 'Ana Financeiro',
+        cancelReason: 'Nota de teste; enviada por engano',
+      },
+      baseRow,
+    ]);
+
+    expect(lines(csv)[1]).toContain(';Cancelada pelo Financeiro;');
+    expect(lines(csv)[1]?.endsWith(';12/12/2026 10:05;Ana Financeiro;"Nota de teste; enviada por engano"')).toBe(true);
+    expect(lines(csv)[2]?.endsWith(';;;')).toBe(true);
+    expect(lines(csv)[2]?.split(';')).toHaveLength(26);
+  });
+
+  it('v.41: o motivo é texto livre e é neutralizado como fórmula', () => {
+    const csv = buildInvoiceExportCsv([
+      { ...baseRow, cancelledAt: new Date(), cancelledBy: '+Ana', cancelReason: '=1+1 errado' },
+    ]);
+    const cells = (lines(csv)[1] ?? '').split(';');
+
+    expect(cells.at(-2)).toBe("'+Ana");
+    expect(cells.at(-1)).toBe("'=1+1 errado");
   });
 });

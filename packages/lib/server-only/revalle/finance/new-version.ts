@@ -21,6 +21,7 @@ import {
   versionChangeError,
   versionChangeKind,
 } from '../../../revalle/finance/account-change';
+import { CANCEL_ALREADY_CANCELLED_MESSAGE } from '../../../revalle/finance/invoice-cancel';
 import { NO_INVOICE_DATA_COLUMNS } from '../../../revalle/invoice/invoice-data';
 import { invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -177,6 +178,11 @@ export const createInvoiceNewVersion = async ({
 
   if (!envelope || envelope.type !== EnvelopeType.DOCUMENT || !row || row.isInvoice !== RevalleInvoiceStatus.YES) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota fiscal não encontrada.' });
+  }
+
+  // v.41: a nota cancelada pelo Financeiro sai do fluxo de vez (não ganha nova versão).
+  if (row.financeStatus === RevalleFinanceStatus.CANCELLED) {
+    throw invalid(CANCEL_ALREADY_CANCELLED_MESSAGE);
   }
 
   const now = new Date();

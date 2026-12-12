@@ -13,6 +13,11 @@ import {
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
+import {
+  type InvoiceCancelled,
+  isInvoiceCancellable,
+  toInvoiceCancelled,
+} from '../../../revalle/finance/invoice-cancel';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
 import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
@@ -121,6 +126,10 @@ const loadEnvelope = async (envelopeId: string) =>
           totalAmountCents: true,
           accessKeys: true,
           fileSha256: true,
+          cancelledAt: true,
+          cancelledByName: true,
+          cancelReason: true,
+          cancelledAfterApproval: true,
         },
       },
     },
@@ -251,7 +260,13 @@ export type InvoiceView = {
    * Contabilidade, o admin e o dono (quem só assina recebe a lista sem os avisos).
    */
   boletos: InvoiceViewBoleto[];
-  viewer: InvoiceViewer;
+  /**
+   * v.41: cancelada pelo Financeiro (o envio inteiro): quando, quem (nome congelado), o motivo e se alguma nota já
+   * estava aprovada. Nulo se não foi cancelada.
+   */
+  cancelled: InvoiceCancelled | null;
+  /** v.41: `canCancel` = o botão "Cancelar nota" (Financeiro das unidades da nota, nota enviada e ainda viva). */
+  viewer: InvoiceViewer & { canCancel: boolean };
   /** Página completa do documento para quem tem: o dono (no time) e o admin (no painel). */
   documentPath: string | null;
 };
@@ -422,6 +437,14 @@ export const getInvoiceView = async ({
   });
   const boletos = toViewBoletos(files, { showWarnings: canOpenOthers || viewer.isOwner });
 
+  const canCancel =
+    viewer.isFinance &&
+    isInvoiceCancellable({
+      financeStatus: invoice.financeStatus,
+      envelopeStatus: envelope.status,
+      isDeleted: envelope.deletedAt !== null,
+    });
+
   const documentPath =
     viewer.isOwner && envelope.deletedAt === null
       ? `/t/${envelope.team.url}/documents/${envelope.id}`
@@ -454,7 +477,8 @@ export const getInvoiceView = async ({
     duplicates,
     documents,
     boletos,
-    viewer,
+    cancelled: toInvoiceCancelled(invoice),
+    viewer: { ...viewer, canCancel },
     documentPath,
   };
 };
