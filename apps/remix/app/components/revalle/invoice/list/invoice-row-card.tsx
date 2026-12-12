@@ -325,7 +325,8 @@ const StateLabel = ({ action, row }: { action: InvoiceRowAction; row: InvoiceRow
     case 'superseded':
       return <Trans>Invoice superseded</Trans>;
     case 'cancelled':
-      return row.cancelled ? <Trans>Cancelada pelo Financeiro</Trans> : <Trans>Invoice cancelled</Trans>;
+      // A etiqueta ao lado já diz "Cancelada pelo Financeiro"; a pílula fica curta.
+      return row.cancelled ? <Trans>Cancelada</Trans> : <Trans>Invoice cancelled</Trans>;
     case 'draft':
       return <Trans>Not sent yet</Trans>;
     case 'waiting': {

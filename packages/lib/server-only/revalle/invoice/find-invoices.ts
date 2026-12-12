@@ -243,8 +243,9 @@ const financeFilterWhere = (filter: FinanceFilter | undefined): Prisma.RevalleIn
   }
 };
 
-const FOLD_FROM = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
-const FOLD_TO = 'aaaaaeeeeiiiiooooouuuucn';
+// Maiúsculas acentuadas também: tirar o acento antes do `lower` não depende do LC_CTYPE do banco.
+const FOLD_FROM = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
+const FOLD_TO = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN';
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
@@ -253,7 +254,7 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${ch
  * CNPJ/chave de acesso). Sem acento e sem diferença de maiúscula; `%`, `_` e `\` do texto valem como letras.
  */
 const findSearchFileIds = async (query: string): Promise<string[]> => {
-  const fold = (value: Prisma.Sql) => Prisma.sql`translate(lower(${value}), ${FOLD_FROM}, ${FOLD_TO})`;
+  const fold = (value: Prisma.Sql) => Prisma.sql`lower(translate(${value}, ${FOLD_FROM}, ${FOLD_TO}))`;
   const pattern = Prisma.sql`'%' || ${fold(Prisma.sql`${escapeLike(query)}::text`)} || '%'`;
   const like = (column: Prisma.Sql) => Prisma.sql`${fold(column)} LIKE ${pattern} ESCAPE '\\'`;
 

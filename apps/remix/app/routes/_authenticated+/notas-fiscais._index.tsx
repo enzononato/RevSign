@@ -52,9 +52,10 @@ export default function InvoicesPage() {
   const isAccounting = accountingProfile?.isMember === true;
   const isLoadingProfile = isLoadingFinanceProfile || isLoadingAccountingProfile;
 
-  // O padrão só vale sem filtro de fila na URL: escolher "Todas" o desliga.
+  // O padrão só vale sem filtro de fila na URL: escolher "Todas" o desliga. Uma busca também: quem procura um
+  // fornecedor quer o histórico dele (aprovadas e canceladas), não só a fila.
   const defaults = invoicesDefaultFilters({ isFinance, isAccounting });
-  const isDefaultActive = !urlFilters.finance;
+  const isDefaultActive = !urlFilters.finance && !urlFilters.query;
   const financeFilter: FinanceFilter | undefined =
     urlFilters.finance ?? (isDefaultActive ? defaults.financeiro : undefined);
 

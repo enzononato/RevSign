@@ -537,6 +537,7 @@ export const FinanceCard = ({
         isBusy={isBusy}
         isLoading={cancel.isPending}
         testId="finance-cancel-dialog"
+        cancelLabel={<Trans>Voltar</Trans>}
         title={<Trans>Cancelar a nota?</Trans>}
         description={
           <Trans>
@@ -849,6 +850,8 @@ type ConfirmDialogProps = {
   alert?: ReactNode;
   /** Conteúdo entre o cabeçalho e os botões (campos não podem ficar dentro do texto da descrição). */
   extra?: ReactNode;
+  /** Texto do botão que fecha sem fazer nada (padrão "Cancelar"). */
+  cancelLabel?: ReactNode;
 };
 
 export const ConfirmDialog = ({
@@ -865,6 +868,7 @@ export const ConfirmDialog = ({
   onConfirm,
   alert,
   extra,
+  cancelLabel,
 }: ConfirmDialogProps) => (
   <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !isBusy && onCancel()}>
     <DialogContent position="center" data-testid={testId}>
@@ -878,7 +882,7 @@ export const ConfirmDialog = ({
       {extra}
       <DialogFooter className="gap-2">
         <Button type="button" variant="secondary" className="h-11" disabled={isBusy} onClick={onCancel}>
-          <Trans>Cancelar</Trans>
+          {cancelLabel ?? <Trans>Cancelar</Trans>}
         </Button>
         <Button
           type="button"

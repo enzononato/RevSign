@@ -1147,7 +1147,21 @@ lista de notas ganha busca, e o Financeiro pode cancelar uma nota, com motivo, s
    notas deste fornecedor**. Com uma conta da Contabilidade, a lista abre sem fila e a nota não tem botões de ação.
 5. **Planilha:** as colunas `validacao_contabilidade` e `validado_por` saíram; entraram `cancelada_em`, `cancelada_por`
    e `motivo_cancelamento`, no fim. Quem usa a planilha por posição deve conferir.
-6. **Voltar à imagem anterior (v.40).** Basta a tag, enquanto nenhuma nota foi cancelada. Depois que o Financeiro cancelou
+6. **Notas aprovadas sem centro (antes da v.41).** Até a v.40, "Definir e aprovar" podia deixar a nota aprovada sem
+   centro, esperando a Contabilidade. Agora nenhuma fila mostra essas notas. Para achá-las (só leitura), no console do
+   banco:
+
+   ```sql
+   SELECT c."envelopeId", e.title
+   FROM "RevalleInvoiceClassification" c
+   JOIN "RevalleInvoiceFile" f ON f."envelopeId" = c."envelopeId"
+   JOIN "Envelope" e ON e.id = c."envelopeId"
+   WHERE c."financeStatus" = 'APPROVED' AND f.kind = 'NF' AND f."costCenterCode" IS NULL AND e."deletedAt" IS NULL;
+   ```
+
+   Para cada uma, o admin (ou quem enviou) escolhe o centro na página da nota, sem nova versão; ou o Financeiro usa
+   **Corrigir conta ou centro**, que cria nova versão e pede as assinaturas de novo.
+7. **Voltar à imagem anterior (v.40).** Basta a tag, enquanto nenhuma nota foi cancelada. Depois que o Financeiro cancelou
    uma nota, a v.40 não conhece a situação nova e pode dar erro ao listar ou abrir essa nota: nesse caso, não volte sem
    antes falar com a TI.
 

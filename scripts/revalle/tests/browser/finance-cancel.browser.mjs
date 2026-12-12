@@ -73,4 +73,18 @@ await section('lista: etiqueta no filtro "Canceladas"', async () => {
   await context.close();
 });
 
+// Revisão final da v.41: só com `busca` na URL (o link "Ver notas deste fornecedor"), o Financeiro não cai na fila
+// "Aguardando o Financeiro": vê o histórico, inclusive a nota cancelada.
+await section('busca sem filtro de fila mostra a nota cancelada', async () => {
+  const { context, page } = await openAs(financeCookie);
+
+  await page.goto(`${baseUrl}/notas-fiscais?busca=${encodeURIComponent(title)}`, { waitUntil: 'networkidle' });
+
+  const row = page.getByTestId('invoice-row').filter({ hasText: title }).first();
+
+  await row.waitFor();
+  report((await row.getByTestId('invoice-row-cancelled').count()) === 1, 'a busca acha a nota cancelada');
+  await context.close();
+});
+
 await finish();

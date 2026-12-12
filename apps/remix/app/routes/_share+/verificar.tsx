@@ -260,7 +260,13 @@ type FileCheck =
   | { kind: 'error'; message: string }
   | { kind: 'done'; match: RevalleSealedMatch | null };
 
-const FileChecker = ({ items }: { items: { versions: RevalleSealedVersion[] }[] }) => {
+const FileChecker = ({
+  items,
+  cancelledAtLabel,
+}: {
+  items: { versions: RevalleSealedVersion[] }[];
+  cancelledAtLabel: string | null;
+}) => {
   const [check, setCheck] = useState<FileCheck>({ kind: 'idle' });
   const [fileName, setFileName] = useState<string | null>(null);
 
@@ -331,6 +337,11 @@ const FileChecker = ({ items }: { items: { versions: RevalleSealedVersion[] }[] 
             <p className="font-medium text-success">
               Este arquivo confere com a versão selada em {check.match.sealedAtLabel} (horário de Brasília).
             </p>
+            {cancelledAtLabel && (
+              <p className="font-medium text-destructive text-sm">
+                Mas esta nota foi cancelada pelo Financeiro em {cancelledAtLabel}: não vale mais.
+              </p>
+            )}
             {check.match.newerSealedAtLabel && (
               <p className="text-muted-foreground text-sm">
                 Existe uma versão selada mais recente deste documento, de {check.match.newerSealedAtLabel} (horário de
@@ -581,7 +592,7 @@ export default function VerificarPage() {
               </section>
             )}
 
-            {hasSealedVersions && <FileChecker items={result.items} />}
+            {hasSealedVersions && <FileChecker items={result.items} cancelledAtLabel={result.cancelledAtLabel} />}
 
             <CopyLinkButton codigo={result.codigo} />
           </>
