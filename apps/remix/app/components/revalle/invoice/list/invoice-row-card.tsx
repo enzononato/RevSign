@@ -120,6 +120,8 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
                 </span>
               )}
 
+              {row.cancelled && <CancelledTag cancelled={row.cancelled} />}
+
               {/* Pendência já aparece na pílula; aqui só o que já foi resolvido. */}
               {row.financeStatus === 'APPROVED' && (
                 <DoneTag testId="invoice-row-finance" title={`${t`Situação no Financeiro`}: ${financeLabel}`}>
@@ -211,12 +213,38 @@ const DoneTag = ({ children, title, testId }: { children: ReactNode; title: stri
   </span>
 );
 
+/** v.41: a nota que o Financeiro cancelou; "já aprovada" é só uma marca discreta ao lado. */
+const CancelledTag = ({ cancelled }: { cancelled: NonNullable<InvoiceRow['cancelled']> }) => {
+  const { t } = useLingui();
+
+  return (
+    <>
+      <span
+        className="inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full bg-danger-bg px-2.5 font-semibold text-[13px] text-destructive"
+        title={t`Motivo: ${cancelled.reason}`}
+        data-testid="invoice-row-cancelled"
+      >
+        <Trans>Cancelada pelo Financeiro</Trans>
+      </span>
+      {cancelled.afterApproval && (
+        <span
+          className="whitespace-nowrap text-muted-foreground text-xs"
+          title={t`Foi aprovada e depois cancelada`}
+          data-testid="invoice-row-cancelled-approved"
+        >
+          <Trans>· já aprovada</Trans>
+        </span>
+      )}
+    </>
+  );
+};
+
 const SignerSummary = ({ row }: { row: InvoiceRow }) => {
   const summary = invoiceSignerSummary(row.recipients);
   const rejecter = row.recipients.find((recipient) => recipient.signingStatus === 'REJECTED');
 
   // O rascunho parado ainda não chegou a ninguém; a pílula já diz "não enviada".
-  if (row.status === 'DRAFT') {
+  if (row.status === 'DRAFT' || row.cancelled) {
     return null;
   }
 
@@ -275,20 +303,20 @@ const RowAction = ({ row, action }: { row: InvoiceRow; action: InvoiceRowAction 
   const tone =
     action.kind === 'completed'
       ? 'bg-success-bg text-success'
-      : action.kind === 'rejected'
+      : action.kind === 'rejected' || action.kind === 'cancelled'
         ? 'bg-danger-bg text-destructive'
         : 'bg-muted text-muted-foreground';
 
   return (
     <div className={cn(STATE_PILL, tone)} data-testid="invoice-row-state">
       <span className="min-w-0 truncate">
-        <StateLabel action={action} />
+        <StateLabel action={action} row={row} />
       </span>
     </div>
   );
 };
 
-const StateLabel = ({ action }: { action: InvoiceRowAction }) => {
+const StateLabel = ({ action, row }: { action: InvoiceRowAction; row: InvoiceRow }) => {
   switch (action.kind) {
     case 'completed':
       return <Trans>Invoice completed</Trans>;
@@ -297,7 +325,7 @@ const StateLabel = ({ action }: { action: InvoiceRowAction }) => {
     case 'superseded':
       return <Trans>Invoice superseded</Trans>;
     case 'cancelled':
-      return <Trans>Invoice cancelled</Trans>;
+      return row.cancelled ? <Trans>Cancelada pelo Financeiro</Trans> : <Trans>Invoice cancelled</Trans>;
     case 'draft':
       return <Trans>Not sent yet</Trans>;
     case 'waiting': {

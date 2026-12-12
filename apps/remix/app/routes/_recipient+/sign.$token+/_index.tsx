@@ -379,6 +379,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
           internalVersion: true,
           teamId: true,
           userId: true,
+          revalleInvoice: { select: { financeStatus: true } }, // REVALLE: v.41
         },
       },
     },
@@ -423,6 +424,9 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     } as const);
   }
 
+  // REVALLE: (v.41) a NF cancelada pelo Financeiro diz isso no lugar do texto do "dono".
+  const revalleInvoiceCancelled = foundRecipient.envelope.revalleInvoice?.financeStatus === 'CANCELLED';
+
   if (foundRecipient.envelope.internalVersion === 2) {
     const payloadV2 = await handleV2Loader(loaderArgs);
 
@@ -441,6 +445,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
         payload: payloadV2,
         branding,
         revalleInvoiceAccount: await loadRevalleInvoiceAccount(token, payloadV2), // REVALLE:
+        revalleInvoiceCancelled,
       } as const,
       responseHeaders ? { headers: responseHeaders } : undefined,
     );
@@ -454,6 +459,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     payload: payloadV1,
     branding,
     revalleInvoiceAccount: await loadRevalleInvoiceAccount(token, payloadV1), // REVALLE:
+    revalleInvoiceCancelled,
   } as const);
 }
 
@@ -487,13 +493,23 @@ export default function SigningPage() {
       <RecipientBranding branding={data.branding} cspNonce={cspNonce} />
       <SigningInvoiceAccountProvider account={data.revalleInvoiceAccount}>
         {/* REVALLE: conta da NF para as telas V1 e V2 */}
-        {data.version === 2 ? <SigningPageV2 data={data.payload} /> : <SigningPageV1 data={data.payload} />}
+        {data.version === 2 ? (
+          <SigningPageV2 data={data.payload} isInvoiceCancelled={data.revalleInvoiceCancelled} />
+        ) : (
+          <SigningPageV1 data={data.payload} isInvoiceCancelled={data.revalleInvoiceCancelled} />
+        )}
       </SigningInvoiceAccountProvider>
     </>
   );
 }
 
-const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loader>> }) => {
+const SigningPageV1 = ({
+  data,
+  isInvoiceCancelled,
+}: {
+  data: Awaited<ReturnType<typeof handleV1Loader>>;
+  isInvoiceCancelled: boolean;
+}) => {
   const { sessionData } = useOptionalSession();
 
   const user = sessionData?.user;
@@ -526,7 +542,13 @@ const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loade
     document.status === DocumentStatus.REJECTED ||
     document.status === DocumentStatus.CANCELLED
   ) {
-    return <RevalleCancelledDocument document={{ title: document.title }} isLoggedIn={Boolean(user)} />;
+    return (
+      <RevalleCancelledDocument
+        document={{ title: document.title }}
+        isLoggedIn={Boolean(user)}
+        isInvoiceCancelled={isInvoiceCancelled}
+      />
+    );
   }
 
   return (
@@ -559,7 +581,13 @@ const SigningPageV1 = ({ data }: { data: Awaited<ReturnType<typeof handleV1Loade
   );
 };
 
-const SigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV2Loader>> }) => {
+const SigningPageV2 = ({
+  data,
+  isInvoiceCancelled,
+}: {
+  data: Awaited<ReturnType<typeof handleV2Loader>>;
+  isInvoiceCancelled: boolean;
+}) => {
   const { sessionData } = useOptionalSession();
   const user = sessionData?.user;
 
@@ -593,7 +621,13 @@ const SigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV2Loade
     envelope.status === DocumentStatus.REJECTED ||
     envelope.status === DocumentStatus.CANCELLED
   ) {
-    return <RevalleCancelledDocument document={{ title: envelope.title }} isLoggedIn={Boolean(user)} />;
+    return (
+      <RevalleCancelledDocument
+        document={{ title: envelope.title }}
+        isLoggedIn={Boolean(user)}
+        isInvoiceCancelled={isInvoiceCancelled}
+      />
+    );
   }
 
   return (
@@ -620,7 +654,15 @@ const SigningPageV2 = ({ data }: { data: Awaited<ReturnType<typeof handleV2Loade
 // REVALLE (redesign v3): documento cancelado na faixa azul + um cartão (era o cartão de assinatura com a imagem de
 // comemoração). Mesmos textos.
 // `document.title` (expressão com ponto) mantém o msgid de sempre: <0>"{0}"</0> is no longer available to sign.
-const RevalleCancelledDocument = ({ document, isLoggedIn }: { document: { title: string }; isLoggedIn: boolean }) => (
+const RevalleCancelledDocument = ({
+  document,
+  isLoggedIn,
+  isInvoiceCancelled,
+}: {
+  document: { title: string };
+  isLoggedIn: boolean;
+  isInvoiceCancelled: boolean;
+}) => (
   <SigningPageFrame titleAs="p" title={<span title={document.title}>{document.title}</span>}>
     <div className="flex flex-col items-center text-center">
       <GateStatusIcon icon={Clock8} tone="danger" />
@@ -636,7 +678,11 @@ const RevalleCancelledDocument = ({ document, isLoggedIn }: { document: { title:
       </h1>
 
       <p className="mt-3 max-w-[46ch] text-[14.5px] text-muted-foreground">
-        <Trans>This document has been cancelled by the owner.</Trans>
+        {isInvoiceCancelled ? (
+          <Trans>Esta nota fiscal foi cancelada pelo Financeiro. Não é mais preciso assinar.</Trans>
+        ) : (
+          <Trans>This document has been cancelled by the owner.</Trans>
+        )}
       </p>
 
       {/* REVALLE: sem o convite "Check out Documenso" para quem não está logado (divulgação do Documenso) */}

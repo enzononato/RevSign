@@ -48,6 +48,8 @@ type LoaderData =
       documentTitle: string;
       status: 'COMPLETED' | 'REJECTED' | 'PENDING';
       completedAtLabel: string | null;
+      /** v.41: a nota foi cancelada pelo Financeiro (o motivo e quem cancelou não aparecem: a página é pública). */
+      cancelledAtLabel: string | null;
       /** `versions`: todas as selagens do arquivo, da mais antiga para a atual (a última é `finalSha256`). */
       items: { title: string; finalSha256: string | null; versions: RevalleSealedVersion[] }[];
       signers: {
@@ -203,6 +205,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
     documentTitle: result.documentTitle,
     status: result.status,
     completedAtLabel: result.completedAt ? formatRevalleDateTime(result.completedAt) : null,
+    cancelledAtLabel: result.cancelled ? formatRevalleDateTime(result.cancelled.at) : null,
     items: result.items.map((item) => ({
       title: item.title,
       finalSha256: item.finalSha256,
@@ -371,7 +374,11 @@ export default function VerificarPage() {
   const result = useLoaderData<typeof loader>() as LoaderData;
   const initial = result.state === 'found' || result.state === 'not-found' ? result.codigo : '';
   const hasSealedVersions = result.state === 'found' && result.items.some((item) => item.versions.length > 0);
-  const isAuthentic = result.state === 'found' && result.status === 'COMPLETED' && !result.invoice?.supersededLabel;
+  const isAuthentic =
+    result.state === 'found' &&
+    result.status === 'COMPLETED' &&
+    !result.invoice?.supersededLabel &&
+    !result.cancelledAtLabel;
 
   // REVALLE: redesign v3. Faixa azul em largura total (anula o padding do layout de _share), cartões por bloco.
   return (
@@ -452,10 +459,23 @@ export default function VerificarPage() {
                 <h2 className="break-words text-xl">{result.documentTitle}</h2>
               </div>
 
+              {result.cancelledAtLabel && (
+                <p
+                  className="rounded-[13px] bg-danger-bg p-3 font-semibold text-destructive"
+                  data-testid="verify-cancelled"
+                  role="alert"
+                >
+                  Esta nota foi cancelada pelo Financeiro em {result.cancelledAtLabel} (horário de Brasília).
+                </p>
+              )}
+
               <p className="font-medium">
                 {result.status === 'COMPLETED' && `Concluído em ${result.completedAtLabel ?? ''} (horário de Brasília)`}
                 {result.status === 'REJECTED' && `Recusado em ${result.completedAtLabel ?? ''} (horário de Brasília)`}
-                {result.status === 'PENDING' && !result.invoice?.supersededLabel && 'Em andamento'}
+                {result.status === 'PENDING' &&
+                  !result.invoice?.supersededLabel &&
+                  !result.cancelledAtLabel &&
+                  'Em andamento'}
               </p>
 
               {/* v.21: contrato para colaboradores. A linha do certificado, com o código do representante levando ao

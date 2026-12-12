@@ -221,6 +221,7 @@ const InvoiceNoteSection = ({
   envelopeId,
   envelopeStatus,
   isFinance,
+  canCancel,
   canActOnCheck,
   onChanged,
 }: {
@@ -229,6 +230,7 @@ const InvoiceNoteSection = ({
   envelopeId: string;
   envelopeStatus: Route.ComponentProps['loaderData']['view']['status'];
   isFinance: boolean;
+  canCancel: boolean;
   /** REVALLE (v.29): Financeiro ou admin: "Conferir de novo" e a marcação da Receita. */
   canActOnCheck: boolean;
   onChanged: () => void;
@@ -282,6 +284,7 @@ const InvoiceNoteSection = ({
           envelopeId={envelopeId}
           envelopeItemId={note.envelopeItemId}
           showSignedValues={false}
+          canCancel={canCancel}
           onChanged={onChanged}
         />
       )}
@@ -467,6 +470,31 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
         </div>
       </header>
 
+      {view.cancelled && (
+        <InvoiceCard tone="danger" className="mt-4" testId="invoice-view-cancelled">
+          <p className="font-extrabold text-destructive">
+            <Trans>Cancelada pelo Financeiro</Trans>
+          </p>
+          <p className="break-words text-sm" data-testid="invoice-view-cancelled-by">
+            {view.cancelled.byName ? (
+              <Trans>
+                {formatRevalleDateTime(view.cancelled.at)} · por {view.cancelled.byName}
+              </Trans>
+            ) : (
+              formatRevalleDateTime(view.cancelled.at)
+            )}
+          </p>
+          <p className="break-words" data-testid="invoice-view-cancelled-reason">
+            <Trans>Motivo: {view.cancelled.reason}</Trans>
+          </p>
+          {view.cancelled.afterApproval && (
+            <p className="text-muted-foreground text-xs" data-testid="invoice-view-cancelled-approved">
+              <Trans>Esta nota já estava aprovada.</Trans>
+            </p>
+          )}
+        </InvoiceCard>
+      )}
+
       {isMulti && selectedNoteId && (
         <div className="mt-6">
           <InvoiceNoteSwitcher
@@ -590,6 +618,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 envelopeId={view.id}
                 envelopeStatus={view.status}
                 isFinance={view.viewer.isFinance}
+                canCancel={view.viewer.canCancel}
                 canActOnCheck={canActOnCheck}
                 onChanged={onChanged}
               />
@@ -626,7 +655,12 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
               )}
 
               {view.viewer.isFinance && (
-                <FinanceCard envelopeId={view.id} showSignedValues={false} onChanged={onChanged} />
+                <FinanceCard
+                  envelopeId={view.id}
+                  showSignedValues={false}
+                  canCancel={view.viewer.canCancel}
+                  onChanged={onChanged}
+                />
               )}
             </>
           )}

@@ -16,14 +16,18 @@ export const InvoiceCard = ({
 }: {
   title?: ReactNode;
   children: ReactNode;
-  tone?: 'default' | 'warning';
+  tone?: 'default' | 'warning' | 'danger';
   className?: string;
   testId?: string;
 }) => (
   <section
     className={cn(
       'flex min-w-0 flex-col gap-3 rounded-card p-5 text-foreground text-sm',
-      tone === 'warning' ? 'bg-warning-bg' : 'bg-card shadow-card dark:shadow-[0_0_0_1px_hsl(var(--border))]',
+      tone === 'warning'
+        ? 'bg-warning-bg'
+        : tone === 'danger'
+          ? 'bg-danger-bg'
+          : 'bg-card shadow-card dark:shadow-[0_0_0_1px_hsl(var(--border))]',
       className,
     )}
     data-testid={testId}
@@ -113,6 +117,10 @@ export const InvoiceStatePill = ({
 
 /** Cor da situação no Financeiro: aguardando = âmbar, aprovada = verde, recusada = vermelho, o resto neutro. */
 export const financeTone = (financeStatus: string | null, envelopeStatus: string): InvoiceTone => {
+  if (financeStatus === 'CANCELLED') {
+    return 'danger';
+  }
+
   if (envelopeStatus === 'REJECTED' || envelopeStatus === 'CANCELLED') {
     return financeStatus === 'APPROVED' ? 'success' : 'danger';
   }

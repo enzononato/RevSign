@@ -36,8 +36,10 @@ import {
   distribute,
   ensureInvoiceAccounts,
   fetchIdempotent,
+  hasPlaywrightImage,
   mailIdsTo,
   retryCreateOnStaleSocket,
+  runBrowserScript,
   signIn,
   trpc,
   trpcAs,
@@ -716,3 +718,32 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
 
   assert.ok(liveLine?.endsWith(';;;'), liveLine);
 });
+
+sessionTest(
+  'no navegador: o Financeiro cancela pelo diálogo; faixa, ações escondidas e etiqueta na lista',
+  async (t) => {
+    if (!hasPlaywrightImage()) {
+      t.skip('imagem do Playwright ausente no Docker');
+
+      return;
+    }
+
+    const doc = await newInvoice('navegador');
+    const browser = await runBrowserScript({
+      script: 'finance-cancel.browser.mjs',
+      payload: {
+        baseUrl: BASE_URL,
+        financeCookie: financeOnly.cookie,
+        envelopeId: doc.id,
+        title: doc.title,
+        reason: REASON,
+      },
+      shotDir: process.env.REVSIGN_F9_SHOTS,
+      timeout: 240_000,
+    });
+
+    t.diagnostic(browser.stdout);
+    assert.equal(browser.status, 0, `${browser.stdout}\n${browser.stderr}`);
+    assert.equal(financeStatus(doc.id), 'CANCELLED');
+  },
+);

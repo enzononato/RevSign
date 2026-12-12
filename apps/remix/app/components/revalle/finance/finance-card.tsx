@@ -84,6 +84,8 @@ export type FinanceCardProps = {
    * repete as duas linhas.
    */
   showSignedValues?: boolean;
+  /** v.41: `viewer.canCancel` da página (o servidor confere de novo). */
+  canCancel?: boolean;
 };
 
 const CORRECT_PARAM = 'acao';
@@ -96,7 +98,13 @@ const CORRECT_VALUES = ['corrigir-conta', 'corrigir'];
  * conta), "Corrigir conta ou centro" (conta e/ou centro + motivo; todos assinam de novo uma nova versão) e "Enviar de
  * novo" (nova versão cujo envio falhou). Toda ação que grava ou envia pede confirmação.
  */
-export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedValues = true }: FinanceCardProps) => {
+export const FinanceCard = ({
+  envelopeId,
+  envelopeItemId,
+  onChanged,
+  showSignedValues = true,
+  canCancel = false,
+}: FinanceCardProps) => {
   const { t } = useLingui();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -128,11 +136,13 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   const approve = trpc.revalle.finance.approve.useMutation();
   const change = trpc.revalle.finance.correct.useMutation();
   const resend = trpc.revalle.finance.resendVersion.useMutation();
-  const isBusy = approve.isPending || change.isPending || resend.isPending;
+  const cancel = trpc.revalle.finance.cancel.useMutation();
+  const isBusy = approve.isPending || change.isPending || resend.isPending || cancel.isPending;
 
-  const [dialog, setDialog] = useState<'approve' | 'define-approve' | 'change' | 'change-confirm' | 'resend' | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    'approve' | 'define-approve' | 'change' | 'change-confirm' | 'resend' | 'cancel' | null
+  >(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [newCode, setNewCode] = useState<string | null>(null);
   const [newCenter, setNewCenter] = useState<string | null>(null);
   const [approveCenter, setApproveCenter] = useState<string | null>(null);
@@ -265,6 +275,18 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
     }
   };
 
+  const onCancel = async () => {
+    try {
+      await cancel.mutateAsync({ envelopeId, reason: cancelReason.trim() });
+      toast({ title: t`Nota cancelada.`, duration: 5000 });
+      setDialog(null);
+      await refresh();
+    } catch (err) {
+      // O diálogo continua aberto com o motivo digitado; o aviso diz o que houve.
+      await showError(err);
+    }
+  };
+
   const onResend = async () => {
     try {
       const { sent } = await resend.mutateAsync({ envelopeId });
@@ -296,6 +318,8 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   const situation = financeStatusLabel(card.financeStatus, card.envelopeStatus);
   const reasonLength = reason.trim().length;
   const isReasonValid = isValidChangeReason(reason);
+  const cancelReasonLength = cancelReason.trim().length;
+  const isCancelReasonValid = isValidChangeReason(cancelReason);
   const accounts = accountsData?.accounts ?? [];
   const chosen = accountsData?.accounts.find((option) => option.code === newCode);
   const isAccountChanged = newCode !== null && newCode !== (card.account?.code ?? null);
@@ -489,6 +513,78 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
           )}
         </div>
       )}
+
+      {canCancel && (
+        <div className="flex flex-col gap-1 border-border border-t pt-3" data-testid="finance-card-cancel">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full whitespace-normal text-destructive hover:bg-danger-bg hover:text-destructive"
+            disabled={isBusy}
+            onClick={() => {
+              setCancelReason('');
+              setDialog('cancel');
+            }}
+            data-testid="finance-cancel-button"
+          >
+            <Trans>Cancelar nota</Trans>
+          </Button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={dialog === 'cancel'}
+        isBusy={isBusy}
+        isLoading={cancel.isPending}
+        testId="finance-cancel-dialog"
+        title={<Trans>Cancelar a nota?</Trans>}
+        description={
+          <Trans>
+            A nota sai das filas e quem ainda não assinou não consegue mais assinar. O PDF e o histórico ficam
+            guardados. Não dá para desfazer.
+          </Trans>
+        }
+        confirmLabel={<Trans>Cancelar nota</Trans>}
+        confirmDisabled={!isCancelReasonValid}
+        destructive
+        extra={
+          <div className="flex flex-col gap-2">
+            {isMulti && (
+              <p className="font-semibold text-sm" data-testid="finance-cancel-multi">
+                <Trans>Cancela o envio inteiro (todas as notas deste envio).</Trans>
+              </p>
+            )}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${reasonId}-cancel`}>
+                <Trans>Motivo do cancelamento</Trans>
+              </Label>
+              <Textarea
+                id={`${reasonId}-cancel`}
+                value={cancelReason}
+                maxLength={CHANGE_REASON_MAX + 50}
+                rows={3}
+                disabled={isBusy}
+                onChange={(event) => setCancelReason(event.target.value)}
+                data-testid="finance-cancel-reason"
+              />
+              <p
+                className={
+                  cancelReasonLength > 0 && !isCancelReasonValid
+                    ? 'text-destructive text-xs'
+                    : 'text-muted-foreground text-xs'
+                }
+                data-testid="finance-cancel-counter"
+              >
+                <Trans>
+                  {cancelReasonLength} de {CHANGE_REASON_MAX} caracteres (mínimo {CHANGE_REASON_MIN})
+                </Trans>
+              </p>
+            </div>
+          </div>
+        }
+        onCancel={() => setDialog(null)}
+        onConfirm={() => void onCancel()}
+      />
 
       <Dialog open={dialog === 'approve'} onOpenChange={(open) => !open && !isBusy && setDialog(null)}>
         <DialogContent position="center" data-testid="finance-approve-dialog">
@@ -745,6 +841,8 @@ type ConfirmDialogProps = {
   description: ReactNode;
   confirmLabel: ReactNode;
   confirmDisabled?: boolean;
+  /** Ação sem volta (v.41, cancelar a nota): o botão de confirmar fica vermelho. */
+  destructive?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   /** REVALLE (v.29): aviso extra embaixo da descrição (a nota marcada com problema na conferência). */
@@ -762,6 +860,7 @@ export const ConfirmDialog = ({
   description,
   confirmLabel,
   confirmDisabled = false,
+  destructive = false,
   onCancel,
   onConfirm,
   alert,
@@ -781,7 +880,14 @@ export const ConfirmDialog = ({
         <Button type="button" variant="secondary" className="h-11" disabled={isBusy} onClick={onCancel}>
           <Trans>Cancelar</Trans>
         </Button>
-        <Button type="button" className="h-11" loading={isLoading} disabled={confirmDisabled} onClick={onConfirm}>
+        <Button
+          type="button"
+          variant={destructive ? 'destructive' : 'default'}
+          className="h-11"
+          loading={isLoading}
+          disabled={confirmDisabled}
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </Button>
       </DialogFooter>
