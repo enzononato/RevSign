@@ -1,7 +1,6 @@
 import { countAccountingMembers } from '@documenso/lib/server-only/revalle/accounting/members';
 import { countFinanceMembers } from '@documenso/lib/server-only/revalle/finance/members';
 import { countInvoicesAwaitingApproval } from '@documenso/lib/server-only/revalle/finance/seal-hold';
-import { countInvoicesPendingAccounting } from '@documenso/lib/server-only/revalle/invoice/pending-counts';
 import { getPerson, listPeople } from '@documenso/lib/server-only/revalle/people/list';
 import { applyPersonHr, savePerson, setPersonStandardTeam } from '@documenso/lib/server-only/revalle/people/save';
 
@@ -28,19 +27,14 @@ export const listPeopleRoute = financeAdminProcedure
   .input(ZPeopleListRequestSchema)
   .output(ZPeopleListResponseSchema)
   .query(async ({ input }) => {
-    const [list, financeMemberCount, accountingMemberCount, awaitingApprovalCount, accountingPendingCount] =
-      await Promise.all([
-        listPeople(input),
-        countFinanceMembers(),
-        countAccountingMembers(),
-        countInvoicesAwaitingApproval(),
-        countInvoicesPendingAccounting(),
-      ]);
+    const [list, financeMemberCount, accountingMemberCount, awaitingApprovalCount] = await Promise.all([
+      listPeople(input),
+      countFinanceMembers(),
+      countAccountingMembers(),
+      countInvoicesAwaitingApproval(),
+    ]);
 
-    return {
-      ...list,
-      alerts: { financeMemberCount, accountingMemberCount, awaitingApprovalCount, accountingPendingCount },
-    };
+    return { ...list, alerts: { financeMemberCount, accountingMemberCount, awaitingApprovalCount } };
   });
 
 export const getPersonRoute = financeAdminProcedure

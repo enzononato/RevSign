@@ -11,6 +11,7 @@ import {
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { jobs } from '../../../jobs/client';
+import { isCostCenterCode } from '../../../revalle/invoice/cost-centers';
 import { fileFinanceStatus, invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
@@ -34,6 +35,19 @@ const NOT_SENT_MESSAGE = 'Só uma nota fiscal enviada (pendente ou concluída) p
 const HAS_ACCOUNT_MESSAGE = 'Esta nota fiscal já tem conta: aprove-a ou use "Corrigir conta".';
 const INACTIVE_ACCOUNT_MESSAGE = 'Conta contábil inativa ou inexistente.';
 const STATE_CHANGED_MESSAGE = 'A situação desta nota mudou. Atualize a página e tente de novo.';
+const UNKNOWN_COST_CENTER_MESSAGE = 'Centro de custo inexistente.';
+
+export const COST_CENTER_REQUIRED_CODE = 'COST_CENTER_REQUIRED';
+export const COST_CENTER_REQUIRED_MESSAGE = 'Escolha o centro de custo antes de aprovar.';
+
+const costCenterRequiredError = () =>
+  new AppError(COST_CENTER_REQUIRED_CODE, {
+    message: COST_CENTER_REQUIRED_MESSAGE,
+    userMessage: COST_CENTER_REQUIRED_MESSAGE,
+    statusCode: 400,
+  });
+
+type ApproveUser = { id: number; name: string | null; email: string };
 
 const invalid = (message: string) => new AppError(AppErrorCode.INVALID_REQUEST, { message, userMessage: message });
 
@@ -54,18 +68,25 @@ const invalid = (message: string) => new AppError(AppErrorCode.INVALID_REQUEST, 
  * - "Definir e aprovar" (`code`): NF marcada depois do envio que ainda não tem conta. Ninguém viu conta nenhuma ao
  *   assinar, então o Financeiro escolhe e aprova no mesmo ato, sem nova versão e sem assinar de novo (evento
  *   `REVALLE_FINANCE_ACCOUNT_DEFINED`). Se a NF já tem conta, `code` só vale igual a ela (é a aprovação).
+ * - v.41: aprovar é aprovar a conta E o centro. A nota sem centro exige `costCenterCode` (senão 400
+ *   `COST_CENTER_REQUIRED`), gravado no mesmo ato da aprovação, sem nova versão (ninguém viu centro ao assinar), com o
+ *   evento `REVALLE_INVOICE_COST_CENTER_SET`. Na nota que já tem centro, `costCenterCode` é ignorado: corrigir o centro é
+ *   "Corrigir conta ou centro" (nova versão). A aprovação nunca deixa uma nota sem centro: a gravação é condicionada ao
+ *   centro lido.
  */
 export const approveInvoiceAccount = async ({
   envelopeId,
   envelopeItemId,
   code: definedCode,
+  costCenterCode,
   user,
   requestMetadata,
 }: {
   envelopeId: string;
   envelopeItemId?: string;
   code?: string;
-  user: { id: number; name: string | null; email: string };
+  costCenterCode?: string;
+  user: ApproveUser;
   requestMetadata: ApiRequestMetadata;
 }): Promise<ApproveInvoiceAccountResult> => {
   const envelope = await prisma.envelope.findUnique({
@@ -119,17 +140,36 @@ export const approveInvoiceAccount = async ({
     return { approved: false };
   }
 
-  if (!file.choiceCode) {
-    if (!definedCode) {
-      throw invalid(NO_ACCOUNT_MESSAGE);
-    }
+  if (!file.choiceCode && !definedCode) {
+    throw invalid(NO_ACCOUNT_MESSAGE);
+  }
 
+  if (file.choiceCode && definedCode && definedCode !== file.choiceCode) {
+    throw invalid(HAS_ACCOUNT_MESSAGE);
+  }
+
+  // O centro que a aprovação grava junto: só na nota sem centro (na que tem, o pedido não muda o centro).
+  const center = file.costCenterCode ? null : costCenterCode;
+
+  if (!file.costCenterCode && !center) {
+    throw costCenterRequiredError();
+  }
+
+  if (center && !isCostCenterCode(center)) {
+    throw invalid(UNKNOWN_COST_CENTER_MESSAGE);
+  }
+
+  const centerSet = center ? { center, document, user, requestMetadata } : null;
+  const code = file.choiceCode;
+
+  if (!code && definedCode) {
     const defined = await defineSentInvoiceAccount({
       envelopeId,
       file,
       isMulti,
       document,
       code: definedCode,
+      centerSet,
       user,
       requestMetadata,
     });
@@ -141,12 +181,12 @@ export const approveInvoiceAccount = async ({
     return { approved: defined.approved };
   }
 
-  if (definedCode && definedCode !== file.choiceCode) {
-    throw invalid(HAS_ACCOUNT_MESSAGE);
+  if (!code) {
+    throw invalid(NO_ACCOUNT_MESSAGE);
   }
 
-  const code = file.choiceCode;
   const account = await prisma.revalleAccountingAccount.findUnique({ where: { code }, select: { name: true } });
+  const now = new Date();
 
   const result = await prisma.$transaction(async (tx) => {
     if (!(await claimPendingApproval(tx, envelopeId))) {
@@ -159,11 +199,13 @@ export const approveInvoiceAccount = async ({
         id: file.id,
         kind: RevalleInvoiceFileKind.NF,
         choiceCode: code,
+        ...centerWhere(file),
         ...(isMulti ? { approvedAt: null } : {}),
       },
       data: {
+        ...centerData(centerSet, now),
         approvedById: user.id,
-        approvedAt: new Date(),
+        approvedAt: now,
         approvedAccountName: account?.name ?? null,
         approvedByName: user.name?.trim() || null,
       },
@@ -172,6 +214,8 @@ export const approveInvoiceAccount = async ({
     if (count === 0) {
       return null;
     }
+
+    await logCenterSet(tx, envelopeId, centerSet);
 
     const envelopeApproved = await markApprovedIfComplete(tx, envelopeId);
 
@@ -199,8 +243,12 @@ export const approveInvoiceAccount = async ({
       select: { financeStatus: true },
     });
 
+    // Ainda aguardando: a nota mudou no meio (ex.: o dono escolheu o primeiro centro ao mesmo tempo).
     throw invalid(
-      latest?.financeStatus === RevalleFinanceStatus.SUPERSEDED ? STATE_CHANGED_MESSAGE : NOT_PENDING_MESSAGE,
+      latest?.financeStatus === RevalleFinanceStatus.SUPERSEDED ||
+        latest?.financeStatus === RevalleFinanceStatus.PENDING_APPROVAL
+        ? STATE_CHANGED_MESSAGE
+        : NOT_PENDING_MESSAGE,
     );
   }
 
@@ -209,6 +257,39 @@ export const approveInvoiceAccount = async ({
   }
 
   return { approved: true };
+};
+
+/**
+ * A gravação da aprovação condicionada ao centro lido: a nota sem centro só é aprovada se continua sem (o centro desta
+ * aprovação entra junto); a que tem, se ainda tem o mesmo.
+ */
+const centerWhere = (file: Pick<LoadedInvoiceFile, 'costCenterCode'>) => ({ costCenterCode: file.costCenterCode });
+
+type CenterSet = {
+  center: string;
+  document: ReturnType<typeof invoiceAuditDocument>;
+  user: ApproveUser;
+  requestMetadata: ApiRequestMetadata;
+} | null;
+
+const centerData = (centerSet: CenterSet, now: Date) =>
+  centerSet ? { costCenterCode: centerSet.center, costCenterById: centerSet.user.id, costCenterAt: now } : {};
+
+/** O centro escolhido na aprovação vai para o histórico como qualquer primeira escolha de centro. */
+const logCenterSet = async (tx: Prisma.TransactionClient, envelopeId: string, centerSet: CenterSet) => {
+  if (!centerSet) {
+    return;
+  }
+
+  await tx.documentAuditLog.create({
+    data: createDocumentAuditLogData({
+      type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_COST_CENTER_SET,
+      envelopeId,
+      data: { fromCode: null, toCode: centerSet.center, ...centerSet.document },
+      user: centerSet.user,
+      requestMetadata: centerSet.requestMetadata.requestMetadata,
+    }),
+  });
 };
 
 /** A nota (relida agora) já está aprovada com esta conta: outro pedido aprovou primeiro. */
@@ -271,6 +352,7 @@ const defineSentInvoiceAccount = async ({
   isMulti,
   document,
   code,
+  centerSet,
   user,
   requestMetadata,
 }: {
@@ -279,7 +361,8 @@ const defineSentInvoiceAccount = async ({
   isMulti: boolean;
   document: ReturnType<typeof invoiceAuditDocument>;
   code: string;
-  user: { id: number; name: string | null; email: string };
+  centerSet: CenterSet;
+  user: ApproveUser;
   requestMetadata: ApiRequestMetadata;
 }): Promise<{ approved: boolean; envelopeApproved: boolean }> => {
   const account = await prisma.revalleAccountingAccount.findUnique({
@@ -304,9 +387,11 @@ const defineSentInvoiceAccount = async ({
         id: file.id,
         kind: RevalleInvoiceFileKind.NF,
         choiceCode: null,
+        ...centerWhere(file),
         ...(isMulti ? { approvedAt: null } : {}),
       },
       data: {
+        ...centerData(centerSet, now),
         choiceCode: code,
         choiceById: user.id,
         choiceAt: now,
@@ -321,6 +406,8 @@ const defineSentInvoiceAccount = async ({
     if (count === 0) {
       return null;
     }
+
+    await logCenterSet(tx, envelopeId, centerSet);
 
     const envelopeApproved = await markApprovedIfComplete(tx, envelopeId);
 

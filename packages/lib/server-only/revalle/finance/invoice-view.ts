@@ -11,7 +11,6 @@ import {
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { accountingValidationState } from '../../../revalle/accounting/accounting-status';
 import { normalizeEmail } from '../../../revalle/email-domain';
 import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
@@ -533,13 +532,6 @@ const toViewDocuments = async ({
         financeStatus,
         envelopeStatus,
         isDeleted,
-        accountingState: accountingValidationState({
-          costCenterCode: file.costCenterCode,
-          costCenterValidatedAt: file.costCenterValidatedAt,
-          status: envelopeStatus,
-          financeStatus: envelopeFinanceStatus,
-          deleted: isDeleted,
-        }),
         checkMark: check.mark,
       }),
     };

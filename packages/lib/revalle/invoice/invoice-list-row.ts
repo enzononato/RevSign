@@ -1,7 +1,7 @@
 /**
  * Redesign v3: o que cada cartão da lista "Notas fiscais" mostra (título, ação e encaixes de quem assina). Só lê a linha
  * que `findInvoices` devolve; quem decide permissão continua sendo o servidor e a página da NF. Fase 9: a linha é de uma
- * nota (`financeStatus` e `costCenterValidatedAt` da nota; `status`, `deleted` e `recipients` do envio).
+ * nota (`financeStatus` da nota; `status`, `deleted` e `recipients` do envio).
  */
 
 export type InvoiceListRowSigner = {
@@ -14,15 +14,14 @@ export type InvoiceListRowState = {
   status: 'PENDING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED' | 'DRAFT';
   financeStatus: 'PENDING_APPROVAL' | 'APPROVED' | 'SUPERSEDED' | 'LEGACY' | null;
   deleted: boolean;
-  costCenterValidatedAt: Date | string | null;
   recipients: InvoiceListRowSigner[];
 };
 
-export type InvoiceListViewer = { isFinance: boolean; isAccounting: boolean };
+/** v.41: só o Financeiro age na lista; a Contabilidade só consulta. */
+export type InvoiceListViewer = { isFinance: boolean };
 
 export type InvoiceRowAction =
   | { kind: 'approve' }
-  | { kind: 'validate' }
   | { kind: 'resend' }
   | { kind: 'waiting'; firstName: string | null }
   | { kind: 'completed' }
@@ -33,7 +32,7 @@ export type InvoiceRowAction =
 
 const SENT_STATUSES: InvoiceListRowState['status'][] = ['PENDING', 'COMPLETED'];
 
-/** Rascunho na lista só aparece quando é a nova versão parada (`newVersionDraftWhere`): ela espera as duas filas. */
+/** Rascunho na lista só aparece quando é a nova versão parada (`newVersionDraftWhere`): ela espera o Financeiro. */
 const isNewVersionDraft = (row: InvoiceListRowState) =>
   row.status === 'DRAFT' && (row.financeStatus === 'APPROVED' || row.financeStatus === 'PENDING_APPROVAL');
 
@@ -41,15 +40,6 @@ const isNewVersionDraft = (row: InvoiceListRowState) =>
 export const isAwaitingFinance = (row: InvoiceListRowState) =>
   !row.deleted &&
   ((row.financeStatus === 'PENDING_APPROVAL' && SENT_STATUSES.includes(row.status)) || isNewVersionDraft(row));
-
-/** Espelha `accountingPendingFileWhere` (por nota). */
-export const isAwaitingAccounting = (row: InvoiceListRowState) =>
-  !row.deleted &&
-  ((row.costCenterValidatedAt === null &&
-    row.financeStatus !== 'SUPERSEDED' &&
-    SENT_STATUSES.includes(row.status) &&
-    !row.recipients.some((recipient) => recipient.signingStatus === 'REJECTED')) ||
-    isNewVersionDraft(row));
 
 /** Primeiro nome; sem nome, a parte do e-mail antes do @. */
 export const signerFirstName = ({ name, email }: Pick<InvoiceListRowSigner, 'name' | 'email'>) => {
@@ -63,22 +53,16 @@ export const signerFirstName = ({ name, email }: Pick<InvoiceListRowSigner, 'nam
 };
 
 /**
- * A pílula do cartão: a ação de quem vê (Financeiro aprova a conta antes da Contabilidade validar o centro, quando a pessoa
- * tem os dois perfis) ou, sem ação, onde a nota está. A ordem das filas é a de `financePendingFileWhere` e
- * `accountingPendingFileWhere`: mudar uma exige mudar a outra.
+ * A pílula do cartão: a ação do Financeiro (a fila de `financePendingFileWhere`) ou, sem ação, onde a nota está.
  */
 export const invoiceRowAction = (row: InvoiceListRowState, viewer: InvoiceListViewer): InvoiceRowAction => {
-  // A nova versão parada já tem conta e centro: o que falta, nas duas filas, é o "Enviar de novo" da página da NF.
-  if ((viewer.isFinance || viewer.isAccounting) && !row.deleted && isNewVersionDraft(row)) {
+  // A nova versão parada já tem conta e centro: o que falta é o "Enviar de novo" da página da NF.
+  if (viewer.isFinance && !row.deleted && isNewVersionDraft(row)) {
     return { kind: 'resend' };
   }
 
   if (viewer.isFinance && isAwaitingFinance(row)) {
     return { kind: 'approve' };
-  }
-
-  if (viewer.isAccounting && isAwaitingAccounting(row)) {
-    return { kind: 'validate' };
   }
 
   if (row.financeStatus === 'SUPERSEDED') {

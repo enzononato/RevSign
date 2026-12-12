@@ -8,13 +8,14 @@
 //     assinatura digital segue válida e o /verificar lista o hash do original e do selado;
 //   - reselagem pelo admin: o texto continua uma vez só;
 //   - correção do centro e troca de conta: a v2 tem o novo e não o antigo;
-//   - NF sem centro, NF sem conta (LEGACY), documento comum e NF recusada: só a linha que existe, ou nada;
+//   - NF sem centro (v.41: o centro vem na aprovação), NF sem conta (LEGACY), documento comum e NF recusada: só a linha
+//     que existe, ou nada;
 //   - nome longo (quebra na margem), nome médio com campo à direita (recua), campo no alto (texto abaixo do campo),
 //     página com rotação de 90 graus e documento V1: tudo dentro da página;
 //   - falha ao desenhar (fonte indisponível, provocada de verdade no container): a NF é selada sem o texto, e o log
 //     não traz dados da nota.
-// Sessões: REVSIGN_USER_* (dono do REVSIGN_API_TOKEN) e REVSIGN_ADMIN_* (rsadmin, marcado como Financeiro e
-// Contabilidade aqui). Imagens: REVSIGN_UI_PDF_DIR (padrão: pasta temporária). Ver revalle/docs/testes.md.
+// Sessões: REVSIGN_USER_* (dono do REVSIGN_API_TOKEN) e REVSIGN_ADMIN_* (rsadmin, marcado como Financeiro aqui; v.41: é
+// ele quem corrige a conta e o centro). Imagens: REVSIGN_UI_PDF_DIR (padrão: pasta temporária). Ver revalle/docs/testes.md.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -308,8 +309,9 @@ const signAll = async (doc) => {
   }
 };
 
-const approve = async (doc) => {
-  const approved = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId: doc.id });
+// `input`: o centro da NF que ainda não tem (v.41: aprovar exige conta e centro).
+const approve = async (doc, input = {}) => {
+  const approved = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId: doc.id, ...input });
 
   assert.equal(approved.status, 200, approved.text);
   assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
@@ -481,11 +483,6 @@ before(async () => {
     (await trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', { userId: adminId, member: true })).status,
     200,
   );
-  assert.equal(
-    (await trpcAs(adminCookie, 'mutation', 'revalle.accounting.adminSetMember', { userId: adminId, isMember: true }))
-      .status,
-    200,
-  );
   db(`delete from "RevalleFinanceMember" where "userId" = (select id from "User" where email = '${user.email}')`);
   assert.equal(
     (await trpcAs(adminCookie, 'mutation', 'revalle.invoice.adminImportAccounts', { csv: TEST_ACCOUNTS_CSV })).status,
@@ -625,7 +622,7 @@ sessionTest(
 );
 
 sessionTest('correção do centro e troca de conta: a v2 traz o novo e não o antigo', async () => {
-  // Centro: NF concluída com 101, a Contabilidade corrige para 201.
+  // Centro: NF concluída com 101, o Financeiro corrige para 201 (a nova versão já sai aprovada).
   const nf = await newInvoice('corrige-centro', { costCenter: '101' });
 
   await finish(nf);
@@ -635,9 +632,9 @@ sessionTest('correção do centro e troca de conta: a v2 traz o novo e não o an
   assert.equal(count(first.flat, 'CC: 101 - Puxada'), 1);
   assert.equal(count(first.flat, 'Conta: 2.1.03 - Fornecedores'), 1);
 
-  const corrected = await trpcAs(adminCookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+  const corrected = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: nf.id,
-    code: '201',
+    costCenterCode: '201',
     reason: REASON,
   });
 
@@ -669,9 +666,9 @@ sessionTest('correção do centro e troca de conta: a v2 traz o novo e não o an
 
   await finish(nf2);
 
-  const swapped = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const swapped = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: nf2.id,
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: REASON,
   });
 
@@ -692,63 +689,68 @@ sessionTest('correção do centro e troca de conta: a v2 traz o novo e não o an
   assert.equal(count(sealedAccount.flat, 'CC: 201 - Armazém'), 1);
 });
 
-sessionTest('NF sem centro, NF sem conta, documento comum e NF recusada: só a linha que existe, ou nada', async () => {
-  // Sem centro (marcada depois do envio): só a conta.
-  const noCenter = await newInvoiceWithoutCenter('sem-centro');
+sessionTest(
+  'NF sem centro (aprovada com o centro), NF sem conta, documento comum e NF recusada: só a linha que existe, ou nada',
+  async () => {
+    // Sem centro (marcada depois do envio): v.41, o Financeiro escolhe o centro ao aprovar, e as duas linhas saem.
+    const noCenter = await newInvoiceWithoutCenter('sem-centro');
 
-  await finish(noCenter);
+    await signAll(noCenter);
+    assert.equal(status(noCenter.id), 'PENDING');
+    await approve(noCenter, { costCenterCode: '201' });
 
-  const onlyAccount = await inspect(noCenter);
+    const centerAtApproval = await inspect(noCenter);
 
-  assert.equal(count(onlyAccount.flat, 'Conta: 2.1.03 - Fornecedores'), 1);
-  assert.equal(onlyAccount.cc.length, 0, 'NF sem centro com a linha CC');
+    assert.equal(count(centerAtApproval.flat, 'Conta: 2.1.03 - Fornecedores'), 1);
+    assert.equal(count(centerAtApproval.flat, 'CC: 201 - Armazém'), 1, 'sem o centro escolhido ao aprovar');
 
-  // Sem conta (LEGACY, sem aprovação): só o centro, mesmo com a conta escolhida gravada.
-  const legacy = await newInvoice('legacy', { costCenter: '301' });
+    // Sem conta (LEGACY, sem aprovação): só o centro, mesmo com a conta escolhida gravada.
+    const legacy = await newInvoice('legacy', { costCenter: '301' });
 
-  db(`update "RevalleInvoiceClassification" set "financeStatus" = 'LEGACY' where "envelopeId" = '${legacy.id}'`);
-  await signAll(legacy);
-  assert.equal(await waitStatus(legacy.id, 'COMPLETED'), 'COMPLETED');
+    db(`update "RevalleInvoiceClassification" set "financeStatus" = 'LEGACY' where "envelopeId" = '${legacy.id}'`);
+    await signAll(legacy);
+    assert.equal(await waitStatus(legacy.id, 'COMPLETED'), 'COMPLETED');
 
-  const onlyCenter = await inspect(legacy);
+    const onlyCenter = await inspect(legacy);
 
-  assert.equal(count(onlyCenter.flat, 'CC: 301 - Administrativo'), 1);
-  assert.equal(onlyCenter.conta.length, 0, 'NF sem conta com a linha Conta');
+    assert.equal(count(onlyCenter.flat, 'CC: 301 - Administrativo'), 1);
+    assert.equal(onlyCenter.conta.length, 0, 'NF sem conta com a linha Conta');
 
-  // Documento comum: nada.
-  const common = await newCommon('comum');
+    // Documento comum: nada.
+    const common = await newCommon('comum');
 
-  await sign(common, 0);
-  assert.equal(await waitStatus(common.id, 'COMPLETED'), 'COMPLETED');
+    await sign(common, 0);
+    assert.equal(await waitStatus(common.id, 'COMPLETED'), 'COMPLETED');
 
-  const plain = await inspect(common);
+    const plain = await inspect(common);
 
-  assert.equal(plain.conta.length + plain.cc.length, 0, 'documento comum com conta ou centro');
+    assert.equal(plain.conta.length + plain.cc.length, 0, 'documento comum com conta ou centro');
 
-  // NF recusada: o primeiro assina, o segundo recusa. Nada.
-  const refused = await newInvoice('recusada', {
-    fields: [
-      { positionX: 10, positionY: 80 },
-      { positionX: 10, positionY: 60 },
-    ],
-  });
+    // NF recusada: o primeiro assina, o segundo recusa. Nada.
+    const refused = await newInvoice('recusada', {
+      fields: [
+        { positionX: 10, positionY: 80 },
+        { positionX: 10, positionY: 60 },
+      ],
+    });
 
-  await sign(refused, 0);
-  await gate(refused.recipients[1].token);
+    await sign(refused, 0);
+    await gate(refused.recipients[1].token);
 
-  const refusal = await trpc('recipient.rejectDocumentWithToken', {
-    token: refused.recipients[1].token,
-    documentId: refused.documentId,
-    reason: 'Teste',
-  });
+    const refusal = await trpc('recipient.rejectDocumentWithToken', {
+      token: refused.recipients[1].token,
+      documentId: refused.documentId,
+      reason: 'Teste',
+    });
 
-  assert.equal(refusal.status, 200, refusal.text);
-  assert.equal(await waitStatus(refused.id, 'REJECTED'), 'REJECTED');
+    assert.equal(refusal.status, 200, refusal.text);
+    assert.equal(await waitStatus(refused.id, 'REJECTED'), 'REJECTED');
 
-  const rejected = await inspect(refused);
+    const rejected = await inspect(refused);
 
-  assert.equal(rejected.conta.length + rejected.cc.length, 0, 'NF recusada com conta ou centro');
-});
+    assert.equal(rejected.conta.length + rejected.cc.length, 0, 'NF recusada com conta ou centro');
+  },
+);
 
 sessionTest('nome longo quebra dentro da margem; nome médio com campo à direita recua para a esquerda', async () => {
   // Nome longo, campo à esquerda: várias linhas, todas dentro da margem de 18 pt.

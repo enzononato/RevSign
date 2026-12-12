@@ -1,14 +1,14 @@
 // Fase 7, Task 7: tudo dentro do sistema, sem e-mail de fluxo. Confere:
-//   - `revalle.invoice.pendingCounts`: 401 sem sessão; `{ finance: null, accounting: null }` para quem não tem perfil
-//     (e `null` só no perfil que a pessoa não tem); a conta da Contabilidade sobe ao enviar uma NF e desce ao validar
-//     (sem mexer na do Financeiro); a do Financeiro sobe ao enviar e desce ao aprovar (sem mexer na da Contabilidade); NF
-//     recusada, substituída e excluída saem das duas; NF concluída e ainda sem validação continua na da Contabilidade;
-//   - o número do menu é o mesmo da fila da página (`financeiro=pendentes` e `contabilidade=pendentes` em `find`), e o
-//     aviso do admin (`accountingPendingCount`) anda junto com a Contabilidade (v.26: conta todas as unidades);
-//   - lista (`find`): centro de custo, validação e quem validou em cada linha; filtro `contabilidade` (pendentes,
-//     validadas, todas) respeitando a visibilidade; a página abre com as colunas novas;
-//   - planilha (`/notas-fiscais/csv`): as quatro colunas novas vêm depois de `aprovado_por`, o filtro `contabilidade` vale,
-//     `validado_por` é o nome congelado (mudar o nome da pessoa depois não muda a planilha) e fica vazio sem validação;
+//   - `revalle.invoice.pendingCounts`: 401 sem sessão; só `{ finance }`, `null` para quem não é do Financeiro (v.41: a
+//     Contabilidade só consulta e não tem contador); sobe ao enviar e desce ao aprovar; NF recusada, substituída e
+//     excluída saem; a nova versão com o envio parado fica até o Financeiro enviar de novo (a Contabilidade vê, e não
+//     reenvia);
+//   - o número do menu é o mesmo da fila da página (`financeiro=pendentes` em `find`); a lista de perfis não tem mais o
+//     aviso da Contabilidade (`accountingPendingCount`);
+//   - lista (`find`): centro de custo em cada linha, sem a validação da Contabilidade; o filtro antigo `contabilidade` é
+//     ignorado;
+//   - planilha (`/notas-fiscais/csv`): as duas colunas do centro vêm depois de `aprovado_por`, sem as da validação; o
+//     filtro antigo `contabilidade` é ignorado;
 //   - `GET /notas-fiscais/:id/pdf/:itemId?download=1` responde como anexo (e `_signed` quando concluída); sem `download`
 //     continua a prévia; sem acesso, 404;
 //   - página de conclusão de quem assinou, com o documento pendente (também esperando o Financeiro): traz o link "Ver
@@ -300,20 +300,18 @@ const find = async (cookie, filters = {}) => {
   return data(res);
 };
 
-const validate = (envelopeId, cookie = accountant.cookie) =>
-  trpcAs(cookie, 'mutation', 'revalle.accounting.validate', { envelopeId });
 const approve = (envelopeId, cookie = financeOnly.cookie) =>
   trpcAs(cookie, 'mutation', 'revalle.finance.approve', { envelopeId });
 const changeAccount = (envelopeId) =>
-  trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId,
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: 'Conta de serviço, não de material.',
   });
-const changeCostCenter = (envelopeId, cookie = accountant.cookie) =>
-  trpcAs(cookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+const correctCenter = (envelopeId) =>
+  trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId,
-    code: '201',
+    costCenterCode: '201',
     reason: 'Centro errado: era o Armazém.',
   });
 const resendVersion = (envelopeId, cookie) =>
@@ -414,96 +412,59 @@ after(() => {
   }
 });
 
-sessionTest('pendingCounts: 401 sem sessão; null no perfil que a pessoa não tem', async () => {
+sessionTest('pendingCounts: 401 sem sessão; só `finance`, nulo para quem não é do Financeiro', async () => {
   const anonymous = await trpcAs('', 'query', 'revalle.invoice.pendingCounts');
 
   assert.equal(anonymous.status, 401, anonymous.text);
 
-  for (const cookie of [userCookie, outsider.cookie]) {
-    assert.deepEqual(await pendingCounts(cookie), { finance: null, accounting: null });
+  // v.41: a Contabilidade só consulta e não tem contador.
+  for (const cookie of [userCookie, outsider.cookie, accountant.cookie]) {
+    assert.deepEqual(await pendingCounts(cookie), { finance: null });
   }
 
-  const accountantCounts = await pendingCounts(accountant.cookie);
-  const financeCounts = await pendingCounts(financeOnly.cookie);
-  const bothCounts = await pendingCounts(both.cookie);
-  const adminCounts = await pendingCounts(adminCookie);
+  for (const cookie of [financeOnly.cookie, both.cookie, adminCookie]) {
+    const counts = await pendingCounts(cookie);
 
-  assert.equal(accountantCounts.finance, null);
-  assert.ok(Number.isInteger(accountantCounts.accounting), JSON.stringify(accountantCounts));
-  assert.equal(financeCounts.accounting, null);
-  assert.ok(Number.isInteger(financeCounts.finance), JSON.stringify(financeCounts));
-  assert.ok(
-    Number.isInteger(bothCounts.finance) && Number.isInteger(bothCounts.accounting),
-    JSON.stringify(bothCounts),
-  );
-  // O admin só vê o contador do perfil em que foi marcado (rsadmin é do Financeiro, nunca da Contabilidade).
-  assert.equal(adminCounts.accounting, null);
-  assert.ok(Number.isInteger(adminCounts.finance), JSON.stringify(adminCounts));
+    assert.deepEqual(Object.keys(counts), ['finance']);
+    assert.ok(Number.isInteger(counts.finance), JSON.stringify(counts));
+  }
 });
 
-sessionTest('pendingCounts: sobe ao enviar, desce ao validar e ao aprovar, e cada fila só mexe na sua', async () => {
-  const base = {
-    accountant: (await pendingCounts(accountant.cookie)).accounting,
-    finance: (await pendingCounts(financeOnly.cookie)).finance,
-    // v.26: o aviso do admin conta todas as notas; a Contabilidade, só as das suas unidades. Cada um anda +1/-1.
-    adminPending: data(await trpcAs(adminCookie, 'query', 'revalle.finance.adminListUsers', {})).accountingPendingCount,
-  };
+sessionTest('pendingCounts: sobe ao enviar e desce ao aprovar; o número do menu é o da fila', async () => {
+  const base = (await pendingCounts(financeOnly.cookie)).finance;
   const doc = await newInvoice('contagem');
 
-  assert.equal((await pendingCounts(accountant.cookie)).accounting, base.accountant + 1);
-  assert.equal((await pendingCounts(financeOnly.cookie)).finance, base.finance + 1);
-  assert.deepEqual(await pendingCounts(both.cookie), { finance: base.finance + 1, accounting: base.accountant + 1 });
+  assert.equal((await pendingCounts(financeOnly.cookie)).finance, base + 1);
+  assert.deepEqual(await pendingCounts(both.cookie), { finance: base + 1 });
+  assert.deepEqual(await pendingCounts(accountant.cookie), { finance: null });
 
-  // O número do menu é o da fila da página (mesma consulta) e o aviso do admin é o da Contabilidade.
-  assert.equal((await find(accountant.cookie, { accounting: 'pendentes' })).count, base.accountant + 1);
-  assert.equal((await find(financeOnly.cookie, { finance: 'pendentes' })).count, base.finance + 1);
+  // O número do menu é o da fila da página (mesma consulta).
+  assert.equal((await find(financeOnly.cookie, { finance: 'pendentes' })).count, base + 1);
 
+  // O aviso do admin da Contabilidade deixou de existir: a lista de perfis não conta notas para ela.
   const listed = await trpcAs(adminCookie, 'query', 'revalle.finance.adminListUsers', {});
 
   assert.equal(listed.status, 200, listed.text);
-  assert.equal(data(listed).accountingPendingCount, base.adminPending + 1);
-
-  const validated = await validate(doc.id);
-
-  assert.equal(validated.status, 200, validated.text);
-  assert.equal((await pendingCounts(accountant.cookie)).accounting, base.accountant);
-  assert.equal(
-    (await pendingCounts(financeOnly.cookie)).finance,
-    base.finance + 1,
-    'validar mexeu na fila do Financeiro',
-  );
-  assert.equal((await find(accountant.cookie, { accounting: 'pendentes' })).count, base.accountant);
+  assert.equal('accountingPendingCount' in data(listed), false, JSON.stringify(Object.keys(data(listed))));
 
   const approved = await approve(doc.id);
 
   assert.equal(approved.status, 200, approved.text);
-  assert.equal((await pendingCounts(financeOnly.cookie)).finance, base.finance);
-  assert.equal(
-    (await pendingCounts(accountant.cookie)).accounting,
-    base.accountant,
-    'aprovar mexeu na fila da Contabilidade',
-  );
-  assert.deepEqual(await pendingCounts(both.cookie), { finance: base.finance, accounting: base.accountant });
-  assert.equal(
-    data(await trpcAs(adminCookie, 'query', 'revalle.finance.adminListUsers', {})).accountingPendingCount,
-    base.adminPending,
-  );
+  assert.equal((await pendingCounts(financeOnly.cookie)).finance, base);
+  assert.deepEqual(await pendingCounts(both.cookie), { finance: base });
 });
 
 sessionTest(
-  'pendingCounts: NF recusada, substituída e excluída saem das duas filas; a concluída sem validação fica',
+  'pendingCounts: NF recusada, substituída e excluída saem da fila; a concluída sai ao ser aprovada',
   async () => {
-    const read = async () => ({
-      accounting: (await pendingCounts(accountant.cookie)).accounting,
-      finance: (await pendingCounts(financeOnly.cookie)).finance,
-    });
+    const read = async () => (await pendingCounts(financeOnly.cookie)).finance;
     const base = await read();
 
     const rejected = await newInvoice('recusada');
     const superseded = await newInvoice('substituida');
     const deleted = await newInvoice('excluida');
 
-    assert.deepEqual(await read(), { accounting: base.accounting + 3, finance: base.finance + 3 });
+    assert.equal(await read(), base + 3);
 
     await gate(rejected.recipients[0].token);
 
@@ -514,34 +475,28 @@ sessionTest(
     });
 
     assert.equal(refusal.status, 200, refusal.text);
-    assert.deepEqual(await read(), { accounting: base.accounting + 2, finance: base.finance + 2 }, 'recusada');
+    assert.equal(await read(), base + 2, 'recusada');
 
     db(
       `update "RevalleInvoiceClassification" set "financeStatus" = 'SUPERSEDED' where "envelopeId" = '${superseded.id}'`,
     );
-    assert.deepEqual(await read(), { accounting: base.accounting + 1, finance: base.finance + 1 }, 'substituída');
+    assert.equal(await read(), base + 1, 'substituída');
 
     db(`update "Envelope" set "deletedAt" = now() where id = '${deleted.id}'`);
-    assert.deepEqual(await read(), base, 'excluída');
+    assert.equal(await read(), base, 'excluída');
 
-    // Concluída e sem validação: continua esperando a Contabilidade (validar não segura a conclusão); o Financeiro já agiu.
     const completed = await newInvoice('concluida');
 
-    assert.deepEqual(await read(), { accounting: base.accounting + 1, finance: base.finance + 1 });
+    assert.equal(await read(), base + 1);
     await sign(completed, 0);
     assert.equal((await approve(completed.id)).status, 200);
     assert.equal(await waitStatus(completed.id, 'COMPLETED'), 'COMPLETED');
-    assert.deepEqual(await read(), { accounting: base.accounting + 1, finance: base.finance }, 'concluída');
-
-    const validated = await validate(completed.id);
-
-    assert.equal(validated.status, 200, validated.text);
-    assert.deepEqual(await read(), base, 'concluída e validada');
+    assert.equal(await read(), base, 'concluída e aprovada');
   },
 );
 
 // A nova versão cujo envio falhou (destinatário de fora dos domínios, posto no banco) fica em rascunho, com o link antigo
-// já bloqueado: sem e-mail de fluxo, só as filas e os contadores a mostram a quem pode usar "Enviar de novo".
+// já bloqueado: sem e-mail de fluxo, só a fila e o contador do Financeiro a mostram a quem pode usar "Enviar de novo".
 const stuckVersion = async (doc, label, change) => {
   db(`update "Recipient" set email = 'f7-vis-fora-${label}-${RUN}@example.com' where "envelopeId" = '${doc.id}'`);
 
@@ -567,77 +522,57 @@ const isQueued = async (cookie, filters, envelopeId) =>
   (await find(cookie, filters)).data.some((row) => row.id === envelopeId);
 
 sessionTest(
-  'nova versão com o envio parado: está nas duas filas e nos dois contadores até alguém enviar de novo',
+  'nova versão com o envio parado: na fila e no contador do Financeiro até ele enviar de novo; a Contabilidade a vê e não reenvia',
   async () => {
-    const read = async () => ({
-      accounting: (await pendingCounts(accountant.cookie)).accounting,
-      finance: (await pendingCounts(financeOnly.cookie)).finance,
-    });
+    const read = async () => (await pendingCounts(financeOnly.cookie)).finance;
     const finance = (id) => isQueued(financeOnly.cookie, { finance: 'pendentes' }, id);
-    const accounting = (id) => isQueued(accountant.cookie, { accounting: 'pendentes' }, id);
+    const listed = (id) => isQueued(accountant.cookie, {}, id);
 
-    // Troca de conta pelo Financeiro: a v2 sai `APPROVED` e sem validação.
-    const swapped = await newInvoice('parada-conta');
-    const base = await read();
+    for (const [label, change] of [
+      ['conta', changeAccount],
+      ['centro', correctCenter],
+    ]) {
+      const doc = await newInvoice(`parada-${label}`);
+      const base = await read();
 
-    assert.equal(await finance(swapped.id), true);
+      assert.equal(await finance(doc.id), true);
 
-    const accountV2 = await stuckVersion(swapped, 'conta', changeAccount);
+      const v2 = await stuckVersion(doc, label, change);
 
-    assert.equal(invoiceRow(accountV2, '"financeStatus"'), 'APPROVED');
-    // A v1 substituída saiu das filas e a v2 em rascunho entrou: o número não mudou, nos dois contadores.
-    assert.deepEqual(await read(), base, 'o rascunho da nova versão não entrou nos contadores');
-    assert.deepEqual(await pendingCounts(both.cookie), { finance: base.finance, accounting: base.accounting });
-    assert.equal(await finance(accountV2), true, 'fora da fila do Financeiro');
-    assert.equal(await accounting(accountV2), true, 'fora da fila da Contabilidade');
-    assert.equal(await finance(swapped.id), false, 'a v1 substituída continua na fila do Financeiro');
-    assert.equal(await accounting(swapped.id), false, 'a v1 substituída continua na fila da Contabilidade');
+      // A correção do Financeiro aprova a nova versão (conta, centro ou os dois): a v1 saiu da fila e a v2 entrou.
+      assert.equal(invoiceRow(v2, '"financeStatus"'), 'APPROVED', label);
+      assert.equal(await read(), base, `${label}: o rascunho da nova versão não entrou no contador`);
+      assert.equal(await finance(v2), true, `${label}: fora da fila do Financeiro`);
+      assert.equal(await finance(doc.id), false, `${label}: a v1 substituída continua na fila`);
+      assert.equal(await listed(v2), true, `${label}: a Contabilidade não vê o rascunho da nova versão`);
 
-    // O Financeiro envia de novo: aprovada pela troca, sai da fila dele; sem validação, continua na da Contabilidade.
-    fixRecipient(accountV2, 'conta');
+      fixRecipient(v2, label);
 
-    const resent = await resendVersion(accountV2, financeOnly.cookie);
+      // Só o Financeiro envia de novo: a Contabilidade e o dono recebem 403.
+      for (const cookie of [accountant.cookie, userCookie]) {
+        assert.equal((await resendVersion(v2, cookie)).status, 403, `${label}: reenvio sem ser do Financeiro`);
+      }
 
-    assert.equal(resent.status, 200, resent.text);
-    assert.deepEqual(data(resent), { sent: true });
-    assert.equal(status(accountV2), 'PENDING');
-    assert.deepEqual(await read(), { accounting: base.accounting, finance: base.finance - 1 }, 'depois do reenvio');
-    assert.equal(await finance(accountV2), false, 'aprovada e enviada, ainda na fila do Financeiro');
-    assert.equal(await accounting(accountV2), true, 'sem validação, saiu da fila da Contabilidade');
+      assert.equal(status(v2), 'DRAFT');
 
-    // Correção do centro pela Contabilidade: a v2 sai validada, aguardando o Financeiro, e quem a envia de novo é a Contabilidade.
-    const corrected = await newInvoice('parada-centro');
-    const baseCenter = await read();
-    const centerV2 = await stuckVersion(corrected, 'centro', changeCostCenter);
+      const resent = await resendVersion(v2, financeOnly.cookie);
 
-    assert.equal(invoiceRow(centerV2, '"financeStatus"'), 'PENDING_APPROVAL');
-    assert.ok(invoiceRow(centerV2, '"costCenterValidatedAt"'), 'a correção deveria validar o centro');
-    assert.deepEqual(await read(), baseCenter, 'o rascunho da correção não entrou nos contadores');
-    assert.equal(await finance(centerV2), true);
-    assert.equal(await accounting(centerV2), true, 'a Contabilidade não vê o rascunho que só ela pode reenviar');
-
-    fixRecipient(centerV2, 'centro');
-
-    const resentByAccounting = await resendVersion(centerV2, accountant.cookie);
-
-    assert.equal(resentByAccounting.status, 200, resentByAccounting.text);
-    assert.deepEqual(data(resentByAccounting), { sent: true });
-    assert.equal(status(centerV2), 'PENDING');
-    // Enviada, ainda espera a aprovação; validada pela correção, não espera mais a Contabilidade.
-    assert.deepEqual(await read(), { accounting: baseCenter.accounting - 1, finance: baseCenter.finance });
-    assert.equal(await finance(centerV2), true, 'a versão enviada saiu da fila do Financeiro sem aprovação');
-    assert.equal(await accounting(centerV2), false, 'a versão validada continua na fila da Contabilidade');
+      assert.equal(resent.status, 200, resent.text);
+      assert.deepEqual(data(resent), { sent: true });
+      assert.equal(status(v2), 'PENDING');
+      assert.equal(await read(), base - 1, `${label}: depois do reenvio`);
+      assert.equal(await finance(v2), false, `${label}: aprovada e enviada, ainda na fila do Financeiro`);
+    }
 
     // O dono exclui o rascunho que não saiu: ninguém mais o espera.
     const discarded = await newInvoice('parada-excluida');
     const baseDeleted = await read();
     const discardedV2 = await stuckVersion(discarded, 'excluida', changeAccount);
 
-    assert.deepEqual(await read(), baseDeleted);
+    assert.equal(await read(), baseDeleted);
     db(`update "Envelope" set "deletedAt" = now() where id = '${discardedV2}'`);
-    assert.deepEqual(await read(), { accounting: baseDeleted.accounting - 1, finance: baseDeleted.finance - 1 });
+    assert.equal(await read(), baseDeleted - 1);
     assert.equal(await finance(discardedV2), false);
-    assert.equal(await accounting(discardedV2), false);
   },
 );
 
@@ -657,140 +592,110 @@ sessionTest(
   },
 );
 
-sessionTest('lista: centro, validação e quem validou; filtro da Contabilidade respeita a visibilidade', async () => {
-  const waiting = await newInvoice('lista-aguarda');
-  const validated = await newInvoice('lista-validada', { center: '201' });
-  const noCenter = await newInvoice('lista-sem-centro');
+sessionTest(
+  'lista: centro de custo em cada linha, sem a validação da Contabilidade; o filtro antigo é ignorado',
+  async () => {
+    const waiting = await newInvoice('lista-aguarda');
+    const other = await newInvoice('lista-armazem', { center: '201' });
+    const noCenter = await newInvoice('lista-sem-centro');
 
-  forceInvoiceColumns(noCenter.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
-  assert.equal((await validate(validated.id)).status, 200);
+    forceInvoiceColumns(noCenter.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
 
-  const rowOf = (list, doc) => list.data.find((row) => row.id === doc.id);
-  const everything = await find(accountant.cookie);
-  const pending = await find(accountant.cookie, { accounting: 'pendentes' });
-  const done = await find(accountant.cookie, { accounting: 'validadas' });
-  const all = await find(accountant.cookie, { accounting: 'todas' });
+    const rowOf = (list, doc) => list.data.find((row) => row.id === doc.id);
+    const everything = await find(accountant.cookie);
 
-  // Linha: centro por extenso, validação e quem validou (nome congelado), só depois da validação.
-  assert.equal(rowOf(everything, waiting).costCenterLabel, '101 – Puxada');
-  assert.equal(rowOf(everything, waiting).costCenterValidatedAt, null);
-  assert.equal(rowOf(everything, waiting).costCenterValidatedBy, null);
-  assert.equal(rowOf(everything, validated).costCenterLabel, '201 – Armazém');
-  assert.ok(rowOf(everything, validated).costCenterValidatedAt);
-  assert.equal(rowOf(everything, validated).costCenterValidatedBy, accountant.name);
-  assert.equal(rowOf(everything, noCenter).costCenterCode, null);
-  assert.equal(rowOf(everything, noCenter).costCenterLabel, null);
+    // Linha: centro por extenso; v.41: nada da validação da Contabilidade.
+    assert.equal(rowOf(everything, waiting).costCenterLabel, '101 – Puxada');
+    assert.equal(rowOf(everything, other).costCenterLabel, '201 – Armazém');
+    assert.equal(rowOf(everything, noCenter).costCenterCode, null);
+    assert.equal(rowOf(everything, noCenter).costCenterLabel, null);
 
-  // Fila da Contabilidade: a que espera e a sem centro; a validada não. "Validadas" é o contrário; "todas" não filtra.
-  assert.ok(rowOf(pending, waiting), 'a NF que espera não está na fila');
-  assert.ok(rowOf(pending, noCenter), 'a NF sem centro também espera a Contabilidade');
-  assert.equal(rowOf(pending, validated), undefined, 'a validada está na fila');
-  assert.ok(rowOf(done, validated), 'a validada não está em "validadas"');
-  assert.equal(rowOf(done, waiting), undefined);
-  assert.equal(rowOf(done, noCenter), undefined);
-  assert.ok(rowOf(all, waiting) && rowOf(all, validated) && rowOf(all, noCenter));
-  assert.equal(all.count, everything.count);
+    for (const doc of [waiting, other, noCenter]) {
+      const row = rowOf(everything, doc);
 
-  // Quem não é da Contabilidade só filtra o que já via: o dono vê a dele; um terceiro não vê nada delas.
-  const ownerPending = await find(userCookie, { accounting: 'pendentes' });
+      assert.equal('costCenterValidatedAt' in row, false, JSON.stringify(Object.keys(row)));
+      assert.equal('costCenterValidatedBy' in row, false);
+    }
 
-  assert.ok(rowOf(ownerPending, waiting), 'o dono não vê a própria NF na fila');
-  assert.equal(rowOf(ownerPending, validated), undefined);
+    // Quem é só da Contabilidade vê as notas e não tem fila própria; quem não vê a nota continua sem vê-la.
+    assert.equal(
+      (await find(outsider.cookie)).data.some((row) => row.id === waiting.id),
+      false,
+    );
 
-  const outsiderAll = await find(outsider.cookie, { accounting: 'todas' });
+    // A página abre (a fila padrão é escolhida no navegador: ver o teste do fim), também com o filtro antigo no endereço.
+    const page = await fetchIdempotent(
+      `${BASE_URL}/notas-fiscais?contabilidade=todas`,
+      { headers: { Cookie: accountant.cookie } },
+      async (res) => ({ status: res.status, text: await res.text() }),
+    );
 
-  assert.equal(rowOf(outsiderAll, waiting), undefined);
-  assert.equal(rowOf(outsiderAll, validated), undefined);
-  assert.equal((await find(outsider.cookie, { accounting: 'pendentes' })).count, 0);
-
-  // A página abre com as colunas novas (a fila padrão é escolhida no navegador: ver o teste do fim).
-  const page = await fetchIdempotent(
-    `${BASE_URL}/notas-fiscais?contabilidade=todas`,
-    { headers: { Cookie: accountant.cookie } },
-    async (res) => ({ status: res.status, text: await res.text() }),
-  );
-
-  assert.equal(page.status, 200);
-  assert.ok(page.text.includes('Validação da Contabilidade'), 'coluna e filtro da Contabilidade ausentes');
-  // Redesign v3: o centro de custo é uma etiqueta no cartão de cada NF (carregada no navegador; o teste de navegador
-  // do fim confere "101 Puxada").
-  assert.ok(page.text.includes('invoices-page'), 'a página da lista não abriu');
-});
+    assert.equal(page.status, 200);
+    // Redesign v3: o centro de custo é uma etiqueta no cartão de cada NF (carregada no navegador; o teste de navegador
+    // do fim confere "101 Puxada").
+    assert.ok(page.text.includes('invoices-page'), 'a página da lista não abriu');
+  },
+);
 
 sessionTest(
-  'planilha: quatro colunas novas depois de aprovado_por, filtro, nome congelado e vazio sem validação',
+  'planilha: o centro depois de aprovado_por, sem as colunas da validação; o filtro antigo é ignorado',
   async () => {
     const waiting = await newInvoice('csv-aguarda');
-    const validated = await newInvoice('csv-validada', { center: '401' });
+    const other = await newInvoice('csv-vendas', { center: '401' });
     const noCenter = await newInvoice('csv-sem-centro');
 
     forceInvoiceColumns(noCenter.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
-    assert.equal((await validate(validated.id)).status, 200);
 
-    // O nome congelado vale: trocar o nome da pessoa depois não muda a planilha.
-    db(`update "User" set name = 'Nome Novo ${RUN}' where id = ${accountant.id}`);
+    const all = await csv(accountant.cookie);
 
-    try {
-      const all = await csv(accountant.cookie, '?contabilidade=todas');
+    assert.equal(all.status, 200, all.text);
+    assert.ok(all.text.startsWith('﻿id;titulo;'), 'a planilha perdeu o BOM ou as primeiras colunas');
 
-      assert.equal(all.status, 200, all.text);
-      assert.ok(all.text.startsWith('﻿id;titulo;'), 'a planilha perdeu o BOM ou as primeiras colunas');
+    const [header, ...rows] = csvRows(all.text);
 
-      const [header, ...rows] = csvRows(all.text);
+    assert.deepEqual(header.slice(12), [
+      'link',
+      'financeiro',
+      'aprovado_por',
+      'centro_custo',
+      'nome_centro_custo',
+      // Fase 8: dados lidos da NF pela IA, sempre no fim.
+      'fornecedor',
+      'numero_nf',
+      'valor',
+      // Fase 8: a chave de acesso e a marca da duplicada, por último.
+      'chave_acesso',
+      'possivel_duplicada',
+      // v.29: a conferência da nota, por último.
+      'conferencia',
+    ]);
+    assert.equal(header.length, 23);
 
-      assert.deepEqual(header.slice(12), [
-        'link',
-        'financeiro',
-        'aprovado_por',
-        'centro_custo',
-        'nome_centro_custo',
-        'validacao_contabilidade',
-        'validado_por',
-        // Fase 8: dados lidos da NF pela IA, sempre no fim.
-        'fornecedor',
-        'numero_nf',
-        'valor',
-        // Fase 8: a chave de acesso e a marca da duplicada, por último.
-        'chave_acesso',
-        'possivel_duplicada',
-        // v.29: a conferência da nota, por último.
-        'conferencia',
-      ]);
-      assert.equal(header.length, 25);
+    const rowOf = (doc) => rows.find((cells) => cells[1] === doc.title);
 
-      const rowOf = (doc) => rows.find((cells) => cells[1] === doc.title);
+    assert.equal(rowOf(waiting).length, 23);
+    assert.deepEqual(rowOf(waiting).slice(15, 17), ['101', 'Puxada']);
+    assert.deepEqual(rowOf(other).slice(15, 17), ['401', 'Vendas']);
+    assert.deepEqual(rowOf(noCenter).slice(15, 17), ['', '']);
 
-      assert.equal(rowOf(waiting).length, 25);
-      assert.deepEqual(rowOf(waiting).slice(15, 19), ['101', 'Puxada', 'Aguardando validação', '']);
-      assert.deepEqual(rowOf(validated).slice(15, 19), ['401', 'Vendas', 'Validado', accountant.name]);
-      assert.deepEqual(rowOf(noCenter).slice(15, 19), ['', '', 'Sem centro de custo', '']);
+    // O filtro antigo da Contabilidade é ignorado: a mesma planilha, sem erro.
+    for (const query of ['?contabilidade=pendentes', '?contabilidade=qualquer']) {
+      const old = await csv(accountant.cookie, query);
 
-      // Filtro: `contabilidade=pendentes` traz as que esperam e não a validada; `validadas`, o contrário.
-      const pendingRows = csvRows((await csv(accountant.cookie, '?contabilidade=pendentes')).text).slice(1);
-      const doneRows = csvRows((await csv(accountant.cookie, '?contabilidade=validadas')).text).slice(1);
-
-      assert.ok(pendingRows.some((cells) => cells[1] === waiting.title));
-      assert.ok(pendingRows.some((cells) => cells[1] === noCenter.title));
-      assert.ok(!pendingRows.some((cells) => cells[1] === validated.title), 'a validada saiu na fila');
-      assert.ok(doneRows.some((cells) => cells[1] === validated.title));
-      assert.ok(!doneRows.some((cells) => cells[1] === waiting.title));
-      // A fila só traz validada se for a nova versão que ficou sem enviar (a correção do centro a valida): a Contabilidade
-      // também a envia de novo.
-      assert.ok(pendingRows.every((cells) => cells[17] !== 'Validado' || cells[5] === 'Não enviado'));
-      assert.ok(doneRows.every((cells) => cells[17] === 'Validado'));
-
-      assert.equal((await csv(accountant.cookie, '?contabilidade=qualquer')).status, 400);
-
-      // Quem não é da Contabilidade recebe as mesmas colunas, só das NFs que já via.
-      const ownerRows = csvRows((await csv(userCookie, '?contabilidade=todas')).text);
-      const outsiderRows = csvRows((await csv(outsider.cookie, '?contabilidade=todas')).text);
-
-      assert.equal(ownerRows[0].length, 25);
-      assert.ok(ownerRows.some((cells) => cells[1] === waiting.title));
-      assert.ok(!outsiderRows.some((cells) => cells[1] === waiting.title));
-    } finally {
-      db(`update "User" set name = '${accountant.name}' where id = ${accountant.id}`);
+      assert.equal(old.status, 200, `${query}: ${old.text.slice(0, 200)}`);
+      assert.ok(
+        csvRows(old.text).some((cells) => cells[1] === other.title),
+        query,
+      );
     }
+
+    // Quem não é da Contabilidade recebe as mesmas colunas, só das NFs que já via.
+    const ownerRows = csvRows((await csv(userCookie)).text);
+    const outsiderRows = csvRows((await csv(outsider.cookie)).text);
+
+    assert.equal(ownerRows[0].length, 23);
+    assert.ok(ownerRows.some((cells) => cells[1] === waiting.title));
+    assert.ok(!outsiderRows.some((cells) => cells[1] === waiting.title));
   },
 );
 
@@ -964,11 +869,6 @@ test('navegador: contador do menu, fila de abertura e botão View (na imagem do 
   assert.equal(status(ownSigned.id), 'PENDING');
   assert.equal(status(outsiderSigned.id), 'PENDING');
 
-  // Uma validada garante que "todas" tem linha com "Validado".
-  const validated = await newInvoice('navegador-validada');
-
-  assert.equal((await validate(validated.id)).status, 200);
-
   const teamUrl = db(
     `select t.url from "Team" t join "Envelope" e on e."teamId" = t.id where e.id = '${ownSigned.id}'`,
   );
@@ -990,7 +890,6 @@ test('navegador: contador do menu, fila de abertura e botão View (na imagem do 
     },
     own: { id: ownSigned.id, title: ownSigned.title },
     received: { id: outsiderSigned.id, title: outsiderSigned.title, token: outsiderSigned.recipients[0].token },
-    validatedTitle: validated.title,
   };
 
   // O script do navegador escreve uma linha por conferência (`ok ...` ou `FALHOU ...`) e sai com código 1 se alguma falhar.
@@ -1009,28 +908,6 @@ test('navegador: contador do menu, fila de abertura e botão View (na imagem do 
 
   await runBrowser({ phase: 'main' });
 
-  // Aviso do admin: sem ninguém na Contabilidade e com nota esperando a validação, a tela avisa com o número; com alguém
-  // marcado, não avisa. Os membros saem do banco por instantes e voltam pela rota do admin, mesmo se o teste falhar.
-  const members = db('select "userId" from "RevalleAccountingMember"').split('\n').filter(Boolean).map(Number);
-
-  db('delete from "RevalleAccountingMember"');
-
-  try {
-    const listed = data(await trpcAs(adminCookie, 'query', 'revalle.finance.adminListUsers', {}));
-
-    assert.equal(listed.accountingMemberCount, 0);
-    assert.ok(listed.accountingPendingCount > 0, 'o teste precisa de nota esperando a Contabilidade');
-    await runBrowser({ phase: 'admin-alert', adminCookie, adminPending: listed.accountingPendingCount });
-  } finally {
-    for (const userId of members) {
-      const restored = await trpcAs(adminCookie, 'mutation', 'revalle.accounting.adminSetMember', {
-        userId,
-        isMember: true,
-      });
-
-      assert.equal(restored.status, 200, restored.text);
-    }
-  }
-
+  // v.41: a Contabilidade não é etapa, então a tela do admin não avisa de nota esperando por ela.
   await runBrowser({ phase: 'admin-quiet', adminCookie });
 });

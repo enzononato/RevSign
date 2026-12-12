@@ -2,12 +2,18 @@ import { z } from 'zod';
 
 import type { JobDefinition } from '../../client/_internal/job';
 
-// REVALLE: troca de conta pelo Financeiro (Fase 6): aviso ao remetente e aos destinatários das duas versões da NF.
+// REVALLE: correção da conta e/ou do centro pelo Financeiro (Fase 6; v.41): aviso ao remetente e aos destinatários das
+// duas versões da NF.
 const REVALLE_SEND_FINANCE_ACCOUNT_CHANGED_EMAIL_JOB_DEFINITION_ID = 'send.revalle.finance.account.changed.email';
 
 const REVALLE_SEND_FINANCE_ACCOUNT_CHANGED_EMAIL_JOB_DEFINITION_SCHEMA = z.object({
   oldEnvelopeId: z.string(),
   newEnvelopeId: z.string(),
+  /**
+   * v.41: o que a correção mudou (a conta, o centro ou os dois). Opcional: a tarefa disparada antes da v.41 não tem, e o
+   * aviso usa o tipo gravado na versão substituída.
+   */
+  changes: z.object({ account: z.boolean(), costCenter: z.boolean() }).optional(),
 });
 
 export type TRevalleSendFinanceAccountChangedEmailJobDefinition = z.infer<

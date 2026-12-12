@@ -4,7 +4,6 @@ import {
   type InvoiceListRowState,
   invoiceAiTitle,
   invoiceRowAction,
-  isAwaitingAccounting,
   isAwaitingFinance,
   signerFirstName,
 } from './invoice-list-row';
@@ -13,7 +12,6 @@ const row = (overrides: Partial<InvoiceListRowState> = {}): InvoiceListRowState 
   status: 'PENDING',
   financeStatus: 'PENDING_APPROVAL',
   deleted: false,
-  costCenterValidatedAt: null,
   recipients: [
     { name: 'Marina Souza', email: 'marina@revalle.com.br', signingStatus: 'SIGNED' },
     { name: '', email: 'paulo.lima@revalle.com.br', signingStatus: 'NOT_SIGNED' },
@@ -21,21 +19,24 @@ const row = (overrides: Partial<InvoiceListRowState> = {}): InvoiceListRowState 
   ...overrides,
 });
 
-const both = { isFinance: true, isAccounting: true };
-const none = { isFinance: false, isAccounting: false };
+const finance = { isFinance: true };
+const none = { isFinance: false };
 
 describe('invoiceRowAction', () => {
-  it('gives Financeiro the approval first when the NF waits both queues', () => {
-    expect(invoiceRowAction(row(), both)).toEqual({ kind: 'approve' });
-    expect(invoiceRowAction(row(), { isFinance: false, isAccounting: true })).toEqual({ kind: 'validate' });
+  it('gives Financeiro the approval; nobody else gets an action (v.41: no Contabilidade queue)', () => {
+    expect(invoiceRowAction(row(), finance)).toEqual({ kind: 'approve' });
+    expect(invoiceRowAction(row(), none)).toEqual({ kind: 'waiting', firstName: 'paulo.lima' });
   });
 
-  it('asks Contabilidade to validate once the account is approved', () => {
-    expect(invoiceRowAction(row({ financeStatus: 'APPROVED' }), both)).toEqual({ kind: 'validate' });
+  it('an approved NF just waits for the signers, even for Financeiro', () => {
+    expect(invoiceRowAction(row({ financeStatus: 'APPROVED' }), finance)).toEqual({
+      kind: 'waiting',
+      firstName: 'paulo.lima',
+    });
   });
 
   it('never offers an action on a deleted, rejected or superseded NF', () => {
-    expect(invoiceRowAction(row({ deleted: true }), both).kind).toBe('waiting');
+    expect(invoiceRowAction(row({ deleted: true }), finance).kind).toBe('waiting');
     expect(
       invoiceRowAction(
         row({
@@ -43,10 +44,10 @@ describe('invoiceRowAction', () => {
           financeStatus: 'APPROVED',
           recipients: [{ name: 'Ana', email: 'a@x', signingStatus: 'REJECTED' }],
         }),
-        both,
+        finance,
       ),
     ).toEqual({ kind: 'rejected' });
-    expect(invoiceRowAction(row({ status: 'COMPLETED', financeStatus: 'SUPERSEDED' }), both)).toEqual({
+    expect(invoiceRowAction(row({ status: 'COMPLETED', financeStatus: 'SUPERSEDED' }), finance)).toEqual({
       kind: 'superseded',
     });
   });
@@ -55,20 +56,18 @@ describe('invoiceRowAction', () => {
     expect(invoiceRowAction(row(), none)).toEqual({ kind: 'waiting', firstName: 'paulo.lima' });
   });
 
-  it('sends the stuck new-version draft again from both queues, even after validation', () => {
-    const draft = row({ status: 'DRAFT', financeStatus: 'APPROVED', costCenterValidatedAt: new Date() });
+  it('only Financeiro sends the stuck new-version draft again', () => {
+    const draft = row({ status: 'DRAFT', financeStatus: 'APPROVED' });
 
     expect(isAwaitingFinance(draft)).toBe(true);
-    expect(isAwaitingAccounting(draft)).toBe(true);
-    expect(invoiceRowAction(draft, { isFinance: false, isAccounting: true })).toEqual({ kind: 'resend' });
+    expect(invoiceRowAction(draft, finance)).toEqual({ kind: 'resend' });
     expect(invoiceRowAction(draft, none)).toEqual({ kind: 'draft' });
   });
 
-  it('keeps a validated completed NF out of the accounting queue', () => {
-    const done = row({ status: 'COMPLETED', financeStatus: 'APPROVED', costCenterValidatedAt: '2026-11-05' });
-
-    expect(isAwaitingAccounting(done)).toBe(false);
-    expect(invoiceRowAction(done, both)).toEqual({ kind: 'completed' });
+  it('a completed approved NF is just completed', () => {
+    expect(invoiceRowAction(row({ status: 'COMPLETED', financeStatus: 'APPROVED' }), finance)).toEqual({
+      kind: 'completed',
+    });
   });
 });
 

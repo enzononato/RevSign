@@ -279,9 +279,9 @@ const runHost = async () => {
       // Destinatário de fora dos domínios, posto no banco: a v2 é criada, mas o envio dela é recusado (fica rascunho).
       db(`update "Recipient" set email = 'celular-fora-${Date.now()}@example.com' where "envelopeId" = '${stuck.id}'`);
 
-      const changed = await trpcAs(financeCookie, 'mutation', 'revalle.finance.changeAccount', {
+      const changed = await trpcAs(financeCookie, 'mutation', 'revalle.finance.correct', {
         envelopeId: stuck.id,
-        code: otherCode,
+        accountCode: otherCode,
         reason: 'Conta errada: era serviço, não mercadoria.',
       });
 

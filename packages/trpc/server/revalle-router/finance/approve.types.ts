@@ -6,6 +6,11 @@ export const ZApproveFinanceAccountRequestSchema = z.object({
   envelopeItemId: z.string().min(1).optional(),
   /** "Definir e aprovar": a conta de uma NF enviada que ainda não tem conta (marcada depois do envio). */
   code: z.string().trim().min(1).max(50).optional(),
+  /**
+   * v.41: o centro de custo da nota que ainda não tem (obrigatório nela: senão 400 `COST_CENTER_REQUIRED`), gravado junto
+   * com a aprovação. Ignorado na nota que já tem centro (corrigir é `finance.correct`).
+   */
+  costCenterCode: z.string().trim().min(1).max(10).optional(),
 });
 
 export const ZApproveFinanceAccountResponseSchema = z.object({

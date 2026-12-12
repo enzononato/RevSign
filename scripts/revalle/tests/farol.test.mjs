@@ -226,9 +226,11 @@ before(async () => {
 
   assert.equal(marked.status, 200, marked.text);
 
+  // v.41: a nota marcada depois do envio não tem centro; o Financeiro o escolhe ao aprovar.
   const approved = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', {
     envelopeId: unit.invoiceId,
     code: '2.1.03',
+    costCenterCode: '101',
   });
 
   assert.equal(approved.status, 200, approved.text);
@@ -243,9 +245,10 @@ before(async () => {
 
   assert.equal(markedCorrected.status, 200, markedCorrected.text);
 
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: unit.correctedId,
-    code: '3.1.01',
+    accountCode: '3.1.01',
+    costCenterCode: '101',
     reason: 'Conta corrigida no teste do farol.',
   });
 

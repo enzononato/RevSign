@@ -18,11 +18,9 @@ export type InvoiceExportRow = {
   /** Fase 6: situação no Financeiro (texto da tela) e quem do Financeiro aprovou (ou definiu) a conta. */
   financeStatus: string;
   approvedBy: string | null;
-  /** Fase 7: centro de custo (código e nome da lista fixa), situação da validação (texto da tela) e quem validou. */
+  /** Fase 7: centro de custo (código e nome da lista fixa). */
   costCenterCode: string | null;
   costCenterName: string | null;
-  accountingStatus: string;
-  validatedBy: string | null;
   /** Fase 8: dados lidos da NF pela IA (podem estar errados; nulos quando a IA não leu). */
   supplierName: string | null;
   invoiceNumber: string | null;
@@ -51,11 +49,9 @@ const HEADER = [
   // Fase 6: sempre no fim, para não deslocar as colunas que a contabilidade já usa.
   'financeiro',
   'aprovado_por',
-  // Fase 7: de novo no fim.
+  // Fase 7: de novo no fim (v.41: sem a validação da Contabilidade, que saiu do fluxo).
   'centro_custo',
   'nome_centro_custo',
-  'validacao_contabilidade',
-  'validado_por',
   // Fase 8: dados lidos pela IA, de novo no fim.
   'fornecedor',
   'numero_nf',
@@ -122,8 +118,6 @@ export const buildInvoiceExportCsv = (rows: InvoiceExportRow[]): string => {
       row.approvedBy ?? '',
       row.costCenterCode ?? '',
       row.costCenterName ?? '',
-      row.accountingStatus,
-      row.validatedBy ?? '',
       row.supplierName ?? '',
       row.invoiceNumber ?? '',
       row.totalAmountCents === null ? '' : formatInvoiceAmountCsv(row.totalAmountCents),

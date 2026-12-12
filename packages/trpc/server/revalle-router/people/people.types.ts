@@ -105,7 +105,6 @@ export const ZPeopleListResponseSchema = z.object({
     financeMemberCount: z.number(),
     accountingMemberCount: z.number(),
     awaitingApprovalCount: z.number(),
-    accountingPendingCount: z.number(),
   }),
 });
 

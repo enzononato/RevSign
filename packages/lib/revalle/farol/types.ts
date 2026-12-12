@@ -50,7 +50,8 @@ export const ZFarolDataSchema = z.object({
   invoices: z.object({
     sent: ZCount,
     approved: ZCount,
-    costCenterValidated: ZCount,
+    /** v.41: não é mais calculado nem mostrado (a validação saiu do fluxo); fica opcional para os retratos antigos. */
+    costCenterValidated: ZCount.optional(),
     corrected: ZCount,
     /** Média, em horas, do envio à aprovação do Financeiro das aprovadas no mês. Nulo sem aprovação. */
     avgHoursToApprove: z.number().nonnegative().nullable(),

@@ -1,9 +1,9 @@
 import { prisma } from '@documenso/prisma';
 import type { RevalleInvoiceClassification } from '@prisma/client';
-import { DocumentStatus, RevalleFinanceStatus } from '@prisma/client';
+import { DocumentStatus, RevalleFinanceStatus, RevalleSupersedeKind } from '@prisma/client';
 
 /**
- * Uma troca de conta ou correção do centro que morreu no meio (queda do processo entre marcar a versão antiga e ligar a
+ * Uma correção (da conta e/ou do centro) que morreu no meio (queda do processo entre marcar a versão antiga e ligar a
  * nova) deixa a antiga `SUPERSEDED` sem sucessora. Passado esse prazo, outro pedido a retoma, de qualquer um dos tipos;
  * antes dele, 409 "em andamento".
  */
@@ -11,8 +11,8 @@ export const FINANCE_CHANGE_LEASE_MS = 5 * 60 * 1000;
 
 /**
  * Marca `SUPERSEDED` que outro pedido pode retomar: sem sucessora há mais que o prazo (troca que morreu no meio), ou com
- * uma sucessora que não existe mais (a nova versão foi apagada). Os cartões do Financeiro e da Contabilidade usam a mesma
- * regra para oferecer "Trocar conta" e "Corrigir centro de custo" de novo.
+ * uma sucessora que não existe mais (a nova versão foi apagada). O cartão do Financeiro usa a mesma regra para oferecer
+ * "Corrigir conta ou centro" de novo.
  */
 export const isStaleChangeClaim = async (
   row: Pick<RevalleInvoiceClassification, 'financeStatus' | 'supersededAt' | 'supersededByEnvelopeId'>,
@@ -35,20 +35,23 @@ export const isStaleChangeClaim = async (
 };
 
 /**
- * O que criou uma nova versão: o tipo gravado na marca da versão anterior. Numa correção do centro, `approvedAt` é a
- * aprovação copiada; só na troca de conta ele também é a reserva do envio (`define-and-send.ts`). `null`: sem anterior.
+ * Nova versão de uma correção do centro feita pela Contabilidade (antes da v.41): a aprovação dela foi copiada da versão
+ * anterior e não é a reserva do envio (`define-and-send.ts`). Desde a v.41 toda correção é do Financeiro, sai aprovada por
+ * ele (a aprovação é a reserva) e não grava validação; a validação na nota é o que separa as antigas.
  */
-export const findNewVersionKind = async (previousEnvelopeId: string | null) => {
-  if (!previousEnvelopeId) {
-    return null;
+export const isCopiedApprovalVersion = async (
+  row: Pick<RevalleInvoiceClassification, 'previousEnvelopeId' | 'costCenterValidatedAt'>,
+) => {
+  if (!row.previousEnvelopeId || row.costCenterValidatedAt === null) {
+    return false;
   }
 
   const previous = await prisma.revalleInvoiceClassification.findUnique({
-    where: { envelopeId: previousEnvelopeId },
+    where: { envelopeId: row.previousEnvelopeId },
     select: { supersedeKind: true },
   });
 
-  return previous?.supersedeKind ?? null;
+  return previous?.supersedeKind === RevalleSupersedeKind.COST_CENTER;
 };
 
 /**

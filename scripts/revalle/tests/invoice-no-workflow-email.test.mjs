@@ -131,8 +131,9 @@ const gate = async (token) => {
 };
 
 // Fase 6: a NF retida (todos assinaram, aguardando o Financeiro) é aprovada pelo rsadmin, membro do Financeiro.
-const approveAsFinance = async (envelopeId) => {
-  const res = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId });
+// `input`: o centro da NF que ainda não tem (v.41: aprovar exige conta e centro).
+const approveAsFinance = async (envelopeId, input = {}) => {
+  const res = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId, ...input });
 
   assert.equal(res.status, 200, res.text);
   assert.deepEqual(data(res), { approved: true });
@@ -425,7 +426,7 @@ sessionTest('NF escaneada concluída e marcada depois: a escolha da conta e a ap
 
   assert.equal(chosen.status, 200, chosen.text);
   assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
-  await approveAsFinance(doc.id);
+  await approveAsFinance(doc.id, { costCenterCode: '101' });
   assert.equal(financeStatus(doc.id), 'APPROVED');
 
   // Marcar de novo também não manda nada.

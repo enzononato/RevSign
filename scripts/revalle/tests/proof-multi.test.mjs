@@ -9,7 +9,7 @@
 //     2 diz "(conta contábil alterada na nota 2 de 3)".
 // Com uma nota, tudo como antes: `finance-proof`, `certificate`, `verify-page` e `acceptance-f4` continuam valendo.
 //
-// Depende da aprovação e da troca de conta por nota (Task 6: `revalle.finance.approve` e `changeAccount` com
+// Depende da aprovação e da troca de conta por nota (Task 6: `revalle.finance.approve` e `correct` com
 // `envelopeItemId`). A IA não é usada aqui (a conta e o centro são escolhidos à mão); sem chamada ao Gemini de verdade.
 //
 // Sessões: REVSIGN_USER_* (dono do REVSIGN_API_TOKEN, escolhe as contas) e REVSIGN_ADMIN_* (rsadmin, marcado como
@@ -518,10 +518,10 @@ sessionTest('/verificar lista cada nota', async () => {
 
   await sign(pending, 0);
 
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: pending.id,
     envelopeItemId: pending.items['nf-b.pdf'],
-    code: '2.1.03',
+    accountCode: '2.1.03',
     reason: REASON,
   });
 

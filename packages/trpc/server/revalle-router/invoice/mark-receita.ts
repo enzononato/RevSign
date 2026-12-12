@@ -6,7 +6,7 @@ import { invoiceCheckProcedure } from './check-procedure';
 import { ZMarkReceitaCheckRequestSchema, ZMarkReceitaCheckResponseSchema } from './mark-receita.types';
 
 /**
- * v.29: depois de "Conferir na Receita", quem é do Financeiro ou da Contabilidade (ou o admin) marca "Conferida: nota
+ * v.29: depois de "Conferir na Receita", quem é do Financeiro (ou o admin) marca "Conferida: nota
  * válida" ou "Conferida: problema" (com o motivo). Pode refazer: o histórico guarda as anteriores. Não bloqueia a
  * aprovação.
  */

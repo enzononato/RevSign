@@ -11,7 +11,7 @@
 //     `supplierName`) chama a IA uma vez;
 //   - "Sugerir de novo" atualiza os dados, a falha os deixa vazios (inclusive a falta de contas ativas), "Não"/"Sim" volta
 //     pelo cache;
-//   - nova versão (`finance.changeAccount`) copia os dados; remover um arquivo do rascunho os apaga;
+//   - nova versão (`finance.correct`) copia os dados; remover um arquivo do rascunho os apaga;
 //   - a tela de assinatura, a prova e o PDF selado não trazem os dados;
 //   - a planilha neutraliza fórmula no título e no fornecedor.
 //
@@ -503,14 +503,15 @@ aiTest(
     const line = lines.find((candidate) => candidate.startsWith(`${fx.main.id};`));
 
     assert.ok(line, 'a planilha não tem a NF');
-    // Os três dados vêm depois de validado_por; a chave e a marca da duplicada (Fase 8, alerta) e a conferência (v.29)
-    // vêm por último.
+    // Os três dados vêm depois do centro de custo (v.41: sem as colunas da validação da Contabilidade); a chave e a marca
+    // da duplicada (Fase 8, alerta) e a conferência (v.29) vêm por último.
     assert.deepEqual(header.slice(-6, -3), ['fornecedor', 'numero_nf', 'valor']);
     assert.equal(
-      header.indexOf('validado_por'),
+      header.indexOf('nome_centro_custo'),
       header.length - 7,
-      'as colunas novas têm de vir depois de validado_por',
+      'as colunas novas têm de vir depois do centro de custo',
     );
+    assert.ok(!header.includes('validacao_contabilidade') && !header.includes('validado_por'), header.join(';'));
     assert.ok(line.includes(';Fornecedor Falso LTDA;12345;1234,56;'), line);
   },
 );
@@ -784,9 +785,9 @@ aiTest('nova versão (Financeiro troca a conta) copia os dados, sem chamar a IA'
   await sendInvoice(env.id);
 
   const before = (await calls()).length;
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: env.id,
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: REASON,
   });
 

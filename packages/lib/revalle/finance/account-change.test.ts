@@ -6,10 +6,14 @@ import {
   formatInvoiceAccount,
   type InvoiceFileVersionRow,
   isValidChangeReason,
+  NOTHING_TO_CHANGE_MESSAGE,
   nextClassification,
   nextInvoiceFiles,
   nextVersionTitle,
+  versionChangeError,
+  versionChangeKind,
   versionChangeNoticeLine,
+  versionChangeWhat,
 } from './account-change';
 
 describe('nextVersionTitle', () => {
@@ -55,19 +59,97 @@ describe('buildAccountChangeNotice', () => {
 });
 
 describe('versionChangeNoticeLine', () => {
-  it('uses the exact sentence for a corrected cost center', () => {
-    expect(versionChangeNoticeLine({ kind: 'COST_CENTER', fromCode: '101', toCode: '201' })).toBe(
-      'O centro de custo foi corrigido de 101 – Puxada para 201 – Armazém.',
+  it('diz que o Financeiro corrigiu o centro (ou definiu, sem centro antes)', () => {
+    expect(versionChangeNoticeLine({ title: 'NF 123', costCenter: { fromCode: '101', toCode: '201' } })).toBe(
+      'O centro de custo da nota fiscal NF 123 foi corrigido pelo Financeiro de 101 – Puxada para 201 – Armazém.',
+    );
+    expect(versionChangeNoticeLine({ title: 'NF 123', costCenter: { fromCode: null, toCode: '201' } })).toBe(
+      'O centro de custo da nota fiscal NF 123 foi definido pelo Financeiro: 201 – Armazém.',
     );
   });
 
+  it('diz a conta e o centro numa frase só quando os dois mudaram', () => {
+    expect(
+      versionChangeNoticeLine({
+        title: 'NF 123',
+        account: { from: '2.1.03 – Fornecedores', to: '3.1.01 – Serviços' },
+        costCenter: { fromCode: '101', toCode: '201' },
+      }),
+    ).toBe(
+      'A conta contábil e o centro de custo da nota fiscal NF 123 foram corrigidos pelo Financeiro: conta de 2.1.03 – Fornecedores para 3.1.01 – Serviços; centro de custo de 101 – Puxada para 201 – Armazém.',
+    );
+    expect(
+      versionChangeNoticeLine({
+        title: 'NF 123',
+        account: { from: null, to: '3.1.01' },
+        costCenter: { fromCode: null, toCode: '201' },
+        document: { index: 2, total: 3, title: 'nf-b.pdf' },
+      }),
+    ).toBe(
+      'A conta contábil e o centro de custo da nota fiscal NF 123 (nota 2 de 3: nf-b.pdf) foram corrigidos pelo Financeiro: conta definida: 3.1.01; centro de custo definido: 201 – Armazém.',
+    );
+  });
+
+  it('nunca fala da Contabilidade', () => {
+    for (const change of [
+      { title: 'NF', costCenter: { fromCode: '101', toCode: '201' } },
+      { title: 'NF', account: { from: '1', to: '2' }, costCenter: { fromCode: '101', toCode: '201' } },
+    ]) {
+      expect(buildVersionChangeNotice(change, 'Era do armazém')).not.toContain('Contabilidade');
+    }
+  });
+
   it('adds the reason without doubling the final punctuation', () => {
-    const change = { kind: 'COST_CENTER', fromCode: '101', toCode: '201' } as const;
+    const change = { title: 'NF 123', costCenter: { fromCode: '101', toCode: '201' } };
 
     expect(buildVersionChangeNotice(change, 'Era do armazém')).toBe(
-      'O centro de custo foi corrigido de 101 – Puxada para 201 – Armazém. Motivo: Era do armazém.',
+      'O centro de custo da nota fiscal NF 123 foi corrigido pelo Financeiro de 101 – Puxada para 201 – Armazém. Motivo: Era do armazém.',
     );
     expect(buildVersionChangeNotice(change, 'Era do armazém!')).toMatch(/Motivo: Era do armazém!$/);
+  });
+
+  it('o assunto diz o que mudou', () => {
+    expect(versionChangeWhat({ account: true, costCenter: false })).toBe('ACCOUNT');
+    expect(versionChangeWhat({ account: false, costCenter: true })).toBe('COST_CENTER');
+    expect(versionChangeWhat({ account: true, costCenter: true })).toBe('ACCOUNT_AND_COST_CENTER');
+  });
+});
+
+describe('versionChangeError e versionChangeKind', () => {
+  const note = { choiceCode: '2.1.03', costCenterCode: '101' };
+
+  it('sem nada para mudar é erro', () => {
+    expect(versionChangeError({}, note)).toEqual({ code: 'INVALID', message: NOTHING_TO_CHANGE_MESSAGE });
+  });
+
+  it('cada valor que vem tem de ser diferente do atual, e o centro tem de existir', () => {
+    expect(versionChangeError({ accountCode: '2.1.03' }, note)?.message).toBe('Escolha uma conta diferente da atual.');
+    expect(versionChangeError({ accountCode: '3.1.01', costCenterCode: '101' }, note)?.message).toBe(
+      'Escolha um centro de custo diferente do atual.',
+    );
+    expect(versionChangeError({ costCenterCode: '999' }, note)?.message).toBe('Centro de custo inexistente.');
+  });
+
+  it('só a conta, só o centro ou os dois passam', () => {
+    expect(versionChangeError({ accountCode: '3.1.01' }, note)).toBeNull();
+    expect(versionChangeError({ costCenterCode: '201' }, note)).toBeNull();
+    expect(versionChangeError({ accountCode: '3.1.01', costCenterCode: '201' }, note)).toBeNull();
+  });
+
+  it('a nota sem conta ou sem centro recebe o que falta na mesma correção (a aprovação é de conta e centro)', () => {
+    expect(versionChangeError({ accountCode: '3.1.01' }, { ...note, costCenterCode: null })?.code).toBe(
+      'COST_CENTER_REQUIRED',
+    );
+    expect(
+      versionChangeError({ accountCode: '3.1.01', costCenterCode: '201' }, { ...note, costCenterCode: null }),
+    ).toBeNull();
+    expect(versionChangeError({ costCenterCode: '201' }, { ...note, choiceCode: null })?.code).toBe('INVALID');
+  });
+
+  it('ACCOUNT quando a conta mudou, com ou sem o centro; COST_CENTER só com o centro', () => {
+    expect(versionChangeKind({ accountCode: '3.1.01' })).toBe('ACCOUNT');
+    expect(versionChangeKind({ accountCode: '3.1.01', costCenterCode: '201' })).toBe('ACCOUNT');
+    expect(versionChangeKind({ costCenterCode: '201' })).toBe('COST_CENTER');
   });
 });
 
@@ -91,56 +173,67 @@ describe('nextClassification', () => {
     approvedAccountName: null,
     approvedByName: null,
   };
-  const approved = {
-    ...row,
-    financeStatus: 'APPROVED' as const,
-    approvedById: 3,
-    approvedAt: previousDay,
-    approvedAccountName: 'Fornecedores',
-    approvedByName: 'Financeiro',
+  const approvedByFinance = {
+    financeStatus: 'APPROVED',
+    approvedById: 9,
+    approvedAt: now,
+    approvedByName: 'Quem Mudou',
   };
+  const noValidation = { costCenterValidatedAt: null, costCenterValidatedById: null, costCenterValidatedByName: null };
 
-  it('a troca de conta aprova por quem trocou e mantém o centro e a validação', () => {
-    expect(nextClassification(row, { kind: 'ACCOUNT', code: '3.1.01' }, user, now, 'Serviços')).toEqual({
+  it('só a conta: a conta nova por quem corrigiu, o centro fica, aprovada por quem corrigiu', () => {
+    expect(nextClassification(row, { accountCode: '3.1.01' }, user, now, 'Serviços')).toEqual({
       ...row,
       choiceCode: '3.1.01',
       choiceById: 9,
       choiceAt: now,
-      financeStatus: 'APPROVED',
-      approvedById: 9,
-      approvedAt: now,
+      ...noValidation,
+      ...approvedByFinance,
       approvedAccountName: 'Serviços',
-      approvedByName: 'Quem Mudou',
     });
   });
 
-  it('a correção do centro mantém a conta e a situação, e valida por quem corrigiu', () => {
-    expect(nextClassification(approved, { kind: 'COST_CENTER', code: '201' }, user, now, null)).toEqual({
-      ...approved,
+  it('só o centro: o centro novo por quem corrigiu, a conta fica, aprovada por quem corrigiu', () => {
+    expect(nextClassification(row, { costCenterCode: '201' }, user, now, 'Fornecedores')).toEqual({
+      ...row,
       costCenterCode: '201',
       costCenterById: 9,
       costCenterAt: now,
-      costCenterValidatedAt: now,
-      costCenterValidatedById: 9,
-      costCenterValidatedByName: 'Quem Mudou',
+      ...noValidation,
+      ...approvedByFinance,
+      approvedAccountName: 'Fornecedores',
     });
-    expect(nextClassification(row, { kind: 'COST_CENTER', code: '201' }, user, now, null).financeStatus).toBe(
-      'PENDING_APPROVAL',
-    );
   });
 
-  it('a retomada lê a situação pela aprovação; LEGACY aguarda o Financeiro', () => {
-    const correct = { kind: 'COST_CENTER', code: '201' } as const;
+  it('os dois: conta e centro novos numa versão só', () => {
+    expect(nextClassification(row, { accountCode: '3.1.01', costCenterCode: '201' }, user, now, 'Serviços')).toEqual({
+      ...row,
+      choiceCode: '3.1.01',
+      choiceById: 9,
+      choiceAt: now,
+      costCenterCode: '201',
+      costCenterById: 9,
+      costCenterAt: now,
+      ...noValidation,
+      ...approvedByFinance,
+      approvedAccountName: 'Serviços',
+    });
+  });
 
-    expect(nextClassification({ ...row, financeStatus: 'SUPERSEDED' }, correct, user, now, null).financeStatus).toBe(
-      'PENDING_APPROVAL',
-    );
-    expect(
-      nextClassification({ ...approved, financeStatus: 'SUPERSEDED' }, correct, user, now, null).financeStatus,
-    ).toBe('APPROVED');
-    expect(nextClassification({ ...row, financeStatus: 'LEGACY' }, correct, user, now, null).financeStatus).toBe(
-      'PENDING_APPROVAL',
-    );
+  it('qualquer situação anterior (inclusive LEGACY ou já aprovada por outro) sai aprovada por quem corrigiu', () => {
+    for (const financeStatus of ['LEGACY', 'APPROVED', 'SUPERSEDED'] as const) {
+      const result = nextClassification(
+        { ...row, financeStatus, approvedById: 3, approvedAt: previousDay, approvedByName: 'Outro' },
+        { costCenterCode: '201' },
+        user,
+        now,
+        null,
+      );
+
+      expect(result.financeStatus).toBe('APPROVED');
+      expect(result.approvedById).toBe(9);
+      expect(result.approvedAt).toBe(now);
+    }
   });
 });
 
@@ -166,16 +259,14 @@ describe('versionChangeNoticeLine com várias notas', () => {
   it('diz a nota na troca de conta', () => {
     expect(
       versionChangeNoticeLine({
-        kind: 'ACCOUNT',
         title: 'Compra',
-        from: '2.1.03 – Fornecedores',
-        to: '3.1.01 – Serviços de terceiros',
+        account: { from: '2.1.03 – Fornecedores', to: '3.1.01 – Serviços de terceiros' },
         document,
       }),
     ).toBe(
       'A conta contábil da nota fiscal Compra (nota 2 de 3: nf-b.pdf) foi alterada pelo Financeiro de 2.1.03 – Fornecedores para 3.1.01 – Serviços de terceiros.',
     );
-    expect(versionChangeNoticeLine({ kind: 'ACCOUNT', title: 'Compra', from: null, to: '3.1.01', document })).toBe(
+    expect(versionChangeNoticeLine({ title: 'Compra', account: { from: null, to: '3.1.01' }, document })).toBe(
       'A conta contábil da nota fiscal Compra (nota 2 de 3: nf-b.pdf) foi definida pelo Financeiro: 3.1.01.',
     );
   });
@@ -183,16 +274,17 @@ describe('versionChangeNoticeLine com várias notas', () => {
   it('diz a nota na correção do centro', () => {
     expect(
       versionChangeNoticeLine({
-        kind: 'COST_CENTER',
-        fromCode: '101',
-        toCode: '201',
+        title: 'Compra',
+        costCenter: { fromCode: '101', toCode: '201' },
         document: { index: 3, total: 3, title: 'nf-c.pdf' },
       }),
-    ).toBe('O centro de custo da nota 3 de 3 (nf-c.pdf) foi corrigido de 101 – Puxada para 201 – Armazém.');
+    ).toBe(
+      'O centro de custo da nota fiscal Compra (nota 3 de 3: nf-c.pdf) foi corrigido pelo Financeiro de 101 – Puxada para 201 – Armazém.',
+    );
   });
 
   it('sem a nota, a frase de antes', () => {
-    expect(versionChangeNoticeLine({ kind: 'ACCOUNT', title: 'NF 123', from: '2.1.03', to: '3.1.01' })).toBe(
+    expect(versionChangeNoticeLine({ title: 'NF 123', account: { from: '2.1.03', to: '3.1.01' } })).toBe(
       'A conta contábil da nota fiscal NF 123 foi alterada pelo Financeiro de 2.1.03 para 3.1.01.',
     );
   });
@@ -228,18 +320,21 @@ describe('nextInvoiceFiles', () => {
     choiceCode: null,
     costCenterCode: null,
     acceptedSuggestion: null,
+    costCenterValidatedAt: null,
+    costCenterValidatedById: null,
+    costCenterValidatedByName: null,
   };
 
-  const strip = ({ id: _id, kind: _kind, ...columns }: InvoiceFileVersionRow) => columns;
+  const noValidation = { costCenterValidatedAt: null, costCenterValidatedById: null, costCenterValidatedByName: null };
+  const strip = ({ id: _id, kind: _kind, ...columns }: InvoiceFileVersionRow) => ({ ...columns, ...noValidation });
 
-  it('uma nota: igual a nextClassification (troca de conta aprovada por quem trocou)', () => {
+  it('uma nota: igual a nextClassification (só a conta, aprovada por quem corrigiu)', () => {
     const a = note('a', '2.1.03', '101', false);
-    const change = { kind: 'ACCOUNT', code: '3.1.01' } as const;
+    const change = { accountCode: '3.1.01' };
     const result = nextInvoiceFiles({
       files: [a, boleto],
       targetFileId: 'a',
       change,
-      previousFinanceStatus: 'PENDING_APPROVAL',
       user,
       now,
       accountName: 'Serviços',
@@ -259,16 +354,15 @@ describe('nextInvoiceFiles', () => {
     expect(result.files.get('boleto')).toEqual(strip(boleto));
   });
 
-  it('uma nota: a correção do centro copia a aprovação', () => {
+  it('uma nota, só o centro: aprovada por quem corrigiu, sem a validação de antes', () => {
     const a = note('a', '2.1.03', '101', true);
     const result = nextInvoiceFiles({
       files: [a],
       targetFileId: 'a',
-      change: { kind: 'COST_CENTER', code: '201' },
-      previousFinanceStatus: 'APPROVED',
+      change: { costCenterCode: '201' },
       user,
       now,
-      accountName: null,
+      accountName: 'Fornecedores',
     });
 
     expect(result.financeStatus).toBe('APPROVED');
@@ -277,9 +371,10 @@ describe('nextInvoiceFiles', () => {
       costCenterCode: '201',
       costCenterById: 9,
       costCenterAt: now,
-      costCenterValidatedAt: now,
-      costCenterValidatedById: 9,
-      costCenterValidatedByName: 'Quem Mudou',
+      approvedById: 9,
+      approvedAt: now,
+      approvedAccountName: 'Fornecedores',
+      approvedByName: 'Quem Mudou',
     });
   });
 
@@ -292,13 +387,12 @@ describe('nextInvoiceFiles', () => {
 
   const noApproval = { approvedById: null, approvedAt: null, approvedAccountName: null, approvedByName: null };
 
-  it('três notas, troca da conta de b: todas aguardam o Financeiro, a e c com a conta e o centro de antes', () => {
+  it('três notas, só a conta de b: todas aguardam o Financeiro, a e c com a conta e o centro de antes', () => {
     const files = three();
     const result = nextInvoiceFiles({
       files,
       targetFileId: 'b',
-      change: { kind: 'ACCOUNT', code: '3.1.01' },
-      previousFinanceStatus: 'PENDING_APPROVAL',
+      change: { accountCode: '3.1.01' },
       user,
       now,
       accountName: 'Serviços',
@@ -315,22 +409,17 @@ describe('nextInvoiceFiles', () => {
     });
     expect(result.files.get('c')).toEqual({ ...strip(files[2]), ...noApproval });
     expect(result.files.get('boleto')).toEqual(strip(boleto));
-
-    for (const id of ['a', 'b', 'c']) {
-      expect(result.files.get(id)?.approvedAt).toBeNull();
-    }
   });
 
-  it('três notas, correção do centro de c: c validado por quem corrigiu, as validações de a e b ficam', () => {
+  it('três notas, conta e centro de c: c muda nos dois, todas aguardam o Financeiro, nenhuma validação vai junto', () => {
     const files = three();
     const result = nextInvoiceFiles({
       files,
       targetFileId: 'c',
-      change: { kind: 'COST_CENTER', code: '201' },
-      previousFinanceStatus: 'APPROVED',
+      change: { accountCode: '3.1.01', costCenterCode: '201' },
       user,
       now,
-      accountName: null,
+      accountName: 'Serviços',
     });
 
     expect(result.financeStatus).toBe('PENDING_APPROVAL');
@@ -338,14 +427,18 @@ describe('nextInvoiceFiles', () => {
     expect(result.files.get('b')).toEqual({ ...strip(files[1]), ...noApproval });
     expect(result.files.get('c')).toEqual({
       ...strip(files[2]),
+      choiceCode: '3.1.01',
+      choiceById: 9,
+      choiceAt: now,
       costCenterCode: '201',
       costCenterById: 9,
       costCenterAt: now,
-      costCenterValidatedAt: now,
-      costCenterValidatedById: 9,
-      costCenterValidatedByName: 'Quem Mudou',
       ...noApproval,
     });
+
+    for (const columns of result.files.values()) {
+      expect(columns.costCenterValidatedAt).toBeNull();
+    }
   });
 
   it('a saída leva só as colunas de versão, mesmo com a linha inteira do banco', () => {
@@ -355,14 +448,14 @@ describe('nextInvoiceFiles', () => {
 
     for (const files of [[note('a', '2.1.03', '101', false), boleto], three()]) {
       for (const change of [
-        { kind: 'ACCOUNT', code: '3.1.01' },
-        { kind: 'COST_CENTER', code: '401' },
-      ] as const) {
+        { accountCode: '3.1.01' },
+        { costCenterCode: '401' },
+        { accountCode: '3', costCenterCode: '401' },
+      ]) {
         const result = nextInvoiceFiles({
           files: files.map(withExtra),
           targetFileId: 'a',
           change,
-          previousFinanceStatus: 'PENDING_APPROVAL',
           user,
           now,
           accountName: 'Serviços',
@@ -380,8 +473,7 @@ describe('nextInvoiceFiles', () => {
       nextInvoiceFiles({
         files: three(),
         targetFileId: 'boleto',
-        change: { kind: 'ACCOUNT', code: '3.1.01' },
-        previousFinanceStatus: 'PENDING_APPROVAL',
+        change: { accountCode: '3.1.01' },
         user,
         now,
         accountName: null,

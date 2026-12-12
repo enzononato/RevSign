@@ -9,6 +9,8 @@ import {
   buildVersionChangeNotice,
   formatInvoiceAccount,
   type VersionChangeDocument,
+  type VersionChangeWhat,
+  versionChangeWhat,
 } from '../../../revalle/finance/account-change';
 import { invoiceViewPath } from '../../../revalle/finance/finance-status';
 import { invoicePositions } from '../../../revalle/invoice/invoice-files';
@@ -18,10 +20,14 @@ import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TRevalleSendFinanceAccountChangedEmailJobDefinition } from './revalle-send-finance-account-changed-email';
 
-export const buildAccountChangedSubject = (title: string, kind: RevalleSupersedeKind = RevalleSupersedeKind.ACCOUNT) =>
-  kind === RevalleSupersedeKind.COST_CENTER
-    ? `Centro de custo da nota fiscal corrigido pela Contabilidade: ${title}`
-    : `Conta contábil da nota fiscal alterada pelo Financeiro: ${title}`;
+const SUBJECTS: Record<VersionChangeWhat, (title: string) => string> = {
+  ACCOUNT: (title) => `Conta contábil da nota fiscal alterada pelo Financeiro: ${title}`,
+  COST_CENTER: (title) => `Centro de custo da nota fiscal corrigido pelo Financeiro: ${title}`,
+  ACCOUNT_AND_COST_CENTER: (title) =>
+    `Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: ${title}`,
+};
+
+export const buildAccountChangedSubject = (title: string, what: VersionChangeWhat = 'ACCOUNT') => SUBJECTS[what](title);
 
 type NoticeAction = 'SIGN' | 'VIEW' | 'VERIFY';
 
@@ -67,8 +73,12 @@ export const run = async ({
   ]);
 
   const previousRow = previous?.revalleInvoice;
-  const kind = previousRow?.supersedeKind ?? RevalleSupersedeKind.ACCOUNT;
-  const isCostCenter = kind === RevalleSupersedeKind.COST_CENTER;
+  // Tarefa de antes da v.41 (sem `changes`): o tipo gravado na versão substituída, que só dizia uma coisa.
+  const changes = payload.changes ?? {
+    account: previousRow?.supersedeKind !== RevalleSupersedeKind.COST_CENTER,
+    costCenter: previousRow?.supersedeKind === RevalleSupersedeKind.COST_CENTER,
+  };
+  const what = versionChangeWhat(changes);
   // Fase 9: com 2+ notas, o que mudou é a nota marcada na versão antiga (`supersededEnvelopeItemId`) e a nota da mesma
   // posição na nova; com uma, a linha do envio (o espelho da nota única), como antes.
   const changedNote = previousRow?.supersededEnvelopeItemId
@@ -76,12 +86,15 @@ export const run = async ({
     : null;
   const fromNote = changedNote?.previous ?? previousRow;
   const nextNote = changedNote ? changedNote.next : next?.revalleInvoice;
-  const nextCode = isCostCenter ? nextNote?.costCenterCode : nextNote?.choiceCode;
+  const nextAccount = nextNote?.choiceCode ?? null;
+  const nextCenter = nextNote?.costCenterCode ?? null;
 
   if (
     !previous ||
     !next ||
-    !nextCode ||
+    (changes.account && !nextAccount) ||
+    (changes.costCenter && !nextCenter) ||
+    (!changes.account && !changes.costCenter) ||
     previousRow?.financeStatus !== RevalleFinanceStatus.SUPERSEDED ||
     previousRow.supersededByEnvelopeId !== newEnvelopeId ||
     !previousRow.supersedeReason
@@ -95,7 +108,7 @@ export const run = async ({
     return;
   }
 
-  const buildAccountLine = async () => {
+  const buildAccountLine = async (nextCode: string) => {
     const codes = [fromNote?.choiceCode, nextCode].filter((code): code is string => Boolean(code));
     const names = new Map(
       (
@@ -107,18 +120,20 @@ export const run = async ({
     );
 
     return {
-      kind: 'ACCOUNT',
-      title: previous.title,
       from: fromNote?.choiceCode ? formatInvoiceAccount(fromNote.choiceCode, names.get(fromNote.choiceCode)) : null,
       to: formatInvoiceAccount(nextCode, names.get(nextCode)),
-    } as const;
+    };
   };
 
-  const document = changedNote ? { document: changedNote.document } : {};
   const notice = buildVersionChangeNotice(
-    isCostCenter
-      ? { kind: 'COST_CENTER', fromCode: fromNote?.costCenterCode ?? '', toCode: nextCode, ...document }
-      : { ...(await buildAccountLine()), ...document },
+    {
+      title: previous.title,
+      ...(changes.account && nextAccount ? { account: await buildAccountLine(nextAccount) } : {}),
+      ...(changes.costCenter && nextCenter
+        ? { costCenter: { fromCode: fromNote?.costCenterCode ?? null, toCode: nextCenter } }
+        : {}),
+      ...(changedNote ? { document: changedNote.document } : {}),
+    },
     previousRow.supersedeReason,
   );
 
@@ -159,7 +174,7 @@ export const run = async ({
 
   const render = async (action: NoticeAction, url: string) => {
     const template = createElement(RevalleFinanceAccountChangedTemplate, {
-      kind,
+      kind: what,
       documentName: previous.title,
       newDocumentName: next.title,
       notice,
@@ -181,7 +196,7 @@ export const run = async ({
       await emailTransport.sendMail({
         to: { name, address },
         from: senderEmail,
-        subject: buildAccountChangedSubject(previous.title, kind),
+        subject: buildAccountChangedSubject(previous.title, what),
         html,
         text,
       });

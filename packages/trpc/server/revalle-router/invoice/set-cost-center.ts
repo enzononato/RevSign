@@ -4,7 +4,7 @@ import { setInvoiceCostCenter } from '@documenso/lib/server-only/revalle/invoice
 import { authenticatedProcedure } from '../../trpc';
 import { ZSetInvoiceCostCenterRequestSchema, ZSetInvoiceCostCenterResponseSchema } from './set-cost-center.types';
 
-/** Centro de custo da NF (lista fixa). Depois do envio, só a primeira escolha; quem corrige é a Contabilidade. */
+/** Centro de custo da NF (lista fixa). Depois do envio, só a primeira escolha; quem corrige é o Financeiro. */
 export const setInvoiceCostCenterRoute = authenticatedProcedure
   .input(ZSetInvoiceCostCenterRequestSchema)
   .output(ZSetInvoiceCostCenterResponseSchema)

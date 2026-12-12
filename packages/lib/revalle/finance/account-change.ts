@@ -1,9 +1,9 @@
 import type { RevalleInvoiceClassification, RevalleInvoiceFile } from '@prisma/client';
 
-import { costCenterLabel } from '../invoice/cost-centers';
+import { costCenterLabel, isCostCenterCode } from '../invoice/cost-centers';
 import type { InvoiceFileKind } from '../invoice/invoice-files';
 
-/** Motivo de uma nova versão (troca de conta ou correção do centro): obrigatório, 10 a 500 caracteres depois de `trim`. */
+/** Motivo de uma nova versão (correção da conta e/ou do centro): obrigatório, 10 a 500 caracteres depois de `trim`. */
 export const CHANGE_REASON_MIN = 10;
 export const CHANGE_REASON_MAX = 500;
 export const CHANGE_REASON_MESSAGE = 'Escreva o motivo (de 10 a 500 caracteres).';
@@ -23,34 +23,61 @@ const VERSION_SUFFIX = /\s\(v\d+\)$/;
 export const nextVersionTitle = (title: string, version: number) =>
   `${title.replace(VERSION_SUFFIX, '')} (v${version})`;
 
-export type VersionChangeLine =
-  | { kind: 'ACCOUNT'; title: string; from: string | null; to: string }
-  | { kind: 'COST_CENTER'; fromCode: string; toCode: string };
+/**
+ * O que a correção do Financeiro mudou na nota: a conta (`from` nulo = a nota não tinha conta), o centro de custo
+ * (`fromCode` nulo = não tinha centro) ou os dois. Ao menos um vem preenchido.
+ */
+export type VersionChangeLine = {
+  title: string;
+  account?: { from: string | null; to: string };
+  costCenter?: { fromCode: string | null; toCode: string };
+};
 
 /** Fase 9: a nota que mudou, só num envio com 2+ notas (com uma, a frase é a de antes). */
 export type VersionChangeDocument = { index: number; total: number; title: string };
 
 export type VersionChangeNotice = VersionChangeLine & { document?: VersionChangeDocument };
 
-/** A frase do que mudou, igual para todos que recebem o aviso. `from` nulo: a versão trocada não tinha conta. */
+/** O que o aviso, o assunto e o modelo do e-mail dizem que mudou. */
+export type VersionChangeWhat = 'ACCOUNT' | 'COST_CENTER' | 'ACCOUNT_AND_COST_CENTER';
+
+export const versionChangeWhat = ({ account, costCenter }: { account: boolean; costCenter: boolean }) =>
+  account && costCenter ? 'ACCOUNT_AND_COST_CENTER' : costCenter ? 'COST_CENTER' : 'ACCOUNT';
+
+/** A frase do que mudou, igual para todos que recebem o aviso. */
 export const versionChangeNoticeLine = (change: VersionChangeNotice) => {
   const doc = change.document;
+  const note = doc ? ` (nota ${doc.index} de ${doc.total}: ${doc.title})` : '';
+  const { account, costCenter } = change;
 
-  if (change.kind === 'COST_CENTER') {
-    const from = costCenterLabel(change.fromCode);
-    const to = costCenterLabel(change.toCode);
+  if (account && costCenter) {
+    const accountPart = account.from ? `conta de ${account.from} para ${account.to}` : `conta definida: ${account.to}`;
+    const to = costCenterLabel(costCenter.toCode);
+    const centerPart = costCenter.fromCode
+      ? `centro de custo de ${costCenterLabel(costCenter.fromCode)} para ${to}`
+      : `centro de custo definido: ${to}`;
 
-    return doc
-      ? `O centro de custo da nota ${doc.index} de ${doc.total} (${doc.title}) foi corrigido de ${from} para ${to}.`
-      : `O centro de custo foi corrigido de ${from} para ${to}.`;
+    return `A conta contábil e o centro de custo da nota fiscal ${change.title}${note} foram corrigidos pelo Financeiro: ${accountPart}; ${centerPart}.`;
   }
 
-  const account = change.from
-    ? `alterada pelo Financeiro de ${change.from} para ${change.to}`
-    : `definida pelo Financeiro: ${change.to}`;
-  const note = doc ? ` (nota ${doc.index} de ${doc.total}: ${doc.title})` : '';
+  if (costCenter) {
+    const to = costCenterLabel(costCenter.toCode);
+    const center = costCenter.fromCode
+      ? `corrigido pelo Financeiro de ${costCenterLabel(costCenter.fromCode)} para ${to}`
+      : `definido pelo Financeiro: ${to}`;
 
-  return `A conta contábil da nota fiscal ${change.title}${note} foi ${account}.`;
+    return `O centro de custo da nota fiscal ${change.title}${note} foi ${center}.`;
+  }
+
+  if (!account) {
+    throw new Error('A correção não mudou nem a conta nem o centro de custo.');
+  }
+
+  const text = account.from
+    ? `alterada pelo Financeiro de ${account.from} para ${account.to}`
+    : `definida pelo Financeiro: ${account.to}`;
+
+  return `A conta contábil da nota fiscal ${change.title}${note} foi ${text}.`;
 };
 
 /**
@@ -74,9 +101,65 @@ export const buildAccountChangeNotice = ({
   from: string | null;
   to: string;
   reason: string;
-}) => buildVersionChangeNotice({ kind: 'ACCOUNT', title, from, to }, reason);
+}) => buildVersionChangeNotice({ title, account: { from, to } }, reason);
 
-export type InvoiceVersionChange = { kind: 'ACCOUNT'; code: string } | { kind: 'COST_CENTER'; code: string };
+/**
+ * A correção do Financeiro ("Corrigir conta ou centro"): a conta nova, o centro novo ou os dois, numa nova versão só. Ao
+ * menos um vem; cada um que vem é diferente do atual (`versionChangeError`).
+ */
+export type InvoiceVersionChange = { accountCode?: string; costCenterCode?: string };
+
+/** O tipo gravado na marca da versão substituída: `ACCOUNT` quando a conta mudou (com ou sem o centro). */
+export const versionChangeKind = (change: InvoiceVersionChange): 'ACCOUNT' | 'COST_CENTER' =>
+  change.accountCode !== undefined ? 'ACCOUNT' : 'COST_CENTER';
+
+export const NOTHING_TO_CHANGE_MESSAGE = 'Escolha a nova conta ou o novo centro de custo.';
+export const SAME_ACCOUNT_MESSAGE = 'Escolha uma conta diferente da atual.';
+export const SAME_COST_CENTER_MESSAGE = 'Escolha um centro de custo diferente do atual.';
+export const UNKNOWN_COST_CENTER_MESSAGE = 'Centro de custo inexistente.';
+export const ACCOUNT_ALSO_REQUIRED_MESSAGE = 'Esta nota ainda não tem conta contábil: escolha também a conta.';
+export const COST_CENTER_ALSO_REQUIRED_MESSAGE = 'Esta nota ainda não tem centro de custo: escolha também o centro.';
+
+export type VersionChangeError =
+  | { code: 'INVALID'; message: string }
+  | { code: 'COST_CENTER_REQUIRED'; message: string };
+
+/**
+ * O que impede a correção, ou `null`. A nova versão sai aprovada por quem corrigiu, e uma aprovação é sempre de conta E
+ * centro: a nota sem um dos dois precisa recebê-lo na mesma correção.
+ */
+export const versionChangeError = (
+  change: InvoiceVersionChange,
+  note: { choiceCode: string | null; costCenterCode: string | null },
+): VersionChangeError | null => {
+  const { accountCode, costCenterCode } = change;
+
+  if (accountCode === undefined && costCenterCode === undefined) {
+    return { code: 'INVALID', message: NOTHING_TO_CHANGE_MESSAGE };
+  }
+
+  if (accountCode !== undefined && accountCode === note.choiceCode) {
+    return { code: 'INVALID', message: SAME_ACCOUNT_MESSAGE };
+  }
+
+  if (costCenterCode !== undefined && costCenterCode === note.costCenterCode) {
+    return { code: 'INVALID', message: SAME_COST_CENTER_MESSAGE };
+  }
+
+  if (costCenterCode !== undefined && !isCostCenterCode(costCenterCode)) {
+    return { code: 'INVALID', message: UNKNOWN_COST_CENTER_MESSAGE };
+  }
+
+  if (accountCode === undefined && !note.choiceCode) {
+    return { code: 'INVALID', message: ACCOUNT_ALSO_REQUIRED_MESSAGE };
+  }
+
+  if (costCenterCode === undefined && !note.costCenterCode) {
+    return { code: 'COST_CENTER_REQUIRED', message: COST_CENTER_ALSO_REQUIRED_MESSAGE };
+  }
+
+  return null;
+};
 
 type VersionRow = Pick<
   RevalleInvoiceClassification,
@@ -96,24 +179,25 @@ type VersionRow = Pick<
   | 'approvedByName'
 >;
 
-/**
- * A situação no Financeiro que a correção do centro leva para a nova versão. `APPROVED` só com a aprovação na linha: a
- * retomada lê a linha já marcada `SUPERSEDED`, e a marca não apaga a aprovação. Todo o resto aguarda o Financeiro,
- * inclusive a NF `LEGACY`: é uma nova versão que todos assinam agora, e o envio nunca deixa uma NF pular o Financeiro.
- */
-const inheritedFinanceStatus = (row: Pick<VersionRow, 'financeStatus' | 'approvedAt'>) =>
-  row.financeStatus === 'APPROVED' || (row.financeStatus === 'SUPERSEDED' && row.approvedAt !== null)
-    ? ('APPROVED' as const)
-    : ('PENDING_APPROVAL' as const);
+/** v.41: a validação da Contabilidade saiu do fluxo; a nova versão nunca leva uma (as colunas ficam para o histórico). */
+const NO_VALIDATION = {
+  costCenterValidatedAt: null,
+  costCenterValidatedById: null,
+  costCenterValidatedByName: null,
+};
+
+/** A conta e o centro que a correção grava (quem corrigiu e quando); o que não muda fica de fora. */
+const changedColumns = (change: InvoiceVersionChange, user: { id: number }, now: Date) => ({
+  ...(change.accountCode !== undefined ? { choiceCode: change.accountCode, choiceById: user.id, choiceAt: now } : {}),
+  ...(change.costCenterCode !== undefined
+    ? { costCenterCode: change.costCenterCode, costCenterById: user.id, costCenterAt: now }
+    : {}),
+});
 
 /**
- * O que muda na classificação da nova versão, conforme quem mudou (spec da Fase 7, seção 2):
- *
- * | Quem mudou                      | Conta   | Situação no Financeiro           | Centro  | Validação               |
- * | Financeiro trocou a conta       | a nova  | aprovada por quem trocou         | o mesmo | a mesma da anterior     |
- * | Contabilidade corrigiu o centro | a mesma | a mesma da anterior (nomes iguais) | o novo | validado por quem corrigiu |
- *
- * Exceção da spec: a NF `LEGACY` corrigida sai aguardando o Financeiro (`inheritedFinanceStatus`).
+ * A nota corrigida pelo Financeiro numa nova versão de uma nota só (v.41): a conta e/ou o centro novos, com quem
+ * corrigiu, e a aprovação por quem corrigiu (o mesmo ato; `accountName` é o nome da conta que fica). Qualquer situação
+ * anterior, inclusive `LEGACY`, sai aprovada.
  */
 export const nextClassification = (
   row: VersionRow,
@@ -121,46 +205,21 @@ export const nextClassification = (
   user: { id: number; name: string | null },
   now: Date,
   accountName: string | null,
-) => {
-  const userName = user.name?.trim() || null;
-
-  if (change.kind === 'ACCOUNT') {
-    return {
-      choiceCode: change.code,
-      choiceById: user.id,
-      choiceAt: now,
-      // A NF que não tinha centro continua sem: o envio da nova versão não o exige.
-      costCenterCode: row.costCenterCode,
-      costCenterById: row.costCenterById,
-      costCenterAt: row.costCenterAt,
-      costCenterValidatedAt: row.costCenterValidatedAt,
-      costCenterValidatedById: row.costCenterValidatedById,
-      costCenterValidatedByName: row.costCenterValidatedByName,
-      financeStatus: 'APPROVED' as const,
-      approvedById: user.id,
-      approvedAt: now,
-      approvedAccountName: accountName,
-      approvedByName: userName,
-    };
-  }
-
-  return {
-    choiceCode: row.choiceCode,
-    choiceById: row.choiceById,
-    choiceAt: row.choiceAt,
-    costCenterCode: change.code,
-    costCenterById: user.id,
-    costCenterAt: now,
-    costCenterValidatedAt: now,
-    costCenterValidatedById: user.id,
-    costCenterValidatedByName: userName,
-    financeStatus: inheritedFinanceStatus(row),
-    approvedById: row.approvedById,
-    approvedAt: row.approvedAt,
-    approvedAccountName: row.approvedAccountName,
-    approvedByName: row.approvedByName,
-  };
-};
+) => ({
+  choiceCode: row.choiceCode,
+  choiceById: row.choiceById,
+  choiceAt: row.choiceAt,
+  costCenterCode: row.costCenterCode,
+  costCenterById: row.costCenterById,
+  costCenterAt: row.costCenterAt,
+  ...changedColumns(change, user, now),
+  ...NO_VALIDATION,
+  financeStatus: 'APPROVED' as const,
+  approvedById: user.id,
+  approvedAt: now,
+  approvedAccountName: accountName,
+  approvedByName: user.name?.trim() || null,
+});
 
 /** Fase 9: as colunas de uma linha de arquivo que a nova versão leva (ou muda). */
 export type InvoiceFileVersionRow = { id: string; kind: InvoiceFileKind } & Pick<
@@ -195,9 +254,7 @@ const versionColumns = (file: InvoiceFileVersionRow): InvoiceFileVersionColumns 
   costCenterCode: file.costCenterCode,
   costCenterById: file.costCenterById,
   costCenterAt: file.costCenterAt,
-  costCenterValidatedAt: file.costCenterValidatedAt,
-  costCenterValidatedById: file.costCenterValidatedById,
-  costCenterValidatedByName: file.costCenterValidatedByName,
+  ...NO_VALIDATION,
   approvedById: file.approvedById,
   approvedAt: file.approvedAt,
   approvedAccountName: file.approvedAccountName,
@@ -212,22 +269,19 @@ const NO_APPROVAL = {
 } satisfies Partial<InvoiceFileVersionColumns>;
 
 /**
- * Fase 9: as linhas de arquivo da nova versão e a situação do envio, quando UMA nota muda (`targetFileId`).
+ * Fase 9: as linhas de arquivo da nova versão e a situação do envio, quando UMA nota é corrigida (`targetFileId`).
  *
- * - Uma nota só: a regra das Fases 6/7 (`nextClassification`): a troca de conta sai aprovada por quem trocou; a correção
- *   do centro leva a aprovação da versão anterior.
- * - Duas ou mais notas ("Decidido em 16/11/2026"): a nota alvo recebe a mudança (conta escolhida por quem trocou, ou
- *   centro novo validado por quem corrigiu) e TODAS as notas ficam sem aprovação, aguardando o Financeiro; as contas, os
- *   centros e as validações das outras ficam como estão.
+ * - Uma nota só (`nextClassification`): a correção sai aprovada por quem corrigiu.
+ * - Duas ou mais notas ("Decidido em 16/11/2026"): a nota alvo recebe a conta e/ou o centro novos e TODAS as notas ficam
+ *   sem aprovação, aguardando o Financeiro; as contas e os centros das outras ficam como estão.
  *
- * Os arquivos que não são nota vão sem mudança. `acceptedSuggestion` da nota alvo fica como está (quem chama decide com a
- * sugestão ainda ativa na lista).
+ * Nenhuma linha leva a validação da Contabilidade (v.41). Os arquivos que não são nota vão sem mudança.
+ * `acceptedSuggestion` da nota alvo fica como está (quem chama decide com a sugestão ainda ativa na lista).
  */
 export const nextInvoiceFiles = ({
   files,
   targetFileId,
   change,
-  previousFinanceStatus,
   user,
   now,
   accountName,
@@ -235,7 +289,6 @@ export const nextInvoiceFiles = ({
   files: InvoiceFileVersionRow[];
   targetFileId: string;
   change: InvoiceVersionChange;
-  previousFinanceStatus: RevalleInvoiceClassification['financeStatus'];
   user: { id: number; name: string | null };
   now: Date;
   accountName: string | null;
@@ -249,7 +302,7 @@ export const nextInvoiceFiles = ({
 
   if (nfs.length === 1) {
     const { financeStatus, ...next } = nextClassification(
-      { ...target, financeStatus: previousFinanceStatus },
+      { ...target, financeStatus: null },
       change,
       user,
       now,
@@ -267,18 +320,7 @@ export const nextInvoiceFiles = ({
     };
   }
 
-  const userName = user.name?.trim() || null;
-  const changed =
-    change.kind === 'ACCOUNT'
-      ? { choiceCode: change.code, choiceById: user.id, choiceAt: now }
-      : {
-          costCenterCode: change.code,
-          costCenterById: user.id,
-          costCenterAt: now,
-          costCenterValidatedAt: now,
-          costCenterValidatedById: user.id,
-          costCenterValidatedByName: userName,
-        };
+  const changed = changedColumns(change, user, now);
 
   return {
     financeStatus: 'PENDING_APPROVAL',

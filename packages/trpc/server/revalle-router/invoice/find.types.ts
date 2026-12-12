@@ -41,8 +41,6 @@ export const ZInvoiceListRowSchema = z.object({
   approvedBy: z.string().nullable(),
   costCenterCode: z.string().nullable(),
   costCenterLabel: z.string().nullable(),
-  costCenterValidatedAt: z.date().nullable(),
-  costCenterValidatedBy: z.string().nullable(),
   link: z.string().nullable(),
   /** v.29: a marca da conferência da nota; nula sem conferência pronta. */
   checkMark: z.enum(INVOICE_CHECK_MARKS).nullable(),

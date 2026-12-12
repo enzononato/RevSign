@@ -3,7 +3,7 @@ import { getInvoicePendingCounts } from '@documenso/lib/server-only/revalle/invo
 import { authenticatedProcedure } from '../../trpc';
 import { ZInvoicePendingCountsResponseSchema } from './pending-counts.types';
 
-/** Contador do menu "Notas fiscais": quantas NFs esperam o Financeiro e a Contabilidade (cada uma `null` para quem não é do perfil). */
+/** Contador do menu "Notas fiscais": quantas NFs esperam o Financeiro (`null` para quem não é do Financeiro). */
 export const invoicePendingCountsRoute = authenticatedProcedure
   .output(ZInvoicePendingCountsResponseSchema)
   .query(async ({ ctx }) => await getInvoicePendingCounts(ctx.user.id));

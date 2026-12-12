@@ -1,12 +1,6 @@
 import { prisma } from '@documenso/prisma';
 import type { RevalleInvoiceClassification } from '@prisma/client';
-import {
-  DocumentStatus,
-  RevalleFinanceStatus,
-  RevalleInvoiceFileKind,
-  RevalleInvoiceStatus,
-  RevalleSupersedeKind,
-} from '@prisma/client';
+import { DocumentStatus, RevalleFinanceStatus, RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
@@ -20,7 +14,7 @@ import {
   resolveInvoiceFile,
   syncInvoiceEnvelopeMirror,
 } from '../invoice/invoice-files';
-import { findNewVersionKind } from './successor';
+import { isCopiedApprovalVersion } from './successor';
 
 export type ResendInvoiceVersionResult = { sent: boolean };
 
@@ -31,7 +25,7 @@ const FILE_CHANGED_MESSAGE = 'O remetente trocou o arquivo; a nota voltou para e
 /**
  * `APPROVED` com o documento ainda em rascunho = o envio do Financeiro está em andamento (a "reserva" é `approvedAt`).
  * Passado esse prazo, o envio morreu no meio (queda do processo entre a reserva e o envio) e a reserva pode ser
- * retomada; antes dele, outro pedido recebe 409. O mesmo prazo da troca de conta: o envio (injeção dos campos num PDF
+ * retomada; antes dele, outro pedido recebe 409. O mesmo prazo da correção: o envio (injeção dos campos num PDF
  * grande) pode passar de alguns minutos, e retomar antes disso enviaria duas vezes ao mesmo tempo.
  */
 export const FINANCE_SEND_LEASE_MS = 5 * 60 * 1000;
@@ -60,8 +54,8 @@ const isStaleLease = (file: { approvedAt: Date | null }, now: Date) =>
   file.approvedAt === null || now.getTime() - file.approvedAt.getTime() >= FINANCE_SEND_LEASE_MS;
 
 /**
- * A reserva só marcou o envio em andamento: a aprovação continua sendo a da troca (mesmo instante da escolha, como no
- * envio feito pelo remetente). Falhar aqui não desfaz o envio.
+ * A reserva só marcou o envio em andamento: a aprovação continua sendo a da correção (o instante da conta ou do centro que
+ * ela gravou, o mais recente; como no envio feito pelo remetente). Falhar aqui não desfaz o envio.
  */
 const restoreApprovalDate = async (envelopeId: string) => {
   try {
@@ -71,7 +65,7 @@ const restoreApprovalDate = async (envelopeId: string) => {
       // Fase 9: na linha da nota, com o envio aprovado e numa nova versão; o espelho em seguida.
       const count = await tx.$executeRaw`
         UPDATE "RevalleInvoiceFile" f
-        SET "approvedAt" = f."choiceAt", "updatedAt" = now()
+        SET "approvedAt" = GREATEST(f."choiceAt", f."costCenterAt"), "updatedAt" = now()
         FROM "RevalleInvoiceClassification" c
         WHERE c."envelopeId" = f."envelopeId"
           AND f."envelopeId" = ${envelopeId}
@@ -92,10 +86,10 @@ const restoreApprovalDate = async (envelopeId: string) => {
 
 /**
  * "Enviar de novo": a nova versão (`previousEnvelopeId`, `APPROVED` ou `PENDING_APPROVAL`) que ficou em rascunho porque o
- * envio dela falhou. Quem é do Financeiro ou da Contabilidade a envia em nome do dono (`sendDocument` com o usuário e o
- * time dele), com a mesma conta e o mesmo centro: nada disso é parâmetro. O perfil já foi conferido pela rota.
+ * envio dela falhou. Quem é do Financeiro a envia em nome do dono (`sendDocument` com o usuário e o time dele), com a
+ * mesma conta e o mesmo centro: nada disso é parâmetro. O perfil já foi conferido pela rota.
  *
- * Nova versão de uma troca de conta, seguro contra queda e contra clique duplo:
+ * Nova versão de uma correção do Financeiro (uma nota, `APPROVED`), seguro contra queda e contra clique duplo:
  * - a reserva (`approvedAt`) é gravada condicionada ao estado lido, então só um pedido vence;
  * - com o documento em rascunho, uma reserva com menos de 5 minutos é um envio em andamento (409); a solta (`approvedAt`
  *   nulo, o envio falhou) ou a vencida (o envio caiu) é retomada e envia;
@@ -105,9 +99,9 @@ const restoreApprovalDate = async (envelopeId: string) => {
  * - o dono trocou o arquivo no meio (antes da reserva ou durante o envio): a NF voltou a ser rascunho dele, e quem é do
  *   Financeiro recebe "O remetente trocou o arquivo".
  *
- * Nova versão de uma correção do centro: `approvedAt` é a aprovação copiada da versão anterior (ou nulo, se ela ainda
- * aguarda o Financeiro) e não pode servir de reserva. Não há reserva: de dois envios ao mesmo tempo, `sendDocument` só
- * deixa um passar do rascunho, e quem perdeu recebe `{ sent: false }`. A queda no meio não deixa nada para retomar.
+ * Nova versão que aguarda o Financeiro (2+ notas) ou de uma correção do centro feita pela Contabilidade antes da v.41
+ * (`approvedAt` copiado da versão anterior): não há reserva. De dois envios ao mesmo tempo, `sendDocument` só deixa um
+ * passar do rascunho, e quem perdeu recebe `{ sent: false }`. A queda no meio não deixa nada para retomar.
  */
 export const resendInvoiceVersion = async ({
   envelopeId,
@@ -143,11 +137,8 @@ export const resendInvoiceVersion = async ({
     throw notAVersionError();
   }
 
-  // Sem reserva: `PENDING_APPROVAL` (só a correção do centro chega aqui assim) ou a aprovação copiada pela correção.
-  if (
-    row.financeStatus !== RevalleFinanceStatus.APPROVED ||
-    (await findNewVersionKind(row.previousEnvelopeId)) === RevalleSupersedeKind.COST_CENTER
-  ) {
+  // Sem reserva: `PENDING_APPROVAL` (2+ notas) ou a aprovação copiada por uma correção antiga da Contabilidade.
+  if (row.financeStatus !== RevalleFinanceStatus.APPROVED || (await isCopiedApprovalVersion(row))) {
     return await sendCopiedVersion({ envelopeId, envelope, row, user, requestMetadata });
   }
 

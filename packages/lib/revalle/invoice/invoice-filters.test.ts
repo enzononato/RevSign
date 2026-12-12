@@ -6,6 +6,7 @@ import {
   invoiceDayRange,
   invoiceFiltersError,
   invoiceFiltersToParams,
+  invoicesDefaultFilters,
   isOverInvoiceExportLimit,
   parseInvoiceFilterParams,
   readInvoiceFilterParams,
@@ -35,20 +36,19 @@ describe('filtros da página de notas fiscais', () => {
     expect(readInvoiceFilterParams(new URLSearchParams('financeiro=qualquer'))).toEqual({});
   });
 
-  it('Fase 7: lê e escreve o filtro da Contabilidade (`contabilidade`); valor desconhecido é recusado ou ignorado', () => {
-    const parsed = parseInvoiceFilterParams(new URLSearchParams('contabilidade=pendentes'));
+  it('v.41: o filtro da Contabilidade saiu: o link antigo (`contabilidade=`) é ignorado na tela e na planilha', () => {
+    for (const query of ['contabilidade=pendentes', 'contabilidade=qualquer']) {
+      const parsed = parseInvoiceFilterParams(new URLSearchParams(`financeiro=todas&${query}`));
 
-    expect(parsed.success && parsed.data).toEqual({ accounting: 'pendentes' });
-    expect(invoiceFiltersToParams({ accounting: 'validadas' }).toString()).toBe('contabilidade=validadas');
-    expect(invoiceFiltersToParams({ finance: 'pendentes', accounting: 'todas' }).toString()).toBe(
-      'financeiro=pendentes&contabilidade=todas',
-    );
-    expect(parseInvoiceFilterParams(new URLSearchParams('contabilidade=qualquer')).success).toBe(false);
-    expect(readInvoiceFilterParams(new URLSearchParams('contabilidade=qualquer'))).toEqual({});
-    expect(readInvoiceFilterParams(new URLSearchParams('financeiro=todas&contabilidade=validadas'))).toEqual({
-      finance: 'todas',
-      accounting: 'validadas',
-    });
+      expect(parsed.success && parsed.data, query).toEqual({ finance: 'todas' });
+      expect(readInvoiceFilterParams(new URLSearchParams(`financeiro=todas&${query}`)), query).toEqual({
+        finance: 'todas',
+      });
+    }
+
+    expect(
+      invoiceFiltersToParams(readInvoiceFilterParams(new URLSearchParams('contabilidade=validadas'))).toString(),
+    ).toBe('');
   });
 
   it('v.29: lê e escreve o filtro "Com atenção na conferência" (`conferencia=atencao`)', () => {
@@ -99,5 +99,17 @@ describe('filtros da página de notas fiscais', () => {
   it('planilha: até 10.000 linhas sai; acima, não', () => {
     expect(isOverInvoiceExportLimit(10_000)).toBe(false);
     expect(isOverInvoiceExportLimit(10_001)).toBe(true);
+  });
+});
+
+describe('invoicesDefaultFilters', () => {
+  it('Financeiro abre na fila do Financeiro, com ou sem a Contabilidade', () => {
+    expect(invoicesDefaultFilters({ isFinance: true, isAccounting: false })).toEqual({ financeiro: 'pendentes' });
+    expect(invoicesDefaultFilters({ isFinance: true, isAccounting: true })).toEqual({ financeiro: 'pendentes' });
+  });
+
+  it('v.41: só a Contabilidade (ou sem perfil) abre sem filtro', () => {
+    expect(invoicesDefaultFilters({ isFinance: false, isAccounting: true })).toEqual({});
+    expect(invoicesDefaultFilters({ isFinance: false, isAccounting: false })).toEqual({});
   });
 });

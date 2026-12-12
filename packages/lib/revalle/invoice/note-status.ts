@@ -1,32 +1,23 @@
-import type { AccountingValidationState } from '../accounting/accounting-status';
 import type { FinanceStatus } from '../finance/finance-status';
 import type { InvoiceCheckMark } from './invoice-check';
 
 /**
  * v.31: o que o seletor de notas da página da NF mostra de cada nota: quem ainda falta (`stage`) e, junto, o alerta da
  * conferência (`alert`). São dois porque um não pode esconder o outro: a nota com atenção também precisa dizer se o
- * Financeiro já aprovou. Rascunho, recusada, substituída ou excluída não aguarda ninguém (`stage` nulo); a antiga, sem
- * aprovação, só aguarda a Contabilidade.
+ * Financeiro já aprovou. Rascunho, recusada, substituída ou excluída não aguarda ninguém (`stage` nulo). v.41: o
+ * Financeiro encerra a nota; a Contabilidade não é mais uma etapa.
  */
-export type InvoiceNoteStage = 'AWAITING_FINANCE' | 'AWAITING_ACCOUNTING' | 'APPROVED';
+export type InvoiceNoteStage = 'AWAITING_FINANCE' | 'APPROVED';
 export type InvoiceNoteAlert = 'CHECK_PROBLEM' | 'CHECK_ATTENTION';
 export type InvoiceNoteStatus = { stage: InvoiceNoteStage | null; alert: InvoiceNoteAlert | null };
 
-const noteStage = (
-  financeStatus: FinanceStatus | null,
-  envelopeStatus: string,
-  accountingState: AccountingValidationState,
-): InvoiceNoteStage | null => {
+const noteStage = (financeStatus: FinanceStatus | null, envelopeStatus: string): InvoiceNoteStage | null => {
   if (envelopeStatus !== 'PENDING' && envelopeStatus !== 'COMPLETED') {
     return null;
   }
 
   if (financeStatus === 'PENDING_APPROVAL') {
     return 'AWAITING_FINANCE';
-  }
-
-  if (accountingState === 'WAITING' || accountingState === 'NO_COST_CENTER') {
-    return 'AWAITING_ACCOUNTING';
   }
 
   return financeStatus === 'APPROVED' ? 'APPROVED' : null;
@@ -36,7 +27,6 @@ export const invoiceNoteStatus = ({
   financeStatus,
   envelopeStatus,
   isDeleted,
-  accountingState,
   checkMark,
 }: {
   /** A situação da nota no Financeiro (`fileFinanceStatus`). */
@@ -44,10 +34,9 @@ export const invoiceNoteStatus = ({
   envelopeStatus: string;
   /** Excluída pelo remetente (só o admin ainda abre). */
   isDeleted: boolean;
-  accountingState: AccountingValidationState;
   checkMark: InvoiceCheckMark | null;
 }): InvoiceNoteStatus => ({
-  stage: isDeleted ? null : noteStage(financeStatus, envelopeStatus, accountingState),
+  stage: isDeleted ? null : noteStage(financeStatus, envelopeStatus),
   alert: checkMark === 'RECEITA_PROBLEM' ? 'CHECK_PROBLEM' : checkMark === 'ATTENTION' ? 'CHECK_ATTENTION' : null,
 });
 

@@ -12,10 +12,9 @@ import {
   RevalleReceitaCheckResult,
   RevalleSuggestionStatus,
   type SendStatus,
-  SigningStatus,
+  type SigningStatus,
 } from '@prisma/client';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
-import { type AccountingFilter, accountingStatusLabel } from '../../../revalle/accounting/accounting-status';
 import {
   type FinanceFilter,
   financeStatusLabel,
@@ -105,11 +104,9 @@ export type InvoiceListRow = {
   financeStatus: RevalleFinanceStatus | null;
   version: number;
   approvedBy: string | null;
-  /** Fase 7: centro de custo ("101 – Puxada"), a validação da Contabilidade e quem validou (nome congelado). */
+  /** Fase 7: centro de custo ("101 – Puxada"). */
   costCenterCode: string | null;
   costCenterLabel: string | null;
-  costCenterValidatedAt: Date | null;
-  costCenterValidatedBy: string | null;
   /**
    * Caminho do documento para quem vê: o Financeiro, a Contabilidade e quem assina abrem a página da NF (só leitura);
    * o dono abre no time e o admin no painel.
@@ -146,7 +143,7 @@ const supersededHiddenVersion = {
 
 /**
  * Rascunho de uma nova versão cujo envio falhou (`isNewVersionDraftRow`): ninguém assinou nem recebeu o convite, o link
- * antigo já está bloqueado e a NF só sai dali quando o Financeiro ou a Contabilidade usa "Enviar de novo". Sem este ramo,
+ * antigo já está bloqueado e a NF só sai dali quando o Financeiro usa "Enviar de novo". Sem este ramo,
  * ela ficaria fora das filas e dos contadores, e a nota pararia em silêncio (não há e-mail de fluxo).
  */
 const newVersionDraftWhere = {
@@ -200,28 +197,6 @@ export const financePendingFileWhere = {
 } satisfies Prisma.RevalleInvoiceFileWhereInput;
 
 /**
- * "Aguardando a Contabilidade", por nota: a nota sem a validação do centro, num envio ainda válido (não substituído),
- * enviado ou concluído, sem recusa e não excluído, ou a nova versão que ficou em rascunho (a Contabilidade também a envia
- * de novo, mesmo já validada pela correção). Nota sem centro de custo também espera (a Contabilidade define o primeiro
- * centro). A fila da Contabilidade, o contador do menu e o aviso do admin leem este filtro.
- */
-export const accountingPendingFileWhere = {
-  ...nfFile,
-  envelope: { deletedAt: null },
-  OR: [
-    {
-      costCenterValidatedAt: null,
-      envelope: {
-        revalleInvoice: { OR: [{ financeStatus: null }, { financeStatus: { not: RevalleFinanceStatus.SUPERSEDED } }] },
-        status: { in: APPROVABLE_STATUSES },
-        recipients: { none: { signingStatus: SigningStatus.REJECTED } },
-      },
-    },
-    { envelope: newVersionDraftWhere },
-  ],
-} satisfies Prisma.RevalleInvoiceFileWhereInput;
-
-/**
  * v.29: "Com atenção na conferência": a mesma regra da marca (`invoiceCheckMark`): marcada com problema na Receita, ou a
  * conferência automática com atenção sem a marcação de nota válida.
  */
@@ -236,17 +211,6 @@ const checkFilterWhere = (filter: InvoiceCheckFilter | undefined): Prisma.Revall
         },
       }
     : null;
-
-const accountingFilterWhere = (filter: AccountingFilter | undefined): Prisma.RevalleInvoiceFileWhereInput | null => {
-  switch (filter) {
-    case 'pendentes':
-      return accountingPendingFileWhere;
-    case 'validadas':
-      return { costCenterValidatedAt: { not: null } };
-    default:
-      return null;
-  }
-};
 
 /**
  * Por nota: a situação de cada nota é a do envio, salvo a nota já aprovada num envio de 2+ notas que ainda aguarda alguma
@@ -286,7 +250,7 @@ const financeFilterWhere = (filter: FinanceFilter | undefined): Prisma.RevalleIn
  *   Contabilidade.
  *
  * Fase 9: o filtro é das NOTAS (linhas de arquivo NF): a visibilidade, a situação do envio e o período ficam em
- * `envelope`; a conta, as filas do Financeiro e da Contabilidade e a validação, na nota.
+ * `envelope`; a conta e a fila do Financeiro, na nota.
  */
 const buildInvoiceFileWhere = async ({
   userId,
@@ -309,9 +273,10 @@ const buildInvoiceFileWhere = async ({
       { ...supersededHiddenVersion, recipients: { some: isRecipient } },
     ];
 
-    // v.26: o perfil só vale nas unidades da pessoa. As filas do perfil ficam só com elas (uma nota de fora que a
-    // pessoa enviou ou assina daria 404 ao aprovar); fora das filas, ela continua vendo também o que enviou ou assina.
-    const isProfileQueue = (isFinance && filters.finance) || (isAccounting && filters.accounting);
+    // v.26: o perfil só vale nas unidades da pessoa. A fila do Financeiro fica só com elas (uma nota de fora que a
+    // pessoa enviou ou assina daria 404 ao aprovar); fora da fila, ela continua vendo também o que enviou ou assina.
+    // v.41: a Contabilidade não tem fila; ela só consulta as notas das suas unidades.
+    const isProfileQueue = isFinance && filters.finance;
 
     conditions.push(
       !isFinance && !isAccounting
@@ -347,11 +312,9 @@ const buildInvoiceFileWhere = async ({
     });
   }
 
-  const fileConditions = [
-    financeFilterWhere(filters.finance),
-    accountingFilterWhere(filters.accounting),
-    checkFilterWhere(filters.check),
-  ].filter((condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null);
+  const fileConditions = [financeFilterWhere(filters.finance), checkFilterWhere(filters.check)].filter(
+    (condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null,
+  );
 
   return {
     ...nfFile,
@@ -409,9 +372,6 @@ const fileSelect = {
   approvedAt: true,
   approvedById: true,
   costCenterCode: true,
-  costCenterValidatedAt: true,
-  costCenterValidatedById: true,
-  costCenterValidatedByName: true,
   check: { select: { status: true, receitaResult: true } }, // v.29
 } satisfies Prisma.RevalleInvoiceFileSelect;
 
@@ -452,15 +412,7 @@ const positionsOf = (envelope: SelectedEnvelope) =>
 
 const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<InvoiceRowWithKeys[]> => {
   const codes = [...new Set(notes.flatMap(({ file }) => (file.choiceCode ? [file.choiceCode] : [])))];
-  // Quem aprovou e, desde a Fase 7, quem validou o centro (o nome congelado vale; o atual só quando ele ficou vazio).
-  const approverIds = [
-    ...new Set(
-      notes.flatMap(({ file }) => [
-        ...(file.approvedById ? [file.approvedById] : []),
-        ...(file.costCenterValidatedById ? [file.costCenterValidatedById] : []),
-      ]),
-    ),
-  ];
+  const approverIds = [...new Set(notes.flatMap(({ file }) => (file.approvedById ? [file.approvedById] : [])))];
 
   // Inclusive contas inativas: NF antiga continua mostrando número e nome.
   const accounts = new Map(
@@ -552,11 +504,6 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
       approvedBy: file.approvedById ? (approvers.get(file.approvedById) ?? null) : null,
       costCenterCode: file.costCenterCode,
       costCenterLabel: file.costCenterCode ? costCenterLabel(file.costCenterCode) : null,
-      costCenterValidatedAt: file.costCenterValidatedAt,
-      costCenterValidatedBy: file.costCenterValidatedAt
-        ? (file.costCenterValidatedByName ??
-          (file.costCenterValidatedById ? (approvers.get(file.costCenterValidatedById) ?? null) : null))
-        : null,
       link,
       recipients: envelope.recipients, // REVALLE (redesign v3)
       checkMark: invoiceCheckMark({
@@ -695,8 +642,6 @@ export const exportInvoicesCsv = async ({
       approvedBy: row.approvedBy,
       costCenterCode: row.costCenterCode,
       costCenterName: row.costCenterCode ? costCenterName(row.costCenterCode) : null,
-      accountingStatus: accountingStatusLabel(row),
-      validatedBy: row.costCenterValidatedBy,
       supplierName: row.invoiceData?.supplierName ?? null,
       invoiceNumber: row.invoiceData?.invoiceNumber ?? null,
       totalAmountCents: row.invoiceData?.totalAmountCents ?? null,

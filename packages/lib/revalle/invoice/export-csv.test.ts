@@ -20,8 +20,6 @@ const baseRow: InvoiceExportRow = {
   approvedBy: null,
   costCenterCode: '101',
   costCenterName: 'Puxada',
-  accountingStatus: 'Aguardando validação',
-  validatedBy: null,
   supplierName: null,
   invoiceNumber: null,
   totalAmountCents: null,
@@ -37,11 +35,11 @@ describe('buildInvoiceExportCsv', () => {
 
     expect(csv.startsWith('﻿')).toBe(true);
     expect(lines(csv)[0]).toBe(
-      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia',
+      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia',
     );
   });
 
-  it('Fase 7: as quatro colunas novas vêm depois de aprovado_por e as anteriores não mudam de posição', () => {
+  it('Fase 7: centro_custo e nome_centro_custo vêm depois de aprovado_por e as anteriores não mudam de posição', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
     expect(header.slice(0, 15)).toEqual([
@@ -61,36 +59,29 @@ describe('buildInvoiceExportCsv', () => {
       'financeiro',
       'aprovado_por',
     ]);
-    expect(header.slice(15, 19)).toEqual([
-      'centro_custo',
-      'nome_centro_custo',
-      'validacao_contabilidade',
-      'validado_por',
-    ]);
+    expect(header.slice(15, 17)).toEqual(['centro_custo', 'nome_centro_custo']);
   });
 
-  it('Fase 7: centro, situação da validação e quem validou (nome congelado, neutralizado como texto livre)', () => {
-    const validated = buildInvoiceExportCsv([
-      { ...baseRow, accountingStatus: 'Validado', validatedBy: '=Contabilidade Ana' },
-    ]);
-    const withoutCenter = buildInvoiceExportCsv([
-      { ...baseRow, costCenterCode: null, costCenterName: null, accountingStatus: 'Sem centro de custo' },
-    ]);
+  it('v.41: sem as colunas da validação da Contabilidade', () => {
+    const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
-    expect(lines(validated)[1]?.endsWith(";;101;Puxada;Validado;'=Contabilidade Ana;;;;;;")).toBe(true);
-    expect(lines(withoutCenter)[1]?.endsWith(';Aguardando aprovação;;;;Sem centro de custo;;;;;;;')).toBe(true);
-    expect(
-      lines(buildInvoiceExportCsv([baseRow]))[1]?.endsWith(
-        ';Aguardando aprovação;;101;Puxada;Aguardando validação;;;;;;;',
-      ),
-    ).toBe(true);
+    expect(header).not.toContain('validacao_contabilidade');
+    expect(header).not.toContain('validado_por');
+    expect(header).toHaveLength(23);
+  });
+
+  it('Fase 7: o centro (código e nome), vazio sem centro', () => {
+    const withoutCenter = buildInvoiceExportCsv([{ ...baseRow, costCenterCode: null, costCenterName: null }]);
+
+    expect(lines(withoutCenter)[1]?.endsWith(';Aguardando aprovação;;;;;;;;;')).toBe(true);
+    expect(lines(buildInvoiceExportCsv([baseRow]))[1]?.endsWith(';Aguardando aprovação;;101;Puxada;;;;;;')).toBe(true);
   });
 
   it('escreve uma linha completa com datas de Brasília', () => {
     const csv = buildInvoiceExportCsv([baseRow]);
 
     expect(lines(csv)[1]).toBe(
-      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;2.1.03;Fornecedores;pagar;2.1.03;alta;sim;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;Aguardando validação;;;;;;;',
+      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;2.1.03;Fornecedores;pagar;2.1.03;alta;sim;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;',
     );
   });
 
@@ -135,11 +126,9 @@ describe('buildInvoiceExportCsv', () => {
     expect(csv).toContain(';"\'\rCR";');
     expect(first?.startsWith('42;')).toBe(true);
     expect(first).toContain(';2.1.03;');
-    expect(
-      first?.endsWith(
-        ';https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;Aguardando validação;;;;;;;',
-      ),
-    ).toBe(true);
+    expect(first?.endsWith(';https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;')).toBe(
+      true,
+    );
   });
 
   it('deixa vazio o que não existe', () => {
@@ -156,21 +145,16 @@ describe('buildInvoiceExportCsv', () => {
     ]);
 
     expect(lines(csv)[1]).toBe(
-      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;;;;;;;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;Aguardando validação;;;;;;;',
+      '42;NF 123;Maria;29/10/2026 14:30;;Pendente;;;;;;;https://assinaturas.example/documents/42;Aguardando aprovação;;101;Puxada;;;;;;',
     );
   });
 
-  it('Fase 8: fornecedor, número da NF e valor vêm depois de validado_por e as anteriores não mudam de posição', () => {
+  it('Fase 8: fornecedor, número da NF e valor vêm depois do centro e as anteriores não mudam de posição', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
-    expect(header).toHaveLength(25);
-    expect(header.slice(15, 19)).toEqual([
-      'centro_custo',
-      'nome_centro_custo',
-      'validacao_contabilidade',
-      'validado_por',
-    ]);
-    expect(header.slice(19, 22)).toEqual(['fornecedor', 'numero_nf', 'valor']);
+    expect(header).toHaveLength(23);
+    expect(header.slice(15, 17)).toEqual(['centro_custo', 'nome_centro_custo']);
+    expect(header.slice(17, 20)).toEqual(['fornecedor', 'numero_nf', 'valor']);
   });
 
   it('Fase 8: escreve o fornecedor, o número e o valor lidos da NF, com vírgula nos centavos', () => {
@@ -178,8 +162,8 @@ describe('buildInvoiceExportCsv', () => {
       { ...baseRow, supplierName: 'ACME LTDA', invoiceNumber: '12345', totalAmountCents: 123456 },
     ]);
 
-    expect(lines(csv)[1]?.endsWith(';Aguardando validação;;ACME LTDA;12345;1234,56;;;')).toBe(true);
-    expect(lines(csv)[1]?.split(';')).toHaveLength(25);
+    expect(lines(csv)[1]?.endsWith(';101;Puxada;ACME LTDA;12345;1234,56;;;')).toBe(true);
+    expect(lines(csv)[1]?.split(';')).toHaveLength(23);
   });
 
   it('Fase 8: texto lido do documento com ponto e vírgula fica entre aspas', () => {
@@ -205,8 +189,6 @@ describe('buildInvoiceExportCsv', () => {
         approvedBy: '-ana',
         costCenterCode: '=1',
         costCenterName: '@c',
-        accountingStatus: '=contab',
-        validatedBy: '+val',
         supplierName: formula,
         invoiceNumber: '-123',
       },
@@ -227,8 +209,6 @@ describe('buildInvoiceExportCsv', () => {
       "'-ana",
       "'=1",
       "'@c",
-      "'=contab",
-      "'+val",
       "'-123",
     ]) {
       expect(cells, text).toContain(text);
@@ -248,9 +228,9 @@ describe('buildInvoiceExportCsv', () => {
   it('Fase 8: chave_acesso e possivel_duplicada vêm por último e as anteriores não mudam de posição', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('﻿', '').split(';') ?? [];
 
-    expect(header).toHaveLength(25);
-    expect(header.slice(19, 22)).toEqual(['fornecedor', 'numero_nf', 'valor']);
-    expect(header.slice(22, 24)).toEqual(['chave_acesso', 'possivel_duplicada']);
+    expect(header).toHaveLength(23);
+    expect(header.slice(17, 20)).toEqual(['fornecedor', 'numero_nf', 'valor']);
+    expect(header.slice(20, 22)).toEqual(['chave_acesso', 'possivel_duplicada']);
   });
 
   it('Fase 8: a chave sai como no DANFE, em grupos de 4 dígitos, e várias chaves ficam separadas por " / "', () => {
@@ -263,7 +243,7 @@ describe('buildInvoiceExportCsv', () => {
     ]);
     const cells = lines(csv)
       .slice(1, 4)
-      .map((line) => line.split(';').slice(22, 24));
+      .map((line) => line.split(';').slice(20, 22));
 
     expect(cells[0]).toEqual(['2924 1012 3456 7800 0195 5500 1000 0123 4511 2345 6784', 'sim']);
     expect(cells[1]).toEqual([
@@ -275,7 +255,7 @@ describe('buildInvoiceExportCsv', () => {
 
   it('Fase 8: a chave nunca sai como 44 dígitos seguidos, que o Excel lê como número e corta no fim', () => {
     const key = '29241012345678000195550010000123451123456784';
-    const cell = lines(buildInvoiceExportCsv([{ ...baseRow, accessKeys: [key] }]))[1]?.split(';')[22] ?? '';
+    const cell = lines(buildInvoiceExportCsv([{ ...baseRow, accessKeys: [key] }]))[1]?.split(';')[20] ?? '';
 
     expect(cell).not.toMatch(/\d{5,}/);
     expect(cell.replace(/\s/g, '')).toBe(key);
@@ -292,7 +272,7 @@ describe('buildInvoiceExportCsv', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('\uFEFF', '').split(';') ?? [];
 
     expect(header.at(-1)).toBe('conferencia');
-    expect(header.slice(22, 24)).toEqual(['chave_acesso', 'possivel_duplicada']);
+    expect(header.slice(20, 22)).toEqual(['chave_acesso', 'possivel_duplicada']);
 
     const csv = buildInvoiceExportCsv([
       { ...baseRow, checkMark: 'Conferência: atenção' },

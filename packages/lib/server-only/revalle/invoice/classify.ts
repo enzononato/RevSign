@@ -8,7 +8,7 @@ import {
   RevalleInvoiceFileKind,
   RevalleInvoiceStatus,
   RevalleSuggestionStatus,
-  RevalleSupersedeKind,
+  type RevalleSupersedeKind,
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
@@ -36,7 +36,7 @@ import {
 import { brasiliaToday } from '../../../revalle/invoice/invoice-filters';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
-import { findNewVersionKind, findVisibleSuccessor } from '../finance/successor';
+import { findVisibleSuccessor, isCopiedApprovalVersion } from '../finance/successor';
 import { findInvoiceAnnotationBoxes } from './annotation-box';
 import { ensureInvoiceChecks } from './check';
 import type { InvoiceDuplicate } from './duplicates';
@@ -169,10 +169,7 @@ const isSendReleased = async (row: RevalleInvoiceClassification) => {
     return false;
   }
 
-  return (
-    row.financeStatus === RevalleFinanceStatus.PENDING_APPROVAL ||
-    (await findNewVersionKind(row.previousEnvelopeId)) === RevalleSupersedeKind.COST_CENTER
-  );
+  return row.financeStatus === RevalleFinanceStatus.PENDING_APPROVAL || (await isCopiedApprovalVersion(row));
 };
 
 /** O estado sem o aviso de duplicada nem os arquivos: o que quem só precisa da sugestão ou da escolha usa. */
@@ -519,8 +516,8 @@ export const financeDecidesError = () =>
 
 /**
  * Rascunho travado para o dono: uma nova versão, com o envio em andamento ou parado (ver `define-and-send.ts`). A conta e
- * o centro são os que o Financeiro ou a Contabilidade definiram, e a aprovação ou a validação valem para eles. O dono
- * ainda pode trocar o arquivo, que zera tudo e devolve a NF a ele.
+ * o centro são os que o Financeiro definiu, e a aprovação vale para eles. O dono ainda pode trocar o arquivo, que zera
+ * tudo e devolve a NF a ele.
  */
 export const isDraftFinanceStatusLocked = (
   row: Pick<RevalleInvoiceClassification, 'financeStatus' | 'previousEnvelopeId'> | null | undefined,

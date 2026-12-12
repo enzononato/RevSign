@@ -1,5 +1,5 @@
 // Fase 6, Task 4: o Financeiro troca a conta contábil de uma NF = NOVA VERSÃO que todos assinam de novo.
-//   - NF com 2 signatários, um já assinou: `revalle.finance.changeAccount` com o motivo. A versão antiga fica
+//   - NF com 2 signatários, um já assinou: `revalle.finance.correct` (só a conta) com o motivo. A versão antiga fica
 //     `SUPERSEDED` (quem, quando, motivo, ligação), some das listas (excluída sem e-mail de cancelamento) e o link antigo,
 //     mesmo com a página aberta (portão já passado), recebe a mensagem do portão na próxima ação (assinar campo, pedir o
 //     código, concluir, recusar, abrir a página). A v2 tem o título "(v2)", os mesmos destinatários e campos, o mesmo
@@ -87,8 +87,9 @@ let adminId;
 let userId;
 
 const data = (res) => res.body?.result?.data?.json;
-const change = (envelopeId, { code = '3.1.01', reason = REASON, cookie = adminCookie } = {}) =>
-  trpcAs(cookie, 'mutation', 'revalle.finance.changeAccount', { envelopeId, code, reason });
+// A troca de conta é a correção do Financeiro só com a conta (v.41: `finance.correct`, que também corrige o centro).
+const change = (envelopeId, { code = '3.1.01', costCenterCode, reason = REASON, cookie = adminCookie } = {}) =>
+  trpcAs(cookie, 'mutation', 'revalle.finance.correct', { envelopeId, accountCode: code, costCenterCode, reason });
 const one = (sql) => db(sql);
 const status = (envelopeId) => one(`select status from "Envelope" where id = '${envelopeId}'`);
 const financeStatus = (envelopeId) =>
@@ -591,7 +592,11 @@ sessionTest('validação: motivo, mesma conta, conta inativa e estados que não 
 
   assert.equal(outsider.status, 403, outsider.text);
 
-  const anonymous = await trpc('revalle.finance.changeAccount', { envelopeId: doc.id, code: '3.1.01', reason: REASON });
+  const anonymous = await trpc('revalle.finance.correct', {
+    envelopeId: doc.id,
+    accountCode: '3.1.01',
+    reason: REASON,
+  });
 
   assert.equal(anonymous.status, 401, anonymous.text);
   assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
@@ -757,7 +762,7 @@ const costCenterOf = (envelopeId) =>
   );
 
 sessionTest(
-  'a v2 leva o centro de custo da antiga (quem e quando); a NF enviada sem centro continua sem, e a v2 sai assim mesmo',
+  'a v2 leva o centro de custo da antiga (quem e quando); a NF enviada sem centro exige o centro junto com a conta',
   async () => {
     const doc = await newInvoice('centro', { signers: 1 });
     const original = costCenterOf(doc.id);
@@ -769,16 +774,26 @@ sessionTest(
     assert.equal(await waitStatus(v2, 'PENDING', 10), 'PENDING');
     assert.equal(costCenterOf(v2), original);
 
-    // NF enviada antes do centro de custo existir: a v2 também fica sem, e o envio dela não exige.
+    // NF enviada antes do centro de custo existir (v.41): a nova versão sai aprovada, então leva conta e centro. Só a
+    // conta = 400 COST_CENTER_REQUIRED, nada muda; com o centro junto, a v2 sai com os dois, o centro de quem corrigiu.
     const legacy = await newInvoice('sem-centro', { signers: 1 });
 
     forceInvoiceColumns(legacy.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
 
-    const legacyV2 = changed(await change(legacy.id));
+    const withoutCenter = await change(legacy.id);
+
+    assert.equal(withoutCenter.status, 400, withoutCenter.text);
+    assert.equal(withoutCenter.body?.error?.json?.data?.code, 'COST_CENTER_REQUIRED', withoutCenter.text);
+    assert.deepEqual(successors(legacy.id), []);
+    assert.equal(financeStatus(legacy.id), 'PENDING_APPROVAL');
+
+    const legacyV2 = changed(await change(legacy.id, { costCenterCode: '201' }));
 
     assert.equal(await waitStatus(legacyV2, 'PENDING', 10), 'PENDING');
-    assert.equal(costCenterOf(legacyV2), '-|-|-');
+    assert.match(costCenterOf(legacyV2), new RegExp(`^201\\|${adminId}\\|\\d{4}-`));
     assert.equal(financeStatus(legacyV2), 'APPROVED');
+    assert.equal(auditCount(legacyV2, 'REVALLE_FINANCE_ACCOUNT_CHANGED'), 1);
+    assert.equal(auditCount(legacyV2, 'REVALLE_COST_CENTER_CHANGED'), 1);
   },
 );
 

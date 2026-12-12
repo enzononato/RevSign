@@ -2,8 +2,8 @@
 // tela, API v1 e v2) e a escolha vai para o log de auditoria. Fase 6: depois do envio quem troca a conta é o Financeiro
 // (403 para o dono e o admin nesta rota). Fase 7: "Deixar para o Financeiro" não existe mais (a rota recusa `defer`) e
 // o envio exige também o centro de custo (`revalle.invoice.setCostCenter`): sem um dos dois, ou com a conta que saiu da
-// lista, a resposta é a mesma recusa; depois do envio o centro já escolhido só a Contabilidade corrige, e a NF recusada,
-// cancelada ou excluída não recebe nem o primeiro centro (a mesma guarda do `define` da Contabilidade).
+// lista, a resposta é a mesma recusa; depois do envio o centro já escolhido só o Financeiro corrige (v.41), e a NF
+// recusada, cancelada ou excluída não recebe nem o primeiro centro.
 // Documento comum (assets/example.pdf) não muda em nada.
 //
 // Sessões: REVSIGN_USER_* (dono do REVSIGN_API_TOKEN) e REVSIGN_ADMIN_* (importa a lista de contas e troca a conta
@@ -45,7 +45,7 @@ const CHAVE = '29241012345678000195550010000123451123456784';
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const REQUIRED_MESSAGE = 'Escolha a conta contábil e o centro de custo.';
 const AFTER_SEND_MESSAGE = 'Depois do envio, quem troca a conta é o Financeiro.';
-const CENTER_AFTER_SEND_MESSAGE = 'Depois do envio, quem corrige o centro de custo é a Contabilidade.';
+const CENTER_AFTER_SEND_MESSAGE = 'Depois do envio, quem corrige o centro de custo é o Financeiro.';
 const CENTER_NOT_OWNER_MESSAGE =
   'Depois do envio, só o dono do documento ou o administrador escolhe o centro de custo.';
 
@@ -545,7 +545,7 @@ sessionTest('depois do envio, nem o dono nem o admin trocam a conta (quem troca 
   assert.equal(row(sentId, `"choiceCode"`), '2.1.03');
   assert.equal(JSON.parse(accountEvents(sentId)).length, eventsBefore);
 
-  // O centro já escolhido também não muda por aqui: depois do envio quem corrige é a Contabilidade.
+  // O centro já escolhido também não muda por aqui: depois do envio quem corrige é o Financeiro.
   const centerEventsBefore = JSON.parse(costCenterEvents(sentId)).length;
 
   for (const [cookie, code] of [
@@ -705,7 +705,7 @@ sessionTest(
     assert.equal(db(`select count(*) from "Envelope" where title like '${env.envelope.title}%'`), '1');
     assert.equal(status(env.id), 'PENDING');
 
-    // Escolhido o primeiro, trocar já é com a Contabilidade.
+    // Escolhido o primeiro, trocar já é com o Financeiro.
     const again = await setCostCenter(env.id, '401');
 
     assert.equal(again.status, 403, again.text);
@@ -724,43 +724,40 @@ sessionTest(
   },
 );
 
-sessionTest(
-  'NF marcada depois do envio e sem centro: recusada, cancelada ou excluída não ganha centro (como o define da Contabilidade)',
-  async () => {
-    const env = await newEnvelope('assets/example.pdf', 'primeiro centro em NF encerrada');
+sessionTest('NF marcada depois do envio e sem centro: recusada, cancelada ou excluída não ganha centro', async () => {
+  const env = await newEnvelope('assets/example.pdf', 'primeiro centro em NF encerrada');
 
-    assert.equal((await distribute(env.id)).status, 200);
-    assert.equal((await invoice('mutation', 'markAsInvoice', { envelopeId: env.id })).status, 200);
-    assert.equal(centerRow(env.id), '-;-;false');
+  assert.equal((await distribute(env.id)).status, 200);
+  assert.equal((await invoice('mutation', 'markAsInvoice', { envelopeId: env.id })).status, 200);
+  assert.equal(centerRow(env.id), '-;-;false');
 
-    const refuse = (expectedStatus, expectedText, label) => async () => {
-      const res = await setCostCenter(env.id, '101');
+  const refuse = (expectedStatus, expectedText, label) => async () => {
+    const res = await setCostCenter(env.id, '101');
 
-      assert.equal(res.status, expectedStatus, `${label}: ${res.text}`);
-      assert.ok(res.text.includes(expectedText), `${label}: ${res.text}`);
-      assert.equal(centerRow(env.id), '-;-;false', `${label}: gravou o centro`);
-      assert.equal(JSON.parse(costCenterEvents(env.id)).length, 0, `${label}: registrou o evento`);
-    };
+    assert.equal(res.status, expectedStatus, `${label}: ${res.text}`);
+    assert.ok(res.text.includes(expectedText), `${label}: ${res.text}`);
+    assert.equal(centerRow(env.id), '-;-;false', `${label}: gravou o centro`);
+    assert.equal(JSON.parse(costCenterEvents(env.id)).length, 0, `${label}: registrou o evento`);
+  };
 
-    db(`update "Envelope" set status = 'REJECTED' where id = '${env.id}'`);
-    await refuse(400, 'Este documento foi recusado', 'recusada')();
+  db(`update "Envelope" set status = 'REJECTED' where id = '${env.id}'`);
+  await refuse(400, 'Este documento foi recusado', 'recusada')();
 
-    db(`update "Envelope" set status = 'CANCELLED' where id = '${env.id}'`);
-    await refuse(400, 'Só dá para fazer isso numa nota fiscal enviada ou concluída.', 'cancelada')();
+  db(`update "Envelope" set status = 'CANCELLED' where id = '${env.id}'`);
+  await refuse(400, 'Só dá para fazer isso numa nota fiscal enviada ou concluída.', 'cancelada')();
 
-    db(`update "Envelope" set status = 'PENDING', "deletedAt" = now() where id = '${env.id}'`);
-    await refuse(404, 'não encontrad', 'excluída')();
+  db(`update "Envelope" set status = 'PENDING', "deletedAt" = now() where id = '${env.id}'`);
+  await refuse(404, 'não encontrad', 'excluída')();
 
-    // Viva de novo (enviada, sem recusa nem exclusão): o dono escolhe o primeiro centro. Sem isto a guarda poderia estar
-    // recusando tudo.
-    db(`update "Envelope" set "deletedAt" = null where id = '${env.id}'`);
+  // Viva de novo (enviada, sem recusa nem exclusão): o dono escolhe o primeiro centro. Sem isto a guarda poderia estar
+  // recusando tudo.
+  db(`update "Envelope" set "deletedAt" = null where id = '${env.id}'`);
 
-    const first = await setCostCenter(env.id, '101');
+  const first = await setCostCenter(env.id, '101');
 
-    assert.equal(first.status, 200, first.text);
-    assert.equal(centerRow(env.id), `101;${userId};true`);
-  },
-);
+  assert.equal(first.status, 200, first.text);
+  assert.equal(centerRow(env.id), `101;${userId};true`);
+});
 
 // Outra transação troca a chave dos arquivos e segura a linha por 2 s (como uma reclassificação no meio). A escolha lê
 // a versão antiga e, ao gravar, espera a trava; depois disso a condição não vale mais: nada é gravado.

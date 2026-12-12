@@ -57,7 +57,7 @@ const ACCOUNTS_CSV = [
 
 // O cabeçalho da planilha da Fase 8, byte a byte (o mesmo de acceptance-f6 e export-csv.test.ts).
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
 
 // As três notas do envio: arquivo, conta, centro e o valor que a IA falsa lê.
 const NOTES = [
@@ -493,19 +493,16 @@ sessionTest('filtro de conta é por nota', async () => {
 });
 
 sessionTest('contadores sobem por nota', async () => {
-  const before = {
-    finance: (await pendingCounts(adminCookie)).finance,
-    accounting: (await pendingCounts(fx.accountant.cookie)).accounting,
-  };
+  const before = { finance: (await pendingCounts(adminCookie)).finance };
 
   assert.equal(typeof before.finance, 'number');
-  assert.equal(typeof before.accounting, 'number');
-  assert.deepEqual(await pendingCounts(userCookie), { finance: null, accounting: null });
+  // v.41: só o Financeiro tem contador; a Contabilidade e o dono recebem `null`.
+  assert.deepEqual(await pendingCounts(userCookie), { finance: null });
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
 
   await newSentThree('contador');
 
   assert.equal((await pendingCounts(adminCookie)).finance, before.finance + 3);
-  assert.equal((await pendingCounts(fx.accountant.cookie)).accounting, before.accounting + 3);
 
   const single = await newDraft('contador-uma', [danfe('nf-unica.pdf', '150.00', 'contador-uma')]);
 
@@ -515,14 +512,9 @@ sessionTest('contadores sobem por nota', async () => {
   const after = await pendingCounts(adminCookie);
 
   assert.equal(after.finance, before.finance + 4);
-  assert.equal((await pendingCounts(fx.accountant.cookie)).accounting, before.accounting + 4);
 
   // A fila da página traz o mesmo número que o menu (notas, não envios).
   assert.equal((await find(adminCookie, { finance: 'pendentes' })).count, after.finance);
-  assert.equal(
-    (await find(fx.accountant.cookie, { accounting: 'pendentes' })).count,
-    (await pendingCounts(fx.accountant.cookie)).accounting,
-  );
 });
 
 sessionTest('duplicada por nota', async () => {

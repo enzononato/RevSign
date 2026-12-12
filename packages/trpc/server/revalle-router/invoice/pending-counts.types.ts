@@ -1,10 +1,8 @@
 import { z } from 'zod';
 
 export const ZInvoicePendingCountsResponseSchema = z.object({
-  /** NFs aguardando o Financeiro; `null` quando a pessoa não é do Financeiro. */
+  /** NFs aguardando o Financeiro; `null` quando a pessoa não é do Financeiro. v.41: a Contabilidade não tem contador. */
   finance: z.number().int().nullable(),
-  /** NFs aguardando a Contabilidade; `null` quando a pessoa não é da Contabilidade. */
-  accounting: z.number().int().nullable(),
 });
 
 export type TInvoicePendingCountsResponse = z.infer<typeof ZInvoicePendingCountsResponseSchema>;

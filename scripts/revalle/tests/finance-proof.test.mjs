@@ -539,9 +539,9 @@ sessionTest(
     await sign(nf, 0);
     assert.deepEqual(invoiceAccountOf(nf.recipients[0].id), { code: '2.1.03', name: 'Fornecedores' });
 
-    const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+    const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
       envelopeId: nf.id,
-      code: '3.1.01',
+      accountCode: '3.1.01',
       reason: REASON,
     });
 
@@ -758,8 +758,10 @@ sessionTest(
 );
 
 // NF marcada depois do envio: o dono escolhe a conta e a página abre só com ela (`withCenterAfterPage` define o centro
-// depois que a página abriu e antes de a pessoa assinar). Aprovada pelo Financeiro e selada.
-const signLateInvoice = async (label, { withCenterAfterPage = null } = {}) => {
+// depois que a página abriu e antes de a pessoa assinar). Aprovada pelo Financeiro e selada. v.41: a aprovação é sempre
+// de conta e centro, então a NF que fica sem centro até o fim só existe como `LEGACY` (`legacy`: conclui sem o
+// Financeiro).
+const signLateInvoice = async (label, { withCenterAfterPage = null, legacy = false } = {}) => {
   const late = await newCommon(label);
   const recipient = late.recipients[0];
 
@@ -786,9 +788,19 @@ const signLateInvoice = async (label, { withCenterAfterPage = null } = {}) => {
     );
   }
 
+  if (legacy) {
+    db(`update "RevalleInvoiceClassification" set "financeStatus" = 'LEGACY' where "envelopeId" = '${late.id}'`);
+  }
+
   await sign(late, 0, { openPage: false, preGated: true });
   assert.deepEqual(invoiceAccountOf(recipient.id), { code: '2.1.03', name: 'Fornecedores' });
   assert.equal(invoiceCostCenterOf(recipient.id), null, 'a prova afirma um centro que a pessoa não viu');
+
+  if (legacy) {
+    assert.equal(await waitStatus(late.id, 'COMPLETED'), 'COMPLETED', 'a NF LEGACY sem centro não concluiu');
+
+    return late;
+  }
 
   const approved = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId: late.id });
 
@@ -799,9 +811,9 @@ const signLateInvoice = async (label, { withCenterAfterPage = null } = {}) => {
 };
 
 sessionTest(
-  'NF marcada depois do envio, sem centro: a frase de antes, e nenhuma linha do centro na prova, no certificado nem no /verificar',
+  'NF marcada depois do envio, sem centro (LEGACY): a frase de antes, e nenhuma linha do centro na prova, no certificado nem no /verificar',
   async () => {
-    const late = await signLateInvoice('sem-centro');
+    const late = await signLateInvoice('sem-centro', { legacy: true });
     const text = await sealedText(late);
 
     assert.ok(text.includes(SIGNER_ROW('2.1.03')), 'a conta vista ao assinar sumiu');

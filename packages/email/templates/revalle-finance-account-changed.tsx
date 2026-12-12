@@ -7,11 +7,11 @@ import { TemplateBrandingLogo } from '../template-components/template-branding-l
 import { TemplateDocumentImage } from '../template-components/template-document-image';
 import { TemplateFooter } from '../template-components/template-footer';
 
-// REVALLE: o Financeiro trocou a conta contábil da NF (Fase 6) ou a Contabilidade corrigiu o centro de custo (Fase 7):
-// aviso ao remetente e aos destinatários das duas versões.
+// REVALLE: o Financeiro corrigiu a conta contábil e/ou o centro de custo da NF numa nova versão (Fase 6; v.41): aviso ao
+// remetente e aos destinatários das duas versões.
 export type RevalleFinanceAccountChangedTemplateProps = {
   /** O que mudou: muda só o título, a prévia e o texto do aviso. */
-  kind: 'ACCOUNT' | 'COST_CENTER';
+  kind: 'ACCOUNT' | 'COST_CENTER' | 'ACCOUNT_AND_COST_CENTER';
   documentName: string;
   newDocumentName: string;
   /** Texto exato do aviso (`buildVersionChangeNotice`), com o que mudou e o motivo. */
@@ -37,9 +37,11 @@ export const RevalleFinanceAccountChangedTemplate = ({
   const { _ } = useLingui();
 
   const previewText =
-    kind === 'COST_CENTER'
-      ? msg`Centro de custo da nota fiscal corrigido pela Contabilidade: ${documentName}`
-      : msg`Conta contábil da nota fiscal alterada pelo Financeiro: ${documentName}`;
+    kind === 'ACCOUNT_AND_COST_CENTER'
+      ? msg`Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: ${documentName}`
+      : kind === 'COST_CENTER'
+        ? msg`Centro de custo da nota fiscal corrigido pelo Financeiro: ${documentName}`
+        : msg`Conta contábil da nota fiscal alterada pelo Financeiro: ${documentName}`;
 
   return (
     <Html>
@@ -56,11 +58,11 @@ export const RevalleFinanceAccountChangedTemplate = ({
               <TemplateDocumentImage className="mt-6" assetBaseUrl={assetBaseUrl} />
 
               <Text className="mb-0 text-left font-semibold text-foreground text-lg">
-                {kind === 'COST_CENTER' ? (
-                  <Trans>O centro de custo de uma nota fiscal foi corrigido</Trans>
-                ) : (
-                  <Trans>A conta contábil de uma nota fiscal foi alterada</Trans>
+                {kind === 'ACCOUNT_AND_COST_CENTER' && (
+                  <Trans>A conta contábil e o centro de custo de uma nota fiscal foram corrigidos</Trans>
                 )}
+                {kind === 'COST_CENTER' && <Trans>O centro de custo de uma nota fiscal foi corrigido</Trans>}
+                {kind === 'ACCOUNT' && <Trans>A conta contábil de uma nota fiscal foi alterada</Trans>}
               </Text>
 
               <Text className="my-2 text-left text-base text-foreground">{notice}</Text>

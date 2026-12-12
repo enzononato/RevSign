@@ -1,29 +1,28 @@
-// Fase 7, Task 6: a Contabilidade valida e corrige o centro de custo, e a troca de conta e a correção usam o mesmo motor
-// de nova versão (`createInvoiceNewVersion`). Confere:
-//   - `validate`: quem não é da Contabilidade 403 (inclusive o admin não marcado), sem sessão 401; grava quem e quando;
-//     repetir devolve `{ validated: false }`; versão substituída, NF sem centro e documento recusado = 400;
-//   - a validação não segura a conclusão: todos assinam e o Financeiro aprova sem ela = COMPLETED;
-//   - `changeCostCenter`: motivo curto, mesmo centro e centro fora da lista = 400; NF sem centro = 400;
-//   - correção sem aprovação: antiga `SUPERSEDED` (`COST_CENTER`), link antigo bloqueado, v2 "(v2)" `PENDING_APPROVAL` com
-//     a mesma conta, o centro novo e validada por quem corrigiu; convite e aviso com o motivo para todos; a prova da v2
-//     guarda o centro novo e a da antiga o antigo; o Financeiro ainda precisa aprovar para concluir;
-//   - correção com a NF aprovada: a v2 sai `APPROVED` com a aprovação copiada e conclui sem nova aprovação;
-//   - correção com a NF concluída: a antiga continua `COMPLETED`, visível como "Substituída"; a v2 assina e sela;
-//   - corrida com `finance.changeAccount`: exatamente uma sucessora, o perdedor recebe 400 ou 409 com mensagem clara e
-//     nada fica `SUPERSEDED` sem sucessora; corrida com `finance.approve`: o perdedor recebe "A situação desta nota mudou";
-//   - troca de conta: a v2 mantém o centro e a validação da v1;
-//   - `defineCostCenter`: primeiro centro, gravado e validado no mesmo ato, sem nova versão; com centro, 400; a correção
-//     de uma NF sem conta sai assim mesmo; nos dois casos, sem conta, quem assina vê o centro, a prova o guarda e o
-//     certificado traz a linha do signatário; a conta definida com a página já aberta não entra na prova;
-//   - NF `LEGACY`: pendente = 400; concluída e corrigida, a nova versão sai aguardando o Financeiro;
-//   - envio atrasado (leu o rascunho antes da correção da nova versão) não ressuscita a versão substituída;
-//   - falha no envio: `FINANCE_NEW_VERSION_NOT_SENT`, rascunho, `resendVersion` (Financeiro ou Contabilidade) envia sem
-//     mexer na aprovação copiada, também em `PENDING_APPROVAL`, e um clique duplo envia uma vez só;
-//   - falha ao criar a v2 desfaz a marca; marca que morreu no meio é retomada depois do prazo, nos dois tipos;
-//   - rascunho de nova versão: Financeiro e Contabilidade abrem, listam e veem o cartão (`APPROVED` ou
-//     `PENDING_APPROVAL`), o rascunho comum fica escondido, e o dono não troca conta nem centro do rascunho;
-//   - o arquivo trocado no rascunho da v2 perde a isenção: o envio volta a exigir a conta e o centro, e a validação cai;
-//   - `setCostCenter` e `setChoice` recusam a versão substituída.
+// v.41: o Financeiro corrige a conta e/ou o centro de custo de uma NF numa NOVA VERSÃO só (`revalle.finance.correct`,
+// o mesmo motor de `createInvoiceNewVersion`), e a aprova junto. A Contabilidade deixou de ser etapa: só consulta.
+// Antes (até a v.40), este arquivo era `accounting-change.test.mjs` (validar, definir e corrigir o centro pela
+// Contabilidade). Confere:
+//   - perfis: a Contabilidade, o dono e um terceiro recebem 403 em `finance.correct`, `finance.approve`,
+//     `finance.resendVersion` e `invoice.recheck`; sem sessão, 401; a Contabilidade lista, baixa o CSV e abre a nota
+//     (200); `pendingCounts` só tem `finance`;
+//   - motivo curto, nada mudou, mesmo centro, centro fora da lista e NF sem conta com só o centro = 400; nada muda;
+//   - só o centro: antiga `SUPERSEDED` (`COST_CENTER`), link antigo bloqueado, v2 "(v2)" `APPROVED` por quem corrigiu,
+//     com a mesma conta e o centro novo, sem a validação da Contabilidade; convite e aviso com o motivo para todos; a
+//     prova da v2 guarda o centro novo e a da antiga o antigo; conclui sem nova aprovação;
+//   - conta e centro juntos: uma versão só (`ACCOUNT`), os dois eventos nas duas versões, o aviso com as duas mudanças;
+//   - NF aprovada ou concluída: a v2 sai aprovada por quem corrigiu; a concluída continua visível como "Substituída";
+//   - corrida entre duas correções e com a aprovação: exatamente uma sucessora, o perdedor recebe erro claro;
+//   - troca de conta mantém o centro; corrigir o centro depois leva a conta da v2;
+//   - aprovar NF sem centro: sem `costCenterCode` = 400 `COST_CENTER_REQUIRED`; com ele, o centro é gravado
+//     (`REVALLE_INVOICE_COST_CENTER_SET`), sem nova versão, e quem assina depois o vê;
+//   - NF `LEGACY`: pendente = 400; concluída e corrigida, a nova versão sai aprovada por quem corrigiu;
+//   - envio atrasado não ressuscita a versão substituída;
+//   - falha no envio: `FINANCE_NEW_VERSION_NOT_SENT`, rascunho travado para o dono, `resendVersion` só do Financeiro
+//     envia, e um clique duplo envia uma vez só; o dono também pode corrigir o rascunho e enviar;
+//   - rascunho de nova versão: o Financeiro e a Contabilidade abrem e listam, o rascunho comum fica escondido;
+//   - o arquivo trocado no rascunho da v2 perde a isenção: o envio volta a exigir a conta e o centro;
+//   - `setCostCenter` recusa a versão substituída; falha ao criar a v2 desfaz a marca; marca que morreu no meio é
+//     retomada depois do prazo.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, dono do REVSIGN_API_TOKEN, fora dos perfis), REVSIGN_ADMIN_* (rsadmin, ADMIN,
 // marcado como Financeiro e nunca como Contabilidade) e três contas novas a cada execução: a Contabilidade, um membro só
@@ -46,10 +45,8 @@ import {
   createEnvelope,
   db,
   distribute,
-  downloadItem,
   fetchIdempotent,
   forceInvoiceColumns,
-  poppler,
   retryCreateOnStaleSocket,
   signIn,
   signupColaborador,
@@ -64,18 +61,27 @@ const user = { email: process.env.REVSIGN_USER_EMAIL, password: process.env.REVS
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const PASSWORD = `Cont-${RUN}-Senha!9`;
+const PASSWORD = `Corr-${RUN}-Senha!9`;
 const MAILPIT = 'http://localhost:8025/api/v1';
 const MARIA = { cpf: '39053344705', birthDate: '07/03/1990' };
 const origin = new URL(BASE_URL).origin;
 
 const GATE_MESSAGE = 'Este documento foi substituído por uma nova versão.';
 const REASON = 'O serviço foi do armazém, não da puxada.';
-const NOTICE_LINE = 'O centro de custo foi corrigido de 101 – Puxada para 201 – Armazém.';
-const NOTICE_SUBJECT = (title) => `Centro de custo da nota fiscal corrigido pela Contabilidade: ${title}`;
+const FROM_ACCOUNT = '2.1.03 – Fornecedores';
+const TO_ACCOUNT = '3.1.01 – Serviços de terceiros';
+// Textos exatos do aviso (v.41): o assunto e a frase dizem o que mudou, e quem corrige é sempre o Financeiro.
+const NOTICE_SUBJECT = (title) => `Centro de custo da nota fiscal corrigido pelo Financeiro: ${title}`;
+const NOTICE_LINE = (title) =>
+  `O centro de custo da nota fiscal ${title} foi corrigido pelo Financeiro de 101 – Puxada para 201 – Armazém.`;
+const BOTH_SUBJECT = (title) => `Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: ${title}`;
+const BOTH_LINE = (title) =>
+  `A conta contábil e o centro de custo da nota fiscal ${title} foram corrigidos pelo Financeiro: conta de ${FROM_ACCOUNT} para ${TO_ACCOUNT}; centro de custo de 101 – Puxada para 201 – Armazém.`;
 const SUPERSEDED_MESSAGE = 'Esta versão da nota fiscal já foi substituída';
-const NO_CENTER_MESSAGE = 'Esta nota fiscal ainda não tem centro de custo.';
+const NOTHING_MESSAGE = 'Escolha a nova conta ou o novo centro de custo.';
 const SAME_CENTER_MESSAGE = 'Escolha um centro de custo diferente do atual.';
+const ACCOUNT_ALSO_REQUIRED = 'Esta nota ainda não tem conta contábil: escolha também a conta.';
+const COST_CENTER_REQUIRED = 'COST_CENTER_REQUIRED';
 const REASON_MESSAGE = 'Escreva o motivo (de 10 a 500 caracteres).';
 const STATE_CHANGED = 'A situação desta nota mudou';
 
@@ -85,11 +91,12 @@ const ACCOUNTS_CSV = [
   '3.1.01;Serviços de terceiros;Serviços tomados de pessoa jurídica;pagar',
 ].join('\n');
 
-const tmp = mkdtempSync(path.join(tmpdir(), 'revsign-contabilidade-troca-'));
+const tmp = mkdtempSync(path.join(tmpdir(), 'revsign-financeiro-correcao-'));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let userCookie;
 let adminCookie;
+let adminId;
 let accountant;
 let financeOnly;
 let outsider;
@@ -97,19 +104,18 @@ let outsider;
 const data = (res) => res.body?.result?.data?.json;
 const errorOf = (res) => res.body?.error?.json ?? {};
 
-const accounting = (name, input, cookie = accountant.cookie, kind = 'mutation') =>
-  trpcAs(cookie, kind, `revalle.accounting.${name}`, input);
-const validate = (envelopeId, cookie) => accounting('validate', { envelopeId }, cookie);
-const correct = (envelopeId, { code = '201', reason = REASON, cookie } = {}) =>
-  accounting('changeCostCenter', { envelopeId, code, reason }, cookie);
-const define = (envelopeId, code = '201', cookie) => accounting('defineCostCenter', { envelopeId, code }, cookie);
-const card = (envelopeId, cookie) => accounting('get', { envelopeId }, cookie, 'query');
+// "Corrigir conta ou centro" (v.41): por padrão, só o centro (101 → 201), pelo admin (marcado como Financeiro).
+const correct = (envelopeId, { code = '201', accountCode, reason = REASON, cookie = adminCookie } = {}) =>
+  trpcAs(cookie, 'mutation', 'revalle.finance.correct', { envelopeId, accountCode, costCenterCode: code, reason });
 const changeAccount = (envelopeId, { code = '3.1.01', reason = 'Conta de serviço, não de material.' } = {}) =>
-  trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', { envelopeId, code, reason });
-const financeCard = (envelopeId, cookie) => trpcAs(cookie, 'query', 'revalle.finance.get', { envelopeId });
-const approve = (envelopeId) => trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', { envelopeId });
-const resend = (envelopeId, cookie = accountant.cookie) =>
+  trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', { envelopeId, accountCode: code, reason });
+const card = (envelopeId, cookie = adminCookie) => trpcAs(cookie, 'query', 'revalle.finance.get', { envelopeId });
+const financeCard = card;
+const approve = (envelopeId, { code, costCenterCode, cookie = adminCookie } = {}) =>
+  trpcAs(cookie, 'mutation', 'revalle.finance.approve', { envelopeId, code, costCenterCode });
+const resend = (envelopeId, cookie = adminCookie) =>
   trpcAs(cookie, 'mutation', 'revalle.finance.resendVersion', { envelopeId });
+const recheck = (envelopeId, cookie) => trpcAs(cookie, 'mutation', 'revalle.invoice.recheck', { envelopeId });
 
 const status = (envelopeId) => db(`select status from "Envelope" where id = '${envelopeId}'`);
 const invoiceRow = (envelopeId, columns) =>
@@ -122,8 +128,10 @@ const successors = (envelopeId) =>
     .split('\n')
     .filter(Boolean);
 
+// A validação da Contabilidade (até a v.40): as colunas ficam no banco, mas nada mais as grava.
 const VALIDATION = `coalesce("costCenterValidatedById"::text, '-') || '|' || coalesce("costCenterValidatedByName", '-') || '|' || ("costCenterValidatedAt" is not null)`;
-const COPIED_APPROVAL = `"approvedById" || '|' || "approvedAt"::text || '|' || "approvedAccountName" || '|' || "approvedByName"`;
+// A aprovação da linha: quem, se há data (a reserva do envio fica nula até a nova versão sair) e a conta aprovada.
+const APPROVAL = `"financeStatus" || '|' || coalesce("approvedById"::text, '-') || '|' || ("approvedAt" is not null) || '|' || coalesce("approvedAccountName", '-')`;
 
 const waitStatus = async (envelopeId, wanted, attempts = 45) => {
   for (let i = 0; i < attempts && status(envelopeId) !== wanted; i += 1) {
@@ -156,12 +164,12 @@ const waitMails = async (to, filter, timeoutMs = 30_000) => {
 };
 
 // Convite de uma versão: o e-mail com o link do token dela que não é o aviso da correção.
-const waitInvite = async (email, token, title, timeoutMs = 30_000) => {
+const waitInvite = async (email, token, timeoutMs = 30_000) => {
   const deadline = performance.now() + timeoutMs;
 
   do {
     for (const mail of await mailsTo(email)) {
-      if (mail.Subject !== NOTICE_SUBJECT(title) && (await mailBody(mail.ID)).Text?.includes(`/sign/${token}`)) {
+      if (!mail.Subject.includes('pelo Financeiro') && (await mailBody(mail.ID)).Text?.includes(`/sign/${token}`)) {
         return true;
       }
     }
@@ -173,8 +181,8 @@ const waitInvite = async (email, token, title, timeoutMs = 30_000) => {
 };
 
 const newAccount = async (label) => {
-  const email = `f7-ct-${label}-${RUN}@revalle.com.br`;
-  const created = await signupColaborador({ name: `Contabilidade Teste ${label}`, email, password: PASSWORD });
+  const email = `v41-fc-${label}-${RUN}@revalle.com.br`;
+  const created = await signupColaborador({ name: `Correcao Teste ${label}`, email, password: PASSWORD });
 
   assert.ok(created.ok, `cadastro de ${label} falhou (${created.status}): ${await created.text()}`);
 
@@ -197,7 +205,7 @@ const newAccount = async (label) => {
 
   return {
     email,
-    name: `Contabilidade Teste ${label}`,
+    name: `Correcao Teste ${label}`,
     id: Number(db(`select id from "User" where email = '${email}'`)),
     cookie: await signIn(email, PASSWORD),
   };
@@ -217,7 +225,7 @@ const danfe = async (variant) => {
     '2924 1012 3456 7800 0195 5500 1000 0123 4511 2345 6784',
     'Natureza da Operação: Venda de mercadoria adquirida de terceiros',
     'Emitente: Distribuidora Fictícia de Ferragens Ltda   CNPJ 12.345.678/0001-95',
-    `Referência do teste: contabilidade troca ${variant} ${RUN}`,
+    `Referência do teste: financeiro correção ${variant} ${RUN}`,
     'Valor Total da Nota: R$ 150,00',
   ]) {
     page.drawText(line, { x: 40, y, size: 10, font, color: rgb(0, 0, 0) });
@@ -262,8 +270,8 @@ const loadVersion = (envelopeId) => {
 
 // NF com a conta 2.1.03 e o centro 101, do usuário comum. `send: false` deixa o rascunho.
 const newInvoice = async (label, { signers = 1, meta, send = true, center = '101' } = {}) => {
-  const emails = Array.from({ length: signers }, (_, index) => `f7-ct-${label}-${index + 1}-${RUN}@revalle.com.br`);
-  const title = `[TESTE NF] contabilidade ${label} ${RUN}`;
+  const emails = Array.from({ length: signers }, (_, index) => `v41-fc-${label}-${index + 1}-${RUN}@revalle.com.br`);
+  const title = `[TESTE NF] correcao ${label} ${RUN}`;
   const pdf = await danfe(label);
   const created = await retryCreateOnStaleSocket(() =>
     createEnvelope({ recipients: emails.map((email) => ({ email })), pdf, title, meta }),
@@ -286,8 +294,8 @@ const newInvoice = async (label, { signers = 1, meta, send = true, center = '101
 // NF com dois arquivos (para o teste que troca o arquivo do rascunho da v2 pela API, apagando um deles).
 const newInvoiceWithTwoFiles = async (label) => {
   const form = new FormData();
-  const email = `f7-ct-${label}-${RUN}@revalle.com.br`;
-  const title = `[TESTE NF] contabilidade ${label} ${RUN}`;
+  const email = `v41-fc-${label}-${RUN}@revalle.com.br`;
+  const title = `[TESTE NF] correcao ${label} ${RUN}`;
   // O DANFE primeiro (o teste apaga o outro arquivo, e a assinatura dele vai junto).
   const files = [await danfe(label), 'assets/example.pdf'];
 
@@ -398,16 +406,6 @@ const proofOf = (recipientId) =>
     `select coalesce("invoiceAccount"->>'code', '-') || '|' || coalesce("invoiceCostCenter"->>'code', '-') from "RevalleSignatureProof" where "recipientId" = ${recipientId}`,
   );
 
-// Texto do PDF selado (documento, certificado e log), com os espaços normalizados.
-const sealedText = async (envelopeId) => {
-  const dir = mkdtempSync(path.join(tmp, 'selado-'));
-  const itemId = db(`select id from "EnvelopeItem" where "envelopeId" = '${envelopeId}' order by "order" limit 1`);
-
-  writeFileSync(path.join(dir, 'signed.pdf'), await downloadItem(itemId, 'signed'));
-
-  return poppler(dir, 'pdftotext /pdf/signed.pdf -').replace(/\s+/g, ' ');
-};
-
 const signAll = async (doc) => {
   for (let index = 0; index < doc.recipients.length; index += 1) {
     await sign(doc, index);
@@ -431,7 +429,7 @@ const refused = (res, message, label = message) => {
 
 // Correção cujo envio da v2 é recusado (destinatário de fora dos domínios, posto no banco): 409 claro e a v2 em rascunho.
 const correctWithFailedSend = async (doc, label) => {
-  db(`update "Recipient" set email = 'f7-ct-fora-${label}-${RUN}@example.com' where "envelopeId" = '${doc.id}'`);
+  db(`update "Recipient" set email = 'v41-fc-fora-${label}-${RUN}@example.com' where "envelopeId" = '${doc.id}'`);
 
   const res = await correct(doc.id);
 
@@ -450,7 +448,7 @@ const correctWithFailedSend = async (doc, label) => {
 };
 
 const fixRecipient = (envelopeId, label) => {
-  const email = `f7-ct-corrigido-${label}-${RUN}@revalle.com.br`;
+  const email = `v41-fc-corrigido-${label}-${RUN}@revalle.com.br`;
 
   db(`update "Recipient" set email = '${email}' where "envelopeId" = '${envelopeId}'`);
 
@@ -483,6 +481,19 @@ const sessionTest = (name, fn) =>
     await fn(t);
   });
 
+// Só o período de hoje: a stack local acumula muitas notas de teste e a planilha sem período passa do limite.
+const todayParam = () => `de=${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' }).format(new Date())}`;
+
+const csv = (cookie) =>
+  fetchIdempotent(
+    `${BASE_URL}/notas-fiscais/csv?${todayParam()}`,
+    { headers: { Cookie: cookie }, redirect: 'manual' },
+    async (res) => ({
+      status: res.status,
+      text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer()),
+    }),
+  );
+
 before(async () => {
   if (!user.email || !user.password || !admin.email || !admin.password) {
     return;
@@ -490,8 +501,8 @@ before(async () => {
 
   userCookie = await signIn(user.email, user.password);
   adminCookie = await signIn(admin.email, admin.password);
+  adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
 
-  const adminId = Number(db(`select id from "User" where email = '${admin.email}'`));
   const userId = Number(db(`select id from "User" where email = '${user.email}'`));
   const marked = await trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', {
     userId: adminId,
@@ -537,128 +548,154 @@ after(() => {
 });
 
 sessionTest(
-  'só a Contabilidade: 403 para quem não é, inclusive o admin não marcado; sem sessão, 401; nada muda',
+  'só o Financeiro age: Contabilidade, dono e terceiro = 403 em corrigir, aprovar, reenviar e conferir; sem sessão, 401; nada muda',
   async () => {
     const doc = await newInvoice('perfil');
 
-    for (const cookie of [userCookie, adminCookie, outsider.cookie]) {
-      assert.equal((await validate(doc.id, cookie)).status, 403);
-      assert.equal((await correct(doc.id, { cookie })).status, 403);
-      assert.equal((await define(doc.id, '201', cookie)).status, 403);
-      assert.equal((await card(doc.id, cookie)).status, 403);
+    for (const [label, cookie] of [
+      ['Contabilidade', accountant.cookie],
+      ['dono', userCookie],
+      ['terceiro', outsider.cookie],
+    ]) {
+      assert.equal((await correct(doc.id, { cookie })).status, 403, `${label}: corrigir`);
+      assert.equal(
+        (await correct(doc.id, { cookie, accountCode: '3.1.01' })).status,
+        403,
+        `${label}: corrigir conta e centro`,
+      );
+      assert.equal((await approve(doc.id, { cookie })).status, 403, `${label}: aprovar`);
+      assert.equal((await resend(doc.id, cookie)).status, 403, `${label}: reenviar`);
+      assert.equal((await card(doc.id, cookie)).status, 403, `${label}: cartão do Financeiro`);
     }
 
-    assert.equal((await validate(doc.id, '')).status, 401);
-    assert.equal(invoiceRow(doc.id, VALIDATION), '-|-|false');
+    // "Conferir de novo": só o Financeiro ou o admin.
+    assert.equal((await recheck(doc.id, accountant.cookie)).status, 403, 'Contabilidade: conferir de novo');
+    assert.equal((await recheck(doc.id, userCookie)).status, 403, 'dono: conferir de novo');
+
+    const anonymous = await trpc('revalle.finance.correct', {
+      envelopeId: doc.id,
+      costCenterCode: '201',
+      reason: REASON,
+    });
+
+    assert.equal(anonymous.status, 401, anonymous.text);
+    assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
+    assert.equal(invoiceRow(doc.id, `"costCenterCode" || '|' || "choiceCode"`), '101|2.1.03');
     assert.deepEqual(successors(doc.id), []);
+
+    // As rotas da Contabilidade que agiam na nota não existem mais.
+    for (const name of ['validate', 'defineCostCenter', 'changeCostCenter']) {
+      const gone = await trpcAs(accountant.cookie, 'mutation', `revalle.accounting.${name}`, { envelopeId: doc.id });
+
+      assert.equal(gone.status, 404, `revalle.accounting.${name}: ${gone.text}`);
+    }
   },
 );
 
-sessionTest('validar: grava quem e quando; repetir não faz nada; o evento sai uma vez', async () => {
-  const doc = await newInvoice('validar');
-  const before = await card(doc.id);
+sessionTest(
+  'a Contabilidade só consulta: lista, CSV e a página da nota = 200; o contador só tem o Financeiro',
+  async () => {
+    const doc = await newInvoice('consulta');
 
-  assert.equal(before.status, 200, before.text);
-  assert.deepEqual(data(before).costCenter, { code: '101', name: 'Puxada' });
-  assert.equal(data(before).validatedAt, null);
+    assert.ok(
+      (await findRows(accountant.cookie)).some((row) => row.id === doc.id),
+      'a Contabilidade não vê a nota na lista',
+    );
 
-  const first = await validate(doc.id);
+    const sheet = await csv(accountant.cookie);
 
-  assert.equal(first.status, 200, first.text);
-  assert.deepEqual(data(first), { validated: true });
-  assert.equal(invoiceRow(doc.id, VALIDATION), `${accountant.id}|${accountant.name}|true`);
+    assert.equal(sheet.status, 200, sheet.text.slice(0, 300));
+    assert.ok(sheet.text.includes(doc.title), 'o CSV da Contabilidade não traz a nota');
 
-  const after = data(await card(doc.id));
+    const [header] = sheet.text.split(/\r?\n/);
 
-  assert.equal(after.validatedBy, accountant.name);
-  assert.ok(after.validatedAt, 'o cartão não mostra quando foi validado');
+    assert.ok(!header.includes('validacao_contabilidade'), header);
+    assert.ok(!header.includes('validado_por'), header);
 
-  const stamp = invoiceRow(doc.id, '"costCenterValidatedAt"::text');
-  const again = await validate(doc.id);
+    // O filtro antigo da Contabilidade é ignorado: não dá erro.
+    const oldFilter = await fetchIdempotent(
+      `${BASE_URL}/notas-fiscais/csv?${todayParam()}&contabilidade=pendentes`,
+      { headers: { Cookie: accountant.cookie }, redirect: 'manual' },
+      async (res) => ({ status: res.status }),
+    );
 
-  assert.equal(again.status, 200, again.text);
-  assert.deepEqual(data(again), { validated: false });
-  assert.equal(invoiceRow(doc.id, '"costCenterValidatedAt"::text'), stamp);
-  assert.equal(auditCount(doc.id, 'REVALLE_COST_CENTER_VALIDATED'), 1);
-  assert.equal(
-    db(
-      `select data->>'code' from "DocumentAuditLog" where "envelopeId" = '${doc.id}' and type = 'REVALLE_COST_CENTER_VALIDATED'`,
-    ),
-    '101',
-  );
-});
+    assert.equal(oldFilter.status, 200);
 
-sessionTest('validar: rascunho, versão substituída, NF sem centro e documento recusado = 400', async () => {
-  const draft = await newInvoice('validar-rascunho', { send: false });
+    const page = await invoicePage(accountant.cookie, doc.id);
 
-  assert.equal((await validate(draft.id)).status, 400);
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes('101 – Puxada'), 'a Contabilidade não vê o centro na página da nota');
 
-  const replaced = await newInvoice('validar-substituida');
+    for (const [cookie, finance] of [
+      [accountant.cookie, null],
+      [userCookie, null],
+    ]) {
+      const counts = await trpcAs(cookie, 'query', 'revalle.invoice.pendingCounts');
 
-  changed(await changeAccount(replaced.id));
-  refused(await validate(replaced.id), SUPERSEDED_MESSAGE);
+      assert.equal(counts.status, 200, counts.text);
+      assert.deepEqual(data(counts), { finance });
+    }
 
-  const noCenter = await newInvoice('validar-sem-centro');
+    const financeCounts = data(await trpcAs(adminCookie, 'query', 'revalle.invoice.pendingCounts'));
 
-  forceInvoiceColumns(noCenter.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
-  refused(await validate(noCenter.id), NO_CENTER_MESSAGE);
-
-  const rejected = await newInvoice('validar-recusada');
-
-  await gate(rejected.recipients[0].token);
-
-  const refusal = await trpc('recipient.rejectDocumentWithToken', {
-    token: rejected.recipients[0].token,
-    documentId: rejected.documentId,
-    reason: 'Teste',
-  });
-
-  assert.equal(refusal.status, 200, refusal.text);
-  assert.equal((await validate(rejected.id)).status, 400);
-  assert.equal(invoiceRow(rejected.id, VALIDATION), '-|-|false');
-});
-
-sessionTest('a validação não segura a conclusão: todos assinam, o Financeiro aprova, conclui sem validar', async () => {
-  const doc = await newInvoice('sem-validacao', { signers: 2 });
-
-  await signAll(doc);
-  await sleep(1000);
-  assert.equal(status(doc.id), 'PENDING');
-  assert.equal((await approve(doc.id)).status, 200);
-  assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
-  assert.equal(invoiceRow(doc.id, VALIDATION), '-|-|false');
-});
-
-sessionTest('corrigir: motivo curto, mesmo centro, centro fora da lista e NF sem centro = 400; nada muda', async () => {
-  const doc = await newInvoice('corrigir-validacao');
-
-  refused(await correct(doc.id, { reason: 'curto' }), '');
-  refused(await correct(doc.id, { reason: '   123456789   ' }), '');
-  refused(await correct(doc.id, { code: '101' }), SAME_CENTER_MESSAGE);
-  assert.equal((await correct(doc.id, { code: '999' })).status, 400);
-  assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
-  assert.deepEqual(successors(doc.id), []);
-
-  const short = await correct(doc.id, { reason: 'x'.repeat(9) });
-
-  assert.ok(errorOf(short).message?.includes(REASON_MESSAGE), short.text);
-
-  const noCenter = await newInvoice('corrigir-sem-centro');
-
-  forceInvoiceColumns(noCenter.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
-  refused(await correct(noCenter.id), NO_CENTER_MESSAGE);
-  assert.deepEqual(successors(noCenter.id), []);
-});
+    assert.deepEqual(Object.keys(financeCounts), ['finance']);
+    assert.ok(Number.isInteger(financeCounts.finance) && financeCounts.finance >= 1, JSON.stringify(financeCounts));
+  },
+);
 
 sessionTest(
-  'correção sem aprovação: antiga substituída e bloqueada; v2 PENDING_APPROVAL com o centro novo; aviso e convites; a prova guarda cada centro; o Financeiro ainda aprova',
+  'corrigir: motivo curto, nada mudou, mesmo centro, centro fora da lista e NF sem conta só com o centro = 400; nada muda',
   async () => {
-    const doc = await newInvoice('sem-aprovacao', { signers: 2, meta: { distributionMethod: 'EMAIL' } });
+    const doc = await newInvoice('corrigir-validacao');
+
+    refused(await correct(doc.id, { reason: 'curto' }), '');
+    refused(await correct(doc.id, { reason: '   123456789   ' }), '');
+    refused(await correct(doc.id, { code: '101' }), SAME_CENTER_MESSAGE);
+    assert.equal((await correct(doc.id, { code: '999' })).status, 400);
+
+    const nothing = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
+      envelopeId: doc.id,
+      reason: REASON,
+    });
+
+    refused(nothing, NOTHING_MESSAGE);
+
+    // A mesma conta e o mesmo centro também é "nada mudou".
+    refused(await correct(doc.id, { code: '101', accountCode: '2.1.03' }), '');
+    assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
+    assert.deepEqual(successors(doc.id), []);
+
+    const short = await correct(doc.id, { reason: 'x'.repeat(9) });
+
+    assert.ok(errorOf(short).message?.includes(REASON_MESSAGE), short.text);
+
+    // NF marcada depois do envio, sem conta: a nova versão sai aprovada, então só o centro não basta.
+    const common = await retryCreateOnStaleSocket(() =>
+      createEnvelope({
+        recipients: [{ email: `v41-fc-sem-conta-${RUN}@revalle.com.br` }],
+        title: `[TESTE] correcao sem conta ${RUN}`,
+      }),
+    );
+
+    assert.equal(common.status, 200, common.text);
+    assert.equal((await distribute(common.id)).length, 1);
+    assert.equal(
+      (await trpcAs(userCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: common.id })).status,
+      200,
+    );
+    refused(await correct(common.id), ACCOUNT_ALSO_REQUIRED);
+    assert.deepEqual(successors(common.id), []);
+  },
+);
+
+sessionTest(
+  'só o centro: antiga substituída e bloqueada; v2 aprovada pelo Financeiro com o centro novo; aviso e convites; a prova guarda cada centro; conclui sem nova aprovação',
+  async () => {
+    const doc = await newInvoice('so-centro', { signers: 2, meta: { distributionMethod: 'EMAIL' } });
 
     await sign(doc, 0);
 
-    const res = await correct(doc.id);
-    const v2Id = changed(res);
+    const v2Id = changed(await correct(doc.id));
 
     // Antiga: substituída, com quem/quando/motivo/ligação, tipo, escondida.
     assert.equal(
@@ -666,7 +703,7 @@ sessionTest(
         doc.id,
         `"financeStatus" || '|' || "supersedeKind" || '|' || "supersededById" || '|' || "supersedeReason" || '|' || "supersededByEnvelopeId"`,
       ),
-      `SUPERSEDED|COST_CENTER|${accountant.id}|${REASON}|${v2Id}`,
+      `SUPERSEDED|COST_CENTER|${adminId}|${REASON}|${v2Id}`,
     );
     assert.equal(db(`select "deletedAt" is not null from "Envelope" where id = '${doc.id}'`), 't');
     assert.equal(invoiceRow(doc.id, '"costCenterCode"'), '101');
@@ -679,7 +716,7 @@ sessionTest(
     assert.ok(blocked.text.includes(GATE_MESSAGE), blocked.text);
     assert.ok((await signingPage(doc.recipients[1].token)).includes(GATE_MESSAGE));
 
-    // Nova: "(v2)", mesma conta, situação copiada, centro novo, validada por quem corrigiu.
+    // Nova: "(v2)", mesma conta, centro novo de quem corrigiu, aprovada por ele; nada da validação da Contabilidade.
     assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
 
     const v2 = loadVersion(v2Id);
@@ -690,12 +727,18 @@ sessionTest(
         v2Id,
         `"choiceCode" || '|' || "financeStatus" || '|' || "costCenterCode" || '|' || "costCenterById" || '|' || version || '|' || "previousEnvelopeId"`,
       ),
-      `2.1.03|PENDING_APPROVAL|201|${accountant.id}|2|${doc.id}`,
+      `2.1.03|APPROVED|201|${adminId}|2|${doc.id}`,
     );
-    assert.equal(invoiceRow(v2Id, VALIDATION), `${accountant.id}|${accountant.name}|true`);
-    assert.equal(invoiceRow(v2Id, `"approvedAt" is null`), 't');
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
+    assert.equal(invoiceRow(v2Id, VALIDATION), '-|-|false');
+    assert.equal(
+      db(
+        `select count(*) from "RevalleInvoiceFile" where "envelopeId" = '${v2Id}' and "costCenterValidatedAt" is not null`,
+      ),
+      '0',
+    );
 
-    // Evento nas duas versões, com a ligação.
+    // Evento nas duas versões, com a ligação; nenhum de conta.
     for (const [envelopeId, other, isNewVersion] of [
       [doc.id, v2Id, 'false'],
       [v2Id, doc.id, 'true'],
@@ -706,6 +749,7 @@ sessionTest(
         ),
         `101|201|${REASON}|${other}|${isNewVersion}`,
       );
+      assert.equal(auditCount(envelopeId, 'REVALLE_FINANCE_ACCOUNT_CHANGED'), 0);
     }
 
     // Aviso com a frase e o motivo a todos, cada um com o link certo; convite da v2 a quem assina.
@@ -719,30 +763,26 @@ sessionTest(
 
       const body = await mailBody(notices[0].ID);
 
-      assert.ok(flat(body.Text).includes(NOTICE_LINE), flat(body.Text));
+      assert.ok(flat(body.Text).includes(NOTICE_LINE(doc.title)), flat(body.Text));
       assert.ok(flat(body.Text).includes(`Motivo: ${REASON}`), flat(body.Text));
+      assert.ok(!flat(body.Text).includes('Contabilidade'), flat(body.Text));
       assert.ok(body.Text.includes(link), `aviso para ${to} sem o link ${link}`);
     }
 
     for (const recipient of v2.recipients) {
-      assert.ok(await waitInvite(recipient.email, recipient.token, doc.title), `convite para ${recipient.email}`);
+      assert.ok(await waitInvite(recipient.email, recipient.token), `convite para ${recipient.email}`);
     }
 
-    // O cartão aponta de uma versão para a outra e a página diz o que mudou.
+    // O cartão do Financeiro aponta de uma versão para a outra.
     const oldCard = data(await card(doc.id));
 
     assert.equal(oldCard.supersededByEnvelopeId, v2Id);
     assert.equal(oldCard.supersedeKind, 'COST_CENTER');
     assert.equal(oldCard.supersedeReason, REASON);
-    assert.equal(data(await card(v2Id)).validatedBy, accountant.name);
+    assert.equal(data(await card(v2Id)).costCenterCode, '201');
 
-    const oldPage = await invoicePage(accountant.cookie, doc.id);
-
-    assert.equal(oldPage.status, 200);
-    assert.ok(oldPage.text.includes('centro de custo corrigido pela Contabilidade'), 'a página não diz o que mudou');
-    assert.ok(!oldPage.text.includes('conta contábil alterada'), 'a página fala de conta numa correção de centro');
-
-    // Quem só está vendo também vê o centro.
+    // A Contabilidade consulta a antiga; quem só está vendo também vê o centro novo.
+    assert.equal((await invoicePage(accountant.cookie, doc.id)).status, 200);
     assert.ok((await invoicePage(userCookie, v2Id)).text.includes('201 – Armazém'), 'o dono não vê o centro');
 
     // O /verificar da antiga diz o que aconteceu, sem nada da nova.
@@ -770,36 +810,73 @@ sessionTest(
     assert.equal(proofCenter(v2.recipients[0].id), '201');
     assert.equal(proofCenter(doc.recipients[0].id), '101');
 
-    // Todos assinaram e a selagem espera o Financeiro.
-    await sleep(2000);
-    assert.equal(status(v2Id), 'PENDING');
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
-
-    assert.equal((await approve(v2Id)).status, 200);
+    // Já aprovada pela correção: sela quando todos assinam, sem outra aprovação.
     assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
+    assert.equal(auditCount(v2Id, 'REVALLE_FINANCE_APPROVED'), 0);
     assert.equal(status(doc.id), 'PENDING', 'a versão substituída foi concluída');
   },
 );
 
 sessionTest(
-  'correção com a NF aprovada: a v2 sai APPROVED com a aprovação copiada e conclui sem aprovar de novo',
+  'conta e centro juntos: uma versão só, os dois eventos nas duas versões, o aviso com as duas mudanças',
+  async () => {
+    const doc = await newInvoice('conta-e-centro');
+    const v2Id = changed(await correct(doc.id, { accountCode: '3.1.01' }));
+
+    assert.deepEqual(successors(doc.id), [v2Id]);
+    assert.equal(invoiceRow(doc.id, `"financeStatus" || '|' || "supersedeKind"`), 'SUPERSEDED|ACCOUNT');
+    assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
+    assert.equal(
+      invoiceRow(v2Id, `"choiceCode" || '|' || "choiceById" || '|' || "costCenterCode" || '|' || "costCenterById"`),
+      `3.1.01|${adminId}|201|${adminId}`,
+    );
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Serviços de terceiros`);
+
+    for (const envelopeId of [doc.id, v2Id]) {
+      assert.equal(auditCount(envelopeId, 'REVALLE_FINANCE_ACCOUNT_CHANGED'), 1, `conta em ${envelopeId}`);
+      assert.equal(auditCount(envelopeId, 'REVALLE_COST_CENTER_CHANGED'), 1, `centro em ${envelopeId}`);
+    }
+
+    const notices = await waitMails(user.email, (m) => m.Subject === BOTH_SUBJECT(doc.title));
+
+    assert.equal(notices.length, 1, 'o aviso de conta e centro não saiu');
+
+    const body = flat((await mailBody(notices[0].ID)).Text);
+
+    assert.ok(body.includes(BOTH_LINE(doc.title)), body);
+    assert.ok(body.includes(`Motivo: ${REASON}`), body);
+    assert.deepEqual(
+      (await mailsTo(user.email)).filter((m) => m.Subject === NOTICE_SUBJECT(doc.title)),
+      [],
+      'saiu também o aviso só do centro',
+    );
+
+    const [signer] = loadVersion(v2Id).recipients;
+    const page = await sign(loadVersion(v2Id), 0);
+
+    assert.ok(page.includes('Centro de custo: 201 – Armazém'), 'a página da v2 não mostra o centro novo');
+    assert.equal(proofOf(signer.id), '3.1.01|201');
+    assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
+  },
+);
+
+sessionTest(
+  'correção com a NF aprovada: a v2 sai aprovada por quem corrigiu e conclui sem aprovar de novo',
   async () => {
     const doc = await newInvoice('aprovada');
 
     assert.equal((await approve(doc.id)).status, 200);
 
-    const approval = invoiceRow(doc.id, COPIED_APPROVAL);
     const v2Id = changed(await correct(doc.id));
 
     assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
-    assert.equal(financeStatus(v2Id), 'APPROVED');
-    assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval, 'a aprovação não foi copiada');
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
     assert.equal(invoiceRow(v2Id, `"choiceCode" || '|' || "costCenterCode"`), '2.1.03|201');
     assert.equal(auditCount(v2Id, 'REVALLE_FINANCE_APPROVED'), 0);
 
     await signAll(loadVersion(v2Id));
     assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
-    assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval, 'o envio ou a selagem mexeram na aprovação copiada');
+    assert.equal(financeStatus(v2Id), 'APPROVED');
   },
 );
 
@@ -832,7 +909,7 @@ sessionTest(
 );
 
 sessionTest(
-  'corrida com a troca de conta: uma sucessora só; o perdedor recebe erro claro; nada fica sem sucessora',
+  'corrida entre correções (centro e conta): uma sucessora só; o perdedor recebe erro claro; nada fica sem sucessora',
   async () => {
     for (let round = 0; round < 3; round += 1) {
       const doc = await newInvoice(`corrida-${round}`);
@@ -844,7 +921,9 @@ sessionTest(
       assert.equal(winners.length, 1, texts);
       assert.ok([400, 409].includes(losers[0].status), texts);
       assert.ok(
-        errorOf(losers[0]).message?.includes(STATE_CHANGED) || errorOf(losers[0]).message?.includes(SUPERSEDED_MESSAGE),
+        [STATE_CHANGED, SUPERSEDED_MESSAGE, 'agora. Atualize a página'].some((message) =>
+          errorOf(losers[0]).message?.includes(message),
+        ),
         texts,
       );
 
@@ -871,7 +950,7 @@ sessionTest(
   },
 );
 
-sessionTest('corrida com a aprovação: só um vence na mesma leitura; a v2 leva a situação que valia', async () => {
+sessionTest('corrida com a aprovação: só um vence na mesma leitura; a v2 sai aprovada', async () => {
   for (let round = 0; round < 3; round += 1) {
     const doc = await newInvoice(`corrida-aprovar-${round}`);
     const [approved, corrected] = await Promise.all([approve(doc.id), correct(doc.id)]);
@@ -891,8 +970,8 @@ sessionTest('corrida com a aprovação: só um vence na mesma leitura; a v2 leva
     assert.equal(Boolean(v2Id), corrected.status === 200, texts);
 
     if (v2Id) {
-      // As duas passaram: a aprovação veio antes da correção, e a nova versão a leva.
-      assert.equal(financeStatus(v2Id), approved.status === 200 ? 'APPROVED' : 'PENDING_APPROVAL', texts);
+      // A correção aprova a nova versão, tenha a aprovação vindo antes ou não.
+      assert.equal(financeStatus(v2Id), 'APPROVED', texts);
       assert.equal(financeStatus(doc.id), 'SUPERSEDED');
     } else {
       assert.equal(financeStatus(doc.id), 'APPROVED');
@@ -906,12 +985,9 @@ sessionTest('corrida com a aprovação: só um vence na mesma leitura; a v2 leva
   refused(await approve(doc.id), STATE_CHANGED);
 });
 
-sessionTest('troca de conta pelo Financeiro: a v2 mantém o centro e a validação da v1', async () => {
+sessionTest('troca de conta mantém o centro; corrigir o centro depois leva a conta da v2', async () => {
   const doc = await newInvoice('troca-mantem');
-
-  assert.equal((await validate(doc.id)).status, 200);
-
-  const columns = `"costCenterCode" || '|' || "costCenterById" || '|' || "costCenterAt"::text || '|' || "costCenterValidatedAt"::text || '|' || "costCenterValidatedById" || '|' || "costCenterValidatedByName"`;
+  const columns = `"costCenterCode" || '|' || "costCenterById" || '|' || "costCenterAt"::text`;
   const expected = invoiceRow(doc.id, columns);
   const v2Id = changed(await changeAccount(doc.id));
 
@@ -920,109 +996,50 @@ sessionTest('troca de conta pelo Financeiro: a v2 mantém o centro e a validaç�
   assert.equal(financeStatus(v2Id), 'APPROVED');
   assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
 
-  // Corrigir depois da troca: a aprovação da troca vem junto, o centro e a validação são de quem corrigiu.
-  const approval = invoiceRow(v2Id, COPIED_APPROVAL);
   const v3Id = changed(await correct(v2Id));
 
   assert.equal(loadVersion(v3Id).title, `${doc.title} (v3)`);
-  assert.equal(invoiceRow(v3Id, COPIED_APPROVAL), approval);
+  assert.equal(invoiceRow(v3Id, APPROVAL), `APPROVED|${adminId}|true|Serviços de terceiros`);
   assert.equal(invoiceRow(v3Id, `"choiceCode" || '|' || "costCenterCode" || '|' || version`), '3.1.01|201|3');
-  assert.equal(invoiceRow(v3Id, VALIDATION), `${accountant.id}|${accountant.name}|true`);
+  assert.equal(invoiceRow(v2Id, '"supersedeKind"'), 'COST_CENTER');
 });
 
 sessionTest(
-  'definir: NF marcada depois do envio ganha o centro, validado no mesmo ato, sem nova versão; com centro, 400; a correção dela sai sem conta',
+  'aprovar NF sem centro: sem costCenterCode = 400 COST_CENTER_REQUIRED; com ele, o centro é gravado e a NF aprovada, sem nova versão',
   async () => {
-    const email = `f7-ct-marcada-${RUN}@revalle.com.br`;
-    const common = await retryCreateOnStaleSocket(() =>
-      createEnvelope({ recipients: [{ email }], title: `[TESTE] contabilidade marcada ${RUN}` }),
-    );
+    // Com conta e sem centro (enviada antes do centro existir).
+    const doc = await newInvoice('aprovar-sem-centro');
 
-    assert.equal(common.status, 200, common.text);
-    assert.equal((await distribute(common.id)).length, 1);
+    forceInvoiceColumns(doc.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
 
-    const marked = await trpcAs(userCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: common.id });
+    const missing = await approve(doc.id);
 
-    assert.equal(marked.status, 200, marked.text);
-    assert.equal(financeStatus(common.id), 'PENDING_APPROVAL');
+    assert.equal(missing.status, 400, missing.text);
+    assert.equal(errorOf(missing).data?.code, COST_CENTER_REQUIRED, missing.text);
+    assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
+    assert.equal((await approve(doc.id, { costCenterCode: '999' })).status, 400);
+    assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
 
-    const before = data(await card(common.id));
+    const approved = await approve(doc.id, { costCenterCode: '301' });
 
-    assert.equal(before.costCenter, null);
-    refused(await validate(common.id), NO_CENTER_MESSAGE);
-    assert.equal((await define(common.id, '999')).status, 400);
-
-    const defined = await define(common.id, '301');
-
-    assert.equal(defined.status, 200, defined.text);
+    assert.equal(approved.status, 200, approved.text);
+    assert.deepEqual(data(approved), { approved: true });
     assert.equal(
-      invoiceRow(common.id, `"costCenterCode" || '|' || "costCenterById" || '|' || ("costCenterAt" is not null)`),
-      `301|${accountant.id}|true`,
+      invoiceRow(
+        doc.id,
+        `"financeStatus" || '|' || "costCenterCode" || '|' || "costCenterById" || '|' || ("costCenterAt" is not null)`,
+      ),
+      `APPROVED|301|${adminId}|true`,
     );
-    assert.equal(invoiceRow(common.id, VALIDATION), `${accountant.id}|${accountant.name}|true`);
-    assert.deepEqual(successors(common.id), []);
-    assert.equal(status(common.id), 'PENDING');
-    assert.equal(auditCount(common.id, 'REVALLE_INVOICE_COST_CENTER_SET'), 1);
-    assert.equal(auditCount(common.id, 'REVALLE_COST_CENTER_VALIDATED'), 1);
+    assert.equal(auditCount(doc.id, 'REVALLE_INVOICE_COST_CENTER_SET'), 1);
+    assert.equal(auditCount(doc.id, 'REVALLE_FINANCE_APPROVED'), 1);
+    assert.deepEqual(successors(doc.id), []);
 
-    assert.equal((await define(common.id, '401')).status, 400);
-    assert.equal(invoiceRow(common.id, '"costCenterCode"'), '301');
-
-    // NF com centro e sem conta: a correção segue a mesma, e a nova versão sai ainda sem conta, aguardando o Financeiro.
-    const v2Id = changed(await correct(common.id));
-
-    assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
-    assert.equal(invoiceRow(v2Id, `coalesce("choiceCode", '-') || '|' || "costCenterCode"`), '-|201');
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
-
-    const notices = await waitMails(email, (m) => m.Subject === NOTICE_SUBJECT(`[TESTE] contabilidade marcada ${RUN}`));
-
-    assert.equal(notices.length, 1, 'o aviso da correção da NF sem conta não saiu');
-
-    // A versão substituída não recebe a primeira conta: a nova versão é que vale.
-    const lateChoice = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setChoice', {
-      envelopeId: common.id,
-      choice: { code: '2.1.03' },
-    });
-
-    assert.equal(lateChoice.status, 403, lateChoice.text);
-    assert.ok(errorOf(lateChoice).message?.includes(SUPERSEDED_MESSAGE), lateChoice.text);
-    assert.equal(invoiceRow(common.id, `coalesce("choiceCode", '-')`), '-');
-
-    // Todos assinam de novo por causa do centro: quem assina precisa vê-lo, mesmo sem conta, e a prova guarda o que a
-    // página mostrou. A conta definida com a página já aberta não entra na prova: ela não foi vista.
-    const v2 = loadVersion(v2Id);
-    const page = await sign(v2, 0, {
-      afterPageOpens: async () => {
-        const definedAccount = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', {
-          envelopeId: v2Id,
-          code: '2.1.03',
-        });
-
-        assert.equal(definedAccount.status, 200, definedAccount.text);
-      },
-    });
-
-    assert.ok(page.includes('Nota fiscal · Centro de custo: 201 – Armazém'), 'a página não mostra o centro corrigido');
-    assert.ok(!page.includes('Nota fiscal · Conta contábil'), 'a página mostrou uma conta que não existia');
-    assert.equal(proofOf(v2.recipients[0].id), '-|201');
-    assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
-
-    const sealed = await sealedText(v2Id);
-
-    assert.ok(sealed.includes('Centro de custo visto ao assinar: 201'), 'o certificado não traz a linha do signatário');
-    assert.ok(sealed.includes('Centro de custo: 201 – Armazém'), 'o certificado não traz a linha do documento');
-    assert.ok(!sealed.includes('Conta contábil vista ao assinar'), 'o certificado afirma uma conta que não foi vista');
-  },
-);
-
-sessionTest(
-  'primeiro centro definido numa NF marcada depois do envio: quem assina depois o vê, e a prova o guarda',
-  async () => {
+    // Sem conta e sem centro (marcada depois do envio): "Definir e aprovar" leva a conta e o centro juntos.
     const common = await retryCreateOnStaleSocket(() =>
       createEnvelope({
-        recipients: [{ email: `f7-ct-primeiro-centro-${RUN}@revalle.com.br` }],
-        title: `[TESTE] contabilidade primeiro centro ${RUN}`,
+        recipients: [{ email: `v41-fc-primeiro-centro-${RUN}@revalle.com.br` }],
+        title: `[TESTE] correcao primeiro centro ${RUN}`,
       }),
     );
 
@@ -1032,44 +1049,65 @@ sessionTest(
       (await trpcAs(userCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: common.id })).status,
       200,
     );
-    assert.equal((await define(common.id, '301')).status, 200);
+    assert.equal(financeStatus(common.id), 'PENDING_APPROVAL');
 
-    const doc = loadVersion(common.id);
-    const page = await sign(doc, 0);
+    const withoutCenter = await approve(common.id, { code: '2.1.03' });
 
-    assert.ok(page.includes('Nota fiscal · Centro de custo: 301 – Administrativo'), 'a página não mostra o centro');
-    assert.equal(proofOf(doc.recipients[0].id), '-|301');
+    assert.equal(withoutCenter.status, 400, withoutCenter.text);
+    assert.equal(errorOf(withoutCenter).data?.code, COST_CENTER_REQUIRED, withoutCenter.text);
+    assert.equal(invoiceRow(common.id, `coalesce("choiceCode", '-')`), '-');
+
+    const defined = await approve(common.id, { code: '2.1.03', costCenterCode: '301' });
+
+    assert.equal(defined.status, 200, defined.text);
+    assert.equal(
+      invoiceRow(
+        common.id,
+        `"financeStatus" || '|' || "choiceCode" || '|' || "costCenterCode" || '|' || "costCenterById"`,
+      ),
+      `APPROVED|2.1.03|301|${adminId}`,
+    );
+    assert.equal(auditCount(common.id, 'REVALLE_INVOICE_COST_CENTER_SET'), 1);
+    assert.deepEqual(successors(common.id), []);
+    assert.equal(status(common.id), 'PENDING');
+
+    // Quem assina depois vê a conta e o centro, e a prova os guarda.
+    const version = loadVersion(common.id);
+    const page = await sign(version, 0);
+
+    assert.ok(page.includes('Centro de custo: 301 – Administrativo'), 'a página não mostra o centro');
+    assert.equal(proofOf(version.recipients[0].id), '2.1.03|301');
+    assert.equal(await waitStatus(common.id, 'COMPLETED'), 'COMPLETED');
   },
 );
 
-sessionTest('NF LEGACY: pendente = 400; concluída e corrigida, a nova versão sai aguardando o Financeiro', async () => {
-  const doc = await newInvoice('legacy');
+sessionTest(
+  'NF LEGACY: pendente = 400; concluída e corrigida, a nova versão sai aprovada por quem corrigiu',
+  async () => {
+    const doc = await newInvoice('legacy');
 
-  db(`update "RevalleInvoiceClassification" set "financeStatus" = 'LEGACY' where "envelopeId" = '${doc.id}'`);
-  assert.equal((await correct(doc.id)).status, 400);
-  assert.deepEqual(successors(doc.id), []);
+    db(`update "RevalleInvoiceClassification" set "financeStatus" = 'LEGACY' where "envelopeId" = '${doc.id}'`);
+    assert.equal((await correct(doc.id)).status, 400);
+    assert.deepEqual(successors(doc.id), []);
 
-  // LEGACY conclui sem o Financeiro.
-  await signAll(doc);
-  assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
+    // LEGACY conclui sem o Financeiro.
+    await signAll(doc);
+    assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
 
-  const v2Id = changed(await correct(doc.id));
+    const v2Id = changed(await correct(doc.id));
 
-  assert.equal(status(doc.id), 'COMPLETED');
-  assert.equal(invoiceRow(doc.id, `"financeStatus" || '|' || "supersedeKind"`), 'SUPERSEDED|COST_CENTER');
-  assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
-  assert.equal(invoiceRow(v2Id, `"financeStatus" || '|' || ("approvedAt" is null)`), 'PENDING_APPROVAL|true');
+    assert.equal(status(doc.id), 'COMPLETED');
+    assert.equal(invoiceRow(doc.id, `"financeStatus" || '|' || "supersedeKind"`), 'SUPERSEDED|COST_CENTER');
+    assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
 
-  // A nova versão não pula o Financeiro: assinada por todos, a selagem espera a aprovação.
-  await signAll(loadVersion(v2Id));
-  await sleep(2000);
-  assert.equal(status(v2Id), 'PENDING');
-  assert.equal((await approve(v2Id)).status, 200);
-  assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
-});
+    await signAll(loadVersion(v2Id));
+    assert.equal(await waitStatus(v2Id, 'COMPLETED'), 'COMPLETED');
+  },
+);
 
 // Sem depender de tempo: o banco já tem o que um envio atrasado encontraria na marca "aguardando aprovação". Ele leu o
-// rascunho, outro envio saiu, e a Contabilidade corrigiu essa versão antes de ele chegar à marca.
+// rascunho, outro envio saiu, e o Financeiro corrigiu essa versão antes de ele chegar à marca.
 sessionTest('envio atrasado não ressuscita a versão substituída', async () => {
   const doc = await newInvoice('envio-atrasado');
   const v2Id = await correctWithFailedSend(doc, 'envio-atrasado');
@@ -1083,15 +1121,16 @@ sessionTest('envio atrasado não ressuscita a versão substituída', async () =>
 });
 
 sessionTest(
-  'falha no envio em PENDING_APPROVAL: rascunho travado; a Contabilidade reenvia; a situação fica; o aviso sai no envio',
+  'falha no envio: rascunho travado para o dono; só o Financeiro reenvia; o aviso sai no envio; clique duplo envia uma vez',
   async () => {
-    const doc = await newInvoice('falha-pendente');
-    const v2Id = await correctWithFailedSend(doc, 'falha-pendente');
+    const doc = await newInvoice('falha-envio');
+    const v2Id = await correctWithFailedSend(doc, 'falha-envio');
 
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
-    assert.equal(invoiceRow(v2Id, `"costCenterCode"`), '201');
+    // A reserva do envio fica solta até a nova versão sair.
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|false|Fornecedores`);
+    assert.equal(invoiceRow(v2Id, `"costCenterCode" || '|' || "choiceCode"`), '201|2.1.03');
 
-    // O dono não troca a conta nem o centro de um rascunho que a Contabilidade corrigiu.
+    // O dono não troca a conta nem o centro de um rascunho que o Financeiro corrigiu.
     const lockedCenter = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', {
       envelopeId: v2Id,
       code: '401',
@@ -1125,48 +1164,15 @@ sessionTest(
 
     assert.ok(again.status >= 400 && again.status < 500, again.text);
     assert.equal(status(v2Id), 'DRAFT');
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|false|Fornecedores`);
 
-    assert.equal((await resend(v2Id, outsider.cookie)).status, 403);
-    assert.equal((await resend(v2Id, userCookie)).status, 403);
+    for (const cookie of [accountant.cookie, outsider.cookie, userCookie]) {
+      assert.equal((await resend(v2Id, cookie)).status, 403);
+    }
 
-    fixRecipient(v2Id, 'falha-pendente');
+    fixRecipient(v2Id, 'falha-envio');
 
-    const sent = await resend(v2Id);
-
-    assert.equal(sent.status, 200, sent.text);
-    assert.deepEqual(data(sent), { sent: true });
-    assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
-    assert.deepEqual(data(await resend(v2Id)), { sent: false });
-
-    const notices = await waitMails(user.email, (m) => m.Subject === NOTICE_SUBJECT(doc.title));
-
-    assert.equal(notices.length, 1, 'o aviso não saiu depois do envio');
-    assert.ok(flat((await mailBody(notices[0].ID)).Text).includes(NOTICE_LINE));
-  },
-);
-
-sessionTest(
-  'falha no envio com a NF aprovada: o Financeiro reenvia sem mexer na aprovação copiada; clique duplo envia uma vez',
-  async () => {
-    const doc = await newInvoice('falha-aprovada');
-
-    assert.equal((await approve(doc.id)).status, 200);
-
-    const approval = invoiceRow(doc.id, COPIED_APPROVAL);
-    const v2Id = await correctWithFailedSend(doc, 'falha-aprovada');
-
-    assert.equal(financeStatus(v2Id), 'APPROVED');
-    assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval, 'a falha no envio soltou a aprovação copiada');
-
-    const failed = await resend(v2Id, adminCookie);
-
-    assert.ok(failed.status >= 400 && failed.status < 500, failed.text);
-    assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval, 'a 2ª falha mexeu na aprovação copiada');
-
-    const email = fixRecipient(v2Id, 'falha-aprovada');
-    const results = await Promise.all([resend(v2Id, adminCookie), resend(v2Id)]);
+    const results = await Promise.all([resend(v2Id), resend(v2Id, financeOnly.cookie)]);
     const texts = results.map((r) => r.text).join('\n');
 
     assert.ok(
@@ -1176,20 +1182,18 @@ sessionTest(
     assert.deepEqual(results.map((r) => data(r).sent).sort(), [false, true], texts);
     assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
     assert.equal(auditCount(v2Id, 'DOCUMENT_SENT'), 1, 'o documento foi enviado duas vezes');
-    assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval, 'o reenvio mexeu na aprovação copiada');
+    assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
+    assert.deepEqual(data(await resend(v2Id)), { sent: false });
 
-    const notices = await waitMails(email, (m) => m.Subject === NOTICE_SUBJECT(doc.title));
+    const notices = await waitMails(user.email, (m) => m.Subject === NOTICE_SUBJECT(doc.title));
 
-    assert.equal(notices.length, 1);
+    assert.equal(notices.length, 1, 'o aviso não saiu depois do envio');
+    assert.ok(flat((await mailBody(notices[0].ID)).Text).includes(NOTICE_LINE(doc.title)));
   },
 );
 
-sessionTest('falha no envio: o dono corrige o rascunho e envia, sem mexer na aprovação copiada', async () => {
+sessionTest('falha no envio: o dono corrige o rascunho e envia; a aprovação de quem corrigiu fica', async () => {
   const doc = await newInvoice('falha-dono');
-
-  assert.equal((await approve(doc.id)).status, 200);
-
-  const approval = invoiceRow(doc.id, COPIED_APPROVAL);
   const v2Id = await correctWithFailedSend(doc, 'falha-dono');
 
   fixRecipient(v2Id, 'falha-dono');
@@ -1198,8 +1202,7 @@ sessionTest('falha no envio: o dono corrige o rascunho e envia, sem mexer na apr
 
   assert.equal(sent.status, 200, sent.text);
   assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
-  assert.equal(financeStatus(v2Id), 'APPROVED');
-  assert.equal(invoiceRow(v2Id, COPIED_APPROVAL), approval);
+  assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
 });
 
 sessionTest(
@@ -1234,8 +1237,8 @@ sessionTest(
     for (const cookie of [accountant.cookie, financeOnly.cookie]) {
       const ids = (await findRows(cookie)).map((row) => row.id);
 
-      assert.ok(ids.includes(pendingV2), 'a lista não mostra o rascunho em PENDING_APPROVAL');
-      assert.ok(ids.includes(approvedV2), 'a lista não mostra o rascunho em APPROVED');
+      assert.ok(ids.includes(pendingV2), 'a lista não mostra o rascunho da NF que aguardava');
+      assert.ok(ids.includes(approvedV2), 'a lista não mostra o rascunho da NF aprovada');
     }
 
     assert.ok(!(await findRows(outsider.cookie)).some((row) => row.id === pendingV2), 'o terceiro vê o rascunho');
@@ -1251,7 +1254,6 @@ sessionTest(
         assert.ok(!(await findRows(cookie)).some((row) => row.id === plain.id), `lista com ${forced}`);
       }
 
-      assert.equal((await card(plain.id)).status, 404, `cartão da Contabilidade com ${forced}`);
       assert.equal((await financeCard(plain.id, financeOnly.cookie)).status, 404, `cartão do Financeiro com ${forced}`);
 
       // O admin, também do Financeiro, abre o rascunho comum na leitura, sem o cartão, cuja rota daria 404.
@@ -1263,65 +1265,60 @@ sessionTest(
   },
 );
 
-sessionTest(
-  'arquivo trocado no rascunho da v2: perde a isenção, o envio exige a conta e o centro, e a validação cai',
-  async () => {
-    const doc = await newInvoiceWithTwoFiles('arquivo-trocado');
-    const v2Id = await correctWithFailedSend(doc, 'arquivo-trocado');
+sessionTest('arquivo trocado no rascunho da v2: perde a isenção, e o envio exige a conta e o centro', async () => {
+  const doc = await newInvoiceWithTwoFiles('arquivo-trocado');
+  const v2Id = await correctWithFailedSend(doc, 'arquivo-trocado');
 
-    fixRecipient(v2Id, 'arquivo-trocado');
-    assert.equal(invoiceRow(v2Id, VALIDATION), `${accountant.id}|${accountant.name}|true`);
+  fixRecipient(v2Id, 'arquivo-trocado');
 
-    const items = (await api('GET', `/envelope/${v2Id}`)).body.envelopeItems;
-    const example = items.find((item) => item.title.startsWith('example'));
+  const items = (await api('GET', `/envelope/${v2Id}`)).body.envelopeItems;
+  const example = items.find((item) => item.title.startsWith('example'));
 
-    assert.ok(example, JSON.stringify(items.map((item) => item.title)));
+  assert.ok(example, JSON.stringify(items.map((item) => item.title)));
 
-    const removed = await api('POST', '/envelope/item/delete', { envelopeId: v2Id, envelopeItemId: example.id });
+  const removed = await api('POST', '/envelope/item/delete', { envelopeId: v2Id, envelopeItemId: example.id });
 
-    assert.equal(removed.status, 200, removed.text);
+  assert.equal(removed.status, 200, removed.text);
 
-    const cleared = data(await trpcAs(userCookie, 'mutation', 'revalle.invoice.classify', { envelopeId: v2Id }));
+  const cleared = data(await trpcAs(userCookie, 'mutation', 'revalle.invoice.classify', { envelopeId: v2Id }));
 
-    assert.equal(cleared.isInvoice, 'YES');
-    assert.equal(cleared.choice, null);
-    assert.equal(cleared.costCenter, null);
-    assert.equal(cleared.financeStatus, null);
-    assert.equal(invoiceRow(v2Id, VALIDATION), '-|-|false', 'a validação ficou num rascunho com outro arquivo');
+  assert.equal(cleared.isInvoice, 'YES');
+  assert.equal(cleared.choice, null);
+  assert.equal(cleared.costCenter, null);
+  assert.equal(cleared.financeStatus, null);
 
-    // Só com a conta (a escolha volta a ser do dono): o envio pela API recusa, e a recusa não deixa o documento sair.
-    const chosen = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setChoice', {
-      envelopeId: v2Id,
-      choice: { code: '2.1.03' },
-    });
+  // Só com a conta (a escolha volta a ser do dono): o envio pela API recusa, e a recusa não deixa o documento sair.
+  const chosen = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setChoice', {
+    envelopeId: v2Id,
+    choice: { code: '2.1.03' },
+  });
 
-    assert.equal(chosen.status, 200, chosen.text);
+  assert.equal(chosen.status, 200, chosen.text);
 
-    const withoutCenter = await api('POST', '/envelope/distribute', { envelopeId: v2Id });
+  const withoutCenter = await api('POST', '/envelope/distribute', { envelopeId: v2Id });
 
-    assert.equal(withoutCenter.status, 400, withoutCenter.text);
-    assert.ok(withoutCenter.text.includes('INVOICE_ACCOUNT_REQUIRED'), withoutCenter.text);
-    assert.equal(status(v2Id), 'DRAFT');
+  assert.equal(withoutCenter.status, 400, withoutCenter.text);
+  assert.ok(withoutCenter.text.includes('INVOICE_ACCOUNT_REQUIRED'), withoutCenter.text);
+  assert.equal(status(v2Id), 'DRAFT');
 
-    const center = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', {
-      envelopeId: v2Id,
-      code: '401',
-    });
+  const center = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', {
+    envelopeId: v2Id,
+    code: '401',
+  });
 
-    assert.equal(center.status, 200, center.text);
+  assert.equal(center.status, 200, center.text);
 
-    const sent = await api('POST', '/envelope/distribute', { envelopeId: v2Id });
+  const sent = await api('POST', '/envelope/distribute', { envelopeId: v2Id });
 
-    assert.equal(sent.status, 200, sent.text);
-    assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
-  },
-);
+  assert.equal(sent.status, 200, sent.text);
+  assert.equal(financeStatus(v2Id), 'PENDING_APPROVAL');
+});
 
 sessionTest('setCostCenter recusa a versão substituída: a nova versão é que vale', async () => {
   const doc = await newInvoice('sem-centro-substituida');
 
   forceInvoiceColumns(doc.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
-  changed(await changeAccount(doc.id));
+  changed(await correct(doc.id));
 
   const res = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', {
     envelopeId: doc.id,
@@ -1365,46 +1362,29 @@ sessionTest('falha ao criar a v2 (cota zerada): a correção é desfeita, sem ma
 });
 
 sessionTest(
-  'correção que morreu no meio: 409 no prazo, o Financeiro recebe "A situação mudou"; depois do prazo, retoma com a situação certa',
+  'correção que morreu no meio: 409 no prazo, inclusive para a troca de conta; depois do prazo, retoma com a aprovação de quem corrigiu',
   async () => {
     const mark = (envelopeId, age) =>
       db(
-        `update "RevalleInvoiceClassification" set "financeStatus" = 'SUPERSEDED', "supersedeKind" = 'COST_CENTER', "supersededAt" = now() - interval '${age}', "supersededById" = ${accountant.id}, "supersedeReason" = 'Queda no meio da correção.' where "envelopeId" = '${envelopeId}'`,
+        `update "RevalleInvoiceClassification" set "financeStatus" = 'SUPERSEDED', "supersedeKind" = 'COST_CENTER', "supersededAt" = now() - interval '${age}', "supersededById" = ${adminId}, "supersedeReason" = 'Queda no meio da correção.' where "envelopeId" = '${envelopeId}'`,
       );
 
     const pending = await newInvoice('retomada-pendente');
 
     mark(pending.id, '10 seconds');
 
-    const early = await correct(pending.id);
+    for (const res of [await correct(pending.id), await changeAccount(pending.id)]) {
+      assert.equal(res.status, 409, res.text);
+    }
 
-    assert.equal(early.status, 409, early.text);
-
-    const otherKind = await changeAccount(pending.id);
-
-    refused(otherKind, STATE_CHANGED);
     assert.deepEqual(successors(pending.id), []);
 
     mark(pending.id, '10 minutes');
 
     const pendingV2 = changed(await correct(pending.id));
 
-    assert.equal(financeStatus(pendingV2), 'PENDING_APPROVAL', 'a retomada aprovou uma NF sem aprovação');
+    assert.equal(invoiceRow(pendingV2, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);
     assert.equal(invoiceRow(pending.id, '"supersededByEnvelopeId"'), pendingV2);
     assert.equal(invoiceRow(pending.id, '"supersedeReason"'), REASON);
-
-    // A aprovação continua na linha marcada: a retomada a leva para a nova versão.
-    const approved = await newInvoice('retomada-aprovada');
-
-    assert.equal((await approve(approved.id)).status, 200);
-
-    const approval = invoiceRow(approved.id, COPIED_APPROVAL);
-
-    mark(approved.id, '10 minutes');
-
-    const approvedV2 = changed(await correct(approved.id));
-
-    assert.equal(financeStatus(approvedV2), 'APPROVED');
-    assert.equal(invoiceRow(approvedV2, COPIED_APPROVAL), approval);
   },
 );

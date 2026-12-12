@@ -3,15 +3,16 @@
 //   1. o admin marca o Financeiro e a Contabilidade, contas novas criadas por `signupColaborador`;
 //   2. o remetente (v.27: Membro do time de uma unidade, porque o espaço pessoal não envia mais) sobe um DANFE fictício e
 //      recebe a sugestão; sem o centro o envio é recusado; ele escolhe a conta e o centro 101 e envia com dois
-//      signatários; o contador da Contabilidade e o do Financeiro sobem;
-//   3. a Contabilidade valida, e só a fila dela desce;
+//      signatários; o contador do Financeiro sobe (v.41: a Contabilidade não tem contador nem fila);
+//   3. a Contabilidade só consulta (v.41): vê a nota, recebe 403 ao corrigir e ao aprovar, e as rotas de validar e de
+//      corrigir dela não existem mais;
 //   4. os signatários (o remetente, sem pedir CPF de novo, e uma pessoa de fora) veem o centro e assinam; a nota fica
 //      retida; (4b, passo próprio, pulado sem a imagem do Playwright) o View do remetente abre o documento;
-//   5. o Financeiro aprova: COMPLETED, certificado com a conta e o centro, sem falar da validação; a Contabilidade baixa o
-//      PDF pela página da NF;
-//   6. segunda NF: a Contabilidade corrige de 101 para 201 com motivo; o link antigo é bloqueado; todos recebem o aviso e
-//      o convite;
-//   7. todos assinam a v2, o Financeiro aprova e o certificado sai com 201;
+//   5. o Financeiro aprova: COMPLETED, certificado com a conta e o centro, sem citar a Contabilidade; a Contabilidade
+//      baixa o PDF pela página da NF;
+//   6. segunda NF: o Financeiro corrige de 101 para 201 com motivo, e a v2 já sai aprovada por ele; o link antigo é
+//      bloqueado; todos recebem o aviso e o convite;
+//   7. todos assinam a v2, que conclui sem outra aprovação, e o certificado sai com 201;
 //   8. nenhum e-mail ao Financeiro nem à Contabilidade em todo o fluxo: a caixa deles só tem a confirmação da conta.
 //
 // Sessões: REVSIGN_ADMIN_* (rsadmin, ADMIN). As demais são contas novas a cada execução, desmarcadas no fim; a unidade
@@ -87,8 +88,9 @@ const DOCUMENT_LINE = (approver, at) =>
   `Conta contábil: ${ACCOUNT.code} – ${ACCOUNT.name} · aprovada pelo Financeiro (${approver}) em ${at} (horário de Brasília)`;
 const CENTER_SIGNER_ROW = (code) => `Centro de custo visto ao assinar: ${code}`;
 const CENTER_LINE = (center) => `Centro de custo: ${center}`;
-const NOTICE_SUBJECT = (title) => `Centro de custo da nota fiscal corrigido pela Contabilidade: ${title}`;
-const NOTICE_LINE = `O centro de custo foi corrigido de ${PUXADA} para ${ARMAZEM}. Motivo: ${REASON}`;
+const NOTICE_SUBJECT = (title) => `Centro de custo da nota fiscal corrigido pelo Financeiro: ${title}`;
+const NOTICE_LINE = (title) =>
+  `O centro de custo da nota fiscal ${title} foi corrigido pelo Financeiro de ${PUXADA} para ${ARMAZEM}. Motivo: ${REASON}`;
 
 const tmp = mkdtempSync(path.join(tmpdir(), 'revsign-aceite-f7-'));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -383,17 +385,15 @@ testStep('1. o admin marca quem é do Financeiro e da Contabilidade', async () =
 
   assert.equal(finance.status, 200, finance.text);
   assert.equal(accounting.status, 200, accounting.text);
-  assert.deepEqual(await pendingCounts(fx.sender.cookie), { finance: null, accounting: null });
+  assert.deepEqual(await pendingCounts(fx.sender.cookie), { finance: null });
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
   assert.equal(data(await trpcAs(fx.finance.cookie, 'query', 'revalle.finance.me')).isFinance, true);
   assert.equal(data(await trpcAs(fx.accountant.cookie, 'query', 'revalle.accounting.me')).isMember, true);
   assert.equal(data(await trpcAs(fx.accountant.cookie, 'query', 'revalle.finance.me')).isFinance, false);
 });
 
 testStep('2. o remetente recebe a sugestão, só envia com a conta e o centro, e os contadores sobem', async () => {
-  fx.before = {
-    finance: (await pendingCounts(fx.finance.cookie)).finance,
-    accounting: (await pendingCounts(fx.accountant.cookie)).accounting,
-  };
+  fx.before = { finance: (await pendingCounts(fx.finance.cookie)).finance };
 
   const id = await newDraft('primeira');
 
@@ -462,28 +462,44 @@ testStep('2. o remetente recebe a sugestão, só envia com a conta e o centro, e
   });
 
   assert.equal((await pendingCounts(fx.finance.cookie)).finance, fx.before.finance + 1);
-  assert.equal((await pendingCounts(fx.accountant.cookie)).accounting, fx.before.accounting + 1);
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
   assert.ok(await isInQueue(fx.finance.cookie, id, { finance: 'pendentes' }), 'fora da fila do Financeiro');
-  assert.ok(await isInQueue(fx.accountant.cookie, id, { accounting: 'pendentes' }), 'fora da fila da Contabilidade');
+  assert.ok(await isInQueue(fx.accountant.cookie, id, {}), 'a Contabilidade não vê a nota na lista');
 });
 
-testStep('3. a Contabilidade valida: só a fila dela desce, e repetir não faz nada', async () => {
-  const validated = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.validate', {
+testStep('3. a Contabilidade só consulta: vê a nota e recebe 403 ao corrigir e ao aprovar; nada muda', async () => {
+  const page = await fetchIdempotent(
+    `${BASE_URL}/notas-fiscais/${fx.first.id}`,
+    { headers: { Cookie: fx.accountant.cookie } },
+    async (res) => ({ status: res.status }),
+  );
+
+  assert.equal(page.status, 200);
+
+  const corrected = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.finance.correct', {
+    envelopeId: fx.first.id,
+    costCenterCode: '201',
+    reason: REASON,
+  });
+  const approved = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.finance.approve', {
     envelopeId: fx.first.id,
   });
 
-  assert.equal(validated.status, 200, validated.text);
-  assert.equal(data(validated).validated, true);
-  assert.equal(invoiceColumn(fx.first.id, 'costCenterValidatedByName'), fx.accountant.name);
+  assert.equal(corrected.status, 403, corrected.text);
+  assert.equal(approved.status, 403, approved.text);
 
-  const again = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.validate', {
-    envelopeId: fx.first.id,
-  });
+  for (const name of ['validate', 'changeCostCenter', 'defineCostCenter']) {
+    const gone = await trpcAs(fx.accountant.cookie, 'mutation', `revalle.accounting.${name}`, {
+      envelopeId: fx.first.id,
+    });
 
-  assert.equal(data(again).validated, false);
-  assert.equal((await pendingCounts(fx.accountant.cookie)).accounting, fx.before.accounting);
+    assert.equal(gone.status, 404, `revalle.accounting.${name}: ${gone.text}`);
+  }
+
+  assert.equal(financeStatus(fx.first.id), 'PENDING_APPROVAL');
+  assert.equal(invoiceColumn(fx.first.id, 'costCenterCode'), '101');
+  assert.equal(invoiceColumn(fx.first.id, 'costCenterValidatedByName'), '-');
   assert.equal((await pendingCounts(fx.finance.cookie)).finance, fx.before.finance + 1);
-  assert.equal(await isInQueue(fx.accountant.cookie, fx.first.id, { accounting: 'pendentes' }), false);
 });
 
 testStep('4. os signatários veem o centro e assinam; a nota fica retida', async () => {
@@ -540,8 +556,8 @@ testStep(
     );
     assert.ok(text.includes(CENTER_LINE(PUXADA)), 'certificado sem a linha do centro');
     assert.equal(text.split(CENTER_SIGNER_ROW('101')).length - 1, 2, 'uma linha "visto ao assinar" por signatário');
-    // A validação pode vir depois da selagem: o certificado não afirma nada sobre ela.
-    assert.ok(!text.includes(fx.accountant.name), 'o certificado cita quem validou');
+    // A Contabilidade não é etapa: o certificado não a cita.
+    assert.ok(!text.includes(fx.accountant.name), 'o certificado cita a Contabilidade');
 
     const page = await fetchIdempotent(
       `${BASE_URL}/notas-fiscais/${fx.first.id}`,
@@ -575,7 +591,7 @@ testStep(
 );
 
 testStep(
-  '6. segunda NF: a Contabilidade corrige de 101 para 201; link antigo bloqueado; aviso e convite para todos',
+  '6. segunda NF: o Financeiro corrige de 101 para 201 e a v2 sai aprovada; link antigo bloqueado; aviso e convite para todos',
   async () => {
     const id = await newDraft('corrigida');
     const chosen = await chooseInvoice({ cookie: fx.sender.cookie, envelopeId: id, code: ACCOUNT.code });
@@ -588,9 +604,9 @@ testStep(
 
     const people = [fx.sender.email, fx.signerEmail];
     const seen = await Promise.all(people.map(mailIdsTo));
-    const corrected = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+    const corrected = await trpcAs(fx.finance.cookie, 'mutation', 'revalle.finance.correct', {
       envelopeId: id,
-      code: '201',
+      costCenterCode: '201',
       reason: REASON,
     });
 
@@ -599,10 +615,11 @@ testStep(
 
     assert.equal(fx.secondV2.title, `${fx.second.title} (v2)`);
     assert.equal(financeStatus(id), 'SUPERSEDED');
-    assert.equal(financeStatus(fx.secondV2.id), 'PENDING_APPROVAL');
+    assert.equal(financeStatus(fx.secondV2.id), 'APPROVED');
+    assert.equal(invoiceColumn(fx.secondV2.id, 'approvedByName'), fx.finance.name);
     assert.equal(invoiceColumn(fx.secondV2.id, 'choiceCode'), ACCOUNT.code);
     assert.equal(invoiceColumn(fx.secondV2.id, 'costCenterCode'), '201');
-    assert.equal(invoiceColumn(fx.secondV2.id, 'costCenterValidatedByName'), fx.accountant.name);
+    assert.equal(invoiceColumn(fx.secondV2.id, 'costCenterValidatedByName'), '-');
 
     const oldToken = fx.second.recipients.find((recipient) => recipient.email === fx.signerEmail);
 
@@ -624,7 +641,7 @@ testStep(
         what: 'Aviso da correção',
       });
 
-      assert.ok(flat(notice.Text).includes(NOTICE_LINE), flat(notice.Text));
+      assert.ok(flat(notice.Text).includes(NOTICE_LINE(fx.second.title)), flat(notice.Text));
       assert.ok(notice.Text.includes(`/sign/${token}`), 'o aviso sem o link da nova versão');
 
       await waitNewMail(email, seen[index], {
@@ -635,18 +652,20 @@ testStep(
   },
 );
 
-testStep('7. todos assinam a v2, o Financeiro aprova e o certificado sai com 201', async () => {
+testStep('7. todos assinam a v2, que conclui sem outra aprovação, e o certificado sai com 201', async () => {
   await sign(fx.secondV2, fx.sender.email, ARMAZEM);
   await sign(fx.secondV2, fx.signerEmail, ARMAZEM);
-  await sleep(3000);
-  assert.equal(status(fx.secondV2.id), 'PENDING', 'a v2 concluiu sem o Financeiro');
 
-  const approved = await trpcAs(fx.finance.cookie, 'mutation', 'revalle.finance.approve', {
-    envelopeId: fx.secondV2.id,
-  });
-
-  assert.equal(approved.status, 200, approved.text);
+  // A correção do Financeiro já aprovou a v2: sela quando todos assinam.
   assert.equal(await waitStatus(fx.secondV2.id, 'COMPLETED'), 'COMPLETED');
+  assert.equal(
+    Number(
+      db(
+        `select count(*) from "DocumentAuditLog" where "envelopeId" = '${fx.secondV2.id}' and type = 'REVALLE_FINANCE_APPROVED'`,
+      ),
+    ),
+    0,
+  );
 
   const text = await sealedText(fx.secondV2);
 

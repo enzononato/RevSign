@@ -5,7 +5,8 @@
 //   - usuário comum (e quem só é da Contabilidade) recebe 403 ao marcar; sem sessão, 401; nada muda;
 //   - quem é da Contabilidade vê na lista, na página, no PDF e na planilha uma NF em que não está envolvido (como o
 //     Financeiro); o rascunho de outra pessoa não aparece; desmarcado, perde tudo na hora;
-//   - a Contabilidade NÃO ganha as ações do Financeiro (aprovar, trocar a conta): 403;
+//   - a Contabilidade NÃO ganha as ações do Financeiro (aprovar, corrigir conta e centro, reenviar a nova versão, as
+//     marcas da conferência): 403. v.41: ela só consulta, e não tem ação própria na nota;
 //   - quem é da Contabilidade continua enviando e assinando como qualquer colaborador;
 //   - `/admin/revalle-financeiro` leva a `/admin/revalle-perfis`.
 //
@@ -493,14 +494,21 @@ sessionTest(
 
     // Ver não é agir: as ações do Financeiro continuam só do Financeiro.
     const approve = await finance(outsider.cookie, 'mutation', 'approve', { envelopeId: visible.id });
-    const change = await finance(outsider.cookie, 'mutation', 'changeAccount', {
+    const change = await finance(outsider.cookie, 'mutation', 'correct', {
       envelopeId: visible.id,
-      code: '3.1.01',
-      reason: 'Troca pedida pela Contabilidade, que não pode trocar a conta.',
+      accountCode: '3.1.01',
+      costCenterCode: '201',
+      reason: 'Correção pedida pela Contabilidade, que só consulta.',
     });
     const card = await finance(outsider.cookie, 'query', 'get', { envelopeId: visible.id });
+    const resend = await finance(outsider.cookie, 'mutation', 'resendVersion', { envelopeId: visible.id });
+    const recheck = await trpcAs(outsider.cookie, 'mutation', 'revalle.invoice.recheck', { envelopeId: visible.id });
+    const receita = await trpcAs(outsider.cookie, 'mutation', 'revalle.invoice.markReceita', {
+      envelopeId: visible.id,
+      result: 'VALID',
+    });
 
-    for (const res of [approve, change, card]) {
+    for (const res of [approve, change, card, resend, recheck, receita]) {
       assert.equal(res.status, 403, res.text);
     }
 

@@ -752,9 +752,9 @@ sessionTest('nova versão não acusa a anterior, e continua acusando uma terceir
   assert.equal((await duplicatesOf(adminCookie, original.id)).length, 1, 'controle: as duas notas se acusam');
   assert.equal((await duplicatesOf(adminCookie, third.id)).length, 1);
 
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: original.id,
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: REASON,
   });
 
@@ -974,9 +974,9 @@ sessionTest('o rascunho de uma nova versão tem a marca na lista, como na págin
   // A nova versão cujo envio falhou fica em rascunho para o Financeiro; o destinatário de fora da empresa faz o envio falhar.
   db(`update "Recipient" set email = 'fora-${RUN}@example.com' where "envelopeId" = '${original.id}'`);
 
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: original.id,
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: REASON,
   });
 

@@ -585,9 +585,9 @@ sessionTest('nova versão copia o bloco e o autoAnnotation', async () => {
 
     assert.equal(autoAnnotation(nf.id), auto ? 't' : 'f');
 
-    const swapped = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+    const swapped = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
       envelopeId: nf.id,
-      code: '3.1.01',
+      accountCode: '3.1.01',
       reason: REASON,
     });
 

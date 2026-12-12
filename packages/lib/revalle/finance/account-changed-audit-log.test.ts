@@ -52,7 +52,7 @@ describe('REVALLE_COST_CENTER audit text', () => {
   it('describes the validation with the center', () => {
     expect(
       formatDocumentAuditLogAction(i18n, costCenterLog('REVALLE_COST_CENTER_VALIDATED', { code: '101' })).description,
-    ).toBe('Centro de custo validado pela Contabilidade: 101 – Puxada');
+    ).toBe('Centro de custo validado: 101 – Puxada');
   });
 
   it('describes the correction in both versions', () => {
@@ -62,7 +62,7 @@ describe('REVALLE_COST_CENTER audit text', () => {
         costCenterLog('REVALLE_COST_CENTER_CHANGED', { ...changed, isNewVersion: false }),
       ).description,
     ).toBe(
-      'Centro de custo corrigido pela Contabilidade de 101 – Puxada para 201 – Armazém: substituído por uma nova versão. Motivo: Era do armazém.',
+      'Centro de custo corrigido de 101 – Puxada para 201 – Armazém: substituído por uma nova versão. Motivo: Era do armazém.',
     );
     expect(
       formatDocumentAuditLogAction(
@@ -70,7 +70,36 @@ describe('REVALLE_COST_CENTER audit text', () => {
         costCenterLog('REVALLE_COST_CENTER_CHANGED', { ...changed, isNewVersion: true }),
       ).description,
     ).toBe(
-      'Nova versão criada pela Contabilidade com o centro de custo 201 – Armazém (antes 101 – Puxada). Motivo: Era do armazém.',
+      'Centro de custo corrigido para 201 – Armazém (antes 101 – Puxada): nova versão criada. Motivo: Era do armazém.',
     );
+  });
+
+  it('a nota que não tinha centro diz "sem centro", e nada fala da Contabilidade', () => {
+    const texts = [false, true].map(
+      (isNewVersion) =>
+        formatDocumentAuditLogAction(
+          i18n,
+          costCenterLog('REVALLE_COST_CENTER_CHANGED', { ...changed, fromCode: '', isNewVersion }),
+        ).description,
+    );
+
+    expect(texts).toEqual([
+      'Centro de custo corrigido de sem centro para 201 – Armazém: substituído por uma nova versão. Motivo: Era do armazém.',
+      'Centro de custo corrigido para 201 – Armazém (antes sem centro): nova versão criada. Motivo: Era do armazém.',
+    ]);
+
+    const multi = formatDocumentAuditLogAction(
+      i18n,
+      costCenterLog('REVALLE_COST_CENTER_CHANGED', {
+        ...changed,
+        isNewVersion: true,
+        document: { index: 2, total: 3, title: 'nf-b.pdf' },
+      }),
+    ).description;
+
+    expect(multi).toBe(
+      'Centro de custo da nota 2 de 3 (nf-b.pdf) corrigido para 201 – Armazém (antes 101 – Puxada): nova versão criada; todas as notas aguardam o Financeiro de novo. Motivo: Era do armazém.',
+    );
+    expect(multi).not.toContain('Contabilidade');
   });
 });

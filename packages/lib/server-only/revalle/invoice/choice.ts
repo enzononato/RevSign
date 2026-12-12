@@ -8,7 +8,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { isAdmin } from '../../../utils/is-admin';
-import { loadActionableInvoice } from '../accounting/validate-cost-center';
+import { loadActionableInvoice } from './actionable-invoice';
 import type { InvoiceState } from './classify';
 import {
   classifyEnvelope,
@@ -35,12 +35,12 @@ export const INVOICE_ACCOUNT_REQUIRED_MESSAGE = 'Escolha a conta contábil e o c
 export const INVOICE_DRAFT_CREATED_MESSAGE =
   'O documento foi criado como rascunho, mas é uma nota fiscal: abra o rascunho, escolha a conta contábil e o centro de custo e envie.';
 
-/** Depois do envio, o centro já escolhido só muda pela Contabilidade; por esta rota ninguém o troca. */
-const INVOICE_COST_CENTER_AFTER_SEND_MESSAGE = 'Depois do envio, quem corrige o centro de custo é a Contabilidade.';
+/** Depois do envio, o centro já escolhido só muda pela correção do Financeiro; por esta rota ninguém o troca. */
+const INVOICE_COST_CENTER_AFTER_SEND_MESSAGE = 'Depois do envio, quem corrige o centro de custo é o Financeiro.';
 
-/** Nova versão com o envio parado: o centro só muda por uma nova correção da Contabilidade, depois do envio. */
+/** Nova versão com o envio parado: o centro só muda por uma nova correção do Financeiro, depois do envio. */
 const INVOICE_COST_CENTER_LOCKED_MESSAGE =
-  'Esta nova versão já tem o centro de custo definido: depois do envio, quem corrige é a Contabilidade.';
+  'Esta nova versão já tem o centro de custo definido: depois do envio, quem corrige é o Financeiro.';
 
 const INVOICE_SUPERSEDED_MESSAGE = 'Esta versão da nota fiscal já foi substituída: a nova versão é que vale.';
 
@@ -69,7 +69,7 @@ const invoiceChoiceRequiredError = (missingTitles: string[] = []) => {
  *
  * Fase 7: o primeiro envio da NF exige a conta (ainda ativa na lista) E o centro de custo. A nova versão
  * (`previousEnvelopeId`) herda o que a anterior tinha: uma NF que foi enviada sem centro ou sem conta continua podendo ser
- * enviada de novo nela, e o que o Financeiro ou a Contabilidade acabou de escolher vale. Se o arquivo do rascunho foi
+ * enviada de novo nela, e o que o Financeiro acabou de escolher vale. Se o arquivo do rascunho foi
  * trocado, a situação é zerada e a isenção acaba: é um primeiro envio como outro qualquer.
  *
  * E-mail externo (16/11/2026): NF com destinatário de fora da empresa é recusada (`INVOICE_EXTERNAL_RECIPIENT`).
@@ -275,7 +275,7 @@ export const setInvoiceChoice = async ({
  * - Rascunho: quem acessa o documento escolhe e troca à vontade (salvo a nova versão com o envio parado).
  * - Depois do envio: só a PRIMEIRA escolha, pelo dono ou pelo admin, sem nova versão (ninguém viu centro ao assinar), e
  *   só numa NF viva (enviada ou concluída, sem recusa nem exclusão: `loadActionableInvoice`). Quem corrige um centro já
- *   escolhido é a Contabilidade (403 aqui).
+ *   escolhido é o Financeiro (403 aqui).
  * - Versão substituída: nunca (403); a nova versão é que vale.
  */
 export const setInvoiceCostCenter = async ({
@@ -348,7 +348,7 @@ export const setInvoiceCostCenter = async ({
     });
   }
 
-  // Depois do envio, a mesma guarda do `define` da Contabilidade: NF recusada, cancelada ou excluída não ganha centro.
+  // Depois do envio: NF recusada, cancelada ou excluída não ganha centro.
   if (!isDraft) {
     await loadActionableInvoice(envelopeId);
   }

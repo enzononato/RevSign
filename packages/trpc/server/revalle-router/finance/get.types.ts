@@ -16,6 +16,8 @@ export const ZGetFinanceCardResponseSchema = z.object({
   envelopeStatus: z.enum(['DRAFT', 'PENDING', 'COMPLETED', 'REJECTED', 'CANCELLED']),
   financeStatus: z.enum(FINANCE_STATUSES).nullable(),
   account: z.object({ code: z.string(), name: z.string().nullable() }).nullable(),
+  /** v.41: o código do centro da nota (o diálogo de correção parte dele; nulo = "Aprovar" exige `costCenterCode`). */
+  costCenterCode: z.string().nullable(),
   costCenterLabel: z.string().nullable(),
   choiceBy: z.string().nullable(),
   choiceAt: z.date().nullable(),

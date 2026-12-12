@@ -77,8 +77,8 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_FINANCE_ACCOUNT_DEFINED', // REVALLE: o Financeiro definiu a conta da NF marcada depois do envio (já aprovada)
   'REVALLE_FINANCE_APPROVED', // REVALLE: o Financeiro aprovou a conta da NF (libera a selagem)
   'REVALLE_FINANCE_ACCOUNT_CHANGED', // REVALLE: o Financeiro trocou a conta: versão substituída e nova versão
-  'REVALLE_COST_CENTER_VALIDATED', // REVALLE: a Contabilidade validou o centro de custo (fora do PDF selado)
-  'REVALLE_COST_CENTER_CHANGED', // REVALLE: a Contabilidade corrigiu o centro: versão substituída e nova versão
+  'REVALLE_COST_CENTER_VALIDATED', // REVALLE: a Contabilidade validou o centro de custo (fora do PDF selado; só eventos antigos, v.41)
+  'REVALLE_COST_CENTER_CHANGED', // REVALLE: o centro foi corrigido (Contabilidade até a v.40, Financeiro desde a v.41): versão substituída e nova versão
   'REVALLE_SEND_RECEIPT', // REVALLE: comprovante de envio do e-mail com o link de assinatura (um por e-mail entregue ao servidor)
   'REVALLE_RECIPIENT_NAME_FROM_HR', // REVALLE: nome do destinatário trocado pelo nome do RH no portão (sem CPF)
   'REVALLE_INVOICE_MOVED_TO_UNIT', // REVALLE: nota antiga levada do espaço pessoal para o time da unidade (v.26)
@@ -968,7 +968,7 @@ export const ZDocumentAuditLogEventRevalleFinanceAccountChangedSchema = z.object
   }),
 });
 
-// REVALLE: a Contabilidade validou o centro de custo. Fica fora do PDF: pode acontecer depois da selagem, e o certificado
+// REVALLE: a Contabilidade validou o centro de custo (só eventos antigos: a validação saiu na v.41). Fica fora do PDF: pode acontecer depois da selagem, e o certificado
 // não afirma validação.
 export const ZDocumentAuditLogEventRevalleCostCenterValidatedSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_VALIDATED),
@@ -978,7 +978,7 @@ export const ZDocumentAuditLogEventRevalleCostCenterValidatedSchema = z.object({
   }),
 });
 
-// REVALLE: a Contabilidade corrigiu o centro (com o motivo): fica nas duas versões, com o id da outra. `isNewVersion`: este
+// REVALLE: o centro foi corrigido numa nova versão (com o motivo): fica nas duas versões, com o id da outra. `isNewVersion`: este
 // evento está na versão nova (senão, na substituída).
 export const ZDocumentAuditLogEventRevalleCostCenterChangedSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_CHANGED),

@@ -26,7 +26,6 @@ const makeData = (overrides: Partial<TFarolData> = {}): TFarolData => ({
   invoices: {
     sent: 20,
     approved: 18,
-    costCenterValidated: 15,
     corrected: 1,
     avgHoursToApprove: 5.25,
     checkOk: 16,
@@ -125,6 +124,16 @@ describe('comparação com o mês anterior', () => {
     expect(formatFarolValue(5.25, 'hours')).toBe('5,3 h');
     expect(formatFarolValue(60, 'hours')).toBe('2,5 dias');
     expect(formatFarolValue(null, 'hours')).toBe('—');
+  });
+
+  it('v.41: o centro validado pela Contabilidade saiu da tela; o retrato antigo com a chave ainda é lido', () => {
+    expect(FAROL_METRICS.map((metric) => metric.key)).not.toContain('costCenterValidated');
+    expect(FAROL_METRICS.some((metric) => metric.label.includes('Contabilidade'))).toBe(false);
+
+    const old = makeData();
+
+    expect(parseFarolData({ ...old, invoices: { ...old.invoices, costCenterValidated: 15 } })).not.toBeNull();
+    expect(parseFarolData(old)).not.toBeNull();
   });
 
   it('cada número tem uma chave única', () => {

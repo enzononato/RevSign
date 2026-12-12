@@ -1,7 +1,6 @@
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 
-import { ACCOUNTING_FILTERS } from '../accounting/accounting-status';
 import { REVALLE_TIME_ZONE } from '../date-format';
 import { FINANCE_FILTERS } from '../finance/finance-status';
 import { INVOICE_CHECK_FILTERS } from './invoice-check';
@@ -50,22 +49,22 @@ export const ZInvoiceFiltersSchema = z.object({
   accountCode: z.string().trim().min(1).max(64).optional(),
   /** Situação no Financeiro (Fase 6). */
   finance: z.enum(FINANCE_FILTERS).optional(),
-  /** Validação da Contabilidade (Fase 7). */
-  accounting: z.enum(ACCOUNTING_FILTERS).optional(),
   /** v.29: "Com atenção na conferência". */
   check: z.enum(INVOICE_CHECK_FILTERS).optional(),
 });
 
 export type TInvoiceFilters = z.infer<typeof ZInvoiceFiltersSchema>;
 
-/** Nomes dos filtros na URL da página e da planilha (a planilha usa os mesmos da tela). */
+/**
+ * Nomes dos filtros na URL da página e da planilha (a planilha usa os mesmos da tela). v.41: `contabilidade` saiu; o
+ * link antigo com ele é ignorado (na planilha também, sem 400).
+ */
 export const INVOICE_FILTER_PARAMS = {
   from: 'de',
   to: 'ate',
   status: 'status',
   accountCode: 'conta',
   finance: 'financeiro',
-  accounting: 'contabilidade',
   check: 'conferencia',
 } as const;
 
@@ -82,7 +81,6 @@ const readParams = (params: URLSearchParams) => {
     status: value(INVOICE_FILTER_PARAMS.status),
     accountCode: value(INVOICE_FILTER_PARAMS.accountCode),
     finance: value(INVOICE_FILTER_PARAMS.finance),
-    accounting: value(INVOICE_FILTER_PARAMS.accounting),
     check: value(INVOICE_FILTER_PARAMS.check),
   };
 };
@@ -94,6 +92,15 @@ export const parseInvoiceFilterParams = (params: URLSearchParams) =>
 /** Erro de combinação dos filtros (cada um válido sozinho), ou `null`. Datas `AAAA-MM-DD` comparam como texto. */
 export const invoiceFiltersError = ({ from, to }: Pick<TInvoiceFilters, 'from' | 'to'>) =>
   from && to && from > to ? INVOICE_DATE_ORDER_MESSAGE : null;
+
+/**
+ * Filtros com que a página "Notas fiscais" abre, sem filtro na URL: quem é do Financeiro abre na fila dele. v.41: a
+ * Contabilidade não tem fila (só consulta) e abre sem filtro, como quem não tem perfil. As chaves são os nomes na URL.
+ */
+export const invoicesDefaultFilters = (profiles: {
+  isFinance: boolean;
+  isAccounting: boolean;
+}): { financeiro?: 'pendentes' } => (profiles.isFinance ? { financeiro: 'pendentes' } : {});
 
 /** Mesma leitura, mas para a tela: o filtro inválido é ignorado em vez de quebrar a página. */
 export const readInvoiceFilterParams = (params: URLSearchParams): TInvoiceFilters => {
@@ -132,10 +139,6 @@ export const invoiceFiltersToParams = (filters: TInvoiceFilters) => {
 
   if (filters.finance) {
     params.set(INVOICE_FILTER_PARAMS.finance, filters.finance);
-  }
-
-  if (filters.accounting) {
-    params.set(INVOICE_FILTER_PARAMS.accounting, filters.accounting);
   }
 
   if (filters.check) {

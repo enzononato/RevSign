@@ -1,7 +1,9 @@
-// v.26, Task 3: o Financeiro e a Contabilidade só enxergam e só agem nas notas das unidades do seu escopo
-// (`RevalleUnitScope`). A unidade da nota é a organização do time pelo qual ela saiu.
+// v.26, Task 3: o Financeiro e a Contabilidade só enxergam nas notas das unidades do seu escopo (`RevalleUnitScope`), e
+// só o Financeiro age nelas (v.41: a Contabilidade só consulta). A unidade da nota é a organização do time pelo qual ela
+// saiu.
 //   - quem cobre as unidades A e B vê as notas de A e B na lista, na fila e no contador do menu, e não vê a de C;
-//   - aprovar, trocar conta, validar, corrigir o centro, os cartões e a página da nota de C dão 404; a de A aprova;
+//   - aprovar, corrigir a conta e o centro, o cartão e a página da nota de C dão 404; a de A aprova (com o centro, que a
+//     nota marcada depois do envio ainda não tem);
 //   - a planilha segue a lista;
 //   - do Financeiro sem nenhuma unidade: não vê nota de unidade nenhuma, o contador é zero e aprovar dá 404;
 //   - a nota antiga do espaço pessoal: só o admin e quem enviou (o Financeiro com escopo não vê).
@@ -196,26 +198,24 @@ sessionTest('lista, fila e contador: só as notas das unidades A e B', async () 
   assert.deepEqual([...queue].sort(), [invoices.A, invoices.B].sort());
 
   // As unidades são novas: só as duas notas delas esperam.
-  assert.deepEqual(await pendingCounts(scoped.cookie), { finance: 2, accounting: 2 });
+  assert.deepEqual(await pendingCounts(scoped.cookie), { finance: 2 });
 });
 
 sessionTest('nota de outra unidade: ações, cartões e página dão 404; a da unidade aprova', async () => {
   const id = invoices.C;
   const calls = [
-    trpcAs(scoped.cookie, 'mutation', 'revalle.finance.approve', { envelopeId: id, code: '2.1.03' }),
-    trpcAs(scoped.cookie, 'mutation', 'revalle.finance.changeAccount', {
+    trpcAs(scoped.cookie, 'mutation', 'revalle.finance.approve', {
       envelopeId: id,
-      code: '3.1.01',
-      reason: REASON,
+      code: '2.1.03',
+      costCenterCode: '101',
     }),
-    trpcAs(scoped.cookie, 'mutation', 'revalle.accounting.validate', { envelopeId: id }),
-    trpcAs(scoped.cookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+    trpcAs(scoped.cookie, 'mutation', 'revalle.finance.correct', {
       envelopeId: id,
-      code: '102',
+      accountCode: '3.1.01',
+      costCenterCode: '201',
       reason: REASON,
     }),
     trpcAs(scoped.cookie, 'query', 'revalle.finance.get', { envelopeId: id }),
-    trpcAs(scoped.cookie, 'query', 'revalle.accounting.get', { envelopeId: id }),
   ];
 
   for (const res of await Promise.all(calls)) {
@@ -233,6 +233,7 @@ sessionTest('nota de outra unidade: ações, cartões e página dão 404; a da u
   const approved = await trpcAs(scoped.cookie, 'mutation', 'revalle.finance.approve', {
     envelopeId: invoices.A,
     code: '2.1.03',
+    costCenterCode: '101',
   });
 
   assert.equal(approved.status, 200, approved.text);
@@ -256,11 +257,12 @@ sessionTest('sem nenhuma unidade: nada, contador zero e 404 ao aprovar', async (
     assert.ok(!all.has(id), `nota ${id} apareceu para quem não tem unidade`);
   }
 
-  assert.deepEqual(await pendingCounts(unscoped.cookie), { finance: 0, accounting: 0 });
+  assert.deepEqual(await pendingCounts(unscoped.cookie), { finance: 0 });
 
   const res = await trpcAs(unscoped.cookie, 'mutation', 'revalle.finance.approve', {
     envelopeId: invoices.B,
     code: '2.1.03',
+    costCenterCode: '101',
   });
 
   assert.equal(res.status, 404, res.text);

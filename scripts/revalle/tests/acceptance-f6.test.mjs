@@ -78,7 +78,7 @@ const ACCOUNTS_CSV = [
 
 // Textos exatos (spec e global-constraints). Fase 7: as quatro colunas do centro de custo vêm depois de `aprovado_por`; Fase 8: `fornecedor;numero_nf;valor` depois delas e, por último, `chave_acesso;possivel_duplicada`.
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
 const AWAITING_SUBJECT_PREFIX = 'Nota fiscal aguardando o Financeiro:';
 const NOTICE_SUBJECT = (title) => `Conta contábil da nota fiscal alterada pelo Financeiro: ${title}`;
 const NOTICE = (title) =>
@@ -594,7 +594,11 @@ testStep(
     );
     assert.equal(pending.financeStatus, 'PENDING_APPROVAL');
 
-    const approvedLate = await finance(fx.fin.cookie, 'mutation', 'approve', { envelopeId: fx.e.id });
+    // v.41: a NF marcada depois da conclusão não tem centro; o Financeiro o escolhe ao aprovar.
+    const approvedLate = await finance(fx.fin.cookie, 'mutation', 'approve', {
+      envelopeId: fx.e.id,
+      costCenterCode: '101',
+    });
 
     assert.equal(approvedLate.status, 200, approvedLate.text);
 
@@ -612,9 +616,9 @@ testStep(
 
     await sign(fx.b, 0);
 
-    const changed = await finance(fx.fin.cookie, 'mutation', 'changeAccount', {
+    const changed = await finance(fx.fin.cookie, 'mutation', 'correct', {
       envelopeId: fx.b.id,
-      code: NEW.code,
+      accountCode: NEW.code,
       reason: REASON,
     });
 
@@ -724,9 +728,9 @@ testStep(
       `update "Recipient" set email = 'f6-aceite-fora-reenvio-${RUN}@example.com' where "envelopeId" = '${original.id}'`,
     );
 
-    const changed = await finance(fx.fin.cookie, 'mutation', 'changeAccount', {
+    const changed = await finance(fx.fin.cookie, 'mutation', 'correct', {
       envelopeId: original.id,
-      code: NEW.code,
+      accountCode: NEW.code,
       reason: REASON,
     });
 
@@ -790,7 +794,7 @@ testStep('6. quem não é do Financeiro recebe 403 nas rotas, e nada muda', asyn
   for (const cookie of [fx.outsider.cookie, userCookie]) {
     for (const [name, input] of [
       ['approve', { envelopeId: pending.id }],
-      ['changeAccount', { envelopeId: pending.id, code: NEW.code, reason: REASON }],
+      ['correct', { envelopeId: pending.id, accountCode: NEW.code, reason: REASON }],
       ['resendVersion', { envelopeId: pending.id }],
     ]) {
       const res = await finance(cookie, 'mutation', name, input);
@@ -827,9 +831,9 @@ testStep('8. troca de conta numa NF já concluída: a v2 é assinada e conclui, 
   assert.ok(fx.e, 'depende do passo 3');
   assert.equal(status(fx.e.id), 'COMPLETED');
 
-  const changed = await finance(fx.fin.cookie, 'mutation', 'changeAccount', {
+  const changed = await finance(fx.fin.cookie, 'mutation', 'correct', {
     envelopeId: fx.e.id,
-    code: NEW.code,
+    accountCode: NEW.code,
     reason: REASON,
   });
 

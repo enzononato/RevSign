@@ -2,9 +2,9 @@
 //   - NF com conta: é enviada normalmente e fica `PENDING_APPROVAL` (inclusive o rascunho que a migração marcou como
 //     `LEGACY`: rascunho nunca pula o Financeiro);
 //   - NF sem conta: o envio é recusado (`INVOICE_ACCOUNT_REQUIRED`); nada é retido e o Financeiro não recebe aviso;
-//   - `revalle.finance.resendVersion` ("Enviar de novo"): fora do Financeiro e da Contabilidade, 403; só para a nova versão de uma
-//     troca de conta que ficou em rascunho (400 numa NF comum); envia em nome do dono com a MESMA conta (a conta não é
-//     parâmetro), convite no Mailpit, sem evento de definição de conta, e não reenvia na 2ª chamada; envio em andamento
+//   - `revalle.finance.resendVersion` ("Enviar de novo"): fora do Financeiro, 403 (v.41: a Contabilidade também); só
+//     para a nova versão de uma troca de conta que ficou em rascunho (400 numa NF comum); envia em nome do dono com a
+//     MESMA conta (a conta não é parâmetro), convite no Mailpit, sem evento de definição de conta, e não reenvia na 2ª chamada; envio em andamento
 //     (reserva de 5 minutos) = 409; reserva vencida é retomada; recusado pelo envio de verdade solta a reserva, sem convite;
 //     o dono trocar o arquivo no meio devolve a NF para ele;
 //   - depois do envio o remetente não troca mais a conta (403); "Marcar como nota fiscal" depois do envio deixa a NF em
@@ -70,7 +70,7 @@ const choose = (envelopeId, options = {}) => chooseInvoice({ cookie: userCookie,
 const resendVersion = (envelopeId, cookie = adminCookie, extra = {}) =>
   trpcAs(cookie, 'mutation', 'revalle.finance.resendVersion', { envelopeId, ...extra });
 const changeAccount = (envelopeId, code) =>
-  trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', { envelopeId, code, reason: REASON });
+  trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', { envelopeId, accountCode: code, reason: REASON });
 const distribute = (envelopeId) => api('POST', '/envelope/distribute', { envelopeId });
 const status = (envelopeId) => db(`select status from "Envelope" where id = '${envelopeId}'`);
 const financeStatus = (envelopeId) =>

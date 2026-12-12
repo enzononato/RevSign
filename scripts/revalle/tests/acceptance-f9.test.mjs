@@ -9,9 +9,9 @@
 //   3. todos assinam; o Financeiro aprova 2 de 3 (não conclui, sem selagem) e a 3ª (conclui e sela);
 //   4. o Financeiro troca a conta da 2ª: v2, todos assinam de novo, as três notas voltam a aguardar o Financeiro, a 1ª e
 //      a 3ª com a conta de antes;
-//   5. a Contabilidade corrige o centro da 1ª: v3; todos assinam, o Financeiro aprova as três, e o PDF final da v3 tem o
-//      texto azul em cada nota (a conta e o centro DELA, uma vez) e nada no boleto; o certificado lista as três notas.
-//      O texto sai porque o remetente pôs o bloco "Conta e centro de custo" em cada arquivo (no boleto também: não sai)
+//   5. o Financeiro corrige o centro da 1ª (v.41; a Contabilidade só consulta): v3; todos assinam, o Financeiro aprova
+//      as três, e o PDF final da v3 tem o texto azul em cada nota (a conta e o centro DELA, uma vez) e nada no boleto;
+//      o certificado lista as três notas. O texto sai porque o remetente pôs o bloco "Conta e centro de custo" em cada arquivo (no boleto também: não sai)
 //      no passo 1, e as novas versões copiam os blocos.
 // As variantes do boleto (valor, beneficiário, vencido) ficam em invoice-boleto.test.mjs; corridas e envios antigos, em
 // finance-multi.test.mjs.
@@ -74,7 +74,7 @@ const CENTER_NAMES = { 101: 'Puxada', 201: 'Armazém', 301: 'Administrativo', 40
 
 // O cabeçalho da planilha da Fase 8, byte a byte (o mesmo de acceptance-f6 e export-csv.test.ts).
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;validacao_contabilidade;validado_por;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia';
 
 // O emitente das três notas (na chave de acesso) é o beneficiário do boleto.
 const NF_CNPJ = '12345678000195';
@@ -732,10 +732,10 @@ aceite('4. troca a conta da 2ª: v2, todos assinam de novo, as três reabrem', a
   }
 
   const v1 = fx.v1;
-  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.changeAccount', {
+  const changed = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: v1.id,
     envelopeItemId: v1.items['nf-b.pdf'],
-    code: '3.1.01',
+    accountCode: '3.1.01',
     reason: REASON,
   });
 
@@ -780,17 +780,17 @@ aceite('4. troca a conta da 2ª: v2, todos assinam de novo, as três reabrem', a
 });
 
 aceite(
-  '5. a Contabilidade corrige o centro da 1ª (v3); o PDF final tem o azul em cada nota e nada no boleto',
+  '5. o Financeiro corrige o centro da 1ª (v3); o PDF final tem o azul em cada nota e nada no boleto',
   async (t) => {
     if (!needs(t, 'v2')) {
       return;
     }
 
     const v2 = fx.v2;
-    const corrected = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+    const corrected = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
       envelopeId: v2.id,
       envelopeItemId: v2.items['nf-a.pdf'],
-      code: '401',
+      costCenterCode: '401',
       reason: CENTER_REASON,
     });
 

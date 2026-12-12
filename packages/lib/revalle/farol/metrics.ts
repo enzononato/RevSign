@@ -136,14 +136,6 @@ export const FAROL_METRICS: FarolMetric[] = [
   },
   {
     block: 'invoices',
-    key: 'costCenterValidated',
-    label: 'Centro validado pela Contabilidade',
-    format: 'count',
-    goodWhen: 'up',
-    value: (d) => d.invoices.costCenterValidated,
-  },
-  {
-    block: 'invoices',
     key: 'invoicesCorrected',
     label: 'Corrigidas (nova versão)',
     format: 'count',

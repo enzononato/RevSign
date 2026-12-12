@@ -29,7 +29,8 @@ export type FinanceCard = {
   financeStatus: RevalleFinanceStatus | null;
   /** Conta atual (nome atual da lista; a conta já aprovada mostra o nome congelado na aprovação). */
   account: { code: string; name: string | null } | null;
-  /** Centro de custo ("101 – Puxada"), em leitura: quem corrige é a Contabilidade. */
+  /** Centro de custo da nota: o código (o que "Corrigir conta ou centro" e "Aprovar" partem) e o texto ("101 – Puxada"). */
+  costCenterCode: string | null;
   costCenterLabel: string | null;
   /** Quem escolheu a conta (nome, ou e-mail sem nome) e quando. */
   choiceBy: string | null;
@@ -43,7 +44,7 @@ export type FinanceCard = {
   supersededByEnvelopeId: string | null;
   supersedeReason: string | null;
   supersedeKind: RevalleSupersedeKind | null;
-  /** Versão substituída cuja nova versão não existe mais (ou a troca morreu no meio): "Trocar conta" de novo. */
+  /** Versão substituída cuja nova versão não existe mais (ou a correção morreu no meio): corrige de novo. */
   canRetakeChange: boolean;
   /** Alguém recusou: a NF não aguarda mais nada do Financeiro. */
   rejected: boolean;
@@ -76,7 +77,7 @@ const readSuggestion = (status: RevalleSuggestionStatus, stored: unknown) => {
     : null;
 };
 
-/** As colunas "da nota" que os cartões do Financeiro e da Contabilidade leem. */
+/** As colunas "da nota" que o cartão do Financeiro lê. */
 export type CardNoteColumns = Pick<
   RevalleInvoiceFile,
   | 'suggestionStatus'
@@ -85,9 +86,6 @@ export type CardNoteColumns = Pick<
   | 'choiceById'
   | 'choiceAt'
   | 'costCenterCode'
-  | 'costCenterValidatedAt'
-  | 'costCenterValidatedById'
-  | 'costCenterValidatedByName'
   | 'approvedById'
   | 'approvedAt'
   | 'approvedAccountName'
@@ -205,6 +203,7 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
     envelopeStatus: envelope.status,
     financeStatus: fileFinanceStatus(row.financeStatus, note.approvedAt),
     account: code ? { code, name: (note.approvedAt && note.approvedAccountName) || names.get(code) || null } : null,
+    costCenterCode: note.costCenterCode,
     costCenterLabel: note.costCenterCode ? costCenterLabel(note.costCenterCode) : null,
     choiceBy,
     choiceAt: note.choiceAt,

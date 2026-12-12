@@ -821,7 +821,7 @@ sessionTest(
 );
 
 sessionTest(
-  'NF marcada depois do envio, sem conta: "Definir e aprovar" grava a conta aprovada, sem nova versão; conclui direto',
+  'NF marcada depois do envio, sem conta nem centro: "Definir e aprovar" exige o centro e grava os dois, sem nova versão; conclui direto',
   async () => {
     const doc = await sendDocument('definir-aprovar', { signers: 1, choice: null });
     const marked = await trpcAs(userCookie, 'mutation', 'revalle.invoice.markAsInvoice', { envelopeId: doc.id });
@@ -839,9 +839,20 @@ sessionTest(
       403,
     );
 
+    // v.41: a aprovação é de conta E centro; a NF marcada depois do envio também não tem centro.
+    const withoutCenter = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', {
+      envelopeId: doc.id,
+      code: '3.1.01',
+    });
+
+    assert.equal(withoutCenter.status, 400, withoutCenter.text);
+    assert.equal(withoutCenter.body?.error?.json?.data?.code, 'COST_CENTER_REQUIRED', withoutCenter.text);
+    assert.equal(financeStatus(doc.id), 'PENDING_APPROVAL');
+
     const defined = await trpcAs(adminCookie, 'mutation', 'revalle.finance.approve', {
       envelopeId: doc.id,
       code: '3.1.01',
+      costCenterCode: '301',
     });
 
     assert.equal(defined.status, 200, defined.text);
@@ -853,6 +864,13 @@ sessionTest(
       `APPROVED|3.1.01|${adminId}|${adminId}|Serviços de terceiros|-`,
     );
     assert.equal(auditCount(doc.id, 'REVALLE_FINANCE_ACCOUNT_DEFINED'), 1);
+    assert.equal(
+      db(
+        `select "costCenterCode" || '|' || "costCenterById" from "RevalleInvoiceClassification" where "envelopeId" = '${doc.id}'`,
+      ),
+      `301|${adminId}`,
+    );
+    assert.equal(auditCount(doc.id, 'REVALLE_INVOICE_COST_CENTER_SET'), 1);
     assert.equal(
       db(`select count(*) from "RevalleInvoiceClassification" where "previousEnvelopeId" = '${doc.id}'`),
       '0',

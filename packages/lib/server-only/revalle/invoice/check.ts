@@ -418,7 +418,7 @@ export const ensureInvoiceChecks = async (envelopeId: string): Promise<void> => 
 };
 
 /**
- * "Conferir de novo" (Financeiro, Contabilidade ou admin; a rota confere o perfil e o escopo): refaz a conferência da nota
+ * "Conferir de novo" (Financeiro ou admin; a rota confere o perfil e o escopo): refaz a conferência da nota
  * agora, consultando o CNPJ de novo (sem o cache). Limite de 60 por pessoa por hora.
  */
 export const recheckInvoice = async ({
@@ -469,7 +469,7 @@ export const recheckInvoice = async ({
 export type ReceitaMarkUser = { id: number; name: string | null; email: string };
 
 /**
- * Marca o resultado de "Conferir na Receita" (Financeiro, Contabilidade ou admin; a rota confere). Grava no histórico
+ * Marca o resultado de "Conferir na Receita" (Financeiro ou admin; a rota confere). Grava no histórico
  * (refazer não apaga a anterior), na linha da conferência (a última vale para a lista e a página) e no histórico do
  * documento (`REVALLE_INVOICE_RECEITA_CHECKED`, fora do PDF). Não mexe na aprovação.
  */

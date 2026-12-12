@@ -18,8 +18,9 @@ import {
   isValidChangeReason,
   nextInvoiceFiles,
   nextVersionTitle,
+  versionChangeError,
+  versionChangeKind,
 } from '../../../revalle/finance/account-change';
-import { isCostCenterCode } from '../../../revalle/invoice/cost-centers';
 import { NO_INVOICE_DATA_COLUMNS } from '../../../revalle/invoice/invoice-data';
 import { invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -54,18 +55,18 @@ const ORPHAN_CLOCK_MARGIN_MS = 1000;
 
 const DELETED_MESSAGE = 'Este documento foi excluído.';
 const INACTIVE_ACCOUNT_MESSAGE = 'Conta contábil inativa ou inexistente.';
-const UNKNOWN_COST_CENTER_MESSAGE = 'Centro de custo inexistente.';
-const NO_COST_CENTER_MESSAGE = 'Esta nota fiscal ainda não tem centro de custo.';
 const STATE_CHANGED_MESSAGE = 'A situação desta nota mudou. Atualize a página e tente de novo.';
 const OWNER_UNAVAILABLE_MESSAGE =
   'O dono do documento está desativado ou não tem mais acesso a ele: a nova versão não pode ser criada em nome dele.';
 
+type ChangeKind = ReturnType<typeof versionChangeKind>;
+
+/** As mensagens pelo tipo da correção (`versionChangeKind`): `ACCOUNT` quando a conta muda, com ou sem o centro. */
 const MESSAGES: Record<
-  InvoiceVersionChange['kind'],
+  ChangeKind,
   {
     notChangeable: string;
     alreadySuperseded: string;
-    same: string;
     inProgress: string;
     notSent: (title: string, cause: string) => string;
   }
@@ -74,7 +75,6 @@ const MESSAGES: Record<
     notChangeable:
       'Só dá para trocar a conta de uma nota fiscal enviada (aguardando aprovação ou aprovada) ou concluída.',
     alreadySuperseded: 'Esta versão da nota fiscal já foi substituída: troque a conta na versão nova.',
-    same: 'Escolha uma conta diferente da atual.',
     inProgress: 'A conta desta nota fiscal está sendo trocada agora. Atualize a página em instantes.',
     notSent: (title, cause) =>
       `A conta foi trocada e a nova versão "${title}" foi criada, mas não foi enviada: ${cause}. O remetente pode corrigir o rascunho e enviá-lo, ou o Financeiro envia de novo (mesma conta) depois da correção.`,
@@ -83,30 +83,20 @@ const MESSAGES: Record<
     notChangeable:
       'Só dá para corrigir o centro de custo de uma nota fiscal enviada (aguardando aprovação ou aprovada) ou concluída.',
     alreadySuperseded: 'Esta versão da nota fiscal já foi substituída: corrija o centro de custo na versão nova.',
-    same: 'Escolha um centro de custo diferente do atual.',
     inProgress: 'O centro de custo desta nota fiscal está sendo corrigido agora. Atualize a página em instantes.',
     notSent: (title, cause) =>
-      `O centro de custo foi corrigido e a nova versão "${title}" foi criada, mas não foi enviada: ${cause}. O remetente pode corrigir o rascunho e enviá-lo, ou a Contabilidade envia de novo (mesmo centro) depois da correção.`,
+      `O centro de custo foi corrigido e a nova versão "${title}" foi criada, mas não foi enviada: ${cause}. O remetente pode corrigir o rascunho e enviá-lo, ou o Financeiro envia de novo (mesmo centro) depois da correção.`,
   },
 };
 
 const invalid = (message: string) => new AppError(AppErrorCode.INVALID_REQUEST, { message, userMessage: message });
 
-const inProgressError = (kind: InvoiceVersionChange['kind']) =>
+const inProgressError = (kind: ChangeKind) =>
   new AppError('FINANCE_CHANGE_IN_PROGRESS', {
     message: MESSAGES[kind].inProgress,
     userMessage: MESSAGES[kind].inProgress,
     statusCode: 409,
   });
-
-/**
- * Marca de outro pedido, ainda sem sucessora. Do mesmo tipo é um pedido repetido em andamento (409, tentar de novo em
- * instantes); do outro tipo, Financeiro e Contabilidade agindo ao mesmo tempo: quem perdeu recebe "A situação mudou".
- */
-const claimedError = (
-  claim: Pick<RevalleInvoiceClassification, 'supersedeKind'> | null | undefined,
-  kind: InvoiceVersionChange['kind'],
-) => (claim?.supersedeKind && claim.supersedeKind !== kind ? invalid(STATE_CHANGED_MESSAGE) : inProgressError(kind));
 
 const CHANGEABLE: Partial<Record<DocumentStatus, RevalleFinanceStatus[]>> = {
   [DocumentStatus.PENDING]: [RevalleFinanceStatus.PENDING_APPROVAL, RevalleFinanceStatus.APPROVED],
@@ -118,32 +108,29 @@ const CHANGEABLE: Partial<Record<DocumentStatus, RevalleFinanceStatus[]>> = {
 };
 
 /**
- * O motor único de nova versão, para a troca de conta pelo Financeiro e a correção do centro de custo pela Contabilidade
- * (o perfil já foi conferido pela rota): a versão atual da NF é substituída por uma NOVA VERSÃO, que todos assinam de
- * novo. O que muda por tipo está em `nextInvoiceFiles` (`nextClassification` com uma nota); todo o resto é igual.
+ * "Corrigir conta ou centro" do Financeiro (v.41; o perfil já foi conferido pela rota): a versão atual da NF é substituída
+ * por uma NOVA VERSÃO, que todos assinam de novo, com a conta nova, o centro novo ou os dois (`InvoiceVersionChange`). O
+ * que muda na nota está em `nextInvoiceFiles` (`nextClassification` com uma nota: aprovada por quem corrigiu).
+ * `supersedeKind` é `ACCOUNT` quando a conta muda (com ou sem o centro) e `COST_CENTER` só com o centro.
  *
  * Fase 9: a mudança é de UMA nota (`envelopeItemId`, obrigatório com 2+ notas). Com 2+ notas, a nova versão deixa todas
- * as notas aguardando o Financeiro (as contas, os centros e as validações das outras ficam), e a versão antiga guarda em
- * `supersededEnvelopeItemId` o arquivo da nota que mudou. A marca confere um retrato de todas as notas (conta, centro,
- * validação e aprovação de cada uma): uma aprovação ou validação de outra nota no meio faz este pedido recomeçar.
+ * as notas aguardando o Financeiro (as contas e os centros das outras ficam), e a versão antiga guarda em
+ * `supersededEnvelopeItemId` o arquivo da nota que mudou. A marca confere um retrato de todas as notas (conta, centro e
+ * aprovação de cada uma): uma aprovação de outra nota no meio faz este pedido recomeçar.
  *
- * 1. Marca a antiga `SUPERSEDED` (quem, quando, motivo, `supersedeKind`) numa gravação condicionada ao estado, à conta, ao
- *    centro e à validação lidos: de dois pedidos ao mesmo tempo, de um tipo ou de outro, só um vence; o outro recebe
- *    409/400 e nada cria.
+ * 1. Marca a antiga `SUPERSEDED` (quem, quando, motivo, `supersedeKind`) numa gravação condicionada ao estado, à conta e
+ *    ao centro lidos: de dois pedidos ao mesmo tempo, só um vence; o outro recebe 409/400 e nada cria.
  * 2. Cria a nova com o `duplicateEnvelope` do upstream, em nome do dono: mesmo arquivo ORIGINAL (`initialData`, nunca o
  *    selado), destinatários, papéis, ordem, campos e configurações.
  * 3. Numa transação: título "(vN)", classificação da nova (`nextInvoiceFiles`, `version` + 1, ligação), ligação na
- *    antiga, a antiga pendente escondida das listas (sem os e-mails de cancelamento do upstream) e o evento do tipo
- *    (`REVALLE_FINANCE_ACCOUNT_CHANGED` ou `REVALLE_COST_CENTER_CHANGED`) nas duas versões.
+ *    antiga, a antiga pendente escondida das listas (sem os e-mails de cancelamento do upstream) e, nas duas versões, o
+ *    evento de cada coisa que mudou (`REVALLE_FINANCE_ACCOUNT_CHANGED`, `REVALLE_COST_CENTER_CHANGED` ou os dois).
  *    Se 2 ou 3 falham, a marca de 1 é desfeita e a cópia apagada: a antiga nunca fica substituída sem sucessora.
  * 4. Depois: o envio da nova em nome do dono (aprovada, sela quando todos assinam; aguardando aprovação, a selagem espera
  *    o Financeiro); o aviso por e-mail sai junto com esse envio, com o link de assinatura da nova versão. Se o envio
- *    falhar com a nova ainda em rascunho:
- *    - `ACCOUNT`: ela fica `APPROVED` com a reserva solta (`approvedAt` nulo, era a da própria troca) e o Financeiro envia
- *      depois com `resendVersion` (que retoma uma reserva solta na hora), ou o remetente envia o rascunho;
- *    - `COST_CENTER`: a aprovação copiada não é reserva e não é tocada; ela fica como foi criada e o Financeiro, a
- *      Contabilidade ou o remetente a envia depois.
- *    O aviso sai nesse envio.
+ *    falhar com a nova ainda em rascunho, ela fica `APPROVED` com a reserva solta (`approvedAt` nulo, era a da própria
+ *    correção; com 2+ notas, `PENDING_APPROVAL`, sem reserva) e o Financeiro envia depois com `resendVersion` (que retoma
+ *    uma reserva solta na hora), ou o remetente envia o rascunho. O aviso sai nesse envio.
  */
 export const createInvoiceNewVersion = async ({
   envelopeId,
@@ -161,7 +148,8 @@ export const createInvoiceNewVersion = async ({
   requestMetadata: ApiRequestMetadata;
 }): Promise<CreateInvoiceNewVersionResult> => {
   const supersedeReason = reason.trim();
-  const messages = MESSAGES[change.kind];
+  const kind = versionChangeKind(change);
+  const messages = MESSAGES[kind];
 
   if (!isValidChangeReason(supersedeReason)) {
     throw invalid(CHANGE_REASON_MESSAGE);
@@ -195,7 +183,7 @@ export const createInvoiceNewVersion = async ({
   const isTakeover = await isStaleChangeClaim(row, now);
 
   if (row.financeStatus === RevalleFinanceStatus.SUPERSEDED && !isTakeover) {
-    throw row.supersededByEnvelopeId ? invalid(messages.alreadySuperseded) : claimedError(row, change.kind);
+    throw row.supersededByEnvelopeId ? invalid(messages.alreadySuperseded) : inProgressError(kind);
   }
 
   // Na retomada, a versão pendente já foi escondida (excluída) pela troca anterior.
@@ -218,7 +206,7 @@ export const createInvoiceNewVersion = async ({
   const snapshot = notesSnapshot(files);
   const isMulti = files.filter((other) => other.kind === RevalleInvoiceFileKind.NF).length > 1;
   const note = noteVersionRow(row, file);
-  const account = await assertChangeAllowed({ row: note, change });
+  const accountName = await assertChangeAllowed({ row: note, change });
 
   if (envelope.user.disabled) {
     throw invalid(OWNER_UNAVAILABLE_MESSAGE);
@@ -228,9 +216,8 @@ export const createInvoiceNewVersion = async ({
     // A trava do envio antes de tudo (com a selagem, que trava esta linha antes de concluir, a ordem fica definida).
     await lockInvoiceEnvelope(tx, envelopeId);
 
-    // A conta, o centro, a validação e a aprovação de TODAS as notas também são lidos aqui: a nova versão copia o que a
-    // antiga tem, e um primeiro centro escolhido, uma validação ou uma aprovação no meio (de qualquer nota) devem fazer
-    // este pedido recomeçar.
+    // A conta, o centro e a aprovação de TODAS as notas também são lidos aqui: a nova versão copia o que a antiga tem, e
+    // um primeiro centro escolhido ou uma aprovação no meio (de qualquer nota) devem fazer este pedido recomeçar.
     if (notesSnapshot(await loadInvoiceFiles(envelopeId, tx)) !== snapshot) {
       return 0;
     }
@@ -249,7 +236,7 @@ export const createInvoiceNewVersion = async ({
         supersededAt: now,
         supersededById: user.id,
         supersedeReason,
-        supersedeKind: change.kind,
+        supersedeKind: kind,
         supersededByEnvelopeId: null,
         // Fase 9: com 2+ notas, a nota que mudou (o /verificar e o aviso dizem qual).
         supersededEnvelopeItemId: isMulti ? file.envelopeItemId : null,
@@ -262,19 +249,19 @@ export const createInvoiceNewVersion = async ({
   if (count === 0) {
     const latest = await prisma.revalleInvoiceClassification.findUnique({
       where: { envelopeId },
-      select: { financeStatus: true, supersedeKind: true },
+      select: { financeStatus: true },
     });
 
-    // Outro pedido mudou a NF entre a leitura e a marca (ex.: "Aprovar conta" ao mesmo tempo): tentar de novo funciona.
+    // Outro pedido mudou a NF entre a leitura e a marca (ex.: "Aprovar" ao mesmo tempo): tentar de novo funciona.
     throw latest?.financeStatus === RevalleFinanceStatus.SUPERSEDED
-      ? claimedError(latest, change.kind)
+      ? inProgressError(kind)
       : invalid(STATE_CHANGED_MESSAGE);
   }
 
   const { newEnvelopeId, title: newTitle } = await createNewVersionOrUndo({
     previous: { envelopeId, envelope, row, file },
     change,
-    accountName: account?.name ?? null,
+    accountName,
     supersedeReason,
     user,
     now,
@@ -282,26 +269,17 @@ export const createInvoiceNewVersion = async ({
   });
 
   // O aviso sai do envio da nova versão (`sendDocument`), agora ou quando o rascunho for enviado depois.
-  await sendNewVersion({ envelopeId, newEnvelopeId, newTitle, envelope, change, now, requestMetadata });
+  await sendNewVersion({ envelopeId, newEnvelopeId, newTitle, envelope, kind, now, requestMetadata });
 
   return { newEnvelopeId };
 };
 
-/**
- * O retrato das notas do envio que a marca confere: por nota, a conta, o centro, a validação e a aprovação. Igual ao lido =
- * nada mudou no meio.
- */
+/** O retrato das notas do envio que a marca confere: por nota, a conta, o centro e a aprovação. Igual ao lido = nada mudou no meio. */
 const notesSnapshot = (files: LoadedInvoiceFile[]) =>
   files
     .filter((file) => file.kind === RevalleInvoiceFileKind.NF)
     .map((file) =>
-      [
-        file.id,
-        file.choiceCode ?? '',
-        file.costCenterCode ?? '',
-        file.costCenterValidatedAt?.toISOString() ?? '',
-        file.approvedAt?.toISOString() ?? '',
-      ].join('|'),
+      [file.id, file.choiceCode ?? '', file.costCenterCode ?? '', file.approvedAt?.toISOString() ?? ''].join('|'),
     )
     .sort()
     .join('\n');
@@ -317,9 +295,6 @@ type NoteVersionRow = Pick<RevalleInvoiceClassification, 'financeStatus' | 'supe
     | 'costCenterCode'
     | 'costCenterById'
     | 'costCenterAt'
-    | 'costCenterValidatedAt'
-    | 'costCenterValidatedById'
-    | 'costCenterValidatedByName'
     | 'approvedById'
     | 'approvedAt'
     | 'approvedAccountName'
@@ -337,9 +312,6 @@ const noteVersionRow = (row: RevalleInvoiceClassification, file: LoadedInvoiceFi
   costCenterCode: file.costCenterCode,
   costCenterById: file.costCenterById,
   costCenterAt: file.costCenterAt,
-  costCenterValidatedAt: file.costCenterValidatedAt,
-  costCenterValidatedById: file.costCenterValidatedById,
-  costCenterValidatedByName: file.costCenterValidatedByName,
   approvedById: file.approvedById,
   approvedAt: file.approvedAt,
   approvedAccountName: file.approvedAccountName,
@@ -347,33 +319,26 @@ const noteVersionRow = (row: RevalleInvoiceClassification, file: LoadedInvoiceFi
 });
 
 /**
- * O que é próprio de cada tipo antes da marca. A conta devolvida é a nova da troca (o nome dela fica congelado na
- * aprovação da nova versão); a correção do centro não lê conta nenhuma.
+ * A correção pedida contra a nota lida (`versionChangeError`), e o nome da conta que a nova versão aprova (congelado na
+ * aprovação): a nova, que tem de estar ativa, ou a atual, quando só o centro muda.
  */
 const assertChangeAllowed = async ({ row, change }: { row: NoteVersionRow; change: InvoiceVersionChange }) => {
-  if (change.kind === 'COST_CENTER') {
-    // Sem centro não há o que corrigir: o primeiro centro não gera nova versão (`defineInvoiceCostCenter`).
-    if (!row.costCenterCode) {
-      throw invalid(NO_COST_CENTER_MESSAGE);
-    }
+  const error = versionChangeError(change, row);
 
-    if (row.costCenterCode === change.code) {
-      throw invalid(MESSAGES.COST_CENTER.same);
-    }
-
-    if (!isCostCenterCode(change.code)) {
-      throw invalid(UNKNOWN_COST_CENTER_MESSAGE);
-    }
-
-    return null;
+  if (error?.code === 'COST_CENTER_REQUIRED') {
+    throw new AppError('COST_CENTER_REQUIRED', { message: error.message, userMessage: error.message, statusCode: 400 });
   }
 
-  if (row.choiceCode === change.code) {
-    throw invalid(MESSAGES.ACCOUNT.same);
+  if (error) {
+    throw invalid(error.message);
+  }
+
+  if (change.accountCode === undefined) {
+    return await accountNameOf(row.choiceCode);
   }
 
   const account = await prisma.revalleAccountingAccount.findUnique({
-    where: { code: change.code },
+    where: { code: change.accountCode },
     select: { name: true, active: true },
   });
 
@@ -381,8 +346,14 @@ const assertChangeAllowed = async ({ row, change }: { row: NoteVersionRow; chang
     throw invalid(INACTIVE_ACCOUNT_MESSAGE);
   }
 
-  return account;
+  return account.name;
 };
+
+/** O nome atual da conta (inclusive inativa); sem conta, `null`. */
+const accountNameOf = async (code: string | null) =>
+  code
+    ? ((await prisma.revalleAccountingAccount.findUnique({ where: { code }, select: { name: true } }))?.name ?? null)
+    : null;
 
 type PreviousVersion = {
   envelopeId: string;
@@ -458,23 +429,11 @@ const createNewVersion = async ({
   const fileSha256 = filesKey(newFiles);
   const suggestion = await invoiceFileSuggestion(file);
   const fromAccount = file.choiceCode;
-  const fromName =
-    change.kind === 'ACCOUNT' && fromAccount
-      ? ((await prisma.revalleAccountingAccount.findUnique({ where: { code: fromAccount }, select: { name: true } }))
-          ?.name ?? null)
-      : null;
+  const fromName = change.accountCode !== undefined ? await accountNameOf(fromAccount) : null;
   // Fase 9: TODAS as linhas de arquivo vão para os arquivos da cópia (pela ordem, depois pelo título). A nota que muda
   // ganha a conta/o centro da nova versão; com 2+ notas, todas ficam sem aprovação (`nextInvoiceFiles`).
   const oldFiles = await loadInvoiceFiles(envelopeId);
-  const next = nextInvoiceFiles({
-    files: oldFiles,
-    targetFileId: file.id,
-    change,
-    previousFinanceStatus: row.financeStatus,
-    user,
-    now,
-    accountName,
-  });
+  const next = nextInvoiceFiles({ files: oldFiles, targetFileId: file.id, change, user, now, accountName });
   const financeStatus = next.financeStatus;
   const pairs = pairCopiedFiles(oldFiles, newFiles);
   const positions = invoicePositions(oldFiles);
@@ -490,9 +449,9 @@ const createNewVersion = async ({
       ? {
           // Fica fora da função pura: depende da sugestão ainda ativa na lista, lida do banco.
           acceptedSuggestion:
-            change.kind === 'ACCOUNT'
+            change.accountCode !== undefined
               ? suggestion
-                ? suggestion.accountCode === change.code
+                ? suggestion.accountCode === change.accountCode
                 : null
               : file.acceptedSuggestion,
         }
@@ -597,20 +556,26 @@ const createNewVersion = async ({
         ...(isNewVersion ? newDocument : oldDocument),
       };
 
-      await tx.documentAuditLog.create({
-        data:
-          change.kind === 'COST_CENTER'
-            ? createDocumentAuditLogData({
-                ...base,
-                type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_CHANGED,
-                data: { fromCode: file.costCenterCode ?? '', toCode: change.code, ...link },
-              })
-            : createDocumentAuditLogData({
-                ...base,
-                type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_FINANCE_ACCOUNT_CHANGED,
-                data: { fromCode: fromAccount, fromName, toCode: change.code, toName: accountName, ...link },
-              }),
-      });
+      // Os dois eventos quando a conta e o centro mudaram: o aviso e o histórico dizem cada um.
+      if (change.accountCode !== undefined) {
+        await tx.documentAuditLog.create({
+          data: createDocumentAuditLogData({
+            ...base,
+            type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_FINANCE_ACCOUNT_CHANGED,
+            data: { fromCode: fromAccount, fromName, toCode: change.accountCode, toName: accountName, ...link },
+          }),
+        });
+      }
+
+      if (change.costCenterCode !== undefined) {
+        await tx.documentAuditLog.create({
+          data: createDocumentAuditLogData({
+            ...base,
+            type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_CHANGED,
+            data: { fromCode: file.costCenterCode ?? '', toCode: change.costCenterCode, ...link },
+          }),
+        });
+      }
     }
   });
 
@@ -652,7 +617,8 @@ const jsonOrDbNull = (value: unknown) => (value === null ? Prisma.DbNull : (valu
 
 /**
  * A linha de um arquivo copiada para a nova versão: o mesmo arquivo, então o tipo, as chaves de acesso, o que a IA leu, a
- * conta, o centro, a validação e a aprovação vão juntos. Uma leitura em andamento não vai (fica SKIPPED, sem dados).
+ * conta, o centro e a aprovação vão juntos (a validação antiga da Contabilidade não vai: v.41). Uma leitura em andamento
+ * não vai (fica SKIPPED, sem dados).
  */
 const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnvelopeId: string) => {
   const isSuggestionPending = old.suggestionStatus === RevalleSuggestionStatus.PENDING;
@@ -681,9 +647,9 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     costCenterCode: old.costCenterCode,
     costCenterById: old.costCenterById,
     costCenterAt: old.costCenterAt,
-    costCenterValidatedAt: old.costCenterValidatedAt,
-    costCenterValidatedById: old.costCenterValidatedById,
-    costCenterValidatedByName: old.costCenterValidatedByName,
+    costCenterValidatedAt: null,
+    costCenterValidatedById: null,
+    costCenterValidatedByName: null,
     approvedById: old.approvedById,
     approvedAt: old.approvedAt,
     approvedAccountName: old.approvedAccountName,
@@ -760,7 +726,7 @@ const sendNewVersion = async ({
   newEnvelopeId,
   newTitle,
   envelope,
-  change,
+  kind,
   now,
   requestMetadata,
 }: {
@@ -768,7 +734,7 @@ const sendNewVersion = async ({
   newEnvelopeId: string;
   newTitle: string;
   envelope: { userId: number; teamId: number };
-  change: InvoiceVersionChange;
+  kind: ChangeKind;
   now: Date;
   requestMetadata: ApiRequestMetadata;
 }) => {
@@ -789,11 +755,9 @@ const sendNewVersion = async ({
       return;
     }
 
-    // Solta a própria reserva: `resendVersion` reenvia na hora, sem esperar o prazo da reserva. Só na troca de conta, em
-    // que `approvedAt` é o desta troca; na correção do centro, ela é a aprovação copiada da versão anterior.
-    if (change.kind === 'ACCOUNT') {
-      await releaseOwnLease(newEnvelopeId, now);
-    }
+    // Solta a própria reserva (`approvedAt` desta correção; com 2+ notas não há): `resendVersion` reenvia na hora, sem
+    // esperar o prazo da reserva.
+    await releaseOwnLease(newEnvelopeId, now);
 
     logger.error({
       msg: 'revalle finance: nova versão criada e não enviada',
@@ -804,7 +768,7 @@ const sendNewVersion = async ({
 
     const parsed = AppError.parseError(error);
     const cause = (parsed.userMessage || parsed.message || parsed.code).trim().replace(/[.!?…]+$/, '');
-    const message = MESSAGES[change.kind].notSent(newTitle, cause);
+    const message = MESSAGES[kind].notSent(newTitle, cause);
 
     throw new AppError('FINANCE_NEW_VERSION_NOT_SENT', { message, userMessage: message, statusCode: 409 });
   }

@@ -798,27 +798,29 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
     })
     // REVALLE:
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_VALIDATED }, ({ data }) => {
+      // v.41: evento antigo (a validação saiu do fluxo); o texto não diz quem valida.
       const center = costCenterLabel(data.code);
       const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' }; // REVALLE: Fase 9
       const text = data.document
-        ? msg`Centro de custo validado pela Contabilidade: ${center} (nota ${index} de ${total}: ${title})`
-        : msg`Centro de custo validado pela Contabilidade: ${center}`;
+        ? msg`Centro de custo validado: ${center} (nota ${index} de ${total}: ${title})`
+        : msg`Centro de custo validado: ${center}`;
 
       return { anonymous: text, you: text, user: text };
     })
     // REVALLE:
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COST_CENTER_CHANGED }, ({ data }) => {
-      const from = costCenterLabel(data.fromCode);
+      // v.41: o texto não diz quem corrigiu (antes a Contabilidade, agora o Financeiro); a nota sem centro grava `''`.
+      const from = data.fromCode ? costCenterLabel(data.fromCode) : i18n._(msg`sem centro`);
       const to = costCenterLabel(data.toCode);
       const reason = data.reason;
       const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' }; // REVALLE: Fase 9
       const text = data.document
         ? data.isNewVersion
-          ? msg`Nova versão criada pela Contabilidade com o centro de custo ${to} na nota ${index} de ${total} (${title}) (antes ${from}); todas as notas aguardam o Financeiro de novo. Motivo: ${reason}`
-          : msg`Centro de custo da nota ${index} de ${total} (${title}) corrigido pela Contabilidade de ${from} para ${to}: substituído por uma nova versão. Motivo: ${reason}`
+          ? msg`Centro de custo da nota ${index} de ${total} (${title}) corrigido para ${to} (antes ${from}): nova versão criada; todas as notas aguardam o Financeiro de novo. Motivo: ${reason}`
+          : msg`Centro de custo da nota ${index} de ${total} (${title}) corrigido de ${from} para ${to}: substituído por uma nova versão. Motivo: ${reason}`
         : data.isNewVersion
-          ? msg`Nova versão criada pela Contabilidade com o centro de custo ${to} (antes ${from}). Motivo: ${reason}`
-          : msg`Centro de custo corrigido pela Contabilidade de ${from} para ${to}: substituído por uma nova versão. Motivo: ${reason}`;
+          ? msg`Centro de custo corrigido para ${to} (antes ${from}): nova versão criada. Motivo: ${reason}`
+          : msg`Centro de custo corrigido de ${from} para ${to}: substituído por uma nova versão. Motivo: ${reason}`;
 
       return { anonymous: text, you: text, user: text };
     })

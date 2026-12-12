@@ -1,17 +1,15 @@
-// Fase 9, Task 6: Financeiro e Contabilidade por nota num envio com várias notas fiscais.
-//   - aprovar, trocar a conta, validar e corrigir o centro recebem a nota (`envelopeItemId`); sem ela, num envio de 2+
-//     notas, 400 `INVOICE_FILE_REQUIRED`; com uma nota, sem ela, como sempre;
+// Fase 9, Task 6: o Financeiro por nota num envio com várias notas fiscais (v.41: a Contabilidade só consulta).
+//   - aprovar e corrigir a conta ou o centro recebem a nota (`envelopeItemId`); sem ela, num envio de 2+ notas, 400
+//     `INVOICE_FILE_REQUIRED`; com uma nota, sem ela, como sempre;
 //   - o envio só conclui (e sela) quando a última nota é aprovada, uma vez só, mesmo com duas aprovações ao mesmo tempo;
 //   - a nova versão (troca da conta ou correção do centro de UMA nota) deixa as três notas aguardando o Financeiro; as
-//     contas, os centros e as validações das outras ficam; a versão antiga guarda a nota que mudou
-//     (`supersededEnvelopeItemId`) e o aviso diz qual ("nota 2 de 3: nf-b.pdf");
-//   - a Contabilidade valida nota a nota, e uma nota sem validar não segura a conclusão;
+//     contas e os centros das outras ficam; a versão antiga guarda a nota que mudou (`supersededEnvelopeItemId`) e o
+//     aviso diz qual ("nota 2 de 3: nf-b.pdf");
+//   - a Contabilidade não age em nota nenhuma (403) e não tem contador; o Financeiro aprova as três e conclui;
 //   - envio antigo de uma nota (linha refeita pelo backfill da migração) aprova sem dizer a nota e sela como antes;
 //   - a página da NF tem uma seção por nota e o cartão "Boletos do envio" com o aviso (quem só assina não vê o aviso);
 //   - v.31: o seletor de notas (uma aba por nota, só a escolhida à vista, `#nota-…`, teclado, "Corrigir conta"), o título
 //     numa linha e um só "Baixar", no navegador (computador e 390 px; pulado sem a imagem do Playwright).
-//
-// O contador da Contabilidade por nota (`pendingCounts`) é da Task 4: o caso que o confere falha até ela entrar.
 //
 // A IA não é usada na escolha (conta e centro à mão). Só o caso da página precisa do servidor FALSO do Gemini (o valor das
 // notas, para o aviso do boleto); sem ele, é pulado. Nenhuma chamada ao Gemini de verdade.
@@ -137,7 +135,12 @@ const approve = (cookie, envelopeId, envelopeItemId) =>
   trpcAs(cookie, 'mutation', 'revalle.finance.approve', { envelopeId, envelopeItemId });
 
 const changeAccount = (cookie, envelopeId, envelopeItemId, code) =>
-  trpcAs(cookie, 'mutation', 'revalle.finance.changeAccount', { envelopeId, envelopeItemId, code, reason: REASON });
+  trpcAs(cookie, 'mutation', 'revalle.finance.correct', {
+    envelopeId,
+    envelopeItemId,
+    accountCode: code,
+    reason: REASON,
+  });
 
 // ---------- Envio ----------
 
@@ -456,7 +459,11 @@ sessionTest('aprovar sem dizer a nota num envio de três: INVOICE_FILE_REQUIRED'
   for (const res of [
     await approve(adminCookie, doc.id),
     await changeAccount(adminCookie, doc.id, undefined, '3.1.01'),
-    await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.validate', { envelopeId: doc.id }),
+    await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
+      envelopeId: doc.id,
+      costCenterCode: '201',
+      reason: CENTER_REASON,
+    }),
     await trpcAs(adminCookie, 'query', 'revalle.finance.get', { envelopeId: doc.id }),
   ]) {
     assert.equal(res.status, 400, res.text);
@@ -578,15 +585,6 @@ sessionTest('troca a conta da 2ª: nova versão, todos assinam de novo, as três
     assert.equal(res.status, 200, res.text);
   }
 
-  // A Contabilidade valida a nota a: a validação vai junto para a nova versão.
-  const validated = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.validate', {
-    envelopeId: v1.id,
-    envelopeItemId: v1.items['nf-a.pdf'],
-  });
-
-  assert.equal(validated.status, 200, validated.text);
-  assert.deepEqual(data(validated), { validated: true });
-
   const seen = await mailIdsTo(v1.recipients[0].email);
   const changed = await changeAccount(adminCookie, v1.id, v1.items['nf-b.pdf'], '3.1.01');
 
@@ -599,7 +597,8 @@ sessionTest('troca a conta da 2ª: nova versão, todos assinam de novo, as três
   assert.equal(classification(v1.id, 'supersededEnvelopeItemId'), v1.items['nf-b.pdf']);
   assert.equal(classification(v1.id, 'supersededByEnvelopeId'), v2.id);
 
-  // A nova: três notas, a e c com a conta de antes, b com a nova; todas sem aprovação; centros e validações iguais.
+  // A nova: três notas, a e c com a conta de antes, b com a nova; todas sem aprovação; os centros iguais, e nada da
+  // validação da Contabilidade (v.41: ninguém mais a grava).
   assert.equal(await waitStatus(v2.id, 'PENDING', 15), 'PENDING');
   assert.equal(financeStatus(v2.id), 'PENDING_APPROVAL');
   assert.equal(
@@ -614,14 +613,14 @@ sessionTest('troca a conta da 2ª: nova versão, todos assinam de novo, as três
     assert.equal(fileColumn(newItem, 'choiceCode'), note.title === 'nf-b.pdf' ? '3.1.01' : '2.1.03');
     assert.equal(fileColumn(newItem, 'approvedAt'), '-', `${note.title} aprovada na nova versão`);
     assert.equal(fileColumn(newItem, 'costCenterCode'), note.center);
-    assert.equal(fileColumn(newItem, 'costCenterValidatedAt'), fileColumn(oldItem, 'costCenterValidatedAt'));
+    assert.equal(fileColumn(newItem, 'costCenterCode'), fileColumn(oldItem, 'costCenterCode'));
+    assert.equal(fileColumn(newItem, 'costCenterValidatedAt'), '-');
   }
 
   assert.equal(
     fileColumn(v2.items['nf-b.pdf'], 'choiceById'),
     db(`select id from "User" where email = '${admin.email}'`),
   );
-  assert.notEqual(fileColumn(v2.items['nf-a.pdf'], 'costCenterValidatedAt'), '-');
 
   // Todos assinam de novo.
   for (const recipient of v2.recipients) {
@@ -652,7 +651,7 @@ sessionTest('troca a conta da 2ª: nova versão, todos assinam de novo, as três
   fx.v2 = v2;
 });
 
-sessionTest('Contabilidade corrige o centro de uma nota: nova versão', async (t) => {
+sessionTest('o Financeiro corrige o centro de uma nota: nova versão, as três aguardam o Financeiro', async (t) => {
   if (!fx.v2) {
     t.skip('depende da troca de conta acima');
 
@@ -660,10 +659,21 @@ sessionTest('Contabilidade corrige o centro de uma nota: nova versão', async (t
   }
 
   const v2 = fx.v2;
-  const corrected = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.changeCostCenter', {
+  // A Contabilidade só consulta: 403, nada muda.
+  const refused = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.finance.correct', {
     envelopeId: v2.id,
     envelopeItemId: v2.items['nf-c.pdf'],
-    code: '201',
+    costCenterCode: '201',
+    reason: CENTER_REASON,
+  });
+
+  assert.equal(refused.status, 403, refused.text);
+  assert.equal(financeStatus(v2.id), 'PENDING_APPROVAL');
+
+  const corrected = await trpcAs(adminCookie, 'mutation', 'revalle.finance.correct', {
+    envelopeId: v2.id,
+    envelopeItemId: v2.items['nf-c.pdf'],
+    costCenterCode: '201',
     reason: CENTER_REASON,
   });
 
@@ -679,14 +689,11 @@ sessionTest('Contabilidade corrige o centro de uma nota: nova versão', async (t
   const c = v3.items['nf-c.pdf'];
 
   assert.equal(fileColumn(c, 'costCenterCode'), '201');
-  assert.equal(fileColumn(c, 'costCenterValidatedById'), String(fx.accountant.id));
+  assert.equal(fileColumn(c, 'costCenterById'), db(`select id from "User" where email = '${admin.email}'`));
+  assert.equal(fileColumn(c, 'costCenterValidatedById'), '-');
 
   for (const title of ['nf-a.pdf', 'nf-b.pdf']) {
     assert.equal(fileColumn(v3.items[title], 'costCenterCode'), fileColumn(v2.items[title], 'costCenterCode'));
-    assert.equal(
-      fileColumn(v3.items[title], 'costCenterValidatedAt'),
-      fileColumn(v2.items[title], 'costCenterValidatedAt'),
-    );
     assert.equal(fileColumn(v3.items[title], 'choiceCode'), fileColumn(v2.items[title], 'choiceCode'));
   }
 
@@ -702,40 +709,37 @@ sessionTest('Contabilidade corrige o centro de uma nota: nova versão', async (t
   );
 });
 
-sessionTest('Contabilidade valida uma nota por vez e não segura a conclusão', async () => {
-  const doc = await newSentInvoice('valida');
-  const start = (await pendingCounts(fx.accountant.cookie)).accounting;
+sessionTest(
+  'a Contabilidade só consulta: 403 em cada nota, sem contador; o Financeiro aprova as três e conclui',
+  async () => {
+    const doc = await newSentInvoice('consulta');
 
-  for (const [i, title] of ['nf-a.pdf', 'nf-b.pdf'].entries()) {
-    const res = await trpcAs(fx.accountant.cookie, 'mutation', 'revalle.accounting.validate', {
-      envelopeId: doc.id,
-      envelopeItemId: doc.items[title],
-    });
+    assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
 
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(data(res), { validated: true });
-    assert.equal(fileColumn(doc.items[title], 'costCenterValidatedById'), String(fx.accountant.id));
-    // Task 4: o contador conta notas.
-    assert.equal((await pendingCounts(fx.accountant.cookie)).accounting, start - (i + 1));
-  }
+    for (const title of ['nf-a.pdf', 'nf-b.pdf']) {
+      for (const res of [
+        await approve(fx.accountant.cookie, doc.id, doc.items[title]),
+        await changeAccount(fx.accountant.cookie, doc.id, doc.items[title], '3.1.01'),
+        await trpcAs(fx.accountant.cookie, 'query', 'revalle.finance.get', {
+          envelopeId: doc.id,
+          envelopeItemId: doc.items[title],
+        }),
+      ]) {
+        assert.equal(res.status, 403, res.text);
+      }
+    }
 
-  assert.equal(fileColumn(doc.items['nf-c.pdf'], 'costCenterValidatedAt'), '-');
-  assert.equal(
-    db(
-      `select string_agg(data->'document'->>'envelopeItemId', ',' order by "createdAt") from "DocumentAuditLog" where "envelopeId" = '${doc.id}' and type = 'REVALLE_COST_CENTER_VALIDATED'`,
-    ),
-    `${doc.items['nf-a.pdf']},${doc.items['nf-b.pdf']}`,
-  );
+    assert.deepEqual(approvedEvents(doc.id), []);
 
-  // A nota c sem validação não segura a conclusão.
-  await signAll(doc);
+    await signAll(doc);
 
-  for (const note of NOTES) {
-    assert.equal((await approve(adminCookie, doc.id, doc.items[note.title])).status, 200);
-  }
+    for (const note of NOTES) {
+      assert.equal((await approve(adminCookie, doc.id, doc.items[note.title])).status, 200);
+    }
 
-  assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
-});
+    assert.equal(await waitStatus(doc.id, 'COMPLETED'), 'COMPLETED');
+  },
+);
 
 sessionTest('duas aprovações das últimas notas ao mesmo tempo selam uma vez', async () => {
   for (let round = 1; round <= 3; round += 1) {
