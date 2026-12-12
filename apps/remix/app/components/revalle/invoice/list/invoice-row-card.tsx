@@ -1,4 +1,3 @@
-import { accountingStatusLabel } from '@documenso/lib/revalle/accounting/accounting-status';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
 import { financeStatusLabel, invoiceViewPath } from '@documenso/lib/revalle/finance/finance-status';
 import { costCenterName } from '@documenso/lib/revalle/invoice/cost-centers';
@@ -127,15 +126,6 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
                   <Trans>Account approved</Trans>
                 </DoneTag>
               )}
-
-              {row.costCenterValidatedAt && (
-                <DoneTag
-                  testId="invoice-row-accounting"
-                  title={`${t`Validação da Contabilidade`}: ${accountingStatusLabel(row)}`}
-                >
-                  <Trans>Cost center validated</Trans>
-                </DoneTag>
-              )}
             </div>
             {row.invoiceData?.totalAmountCents != null && (
               <span
@@ -180,7 +170,7 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
 };
 
 /** Fase 9: a página da NF na seção da nota (`#nota-{envelopeItemId}`). */
-/** Mesmo destino de "Aprovar conta", com o parâmetro que abre o diálogo "Corrigir conta" (antes do #nota-…). */
+/** Mesmo destino de "Aprovar conta", com o parâmetro que abre o diálogo "Corrigir conta ou centro" (antes do #nota-…). */
 const correctLink = (target: string) => {
   const [path, hash] = target.split('#');
 
@@ -256,20 +246,14 @@ const SignerSummary = ({ row }: { row: InvoiceRow }) => {
 const STATE_PILL = 'flex h-11 w-full items-center justify-center rounded-full px-3 text-center font-bold text-[13.5px]';
 
 const RowAction = ({ row, action }: { row: InvoiceRow; action: InvoiceRowAction }) => {
-  if (action.kind === 'approve' || action.kind === 'validate' || action.kind === 'resend') {
+  if (action.kind === 'approve' || action.kind === 'resend') {
     const target = row.position.total > 1 ? noteLink(row) : invoiceViewPath(row.id);
 
     return (
       <div className="flex w-full flex-col gap-2">
         <Button asChild className="w-full" data-testid="invoice-row-action">
           <Link to={target}>
-            {action.kind === 'approve' ? (
-              <Trans>Aprovar conta</Trans>
-            ) : action.kind === 'validate' ? (
-              <Trans>Validate cost center</Trans>
-            ) : (
-              <Trans>Enviar de novo</Trans>
-            )}
+            {action.kind === 'approve' ? <Trans>Aprovar conta</Trans> : <Trans>Enviar de novo</Trans>}
           </Link>
         </Button>
         {action.kind === 'approve' && (
@@ -280,7 +264,7 @@ const RowAction = ({ row, action }: { row: InvoiceRow; action: InvoiceRowAction 
             data-testid="invoice-row-correct"
           >
             <Link to={correctLink(target)}>
-              <Trans>Corrigir conta</Trans>
+              <Trans>Corrigir conta ou centro</Trans>
             </Link>
           </Button>
         )}

@@ -1,20 +1,17 @@
 // REVALLE (Fase 7): chamado por `scripts/revalle/ui-check-f7.mjs` (ver `shared.mjs`). As telas novas da Fase 7 em 390 px e
 // 1280 px.
 //
-// Entrada: a URL, o time, as sessões do remetente e da Contabilidade, um rascunho de NF por largura, a NF enviada e o
-// número que o contador da Contabilidade tem de mostrar.
+// Entrada: a URL, o time, as sessões do remetente e da Contabilidade, um rascunho de NF por largura e a NF enviada. v.41:
+// a Contabilidade só consulta (sem contador, sem cartão, sem botão de ação).
 import { finish, openAs, payload, report, section, shot } from './shared.mjs';
 
-const { baseUrl, teamUrl, senderCookie, accountantCookie, drafts, sentId, pending } = payload;
+const { baseUrl, teamUrl, senderCookie, accountantCookie, drafts, sentId } = payload;
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 1280, height: 900 },
 ];
 const CENTERS = ['101 – Puxada', '201 – Armazém', '301 – Administrativo', '401 – Vendas', '501 – Entrega'];
-
-const badgeLabel = (total) =>
-  total === 1 ? '1 nota fiscal aguardando você' : `${total} notas fiscais aguardando você`;
 
 // O bloco cabe na tela. O editor do upstream não é feito para celular (a página dele passa da largura da tela), então no
 // diálogo de envio vale o bloco, e nas telas do RevSign, a página inteira.
@@ -157,7 +154,7 @@ for (const viewport of VIEWPORTS) {
     await context.close();
   });
 
-  await section(`${width} px, contador no menu`, async () => {
+  await section(`${width} px, Contabilidade só consulta`, async () => {
     const { context, page } = await openAs(accountantCookie, viewport);
 
     await page.goto(`${baseUrl}/notas-fiscais`, { waitUntil: 'domcontentloaded' });
@@ -169,66 +166,32 @@ for (const viewport of VIEWPORTS) {
     }
 
     const link = page.locator('a[href="/notas-fiscais"]').filter({ visible: true }).first();
-    const badge = link.getByTestId('invoices-nav-badge');
 
-    await badge.waitFor({ timeout: 20_000 });
+    await link.waitFor();
     report(
-      (await badge.getAttribute('aria-label')) === badgeLabel(pending),
-      `${width} px: o contador diz "${badgeLabel(pending)}"`,
-    );
-    report(
-      (await badge.textContent())?.trim() === (pending > 99 ? '99+' : String(pending)),
-      `${width} px: o contador mostra o número`,
+      (await link.getByTestId('invoices-nav-badge').count()) === 0,
+      `${width} px: a Contabilidade não tem contador no menu`,
     );
     // O menu do celular anima ao abrir.
     await page.waitForTimeout(700);
     await assertNoHorizontalScroll(page, `${width} px, Notas fiscais`);
-    await shot(page, `${width}-04-contador`);
-    await context.close();
-  });
-
-  await section(`${width} px, cartão da Contabilidade`, async () => {
-    const { context, page } = await openAs(accountantCookie, viewport);
+    await shot(page, `${width}-04-lista-contabilidade`);
 
     await page.goto(`${baseUrl}/notas-fiscais/${sentId}`, { waitUntil: 'domcontentloaded' });
-
-    const card = page.getByTestId('accounting-card');
-
-    await card.waitFor();
+    await page.getByTestId('invoice-view-download').first().waitFor();
     report(
-      (await card.getByTestId('accounting-card-center').textContent())?.trim() === CENTERS[0],
-      `${width} px: o cartão mostra o centro`,
+      (await page.getByTestId('accounting-card').count()) === 0 &&
+        (await page.getByTestId('finance-card').count()) === 0,
+      `${width} px: a página da NF não tem cartão de Contabilidade nem de Financeiro`,
     );
     report(
-      (await card.getByTestId('accounting-card-situation').textContent())?.trim() === 'Aguardando validação',
-      `${width} px: o cartão diz "Aguardando validação"`,
+      (await page
+        .getByRole('button', { name: /Validar centro|Corrigir centro|Aprovar conta|Corrigir conta/ })
+        .count()) === 0,
+      `${width} px: a Contabilidade não vê botão de ação na NF`,
     );
-    report(
-      await card.getByRole('button', { name: 'Validar centro de custo' }).isVisible(),
-      `${width} px: o cartão tem "Validar centro de custo"`,
-    );
-
-    const change = card.getByRole('button', { name: 'Corrigir centro de custo' });
-
-    report(await change.isVisible(), `${width} px: o cartão tem "Corrigir centro de custo"`);
     await assertNoHorizontalScroll(page, `${width} px, página da NF`);
-    await card.scrollIntoViewIfNeeded();
-    await shot(page, `${width}-05-cartao-contabilidade`);
-
-    await change.click();
-
-    const dialog = page.getByTestId('accounting-change-dialog');
-
-    await dialog.waitFor();
-    report(
-      (await dialog.getByTestId('accounting-change-warning').textContent())?.includes(
-        'Todos vão precisar assinar de novo',
-      ),
-      `${width} px: a correção avisa que todos assinam de novo`,
-    );
-    await assertFits(dialog, width, `${width} px, diálogo da correção`);
-    await shot(page, `${width}-06-corrigir-centro`);
-    await dialog.getByRole('button', { name: /cancelar/i }).click();
+    await shot(page, `${width}-05-nf-contabilidade`);
     await context.close();
   });
 

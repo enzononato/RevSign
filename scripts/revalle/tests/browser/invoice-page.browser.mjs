@@ -1,6 +1,6 @@
 // REVALLE (v.31): chamado por `finance-multi.test.mjs` (ver `shared.mjs`). Confere, no navegador, a página da NF de um envio
 // com três notas e um boleto: o título numa linha, um só "Baixar", o seletor de notas (clique, teclado, `#nota-…`), o
-// "Corrigir conta" da lista (`?acao=corrigir-conta#nota-…`) e o celular de 390 px sem rolagem lateral. Nada é gravado.
+// "Corrigir conta ou centro" da lista (`?acao=corrigir-conta#nota-…`) e o celular de 390 px sem rolagem lateral. Nada é gravado.
 //
 // Entrada: a URL, a sessão de quem é do Financeiro, o envio (`envelopeId`) e os arquivos (`items`: título → id).
 import { finish, openAs, payload, report, section, shot } from './shared.mjs';
@@ -117,8 +117,8 @@ await section('links da lista', async () => {
 
   const { context, page } = await openPage(`?acao=corrigir-conta#nota-${noteIds[2]}`);
 
-  await page.getByRole('dialog').getByText('Corrigir conta', { exact: true }).waitFor();
-  report(true, '"Corrigir conta" abre o diálogo');
+  await page.getByRole('dialog').getByText('Corrigir conta ou centro', { exact: true }).waitFor();
+  report(true, '"Corrigir conta ou centro" abre o diálogo');
   await page.waitForURL((url) => !url.search.includes('acao'));
   report(page.url().endsWith(`#nota-${noteIds[2]}`), 'o parâmetro sai da URL e a nota fica');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();

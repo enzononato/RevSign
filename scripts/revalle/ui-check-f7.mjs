@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // REVALLE (Fase 7): conferência das telas novas da Fase 7, em 390 px e 1280 px, num navegador de verdade (imagem do
 // Playwright, como o `mobile-check`). Confere o diálogo de envio de NF (seletor de centro, sem "Deixar para o Financeiro",
-// Enviar desabilitado até escolher a conta e o centro), o contador no menu, o cartão da Contabilidade, o cadastro com CPF
+// Enviar desabilitado até escolher a conta e o centro), a Contabilidade só consulta (sem contador, cartão nem botão), o cadastro com CPF
 // e data de nascimento, e que nada rola para o lado. Guarda um print por tela.
 //
 // Prepara, a cada execução: uma conta nova da Contabilidade (desmarcada no fim), dois rascunhos de NF fictícia e uma NF
-// enviada (esperando a Contabilidade). Nenhum envio pela tela: o diálogo é aberto e fechado, e os rascunhos ficam lá.
+// enviada (esperando o Financeiro). Nenhum envio pela tela: o diálogo é aberto e fechado, e os rascunhos ficam lá.
 //
 // Uso (na raiz do repo, com a stack local no ar, a lista de contas importada e as dependências instaladas):
 //   REVSIGN_API_TOKEN=api_... REVSIGN_USER_EMAIL=... REVSIGN_USER_PASSWORD=... \
@@ -140,8 +140,8 @@ try {
 
   const counts = await trpcAs(accountant.cookie, 'query', 'revalle.invoice.pendingCounts');
 
-  if (counts.status !== 200) {
-    throw new Error(`contador da Contabilidade: HTTP ${counts.status} ${counts.text}`);
+  if (counts.status !== 200 || counts.body.result.data.json.finance !== null) {
+    throw new Error(`contador da Contabilidade: esperava finance null; HTTP ${counts.status} ${counts.text}`);
   }
 
   const result = await runBrowserScript({
@@ -153,7 +153,6 @@ try {
       accountantCookie: accountant.cookie,
       drafts,
       sentId,
-      pending: counts.body.result.data.json.accounting,
     },
     shotDir: outDir,
     timeout: 480_000,

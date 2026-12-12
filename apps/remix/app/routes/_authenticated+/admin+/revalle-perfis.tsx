@@ -32,9 +32,7 @@ export default function AdminRevallePerfisPage() {
           data
             ? {
                 financeMemberCount: data.memberCount,
-                accountingMemberCount: data.accountingMemberCount,
                 awaitingApprovalCount: data.awaitingApprovalCount,
-                accountingPendingCount: data.accountingPendingCount,
               }
             : undefined
         }

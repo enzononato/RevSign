@@ -19,7 +19,6 @@ import { isRouteErrorResponse, Link, useRevalidator } from 'react-router';
 import { DocumentStatus } from '~/components/general/document/document-status';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
-import { AccountingCard } from '~/components/revalle/accounting/accounting-card';
 import { FinanceCard } from '~/components/revalle/finance/finance-card';
 import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
 import { InvoiceDownloadMenu } from '~/components/revalle/invoice/invoice-download-menu'; // REVALLE: v.31
@@ -52,8 +51,8 @@ export function meta() {
 }
 
 /**
- * Página da NF só de leitura (Fase 6): para quem é do Financeiro (com o cartão "Financeiro"), para a Contabilidade (Fase
- * 7, com o cartão "Contabilidade") e para quem está na NF. Quem não é de nenhum dos perfis nem está na NF recebe 404, sem
+ * Página da NF só de leitura (Fase 6): para quem é do Financeiro (com o cartão "Financeiro"), para a Contabilidade (a
+ * Contabilidade só consulta, sem cartão) e para quem está na NF. Quem não é de nenhum dos perfis nem está na NF recebe 404, sem
  * saber que ela existe.
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -200,7 +199,7 @@ type ViewBoleto = Route.ComponentProps['loaderData']['view']['boletos'][number];
 /**
  * REVALLE (Fase 9): uma seção por nota num envio com 2+ notas (`#nota-{envelopeItemId}`, o link da lista leva até ela):
  * o que foi assinado naquela nota (conta e centro), a situação dela no Financeiro, o que a IA leu, as duplicadas dela e
- * os cartões do Financeiro e da Contabilidade daquela nota. v.31: só a da nota escolhida no seletor aparece; as outras
+ * o cartão do Financeiro daquela nota. v.31: só a da nota escolhida no seletor aparece; as outras
  * ficam montadas e escondidas (o HTML do servidor traz todas, e o cartão do Financeiro de cada uma continua pronto).
  */
 const InvoiceNoteSection = ({
@@ -209,7 +208,6 @@ const InvoiceNoteSection = ({
   envelopeId,
   envelopeStatus,
   isFinance,
-  isAccounting,
   canActOnCheck,
   onChanged,
 }: {
@@ -218,8 +216,7 @@ const InvoiceNoteSection = ({
   envelopeId: string;
   envelopeStatus: Route.ComponentProps['loaderData']['view']['status'];
   isFinance: boolean;
-  isAccounting: boolean;
-  /** REVALLE (v.29): Financeiro, Contabilidade ou admin: "Conferir de novo" e a marcação da Receita. */
+  /** REVALLE (v.29): Financeiro ou admin: "Conferir de novo" e a marcação da Receita. */
   canActOnCheck: boolean;
   onChanged: () => void;
 }) => {
@@ -269,15 +266,6 @@ const InvoiceNoteSection = ({
 
       {isFinance && (
         <FinanceCard
-          envelopeId={envelopeId}
-          envelopeItemId={note.envelopeItemId}
-          showSignedValues={false}
-          onChanged={onChanged}
-        />
-      )}
-
-      {isAccounting && (
-        <AccountingCard
           envelopeId={envelopeId}
           envelopeItemId={note.envelopeItemId}
           showSignedValues={false}
@@ -370,7 +358,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   const isMulti = view.documents.length > 1;
   const onChanged = () => void revalidator.revalidate();
   // REVALLE (v.29): quem age na conferência da nota (o servidor confere de novo).
-  const canActOnCheck = view.viewer.isAdmin || view.viewer.isFinance || view.viewer.isAccounting;
+  const canActOnCheck = view.viewer.isAdmin || view.viewer.isFinance;
   const singleNote = view.documents.length === 1 ? view.documents[0] : null;
   // REVALLE (v.29): a conferência roda num job; enquanto alguma nota está "Conferindo…", a página se atualiza (uma vez
   // para todas as notas, a cada 5 s, no máximo 12 vezes).
@@ -533,7 +521,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
             <InvoiceCard tone="warning" testId="invoice-view-superseded">
               <p className="font-semibold text-warning-text">
                 {finance.supersedeKind === 'COST_CENTER' ? (
-                  <Trans>Esta versão foi substituída (centro de custo corrigido pela Contabilidade).</Trans>
+                  <Trans>Esta versão foi substituída (centro de custo corrigido).</Trans>
                 ) : (
                   <Trans>Esta versão foi substituída (conta contábil alterada pelo Financeiro).</Trans>
                 )}
@@ -589,7 +577,6 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 envelopeId={view.id}
                 envelopeStatus={view.status}
                 isFinance={view.viewer.isFinance}
-                isAccounting={view.viewer.isAccounting}
                 canActOnCheck={canActOnCheck}
                 onChanged={onChanged}
               />
@@ -611,10 +598,10 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 {invoiceData && <InvoiceReadData data={invoiceData} />}
               </InvoiceCard>
 
-              {/* REVALLE v3: o aviso de duplicada fica logo antes das decisões do Financeiro e da Contabilidade */}
+              {/* REVALLE v3: o aviso de duplicada fica logo antes das decisões do Financeiro */}
               {view.duplicates.length > 0 && <InvoiceDuplicates duplicates={view.duplicates} />}
 
-              {/* REVALLE (v.29): conferência da nota, antes das decisões do Financeiro e da Contabilidade */}
+              {/* REVALLE (v.29): conferência da nota, antes das decisões do Financeiro */}
               {singleNote && (
                 <InvoiceCheckBlock
                   check={singleNote.check}
@@ -627,10 +614,6 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
 
               {view.viewer.isFinance && (
                 <FinanceCard envelopeId={view.id} showSignedValues={false} onChanged={onChanged} />
-              )}
-
-              {view.viewer.isAccounting && (
-                <AccountingCard envelopeId={view.id} showSignedValues={false} onChanged={onChanged} />
               )}
             </>
           )}

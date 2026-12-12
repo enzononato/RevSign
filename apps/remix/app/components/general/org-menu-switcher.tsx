@@ -122,11 +122,12 @@ export const OrgMenuSwitcher = ({ side = 'right', contentClassName }: OrgMenuSwi
     };
   }, [currentTeam, currentOrganisation, user]);
 
-  // REVALLE: the card's second line is the person's NF profile; the query is the one the sidebar counter already runs.
-  const { data: invoiceCounts } = trpc.revalle.invoice.pendingCounts.useQuery(undefined, { refetchInterval: 60_000 });
+  // REVALLE: the card's second line is the person's NF profile; the profile queries are the ones the notas fiscais screen already runs.
+  const { data: financeProfile } = trpc.revalle.finance.me.useQuery();
+  const { data: accountingProfile } = trpc.revalle.accounting.me.useQuery();
 
-  const isFinance = invoiceCounts?.finance !== null && invoiceCounts?.finance !== undefined;
-  const isAccounting = invoiceCounts?.accounting !== null && invoiceCounts?.accounting !== undefined;
+  const isFinance = financeProfile?.isFinance === true;
+  const isAccounting = accountingProfile?.isMember === true;
 
   const userCardName = user.name || user.email;
   const userCardInitials = user.name ? extractInitials(user.name) : user.email.slice(0, 1).toUpperCase();

@@ -5,7 +5,7 @@
 // Entrada: as sessões, o que cada tela deve mostrar e as NFs de teste.
 import { finish, openAs, payload, report, shot } from './shared.mjs';
 
-const { phase = 'main', baseUrl, teamUrl, expected, cookies, own, received, validatedTitle } = payload;
+const { phase = 'main', baseUrl, teamUrl, expected, cookies, own, received } = payload;
 
 const badgeLabel = (total) =>
   total === 1 ? '1 nota fiscal aguardando você' : `${total} notas fiscais aguardando você`;
@@ -91,82 +91,32 @@ if (phase === 'owner-view') {
 }
 
 if (phase === 'main') {
-  // ---- Contabilidade: abre na fila dela, com o contador do menu ------------------------------------------------------
+  // ---- Contabilidade (v.41, só consulta): abre sem fila, sem contador e sem botões de ação ---------------------------
   {
     const { context, page } = await openInvoices(cookies.accountant);
-    const pending = expected.accountant.accounting;
 
-    report(
-      (await waitSelectValue(page, 'invoices-accounting', 'pendentes')) === 'pendentes',
-      'Contabilidade abre filtrada em "Aguardando a Contabilidade"',
-    );
     report(
       (await selectValue(page, 'invoices-finance')) === '',
-      'Contabilidade (sem Financeiro) não abre filtrada no Financeiro',
+      'Contabilidade (sem Financeiro) abre sem filtro de fila',
     );
-    report(await waitCount(page, pending), `a fila da Contabilidade mostra ${countText(pending)}`);
-
-    // A fila tem as notas sem validação e a nova versão com o envio parado ("não enviada"), que a Contabilidade também
-    // envia de novo: essa pode vir validada (a correção do centro a valida).
-    // Redesign v3: cada NF é um cartão; a etiqueta da Contabilidade só aparece quando o centro já foi validado
-    // ("Centro validado"). Pendente ou sem centro não tem etiqueta: a pendência está na pílula de ação.
-    const queueRows = await page
-      .getByTestId('invoices-page')
-      .getByTestId('invoice-row')
-      .evaluateAll((rows) =>
-        rows.map((row) => ({
-          state: row.querySelector('[data-testid="invoice-row-accounting"]')?.textContent?.trim() ?? '',
-          isUnsent: (row.textContent ?? '').includes('não enviada'),
-        })),
-      );
-    const states = queueRows.map((row) => row.state || '(sem etiqueta)');
-
-    report(
-      queueRows.length > 0 &&
-        queueRows.every((row) => row.state === '' || (row.isUnsent && row.state === 'Centro validado')),
-      `a fila só tem notas sem validação e versões não enviadas (${[...new Set(states)].join(', ')})`,
-    );
-
-    const centers = await page.getByTestId('invoice-row-cost-center').allTextContents();
-
-    report(
-      centers.length === states.length && centers.some((text) => text.replace(/\s+/g, '') === '101Puxada'),
-      'a etiqueta do centro de custo mostra "101 Puxada"',
-    );
-    await badge(page)
-      .first()
-      .waitFor({ timeout: 20_000 })
-      .catch(() => undefined);
-    report((await badge(page).count()) === 1, 'o menu tem um contador');
-    report(
-      (await badge(page).first().getAttribute('aria-label')) === badgeLabel(pending),
-      `o contador diz "${badgeLabel(pending)}"`,
-    );
-    report(
-      (await badge(page).first().textContent())?.trim() === (pending > 99 ? '99+' : String(pending)),
-      'o contador mostra o número',
-    );
-    await shot(page, '01-contabilidade-fila');
-
-    // "Todas" desliga o padrão e mostra também as validadas.
-    await page.goto(`${baseUrl}/notas-fiscais?contabilidade=todas`, { waitUntil: 'domcontentloaded' });
-    report(
-      (await waitSelectValue(page, 'invoices-accounting', 'todas')) === 'todas',
-      '?contabilidade=todas mostra "Todas"',
-    );
+    report((await page.locator('#invoices-accounting').count()) === 0, 'não existe mais o filtro da Contabilidade');
 
     try {
-      await page
-        .getByTestId('invoice-row-accounting')
-        .filter({ hasText: /^Centro validado$/ })
-        .first()
-        .waitFor({ timeout: 20_000 });
-      report(true, '"Todas" mostra uma nota com "Centro validado"');
+      await page.getByTestId('invoice-row').first().waitFor({ timeout: 20_000 });
+      report(true, 'a Contabilidade vê a lista das notas');
     } catch {
-      report(false, '"Todas" mostra uma nota com "Centro validado"');
+      report(false, 'a Contabilidade vê a lista das notas');
     }
 
-    await shot(page, '02-contabilidade-todas');
+    report(
+      (await page.getByTestId('invoice-row-action').count()) === 0 &&
+        (await page.getByTestId('invoice-row-correct').count()) === 0,
+      'a Contabilidade não vê botão de ação nas notas',
+    );
+    report((await page.getByTestId('invoice-row-accounting').count()) === 0, 'nenhuma nota mostra "Centro validado"');
+    await page.waitForTimeout(1500);
+    report((await badge(page).count()) === 0, 'a Contabilidade não tem contador no menu');
+    await shot(page, '01-contabilidade-lista');
     await context.close();
   }
 
@@ -178,10 +128,6 @@ if (phase === 'main') {
     report(
       (await waitSelectValue(page, 'invoices-finance', 'pendentes')) === 'pendentes',
       'Financeiro abre filtrado em "Aguardando o Financeiro"',
-    );
-    report(
-      (await selectValue(page, 'invoices-accounting')) === '',
-      'Financeiro (sem Contabilidade) não abre filtrado na Contabilidade',
     );
     report(await waitCount(page, pending), `a fila do Financeiro mostra ${countText(pending)}`);
     await badge(page)
@@ -195,18 +141,13 @@ if (phase === 'main') {
     await context.close();
   }
 
-  // ---- Os dois perfis: abre na fila do Financeiro e o contador soma ----------------------------------------------------
+  // ---- Os dois perfis: abre na fila do Financeiro e o contador é o dela ---------------------------------------------
   {
     const { context, page } = await openInvoices(cookies.both);
-    const sum = expected.both.finance + expected.both.accounting;
 
     report(
       (await waitSelectValue(page, 'invoices-finance', 'pendentes')) === 'pendentes',
       'quem tem os dois perfis abre na fila do Financeiro',
-    );
-    report(
-      (await selectValue(page, 'invoices-accounting')) === 'todas',
-      'quem tem os dois perfis não abre com as duas filas juntas',
     );
     report(await waitCount(page, expected.both.finance), `a fila mostra ${countText(expected.both.finance)}`);
     await badge(page)
@@ -214,19 +155,8 @@ if (phase === 'main') {
       .waitFor({ timeout: 20_000 })
       .catch(() => undefined);
     report(
-      (await badge(page).first().getAttribute('aria-label')) === badgeLabel(sum),
-      `o contador soma as duas filas: "${badgeLabel(sum)}"`,
-    );
-
-    // Escolher a fila da Contabilidade desliga a do Financeiro.
-    await page.locator('#invoices-accounting').selectOption('pendentes');
-    report(
-      (await waitSelectValue(page, 'invoices-finance', 'todas')) === 'todas',
-      'escolher a fila da Contabilidade solta a do Financeiro',
-    );
-    report(
-      await waitCount(page, expected.both.accounting),
-      `a fila da Contabilidade mostra ${countText(expected.both.accounting)}`,
+      (await badge(page).first().getAttribute('aria-label')) === badgeLabel(expected.both.finance),
+      `o contador diz "${badgeLabel(expected.both.finance)}"`,
     );
     await context.close();
   }
@@ -235,10 +165,7 @@ if (phase === 'main') {
   {
     const { context, page } = await openInvoices(cookies.outsider);
 
-    report(
-      (await selectValue(page, 'invoices-finance')) === '' && (await selectValue(page, 'invoices-accounting')) === '',
-      'sem perfil não abre filtrado',
-    );
+    report((await selectValue(page, 'invoices-finance')) === '', 'sem perfil não abre filtrado');
     await page.waitForTimeout(1500);
     report((await badge(page).count()) === 0, 'sem perfil, o menu não tem contador');
     await context.close();
@@ -246,8 +173,8 @@ if (phase === 'main') {
 
   // ---- Celular: o contador no menu de 360 px ---------------------------------------------------------------------------
   {
-    const { context, page } = await openInvoices(cookies.accountant, '', { width: 360, height: 740 });
-    const pending = expected.accountant.accounting;
+    const { context, page } = await openInvoices(cookies.financeOnly, '', { width: 360, height: 740 });
+    const pending = expected.financeOnly.finance;
 
     await page.locator('button:has(svg.lucide-menu)').filter({ visible: true }).first().click();
 
@@ -332,28 +259,6 @@ if (phase === 'main') {
   }
 }
 
-if (phase === 'admin-alert') {
-  const { context, page } = await openAs(payload.adminCookie);
-
-  await page.goto(`${baseUrl}/admin/pessoas`, { waitUntil: 'domcontentloaded' });
-
-  const alert = page.getByTestId('accounting-admin-alert');
-
-  try {
-    await alert.waitFor({ timeout: 20_000 });
-    report(true, 'sem ninguém na Contabilidade e com nota esperando, a tela do admin avisa');
-    report(
-      ((await alert.textContent()) ?? '').includes(`aguardando a Contabilidade: ${payload.adminPending}.`),
-      `o aviso traz o número de notas esperando (${payload.adminPending})`,
-    );
-    await shot(page, '08-admin-aviso');
-  } catch {
-    report(false, 'sem ninguém na Contabilidade e com nota esperando, a tela do admin avisa');
-  }
-
-  await context.close();
-}
-
 if (phase === 'admin-quiet') {
   const { context, page } = await openAs(payload.adminCookie);
 
@@ -367,13 +272,9 @@ if (phase === 'admin-quiet') {
     .catch(() => undefined);
   report(
     (await page.getByTestId('accounting-admin-alert').count()) === 0,
-    'com alguém na Contabilidade, a tela do admin não avisa',
+    'a tela do admin não avisa de nota esperando a Contabilidade (ela não é etapa)',
   );
   await context.close();
-}
-
-if (phase === 'main' && validatedTitle === undefined) {
-  report(false, 'o teste não mandou a NF validada');
 }
 
 await finish();

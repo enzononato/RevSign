@@ -126,8 +126,6 @@ const NoteStatusLabel = ({ status }: { status: InvoiceNoteStage | InvoiceNoteAle
       return <Trans>Aprovada</Trans>;
     case 'AWAITING_FINANCE':
       return <Trans>Aguardando o Financeiro</Trans>;
-    case 'AWAITING_ACCOUNTING':
-      return <Trans>Aguardando a Contabilidade</Trans>;
     case 'CHECK_ATTENTION':
       return <Trans>Atenção na conferência</Trans>;
     case 'CHECK_PROBLEM':

@@ -25,9 +25,9 @@ export type InvoiceAccountCardProps = {
 /**
  * "Conta contábil" na página do documento já enviado (inclusive concluído), só para o dono e o admin.
  * - NF com conta: só leitura (Fase 6: depois do envio, quem troca a conta é o Financeiro), com o estado no Financeiro;
- *   substituída (o Financeiro trocou a conta ou a Contabilidade corrigiu o centro), com o link para a nova versão.
+ *   substituída (o Financeiro corrigiu a conta ou o centro), com o link para a nova versão.
  * - NF sem conta (marcada depois do envio): a lista já vem aberta, até a primeira escolha.
- * - Centro de custo (Fase 7): em leitura quando já escolhido (depois do envio quem corrige é a Contabilidade); sem
+ * - Centro de custo (Fase 7): em leitura quando já escolhido (depois do envio quem corrige é o Financeiro); sem
  *   centro (NF marcada depois do envio, ou enviada antes desta versão), o dono e o admin escolhem o primeiro aqui, sem
  *   nova versão.
  * - Enviado (pendente ou concluído) sem resposta a "É nota fiscal?" (UNKNOWN, ex.: NF escaneada enviada pela API): o
@@ -194,7 +194,7 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
       <p className="text-muted-foreground" data-testid="invoice-account-superseded">
         {state.supersedeKind === 'COST_CENTER' ? (
           <Trans>
-            Substituída: a Contabilidade corrigiu o centro de custo e criou uma nova versão, que todos assinam de novo.
+            Substituída: o Financeiro corrigiu o centro de custo e criou uma nova versão, que todos assinam de novo.
           </Trans>
         ) : (
           <Trans>Substituída: o Financeiro trocou a conta e criou uma nova versão, que todos assinam de novo.</Trans>
@@ -275,7 +275,7 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
                 />
 
                 <p className="text-warning-text">
-                  <Trans>Escolha o centro de custo. Depois, quem corrige é a Contabilidade.</Trans>
+                  <Trans>Escolha o centro de custo. Depois, quem corrige é o Financeiro.</Trans>
                 </p>
               </>
             )}
@@ -335,7 +335,7 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
           <CostCenterSelect value={null} disabled={isPending} onSelect={(code) => void onChooseCostCenter(code)} />
 
           <p className="text-warning-text">
-            <Trans>Escolha o centro de custo. Depois, quem corrige é a Contabilidade.</Trans>
+            <Trans>Escolha o centro de custo. Depois, quem corrige é o Financeiro.</Trans>
           </p>
         </>
       )}

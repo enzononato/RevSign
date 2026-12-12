@@ -1,4 +1,3 @@
-import { ACCOUNTING_FILTER_LABELS } from '@documenso/lib/revalle/accounting/accounting-status';
 import { FINANCE_FILTER_LABELS } from '@documenso/lib/revalle/finance/finance-status';
 import type { TInvoicePendingCountsResponse } from '@documenso/trpc/server/revalle-router/invoice/pending-counts.types';
 import { cn } from '@documenso/ui/lib/utils';
@@ -7,11 +6,11 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { DownloadIcon } from 'lucide-react';
 import { Link } from 'react-router';
 
-export type InvoiceQueueKind = 'finance' | 'accounting';
+export type InvoiceQueueKind = 'finance';
 
 export type InvoiceQueuesProps = {
   variant: 'card' | 'strip';
-  /** `null` em cada fila que a pessoa não tem (é o que `pendingCounts` devolve). */
+  /** `null` quando a pessoa não é do Financeiro (é o que `pendingCounts` devolve). */
   counts: TInvoicePendingCountsResponse | undefined;
   activeQueue: InvoiceQueueKind | null;
   queueHref: (queue: InvoiceQueueKind) => string;
@@ -42,9 +41,6 @@ export const InvoiceQueues = ({
   const queues = [
     ...(counts && counts.finance !== null
       ? [{ kind: 'finance' as const, label: FINANCE_FILTER_LABELS.pendentes, count: counts.finance }]
-      : []),
-    ...(counts && counts.accounting !== null
-      ? [{ kind: 'accounting' as const, label: ACCOUNTING_FILTER_LABELS.pendentes, count: counts.accounting }]
       : []),
   ];
 

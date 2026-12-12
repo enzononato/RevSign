@@ -115,14 +115,14 @@ export type InvoiceCheckBlockProps = {
   check: InvoiceViewCheck;
   envelopeId: string;
   envelopeItemId: string;
-  /** Financeiro, Contabilidade (das unidades da nota) ou admin: "Conferir de novo" e a marcação. */
+  /** Financeiro ou admin: "Conferir de novo" e a marcação. */
   canAct: boolean;
   onChanged: () => void;
 };
 
 /**
  * REVALLE (v.29): bloco "Conferência da nota" da página da NF. Quem só assina vê a marca resumida, sem botões; o dono vê
- * as conferências e onde conferir; o Financeiro, a Contabilidade e o admin também marcam o resultado e refazem.
+ * as conferências e onde conferir; o Financeiro e o admin também marcam o resultado e refazem.
  */
 export const InvoiceCheckBlock = ({ check, envelopeId, envelopeItemId, canAct, onChanged }: InvoiceCheckBlockProps) => {
   const { t } = useLingui();

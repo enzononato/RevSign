@@ -11,6 +11,7 @@ import {
   invoiceViewPath,
   isNewVersionDraftRow,
 } from '@documenso/lib/revalle/finance/finance-status';
+import { costCenterLabel } from '@documenso/lib/revalle/invoice/cost-centers';
 import { trpc } from '@documenso/trpc/react';
 import type { TGetFinanceCardResponse } from '@documenso/trpc/server/revalle-router/finance/get.types';
 import { Button } from '@documenso/ui/primitives/button';
@@ -30,6 +31,7 @@ import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { AccountCombobox } from '../invoice/account-combobox';
+import { CostCenterSelect } from '../invoice/cost-center-select';
 import {
   financeTone,
   InvoiceCard,
@@ -42,7 +44,7 @@ import {
 
 type Card = TGetFinanceCardResponse;
 
-/** Erros que não são falha de verdade: a troca criou a nova versão (o envio dela falhou) e o envio em andamento. */
+/** Erros que não são falha de verdade: a correção criou a nova versão (o envio dela falhou) e o envio em andamento. */
 const PARTIAL_SUCCESS = 'FINANCE_NEW_VERSION_NOT_SENT';
 const SEND_IN_PROGRESS = 'FINANCE_SEND_IN_PROGRESS';
 
@@ -85,13 +87,14 @@ export type FinanceCardProps = {
 };
 
 const CORRECT_PARAM = 'acao';
-const CORRECT_VALUE = 'corrigir-conta';
+// `corrigir-conta` é o link que a lista já usava; `corrigir` é o nome novo (a correção agora também troca o centro).
+const CORRECT_VALUES = ['corrigir-conta', 'corrigir'];
 
 /**
  * Cartão "Financeiro" na página da NF, só para quem é do Financeiro: a conta atual, quem escolheu, a sugestão da IA e o
- * estado, com as ações "Aprovar conta", "Definir e aprovar" (NF enviada sem conta), "Corrigir conta" (lista + motivo; todos
- * assinam de novo uma nova versão) e "Enviar de novo" (nova versão cujo envio falhou). Toda ação que grava ou envia pede
- * confirmação.
+ * estado, com as ações "Aprovar conta" (pede o centro de custo se a nota não tem), "Definir e aprovar" (NF enviada sem
+ * conta), "Corrigir conta ou centro" (conta e/ou centro + motivo; todos assinam de novo uma nova versão) e "Enviar de
+ * novo" (nova versão cujo envio falhou). Toda ação que grava ou envia pede confirmação.
  */
 export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedValues = true }: FinanceCardProps) => {
   const { t } = useLingui();
@@ -123,7 +126,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   });
 
   const approve = trpc.revalle.finance.approve.useMutation();
-  const change = trpc.revalle.finance.changeAccount.useMutation();
+  const change = trpc.revalle.finance.correct.useMutation();
   const resend = trpc.revalle.finance.resendVersion.useMutation();
   const isBusy = approve.isPending || change.isPending || resend.isPending;
 
@@ -131,12 +134,23 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
     null,
   );
   const [newCode, setNewCode] = useState<string | null>(null);
+  const [newCenter, setNewCenter] = useState<string | null>(null);
+  const [approveCenter, setApproveCenter] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [definedCode, setDefinedCode] = useState<string | null>(null);
 
-  // Lista de notas: "Corrigir conta" abre a página com ?acao=corrigir-conta (e #nota-… no envio com várias notas) e este
-  // cartão abre o diálogo da troca; o parâmetro sai da URL logo depois (replace, sem entrada no histórico).
-  const wantsCorrect = new URLSearchParams(location.search).get(CORRECT_PARAM) === CORRECT_VALUE;
+  // O diálogo parte da conta e do centro atuais da nota; só o que a pessoa mudar vai para o servidor.
+  const openChange = () => {
+    setNewCode(card?.account?.code ?? null);
+    setNewCenter(card?.costCenterCode ?? null);
+    setReason('');
+    setDialog('change');
+  };
+
+  // Lista de notas: "Corrigir conta ou centro" abre a página com ?acao=corrigir-conta (ou ?acao=corrigir; e #nota-… no
+  // envio com várias notas) e este cartão abre o diálogo da correção; o parâmetro sai da URL logo depois (replace, sem
+  // entrada no histórico).
+  const wantsCorrect = CORRECT_VALUES.includes(new URLSearchParams(location.search).get(CORRECT_PARAM) ?? '');
   const isTargetNote = location.hash ? location.hash === `#nota-${envelopeItemId}` : (card?.position.index ?? 1) === 1;
 
   useEffect(() => {
@@ -145,9 +159,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
     }
 
     if (actions.change) {
-      setNewCode(null);
-      setReason('');
-      setDialog('change');
+      openChange();
     }
 
     const params = new URLSearchParams(location.search);
@@ -177,10 +189,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
 
   const refresh = async () => {
     // Todas as notas do envio (a aprovação da última muda a situação do envio), nos dois cartões.
-    await Promise.all([
-      utils.revalle.finance.get.invalidate({ envelopeId }),
-      utils.revalle.accounting.get.invalidate({ envelopeId }),
-    ]);
+    await Promise.all([utils.revalle.finance.get.invalidate({ envelopeId })]);
     onChanged?.();
   };
 
@@ -189,8 +198,8 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
     const message = error.userMessage || error.message;
 
     if (error.code === PARTIAL_SUCCESS) {
-      // A conta foi trocada e a nova versão existe; só o envio dela falhou.
-      toast({ title: t`Conta trocada, mas a nova versão não foi enviada`, description: message, duration: 15000 });
+      // A correção foi feita e a nova versão existe; só o envio dela falhou.
+      toast({ title: t`Correção feita, mas a nova versão não foi enviada`, description: message, duration: 15000 });
       setDialog(null);
       await refresh();
 
@@ -209,7 +218,13 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
 
   const onApprove = async (code?: string) => {
     try {
-      await approve.mutateAsync({ envelopeId, envelopeItemId, code });
+      // O centro só vai quando a nota ainda não tem (o servidor o exige; com centro, a mudança é por "Corrigir").
+      await approve.mutateAsync({
+        envelopeId,
+        envelopeItemId,
+        code,
+        costCenterCode: card.costCenterCode ? undefined : (approveCenter ?? undefined),
+      });
       toast({ title: code ? t`Conta definida e aprovada.` : t`Conta aprovada.`, duration: 5000 });
       setDialog(null);
       await refresh();
@@ -220,7 +235,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   };
 
   const onChange = async () => {
-    if (!newCode) {
+    if (!hasChange) {
       return;
     }
 
@@ -228,19 +243,20 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
       const { newEnvelopeId } = await change.mutateAsync({
         envelopeId,
         envelopeItemId,
-        code: newCode,
+        accountCode: isAccountChanged ? (newCode ?? undefined) : undefined,
+        costCenterCode: isCenterChanged ? (newCenter ?? undefined) : undefined,
         reason: reason.trim(),
       });
 
       toast({
-        title: t`Conta trocada. A nova versão foi enviada para todos assinarem de novo.`,
+        title: t`Correção feita. A nova versão foi enviada para todos assinarem de novo.`,
         duration: 7500,
       });
       setDialog(null);
       // v.31: a nova versão abre na mesma nota (pela posição: os ids dos arquivos são outros).
       void navigate(`${invoiceViewPath(newEnvelopeId)}${isMulti ? `#nota-${card.position.index}` : ''}`);
     } catch (err) {
-      // Falha de verdade: o diálogo continua aberto com a conta e o motivo digitado, para tentar de novo ou cancelar.
+      // Falha de verdade: o diálogo continua aberto com a conta, o centro e o motivo digitados, para tentar de novo ou cancelar.
       if (AppError.parseError(err).code !== PARTIAL_SUCCESS) {
         setDialog('change');
       }
@@ -265,12 +281,6 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
     }
   };
 
-  const openChange = () => {
-    setNewCode(null);
-    setReason('');
-    setDialog('change');
-  };
-
   const account = formatAccount(card.account);
   // REVALLE (v.29): marcada "Conferida: problema" em "Conferir na Receita": avisa ao aprovar, sem bloquear.
   const receitaReason = card.receitaProblem?.reason ?? null;
@@ -286,8 +296,17 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   const situation = financeStatusLabel(card.financeStatus, card.envelopeStatus);
   const reasonLength = reason.trim().length;
   const isReasonValid = isValidChangeReason(reason);
-  const accounts = (accountsData?.accounts ?? []).filter((option) => option.code !== card.account?.code);
+  const accounts = accountsData?.accounts ?? [];
   const chosen = accountsData?.accounts.find((option) => option.code === newCode);
+  const isAccountChanged = newCode !== null && newCode !== (card.account?.code ?? null);
+  const isCenterChanged = newCenter !== null && newCenter !== (card.costCenterCode ?? null);
+  const hasChange = isAccountChanged || isCenterChanged;
+  // Nota sem conta (ou sem centro): o servidor exige o que falta, junto com o que a pessoa mudou.
+  const isMissingRequired =
+    (card.account === null && newCode === null) || (card.costCenterCode === null && newCenter === null);
+  const currentCenter = card.costCenterCode ? costCenterLabel(card.costCenterCode) : null;
+  const centerLabel = currentCenter ?? '-';
+  const needsApproveCenter = card.costCenterCode === null;
   const definedAccount = accountsData?.accounts.find((option) => option.code === definedCode);
   const definedLabel = formatAccount(definedAccount ?? null) ?? '-';
   const accountLabel = account ?? '-';
@@ -361,7 +380,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
 
       {isFirstNote && card.financeStatus === 'SUPERSEDED' && card.canRetakeChange && (
         <p className="rounded-lg bg-warning-bg px-3 py-2 text-warning-text" data-testid="finance-card-retake">
-          <Trans>A nova versão não existe mais: troque a conta de novo.</Trans>
+          <Trans>A nova versão não existe mais: corrija de novo.</Trans>
         </p>
       )}
 
@@ -426,11 +445,20 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             className="w-full whitespace-normal"
             disabled={!definedCode || isBusy}
             loading={approve.isPending}
-            onClick={() => setDialog('define-approve')}
+            onClick={() => {
+              setApproveCenter(null);
+              setDialog('define-approve');
+            }}
           >
             <Trans>Definir e aprovar</Trans>
           </Button>
         </div>
+      )}
+
+      {(actions.approve || actions.defineApprove) && (
+        <p className="text-muted-foreground" data-testid="finance-card-checks">
+          <Trans>O Financeiro confere a conta e o centro de custo da nota antes de aprovar.</Trans>
+        </p>
       )}
 
       {(actions.approve || actions.change) && (
@@ -440,7 +468,10 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
               type="button"
               className="w-full whitespace-normal"
               disabled={isBusy}
-              onClick={() => setDialog('approve')}
+              onClick={() => {
+                setApproveCenter(null);
+                setDialog('approve');
+              }}
             >
               <Trans>Aprovar conta</Trans>
             </Button>
@@ -453,7 +484,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
               disabled={isBusy}
               onClick={openChange}
             >
-              <Trans>Corrigir conta</Trans>
+              <Trans>Corrigir conta ou centro</Trans>
             </Button>
           )}
         </div>
@@ -480,6 +511,18 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
               {receitaAlert}
             </DialogDescription>
           </DialogHeader>
+          {needsApproveCenter ? (
+            <div className="flex flex-col gap-1" data-testid="finance-approve-cost-center">
+              <p className="text-muted-foreground text-sm">
+                <Trans>Esta nota ainda não tem centro de custo. Escolha o centro para aprovar.</Trans>
+              </p>
+              <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
+            </div>
+          ) : (
+            <p className="break-words text-sm">
+              <Trans>Centro de custo: {centerLabel}</Trans>
+            </p>
+          )}
           <DialogFooter className="gap-2">
             <Button
               type="button"
@@ -490,7 +533,13 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             >
               <Trans>Cancelar</Trans>
             </Button>
-            <Button type="button" className="h-11" loading={approve.isPending} onClick={() => void onApprove()}>
+            <Button
+              type="button"
+              className="h-11"
+              loading={approve.isPending}
+              disabled={needsApproveCenter && !approveCenter}
+              onClick={() => void onApprove()}
+            >
               <Trans>Aprovar conta</Trans>
             </Button>
           </DialogFooter>
@@ -516,7 +565,17 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             </Trans>
           )
         }
-        alert={receitaAlert}
+        alert={
+          <>
+            {needsApproveCenter && (
+              <span className="mt-3 block" data-testid="finance-define-approve-cost-center">
+                <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
+              </span>
+            )}
+            {receitaAlert}
+          </>
+        }
+        confirmDisabled={needsApproveCenter && !approveCenter}
         confirmLabel={<Trans>Definir e aprovar</Trans>}
         onCancel={() => setDialog(null)}
         onConfirm={() => definedCode && void onApprove(definedCode)}
@@ -548,10 +607,13 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             <>
               <DialogHeader>
                 <DialogTitle>
-                  <Trans>Corrigir conta</Trans>
+                  <Trans>Corrigir conta ou centro</Trans>
                 </DialogTitle>
                 <DialogDescription className="break-words">
-                  <Trans>Conta atual: {account ?? '-'}. Escolha a nova conta e escreva o motivo.</Trans>
+                  <Trans>
+                    Conta atual: {account ?? '-'}. Centro de custo atual: {centerLabel}. Mude a conta, o centro ou os
+                    dois, e escreva o motivo.
+                  </Trans>
                 </DialogDescription>
               </DialogHeader>
 
@@ -560,15 +622,17 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                 {chosen && (
                   <p className="break-words text-sm">
                     <Trans>
-                      Nova conta: {chosen.code} – {chosen.name}
+                      Conta: {chosen.code} – {chosen.name}
                     </Trans>
                   </p>
                 )}
               </div>
 
+              <CostCenterSelect value={newCenter} disabled={isBusy} onSelect={setNewCenter} />
+
               <div className="flex flex-col gap-1">
                 <Label htmlFor={reasonId}>
-                  <Trans>Motivo da troca</Trans>
+                  <Trans>Motivo da correção</Trans>
                 </Label>
                 <Textarea
                   id={reasonId}
@@ -597,7 +661,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                 <Button
                   type="button"
                   className="h-11"
-                  disabled={!newCode || !isReasonValid}
+                  disabled={!hasChange || isMissingRequired || !isReasonValid}
                   onClick={() => setDialog('change-confirm')}
                 >
                   <Trans>Continuar</Trans>
@@ -608,7 +672,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             <>
               <DialogHeader>
                 <DialogTitle>
-                  <Trans>Corrigir a conta?</Trans>
+                  <Trans>Corrigir a nota?</Trans>
                 </DialogTitle>
                 <DialogDescription className="break-words">
                   <Trans>
@@ -619,17 +683,24 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                     <>
                       {' '}
                       <Trans>
-                        Todas as notas do envio voltam a aguardar a aprovação do Financeiro (as contas das outras notas
-                        ficam).
+                        Todas as notas do envio voltam a aguardar a aprovação do Financeiro (a conta e o centro das
+                        outras notas ficam).
                       </Trans>
                     </>
                   )}
                 </DialogDescription>
               </DialogHeader>
-              {chosen && (
+              {isAccountChanged && chosen && (
                 <p className="break-words text-sm">
                   <Trans>
-                    De {account ?? '-'} para {chosen.code} – {chosen.name}.
+                    Conta: de {account ?? '-'} para {chosen.code} – {chosen.name}.
+                  </Trans>
+                </p>
+              )}
+              {isCenterChanged && newCenter && (
+                <p className="break-words text-sm">
+                  <Trans>
+                    Centro de custo: de {centerLabel} para {costCenterLabel(newCenter)}.
                   </Trans>
                 </p>
               )}
@@ -644,7 +715,7 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                   <Trans>Voltar</Trans>
                 </Button>
                 <Button type="button" className="h-11" loading={change.isPending} onClick={() => void onChange()}>
-                  <Trans>Corrigir conta</Trans>
+                  <Trans>Corrigir</Trans>
                 </Button>
               </DialogFooter>
             </>
@@ -663,6 +734,7 @@ type ConfirmDialogProps = {
   title: ReactNode;
   description: ReactNode;
   confirmLabel: ReactNode;
+  confirmDisabled?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   /** REVALLE (v.29): aviso extra embaixo da descrição (a nota marcada com problema na conferência). */
@@ -677,6 +749,7 @@ export const ConfirmDialog = ({
   title,
   description,
   confirmLabel,
+  confirmDisabled = false,
   onCancel,
   onConfirm,
   alert,
@@ -694,7 +767,7 @@ export const ConfirmDialog = ({
         <Button type="button" variant="secondary" className="h-11" disabled={isBusy} onClick={onCancel}>
           <Trans>Cancelar</Trans>
         </Button>
-        <Button type="button" className="h-11" loading={isLoading} onClick={onConfirm}>
+        <Button type="button" className="h-11" loading={isLoading} disabled={confirmDisabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </DialogFooter>

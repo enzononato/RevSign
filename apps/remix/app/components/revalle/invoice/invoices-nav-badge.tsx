@@ -3,8 +3,8 @@ import { cn } from '@documenso/ui/lib/utils';
 import { useLingui } from '@lingui/react/macro';
 
 /**
- * Contador do menu "Notas fiscais": quantas notas esperam a pessoa, somando a fila do Financeiro e a da Contabilidade (quem
- * tem os dois perfis vê a soma). Some quando não há nada esperando ou quando a pessoa não é de nenhum dos perfis. Atualiza
+ * Contador do menu "Notas fiscais": quantas notas esperam a pessoa, na fila do Financeiro. Some quando não há nada
+ * esperando ou quando a pessoa não é do Financeiro. Atualiza
  * a cada minuto, no lugar dos e-mails de aviso que saíram do fluxo.
  */
 export const InvoicesNavBadge = ({ className }: { className?: string }) => {
@@ -12,7 +12,7 @@ export const InvoicesNavBadge = ({ className }: { className?: string }) => {
 
   const { data } = trpc.revalle.invoice.pendingCounts.useQuery(undefined, { refetchInterval: 60_000 });
 
-  const total = (data?.finance ?? 0) + (data?.accounting ?? 0);
+  const total = data?.finance ?? 0;
 
   if (total <= 0) {
     return null;

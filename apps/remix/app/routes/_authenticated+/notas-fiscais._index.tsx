@@ -1,5 +1,4 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
-import { type AccountingFilter, invoicesDefaultFilters } from '@documenso/lib/revalle/accounting/accounting-status'; // REVALLE:
 import { isCollaboratorContractTeamUrl } from '@documenso/lib/revalle/collaborator-contract-team'; // REVALLE:
 import type { FinanceFilter } from '@documenso/lib/revalle/finance/finance-status';
 import { formatInvoiceDataLine } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8
@@ -7,6 +6,7 @@ import {
   INVOICE_EXPORT_LIMIT_MESSAGE,
   invoiceFiltersError,
   invoiceFiltersToParams,
+  invoicesDefaultFilters,
   isOverInvoiceExportLimit,
   readInvoiceFilterParams,
   type TInvoiceFilters,
@@ -47,36 +47,28 @@ export default function InvoicesPage() {
   const { data: financeProfile, isPending: isLoadingFinanceProfile } = trpc.revalle.finance.me.useQuery();
   const isFinance = financeProfile?.isFinance === true;
 
-  // Fase 7: a Contabilidade também vê todas as NFs (o servidor decide) e, sendo só da Contabilidade, abre em "Aguardando a
-  // Contabilidade". Quem é dos dois perfis abre na fila do Financeiro.
+  // v.41: a Contabilidade só consulta: vê todas as NFs (o servidor decide), sem fila nem padrão próprios.
   const { data: accountingProfile, isPending: isLoadingAccountingProfile } = trpc.revalle.accounting.me.useQuery();
   const isAccounting = accountingProfile?.isMember === true;
   const isLoadingProfile = isLoadingFinanceProfile || isLoadingAccountingProfile;
 
-  // O padrão só vale sem nenhum filtro de fila na URL: escolher uma das filas (ou "Todas" em qualquer uma) desliga o outro.
+  // O padrão só vale sem filtro de fila na URL: escolher "Todas" o desliga.
   const defaults = invoicesDefaultFilters({ isFinance, isAccounting });
-  const isDefaultActive = !urlFilters.finance && !urlFilters.accounting;
+  const isDefaultActive = !urlFilters.finance;
   const financeFilter: FinanceFilter | undefined =
     urlFilters.finance ?? (isDefaultActive ? defaults.financeiro : undefined);
-  const accountingFilter: AccountingFilter | undefined =
-    urlFilters.accounting ?? (isDefaultActive ? defaults.contabilidade : undefined);
 
   const filters = useMemo(() => {
     const effective = { ...urlFilters };
 
     delete effective.finance;
-    delete effective.accounting;
 
     if (financeFilter && financeFilter !== 'todas') {
       effective.finance = financeFilter;
     }
 
-    if (accountingFilter && accountingFilter !== 'todas') {
-      effective.accounting = accountingFilter;
-    }
-
     return effective;
-  }, [urlFilters, financeFilter, accountingFilter]);
+  }, [urlFilters, financeFilter]);
 
   const [accountInput, setAccountInput] = useState(urlFilters.accountCode ?? '');
 
@@ -139,19 +131,15 @@ export default function InvoicesPage() {
   // REVALLE (redesign v3): os números das filas são os do contador do menu (mesma consulta, mesmo cache).
   const { data: pendingCounts } = trpc.revalle.invoice.pendingCounts.useQuery(undefined, { refetchInterval: 60_000 });
 
-  const activeQueue: InvoiceQueueKind | null =
-    financeFilter === 'pendentes' ? 'finance' : accountingFilter === 'pendentes' ? 'accounting' : null;
+  const activeQueue: InvoiceQueueKind | null = financeFilter === 'pendentes' ? 'finance' : null;
 
-  // Escolher uma fila solta a outra (como no filtro); os demais filtros ficam.
-  const queueHref = (queue: InvoiceQueueKind) => {
+  // Os demais filtros ficam.
+  const queueHref = () => {
     const next = { ...urlFilters };
 
     delete next.finance;
-    delete next.accounting;
 
-    const params = invoiceFiltersToParams(
-      queue === 'finance' ? { ...next, finance: 'pendentes' } : { ...next, accounting: 'pendentes' },
-    );
+    const params = invoiceFiltersToParams({ ...next, finance: 'pendentes' });
 
     return `/notas-fiscais?${params.toString()}`;
   };
@@ -178,9 +166,7 @@ export default function InvoicesPage() {
   const viewer = { isFinance, isAccounting };
 
   // A fila escolhida pela coluna "Suas filas" vai para a URL; sozinha, ainda conta como "fila vazia" e não "filtro sem nota".
-  const isOnlyQueueFilter = Object.keys(urlFilters).every(
-    (key) => (activeQueue === 'finance' && key === 'finance') || (activeQueue === 'accounting' && key === 'accounting'),
-  );
+  const isOnlyQueueFilter = Object.keys(urlFilters).every((key) => activeQueue === 'finance' && key === 'finance');
 
   const queueProps = {
     counts: pendingCounts,
@@ -220,9 +206,7 @@ export default function InvoicesPage() {
               urlFilters={urlFilters}
               filters={filters}
               financeFilter={financeFilter}
-              accountingFilter={accountingFilter}
               isFinance={isFinance}
-              isAccounting={isAccounting}
               accountInput={accountInput}
               onAccountInputChange={setAccountInput}
               setFilter={setFilter}
@@ -263,15 +247,6 @@ export default function InvoicesPage() {
                       <Trans>Nenhuma nota fiscal aguardando o Financeiro.</Trans>
                     </p>
                     <Button variant="outline" onClick={() => setFilter('finance', 'todas')}>
-                      <Trans>See all invoices</Trans>
-                    </Button>
-                  </>
-                ) : activeQueue === 'accounting' && isOnlyQueueFilter ? (
-                  <>
-                    <p>
-                      <Trans>Nenhuma nota fiscal aguardando a Contabilidade.</Trans>
-                    </p>
-                    <Button variant="outline" onClick={() => setFilter('accounting', 'todas')}>
                       <Trans>See all invoices</Trans>
                     </Button>
                   </>
@@ -354,27 +329,14 @@ const EmptyState = ({ children }: { children: ReactNode }) => (
 );
 
 /** Quantas notas esperam a pessoa, antes da frase de quem vê o quê; nada para quem não tem perfil. */
-const WaitingSentence = ({ counts }: { counts: { finance: number | null; accounting: number | null } | undefined }) => {
+const WaitingSentence = ({ counts }: { counts: { finance: number | null } | undefined }) => {
   const { t } = useLingui();
 
-  if (!counts || (counts.finance === null && counts.accounting === null)) {
+  if (!counts || counts.finance === null) {
     return null;
   }
 
-  const { finance, accounting } = counts;
-
-  // Com os dois perfis, uma nota pode esperar as duas filas: somar contaria duas vezes.
-  if (finance !== null && accounting !== null) {
-    return (
-      <>
-        <Trans>
-          {finance} waiting for Financeiro and {accounting} waiting for Contabilidade.
-        </Trans>{' '}
-      </>
-    );
-  }
-
-  const waiting = finance ?? accounting ?? 0;
+  const waiting = counts.finance;
 
   if (waiting === 0) {
     return (

@@ -1,9 +1,4 @@
 import {
-  ACCOUNTING_FILTER_LABELS,
-  ACCOUNTING_FILTERS,
-  type AccountingFilter,
-} from '@documenso/lib/revalle/accounting/accounting-status';
-import {
   FINANCE_FILTER_LABELS,
   FINANCE_FILTERS,
   type FinanceFilter,
@@ -29,9 +24,7 @@ export type InvoiceFilterBarProps = {
   /** Filtros que valem na busca (com o padrão da fila de cada perfil). */
   filters: TInvoiceFilters;
   financeFilter: FinanceFilter | undefined;
-  accountingFilter: AccountingFilter | undefined;
   isFinance: boolean;
-  isAccounting: boolean;
   accountInput: string;
   onAccountInputChange: (value: string) => void;
   setFilter: <K extends keyof TInvoiceFilters>(key: K, value: TInvoiceFilters[K]) => void;
@@ -46,9 +39,7 @@ export const InvoiceFilterBar = ({
   urlFilters,
   filters,
   financeFilter,
-  accountingFilter,
   isFinance,
-  isAccounting,
   accountInput,
   onAccountInputChange,
   setFilter,
@@ -69,15 +60,6 @@ export const InvoiceFilterBar = ({
     ...FINANCE_FILTERS.filter((value) => isFinance || value !== 'todas').map((value) => ({
       value,
       label: FINANCE_FILTER_LABELS[value],
-      short: value === 'pendentes' ? t`Waiting` : undefined,
-    })),
-  ];
-
-  const accountingOptions = [
-    ...(isAccounting ? [] : [{ value: '', label: ACCOUNTING_FILTER_LABELS.todas }]),
-    ...ACCOUNTING_FILTERS.filter((value) => isAccounting || value !== 'todas').map((value) => ({
-      value,
-      label: ACCOUNTING_FILTER_LABELS[value],
       short: value === 'pendentes' ? t`Waiting` : undefined,
     })),
   ];
@@ -118,19 +100,6 @@ export const InvoiceFilterBar = ({
           options={financeOptions}
           isSet={Boolean(financeFilter && financeFilter !== 'todas')}
           onChange={(value) => setFilter('finance', (value || (isFinance ? 'todas' : undefined)) as FinanceFilter)}
-        />
-
-        {/* REVALLE: validação do centro de custo pela Contabilidade (Fase 7) */}
-        <FilterSelectBox
-          id="invoices-accounting"
-          label={<Trans>Contabilidade</Trans>}
-          ariaLabel={t`Validação da Contabilidade`}
-          value={accountingFilter ?? (isAccounting ? 'todas' : '')}
-          options={accountingOptions}
-          isSet={Boolean(accountingFilter && accountingFilter !== 'todas')}
-          onChange={(value) =>
-            setFilter('accounting', (value || (isAccounting ? 'todas' : undefined)) as AccountingFilter)
-          }
         />
 
         {/* REVALLE (v.29): notas com atenção na conferência (ou marcadas com problema na Receita) */}

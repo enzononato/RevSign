@@ -20,7 +20,7 @@
 // Fase 6: quem assina essa NF enviada (portão com a Maria fictícia) vê, no celular, o bloco "Nota fiscal · Conta
 // contábil: {código} – {nome}" acima do documento. Com a sessão de um membro do Financeiro (REVSIGN_ADMIN_EMAIL/
 // REVSIGN_ADMIN_PASSWORD, o rsadmin, marcado como Financeiro aqui), a página da NF só de leitura com o cartão
-// "Financeiro" (prévia do PDF, "Aprovar conta" e o diálogo de confirmação, "Corrigir conta" com a lista e o motivo), o
+// "Financeiro" (prévia do PDF, "Aprovar conta" e o diálogo de confirmação, "Corrigir conta ou centro" com a lista, o centro e o motivo), o
 // cartão "Enviar de novo" da nova versão parada em rascunho (com a confirmação) e a página "Notas fiscais" no filtro
 // "Aguardando o Financeiro". Os diálogos são abertos e cancelados: pela tela, nada é aprovado, trocado nem enviado. A
 // preparação faz uma troca de conta de verdade numa NF fictícia só dela, para criar a nova versão parada em rascunho.
@@ -806,19 +806,20 @@ const runBrowser = async () => {
       await approveDialog.getByRole('button', { name: 'Cancelar' }).click();
       await approveDialog.waitFor({ state: 'detached' });
 
-      await card.getByRole('button', { name: 'Corrigir conta' }).click();
+      await card.getByRole('button', { name: 'Corrigir conta ou centro' }).click();
 
       const changeDialog = fin.getByTestId('finance-change-dialog');
 
-      await changeDialog.getByLabel('Motivo da troca').fill('Conta errada: era serviço, não mercadoria.');
+      await changeDialog.getByLabel('Motivo da correção').fill('Conta errada: era serviço, não mercadoria.');
       await changeDialog
         .getByTestId('finance-change-counter')
         .getByText(/^42 de 500 caracteres/)
         .waitFor();
       await check('00m-nf-trocar-conta', fin, '[data-testid="finance-change-dialog"]');
 
-      // Escolhida a conta, "Continuar" leva à confirmação ("Todos vão assinar de novo uma nova versão.").
-      const option = changeDialog.locator('ul button').first();
+      // A conta atual vem escolhida; escolhida outra, "Continuar" leva à confirmação ("Todos vão assinar de novo uma nova
+      // versão.").
+      const option = changeDialog.locator('ul button[aria-pressed="false"]').first();
 
       if ((await option.count()) > 0) {
         await option.click();
