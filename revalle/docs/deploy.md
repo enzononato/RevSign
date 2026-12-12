@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.41`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.41`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.42`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.42`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.41`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.42`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.41` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.42` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1126,6 +1126,22 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (contrato em Word com os dados da empresa da revenda, v.42)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.42` (e `revsign-backup` com a mesma tag). O contrato para
+colaboradores em Word ganha quatro campos que o RevSign preenche sozinho pela revenda do colaborador na base do RH:
+`{{EMPRESA}}`, `{{CNPJ EMPRESA}}`, `{{ENDEREÇO EMPRESA}}` e `{{CIDADE EMPRESA}}`. Os dados das 7 revendas estão no
+código. Funcionamento: `contrato-colaboradores.md`, "Dados da empresa (v.42)".
+
+1. **Nenhuma migração** e **nada para configurar no env**: não há variável nova.
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.42` → **Deploy**.
+3. **Conferir:** em **Contratos para colaboradores → Novo contrato**, suba um Word com `{{EMPRESA}}` e `{{CNPJ EMPRESA}}`,
+   cole a lista no passo 3 e veja, em **Dados para o Word**, os dois campos com "vem da revenda do colaborador (RH)" e
+   **Ver o exemplo** com a razão social e o CNPJ. Não é preciso enviar.
+4. **Voltar à imagem anterior (v.41).** Basta a tag. Contratos enviados na v.42 já guardaram os dados da empresa de
+   cada pessoa e continuam iguais; um Word com esses campos subido depois da volta passa a pedir as colunas nas
+   planilhas de dados, como qualquer campo.
 
 ## Antes de atualizar (notas sem etapa da Contabilidade, busca e cancelar, v.41)
 

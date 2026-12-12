@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.42',
+    tag: 'v2.21.1-revalle.42',
+    date: '2026-12-12',
+    title: 'Contrato em Word com os dados da empresa de cada revenda',
+    changes: [
+      'No contrato para colaboradores em Word, os campos {{EMPRESA}}, {{CNPJ EMPRESA}}, {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}} são preenchidos pelo sistema.',
+      'Os dados vêm da revenda de cada colaborador na base do RH: cada pessoa recebe o termo com a razão social, o CNPJ, o endereço da sede e a cidade da revenda dela.',
+      'Esses campos não precisam de coluna nas planilhas de dados e entram no teste do texto mais longo antes do envio.',
+      'Quem está numa unidade do RH sem revenda cadastrada aparece na prévia com "Revenda do RH sem dados da empresa" e não recebe o contrato.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.41',
     tag: 'v2.21.1-revalle.41',
     date: '2026-12-12',

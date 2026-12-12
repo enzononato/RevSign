@@ -62,6 +62,36 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 - **Fontes:** Arial, Times New Roman, Calibri e Cambria saem com as mesmas medidas. Outras saem com uma parecida.
 - `.doc` antigo não é aceito: no Word, **Salvar como → .docx**.
 
+### Dados da empresa (v.42)
+- Quatro campos vêm do sistema, pela **revenda do colaborador na base do RH** (a unidade dele, achada pelo CPF), e não
+  das planilhas de dados nem de quem envia:
+  - `{{EMPRESA}}`: a razão social.
+  - `{{CNPJ EMPRESA}}`: o CNPJ.
+  - `{{ENDEREÇO EMPRESA}}`: o endereço da sede, com cidade e CEP.
+  - `{{CIDADE EMPRESA}}`: a cidade/UF (para o local e a data).
+- Os dados das 7 revendas estão no código (`packages/lib/revalle/unit-companies.ts`), copiados dos termos do DP. Não há
+  tela para mudar: endereço novo é uma nova versão do RevSign.
+
+  | Revenda no RH | Empresa | CNPJ | Cidade |
+  |---|---|---|---|
+  | Juazeiro | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0001-15 | JUAZEIRO/BA |
+  | Senhor do Bonfim | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0003-87 | SENHOR DO BONFIM/BA |
+  | Alagoinhas | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0001-62 | ALAGOINHAS/BA |
+  | Serrinha | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0002-43 | SERRINHA/BA |
+  | Ribeira do Pombal | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0001-37 | RIBEIRA DO POMBAL/BA |
+  | Paulo Afonso | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0002-18 | PAULO AFONSO/BA |
+  | Petrolina | BEIRA RIO REVENDA DE BEBIDAS LTDA | 07.717.961/0001-60 | PETROLINA/PE |
+
+- A revenda é achada pela cidade no nome da unidade do RH, sem diferença de acento e maiúscula ("Revalle Juazeiro",
+  "JUAZEIRO" e "Ribeira do Pombal" valem). Unidade que não leva a nenhuma revenda (ou a mais de uma) dá o erro
+  **Revenda do RH sem dados da empresa** na prévia, e a pessoa não recebe o contrato. O erro só aparece quando o Word
+  usa algum dos quatro campos (e não aparece se todos eles têm `?`).
+- Em **Dados para o Word**, esses campos aparecem como "vem da revenda do colaborador (RH)": não precisam de coluna. Uma
+  coluna EMPRESA (ou CNPJ EMPRESA...) nas planilhas é ignorada: vale o sistema.
+- Os dados da empresa entram na **conferência do layout** (a razão social e o endereço mais longos entre as pessoas
+  prontas) e ficam gravados com a linha de cada pessoa no envio: o documento, e cada nova tentativa de criá-lo, usa o que
+  a prévia mostrou.
+
 ### 2. Representante
 - O e-mail de quem assina pela empresa (tem de ser e-mail da empresa). Se o e-mail já tem conta, aparece "Conta: {nome}".
 - Ele recebe o contrato **primeiro**. Quem não tem conta precisa criar uma para assinar.
@@ -90,7 +120,8 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
     planilhas são lidas no navegador: só as colunas dos campos vão para o servidor.
   - Cada campo aparece em verde (achou a coluna) ou vermelho ("nenhuma planilha tem a coluna ...").
   - Erros novos na prévia: **Sem dados na planilha de dados** (o CPF não está em nenhuma planilha) e **Falta RG** (o
-    campo obrigatório está vazio para essa pessoa).
+    campo obrigatório está vazio para essa pessoa). Desde a v.42, também **Revenda do RH sem dados da empresa** (veja
+    "Dados da empresa (v.42)").
   - **Conferência do layout**: o sistema monta um exemplo com o **texto mais longo de cada campo** entre as pessoas
     prontas e compara com o modelo. Passa quando, dentro dos dois quadros, o texto é o mesmo do modelo e o que está dos
     quadros para baixo (as linhas de assinatura, os nomes) não mudou de lugar. Se não passa, aparece o motivo (o texto
@@ -244,7 +275,10 @@ Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) a
   recusada, planilha nova; v.36: o quadro do nome no rascunho, quadro fora do PDF recusado, o nome do RH de cada um no PDF
   dele e nenhum no do representante; v.37: Word inválido recusado, campos lidos, junção pelo CPF com "Falta RG",
   conferência do layout, os dados de cada um no PDF dele com a assinatura do representante, e "Documento enviado por" o
-  representante). Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
+  representante; v.42: os dados da empresa da revenda de cada um no PDF dele, a unidade sem revenda com erro e a coluna
+  EMPRESA das planilhas ignorada). Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
+- `packages/lib/revalle/unit-companies.test.ts` (Vitest, v.42): as 7 revendas pela unidade do RH, unidade desconhecida
+  ou ambígua, e os campos da empresa fora das planilhas.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
   1280 e 390 px com as colunas novas e o histórico, não admin; v.36: os três quadros, o do nome ligado e desligado e a
   linha na revisão). Roda com a imagem do Playwright.
