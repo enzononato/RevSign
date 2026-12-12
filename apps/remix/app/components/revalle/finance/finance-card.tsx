@@ -188,8 +188,8 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
   }
 
   const refresh = async () => {
-    // Todas as notas do envio (a aprovação da última muda a situação do envio), nos dois cartões.
-    await Promise.all([utils.revalle.finance.get.invalidate({ envelopeId })]);
+    // Todas as notas do envio (a aprovação da última muda a situação do envio).
+    await utils.revalle.finance.get.invalidate({ envelopeId });
     onChanged?.();
   };
 
@@ -565,18 +565,16 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
             </Trans>
           )
         }
-        alert={
-          <>
-            {needsApproveCenter && (
-              <span className="mt-3 block" data-testid="finance-define-approve-cost-center">
-                <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
-              </span>
-            )}
-            {receitaAlert}
-          </>
-        }
+        alert={receitaAlert}
         confirmDisabled={needsApproveCenter && !approveCenter}
         confirmLabel={<Trans>Definir e aprovar</Trans>}
+        extra={
+          needsApproveCenter ? (
+            <div data-testid="finance-define-approve-cost-center">
+              <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
+            </div>
+          ) : null
+        }
         onCancel={() => setDialog(null)}
         onConfirm={() => definedCode && void onApprove(definedCode)}
       />
@@ -626,9 +624,21 @@ export const FinanceCard = ({ envelopeId, envelopeItemId, onChanged, showSignedV
                     </Trans>
                   </p>
                 )}
+                {card.account === null && newCode === null && (
+                  <p className="text-muted-foreground text-xs" data-testid="finance-change-account-hint">
+                    <Trans>Escolha a conta.</Trans>
+                  </p>
+                )}
               </div>
 
-              <CostCenterSelect value={newCenter} disabled={isBusy} onSelect={setNewCenter} />
+              <div className="flex flex-col gap-1">
+                <CostCenterSelect value={newCenter} disabled={isBusy} onSelect={setNewCenter} />
+                {card.costCenterCode === null && newCenter === null && (
+                  <p className="text-muted-foreground text-xs" data-testid="finance-change-center-hint">
+                    <Trans>Escolha o centro de custo.</Trans>
+                  </p>
+                )}
+              </div>
 
               <div className="flex flex-col gap-1">
                 <Label htmlFor={reasonId}>
@@ -739,6 +749,8 @@ type ConfirmDialogProps = {
   onConfirm: () => void;
   /** REVALLE (v.29): aviso extra embaixo da descrição (a nota marcada com problema na conferência). */
   alert?: ReactNode;
+  /** Conteúdo entre o cabeçalho e os botões (campos não podem ficar dentro do texto da descrição). */
+  extra?: ReactNode;
 };
 
 export const ConfirmDialog = ({
@@ -753,6 +765,7 @@ export const ConfirmDialog = ({
   onCancel,
   onConfirm,
   alert,
+  extra,
 }: ConfirmDialogProps) => (
   <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !isBusy && onCancel()}>
     <DialogContent position="center" data-testid={testId}>
@@ -763,6 +776,7 @@ export const ConfirmDialog = ({
           {alert}
         </DialogDescription>
       </DialogHeader>
+      {extra}
       <DialogFooter className="gap-2">
         <Button type="button" variant="secondary" className="h-11" disabled={isBusy} onClick={onCancel}>
           <Trans>Cancelar</Trans>
