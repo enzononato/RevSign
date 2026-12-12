@@ -9,7 +9,8 @@
 //   - motivo curto = 400; rascunho = 400 "Só dá para cancelar nota enviada."; a versão substituída = 400 (cancele a atual);
 //   - quem não é do Financeiro (o dono, a Contabilidade, um terceiro) = 403; sem sessão = 401; o Financeiro de outra
 //     unidade = 404 (como o escopo faz nas outras ações); nada muda;
-//   - o reenvio do mesmo PDF depois do cancelamento não é marcado como possível duplicada (antes do cancelamento, é);
+//   - a nota selada (aprovada e concluída) e depois cancelada: o reenvio do mesmo PDF não é marcado como possível
+//     duplicada (antes do cancelamento, é);
 //   - a planilha traz `cancelada_em`, `cancelada_por` e `motivo_cancelamento` por último.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, dono do REVSIGN_API_TOKEN, fora dos perfis), REVSIGN_ADMIN_* (rsadmin, ADMIN,
@@ -485,6 +486,21 @@ sessionTest(
 
     // Aprovar a nota cancelada (com a página aberta) diz que ela foi cancelada.
     refused(await approve(doc.id), ALREADY_CANCELLED, 'aprovar a cancelada');
+
+    // Nem o dono escolhe conta ou centro na nota cancelada.
+    refused(
+      await trpcAs(userCookie, 'mutation', 'revalle.invoice.setChoice', {
+        envelopeId: doc.id,
+        choice: { code: '3.1.01' },
+      }),
+      ALREADY_CANCELLED,
+      'trocar a conta da cancelada',
+    );
+    refused(
+      await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', { envelopeId: doc.id, code: '201' }),
+      ALREADY_CANCELLED,
+      'trocar o centro da cancelada',
+    );
   },
 );
 
@@ -630,8 +646,14 @@ sessionTest(
   },
 );
 
-sessionTest('o reenvio do mesmo PDF depois do cancelamento não é marcado como possível duplicada', async () => {
+// A nota selada (aprovada e concluída) continua COMPLETED depois de cancelada: só a marca do Financeiro a tira da busca.
+sessionTest('selada e depois cancelada: o reenvio do mesmo PDF não é marcado como possível duplicada', async () => {
   const first = await newInvoice('duplicada-1');
+
+  assert.equal((await approve(first.id)).status, 200);
+  await sign(first, 0);
+  assert.equal(await waitStatus(first.id, 'COMPLETED'), 'COMPLETED');
+
   const again = await newInvoice('duplicada-2', { pdf: first.pdf });
   const flagged = async () =>
     (await findRows(adminCookie)).find((row) => row.id === again.id)?.isPossibleDuplicate ?? null;
@@ -648,6 +670,8 @@ sessionTest('o reenvio do mesmo PDF depois do cancelamento não é marcado como 
   assert.equal((await duplicatesOfAgain()).length, 1);
 
   assert.equal((await cancel(first.id)).status, 200);
+  assert.equal(status(first.id), 'COMPLETED');
+  assert.equal(financeStatus(first.id), 'CANCELLED');
 
   assert.equal(await flagged(), false, 'o reenvio continua marcado como duplicada da nota cancelada');
   assert.deepEqual(await duplicatesOfAgain(), []);

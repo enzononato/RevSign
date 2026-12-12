@@ -249,6 +249,11 @@ export const approveInvoiceAccount = async ({
       select: { financeStatus: true },
     });
 
+    // v.41: cancelada pelo Financeiro no meio da aprovação.
+    if (latest?.financeStatus === RevalleFinanceStatus.CANCELLED) {
+      throw invalid(CANCEL_ALREADY_CANCELLED_MESSAGE);
+    }
+
     // Ainda aguardando: a nota mudou no meio (ex.: o dono escolheu o primeiro centro ao mesmo tempo).
     throw invalid(
       latest?.financeStatus === RevalleFinanceStatus.SUPERSEDED ||
@@ -438,7 +443,15 @@ const defineSentInvoiceAccount = async ({
     return { approved: false, envelopeApproved: false };
   }
 
-  throw invalid(STATE_CHANGED_MESSAGE);
+  // v.41: cancelada pelo Financeiro no meio da aprovação.
+  const latest = await prisma.revalleInvoiceClassification.findUnique({
+    where: { envelopeId },
+    select: { financeStatus: true },
+  });
+
+  throw invalid(
+    latest?.financeStatus === RevalleFinanceStatus.CANCELLED ? CANCEL_ALREADY_CANCELLED_MESSAGE : STATE_CHANGED_MESSAGE,
+  );
 };
 
 /**

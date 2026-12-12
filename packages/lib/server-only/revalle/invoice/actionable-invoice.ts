@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { CANCEL_ALREADY_CANCELLED_MESSAGE } from '../../../revalle/finance/invoice-cancel';
 
 const SUPERSEDED_MESSAGE = 'Esta versão da nota fiscal já foi substituída: use a versão nova.';
 const NOT_SENT_MESSAGE = 'Só dá para fazer isso numa nota fiscal enviada ou concluída.';
@@ -40,6 +41,11 @@ export const loadActionableInvoice = async (envelopeId: string) => {
   // Antes da exclusão: a versão pendente substituída fica escondida como excluída.
   if (row.financeStatus === RevalleFinanceStatus.SUPERSEDED) {
     throw invalid(SUPERSEDED_MESSAGE);
+  }
+
+  // v.41: a nota cancelada pelo Financeiro saiu do fluxo (também a selada, que continua COMPLETED).
+  if (row.financeStatus === RevalleFinanceStatus.CANCELLED) {
+    throw invalid(CANCEL_ALREADY_CANCELLED_MESSAGE);
   }
 
   if (envelope.deletedAt) {

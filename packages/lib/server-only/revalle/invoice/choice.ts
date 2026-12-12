@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { RevalleFinanceStatus, RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { CANCEL_ALREADY_CANCELLED_MESSAGE } from '../../../revalle/finance/invoice-cancel';
 import { isCostCenterCode } from '../../../revalle/invoice/cost-centers';
 import { invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -48,6 +49,12 @@ const supersededError = () =>
   new AppError(AppErrorCode.FORBIDDEN, {
     message: INVOICE_SUPERSEDED_MESSAGE,
     userMessage: INVOICE_SUPERSEDED_MESSAGE,
+  });
+
+const cancelledError = () =>
+  new AppError(AppErrorCode.INVALID_REQUEST, {
+    message: CANCEL_ALREADY_CANCELLED_MESSAGE,
+    userMessage: CANCEL_ALREADY_CANCELLED_MESSAGE,
   });
 
 export type InvoiceChoice = { code: string };
@@ -171,6 +178,11 @@ export const setInvoiceChoice = async ({
 
   if (current?.financeStatus === RevalleFinanceStatus.SUPERSEDED) {
     throw supersededError();
+  }
+
+  // v.41: a nota cancelada pelo Financeiro saiu do fluxo: nem a primeira conta nem o primeiro centro.
+  if (current?.financeStatus === RevalleFinanceStatus.CANCELLED) {
+    throw cancelledError();
   }
 
   if (isDraft && isDraftFinanceStatusLocked(current)) {
@@ -304,6 +316,11 @@ export const setInvoiceCostCenter = async ({
 
   if (current?.financeStatus === RevalleFinanceStatus.SUPERSEDED) {
     throw supersededError();
+  }
+
+  // v.41: a nota cancelada pelo Financeiro saiu do fluxo: nem a primeira conta nem o primeiro centro.
+  if (current?.financeStatus === RevalleFinanceStatus.CANCELLED) {
+    throw cancelledError();
   }
 
   if (isDraft && isDraftFinanceStatusLocked(current)) {
