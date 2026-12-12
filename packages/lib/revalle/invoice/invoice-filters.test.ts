@@ -26,6 +26,15 @@ describe('filtros da página de notas fiscais', () => {
     expect(invoiceFiltersToParams(parsed.success ? parsed.data : {}).toString()).toBe(params.toString());
   });
 
+  it('v.41: lê e escreve a busca (`busca`); 1 letra é ignorada na tela e recusada na planilha', () => {
+    const parsed = parseInvoiceFilterParams(new URLSearchParams('busca=%20Acme%20Ltda%20'));
+
+    expect(parsed.success && parsed.data).toEqual({ query: 'Acme Ltda' });
+    expect(invoiceFiltersToParams({ query: 'Acme Ltda' }).toString()).toBe('busca=Acme+Ltda');
+    expect(parseInvoiceFilterParams(new URLSearchParams('busca=a')).success).toBe(false);
+    expect(readInvoiceFilterParams(new URLSearchParams('busca=a&status=PENDING'))).toEqual({ status: 'PENDING' });
+  });
+
   it('Fase 6: lê e escreve o filtro do Financeiro (`financeiro`); valor desconhecido é recusado ou ignorado', () => {
     const params = new URLSearchParams('financeiro=pendentes');
     const parsed = parseInvoiceFilterParams(params);

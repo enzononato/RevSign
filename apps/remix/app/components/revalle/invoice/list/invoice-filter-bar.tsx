@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@documenso/ui/primitive
 import { Trans, useLingui } from '@lingui/react/macro';
 import { SearchIcon } from 'lucide-react';
 
-import { FilterButtonBox, FilterSelectBox } from './invoice-filter-box';
+import { FilterButtonBox, FilterSelectBox, filterBoxClassName } from './invoice-filter-box';
 
 export type InvoiceFilterBarProps = {
   /** Filtros como estão na URL (sem o padrão da fila). */
@@ -27,6 +27,8 @@ export type InvoiceFilterBarProps = {
   isFinance: boolean;
   accountInput: string;
   onAccountInputChange: (value: string) => void;
+  searchInput: string;
+  onSearchInputChange: (value: string) => void;
   setFilter: <K extends keyof TInvoiceFilters>(key: K, value: TInvoiceFilters[K]) => void;
   onClear: () => void;
 };
@@ -42,6 +44,8 @@ export const InvoiceFilterBar = ({
   isFinance,
   accountInput,
   onAccountInputChange,
+  searchInput,
+  onSearchInputChange,
   setFilter,
   onClear,
 }: InvoiceFilterBarProps) => {
@@ -65,6 +69,7 @@ export const InvoiceFilterBar = ({
   ];
 
   const hasUrlFilters = Object.keys(urlFilters).length > 0;
+  const isSearchSet = Boolean(urlFilters.query);
   const isAccountSet = Boolean(urlFilters.accountCode);
 
   return (
@@ -76,18 +81,18 @@ export const InvoiceFilterBar = ({
           aria-hidden
         />
         <Input
-          id="invoices-account"
-          aria-label={t`Conta (número)`}
+          id="invoices-search"
+          aria-label={t`Buscar por fornecedor, número da nota, remetente ou CNPJ`}
           className={cn(
             'pl-10',
-            isAccountSet && 'border-transparent bg-accent shadow-[inset_0_0_0_2px_hsl(var(--brand-text))]',
+            isSearchSet && 'border-transparent bg-accent shadow-[inset_0_0_0_2px_hsl(var(--brand-text))]',
           )}
           type="search"
-          inputMode="decimal"
           autoComplete="off"
-          placeholder={t`Search by account number, e.g. 2.1.03`}
-          value={accountInput}
-          onChange={(event) => onAccountInputChange(event.target.value)}
+          maxLength={100}
+          placeholder={t`Buscar por fornecedor, número da nota, remetente ou CNPJ`}
+          value={searchInput}
+          onChange={(event) => onSearchInputChange(event.target.value)}
         />
       </div>
 
@@ -117,6 +122,24 @@ export const InvoiceFilterBar = ({
         />
 
         <SentDateBox filters={filters} setFilter={setFilter} />
+
+        <label htmlFor="invoices-account" className={filterBoxClassName(isAccountSet)}>
+          <span>
+            <Trans>Conta</Trans>
+          </span>
+          <input
+            id="invoices-account"
+            aria-label={t`Conta (número)`}
+            className="h-full w-full min-w-0 bg-transparent font-bold text-foreground outline-none placeholder:font-normal md:w-24"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={64}
+            placeholder="2.1.03"
+            value={accountInput}
+            onChange={(event) => onAccountInputChange(event.target.value)}
+          />
+        </label>
 
         <FilterSelectBox
           id="invoices-status"

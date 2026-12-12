@@ -71,6 +71,7 @@ export default function InvoicesPage() {
   }, [urlFilters, financeFilter]);
 
   const [accountInput, setAccountInput] = useState(urlFilters.accountCode ?? '');
+  const [searchInput, setSearchInput] = useState(urlFilters.query ?? '');
 
   const dateError = invoiceFiltersError(filters);
 
@@ -110,6 +111,19 @@ export default function InvoicesPage() {
 
     return () => clearTimeout(timer);
   }, [accountInput]);
+
+  // Mesma pausa para a busca. Texto de 1 letra não vale (o servidor o ignora), então não vai para a URL.
+  useEffect(() => {
+    const text = searchInput.trim();
+
+    if (text === (urlFilters.query ?? '') || (text.length === 1 && !urlFilters.query)) {
+      return;
+    }
+
+    const timer = setTimeout(() => setFilter('query', text.length >= 2 ? text : undefined), 400);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const goToPage = (next: number) => {
     const params = invoiceFiltersToParams(urlFilters);
@@ -209,9 +223,12 @@ export default function InvoicesPage() {
               isFinance={isFinance}
               accountInput={accountInput}
               onAccountInputChange={setAccountInput}
+              searchInput={searchInput}
+              onSearchInputChange={setSearchInput}
               setFilter={setFilter}
               onClear={() => {
                 setAccountInput('');
+                setSearchInput('');
                 applyFilters({});
               }}
             />

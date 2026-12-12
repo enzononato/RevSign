@@ -47,6 +47,8 @@ export const ZInvoiceFiltersSchema = z.object({
   to: ZDaySchema.optional(),
   status: z.enum(INVOICE_LIST_STATUSES).optional(),
   accountCode: z.string().trim().min(1).max(64).optional(),
+  /** v.41: busca por fornecedor, número, título, remetente ou CNPJ/chave. */
+  query: z.string().trim().min(2).max(100).optional(),
   /** Situação no Financeiro (Fase 6). */
   finance: z.enum(FINANCE_FILTERS).optional(),
   /** v.29: "Com atenção na conferência". */
@@ -64,6 +66,7 @@ export const INVOICE_FILTER_PARAMS = {
   to: 'ate',
   status: 'status',
   accountCode: 'conta',
+  query: 'busca',
   finance: 'financeiro',
   check: 'conferencia',
 } as const;
@@ -80,6 +83,7 @@ const readParams = (params: URLSearchParams) => {
     to: value(INVOICE_FILTER_PARAMS.to),
     status: value(INVOICE_FILTER_PARAMS.status),
     accountCode: value(INVOICE_FILTER_PARAMS.accountCode),
+    query: value(INVOICE_FILTER_PARAMS.query),
     finance: value(INVOICE_FILTER_PARAMS.finance),
     check: value(INVOICE_FILTER_PARAMS.check),
   };
@@ -135,6 +139,10 @@ export const invoiceFiltersToParams = (filters: TInvoiceFilters) => {
 
   if (filters.accountCode) {
     params.set(INVOICE_FILTER_PARAMS.accountCode, filters.accountCode);
+  }
+
+  if (filters.query) {
+    params.set(INVOICE_FILTER_PARAMS.query, filters.query);
   }
 
   if (filters.finance) {

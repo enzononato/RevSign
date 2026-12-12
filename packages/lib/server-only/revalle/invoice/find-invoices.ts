@@ -235,6 +235,41 @@ const financeFilterWhere = (filter: FinanceFilter | undefined): Prisma.RevalleIn
   }
 };
 
+const FOLD_FROM = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+const FOLD_TO = 'aaaaaeeeeiiiiooooouuuucn';
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+/**
+ * v.41: ids das notas que casam com o texto da busca (fornecedor, número, título, remetente; com 6+ dígitos, também o
+ * CNPJ/chave de acesso). Sem acento e sem diferença de maiúscula; `%`, `_` e `\` do texto valem como letras.
+ */
+const findSearchFileIds = async (query: string): Promise<string[]> => {
+  const fold = (value: Prisma.Sql) => Prisma.sql`translate(lower(${value}), ${FOLD_FROM}, ${FOLD_TO})`;
+  const pattern = Prisma.sql`'%' || ${fold(Prisma.sql`${escapeLike(query)}::text`)} || '%'`;
+  const like = (column: Prisma.Sql) => Prisma.sql`${fold(column)} LIKE ${pattern} ESCAPE '\\'`;
+
+  const digits = query.replace(/[./\-\s]/g, '');
+  const digitsMatch = /^\d{6,}$/.test(digits)
+    ? Prisma.sql`OR regexp_replace(COALESCE(f."invoiceNumber", ''), '\\D', '', 'g') LIKE ${`%${digits}%`}
+      OR array_to_string(f."accessKeys", ' ') LIKE ${`%${digits}%`}`
+    : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT f.id
+    FROM "RevalleInvoiceFile" f
+    JOIN "Envelope" e ON e.id = f."envelopeId"
+    JOIN "User" u ON u.id = e."userId"
+    WHERE ${like(Prisma.sql`COALESCE(f."supplierName", '')`)}
+      OR ${like(Prisma.sql`COALESCE(f."invoiceNumber", '')`)}
+      OR ${like(Prisma.sql`COALESCE(e.title, '')`)}
+      OR ${like(Prisma.sql`COALESCE(u.name, '')`)}
+      OR ${like(Prisma.sql`COALESCE(u.email, '')`)}
+      ${digitsMatch}`;
+
+  return rows.map((row) => row.id);
+};
+
 /**
  * Visibilidade igual à do documento no RevSign (só organizações pessoais): o dono, quem é destinatário pelo e-mail (sem
  * ter escondido o documento) e o admin, que vê todas. Fase 6: quem é do Financeiro também vê (conferido no banco a cada
@@ -316,8 +351,11 @@ const buildInvoiceFileWhere = async ({
     (condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null,
   );
 
+  const searchIds = filters.query ? await findSearchFileIds(filters.query) : null;
+
   return {
     ...nfFile,
+    ...(searchIds ? { id: { in: searchIds } } : {}),
     ...(filters.accountCode ? { choiceCode: filters.accountCode } : {}),
     envelope: {
       type: EnvelopeType.DOCUMENT,
