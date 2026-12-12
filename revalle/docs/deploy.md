@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.40`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.40`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.41`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.41`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.40`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.41`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.40` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.41` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1126,6 +1126,30 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (notas sem etapa da Contabilidade, busca e cancelar, v.41)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.41` (e `revsign-backup` com a mesma tag). O Financeiro passa a
+conferir conta e centro, corrigir um deles (ou os dois) e aprovar para encerrar a nota; a Contabilidade só consulta. A
+lista de notas ganha busca, e o Financeiro pode cancelar uma nota, com motivo, sem apagá-la. Funcionamento:
+`notas-fiscais.md`, seções 5 e 9 ("Corrigir conta ou centro" e "Cancelar nota").
+
+1. **Backup antes** (seção "Backup antes de atualizar"). Duas migrações rodam sozinhas na subida e só ACRESCENTAM:
+   `20261212150000_revalle_nf_cancelada_status` (um valor novo, `CANCELLED`, na situação da nota no Financeiro) e
+   `20261212150100_revalle_nf_cancelada` (cinco colunas vazias na classificação da nota). Nada é apagado nem reescrito.
+   **Nada para configurar no env**: não há variável nova.
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.41` → **Deploy**.
+3. **Depois de subir**, quem está na Contabilidade mantém o perfil, agora **só de leitura**: vê lista, nota, PDF e planilha,
+   sem os botões de validar ou corrigir centro, sem fila e sem contador no menu. Avise essas pessoas: o que elas faziam
+   agora é do Financeiro. Notas que já estavam validadas continuam com a validação no histórico.
+4. **Conferir:** com uma conta do Financeiro, abra uma nota em **Notas fiscais** e confira **Corrigir conta ou centro**,
+   a busca no alto da lista (fornecedor, número da nota, remetente ou CNPJ) e, na página da nota, **Cancelar nota** e **Ver
+   notas deste fornecedor**. Com uma conta da Contabilidade, a lista abre sem fila e a nota não tem botões de ação.
+5. **Planilha:** as colunas `validacao_contabilidade` e `validado_por` saíram; entraram `cancelada_em`, `cancelada_por`
+   e `motivo_cancelamento`, no fim. Quem usa a planilha por posição deve conferir.
+6. **Voltar à imagem anterior (v.40).** Basta a tag, enquanto nenhuma nota foi cancelada. Depois que o Financeiro cancelou
+   uma nota, a v.40 não conhece a situação nova e pode dar erro ao listar ou abrir essa nota: nesse caso, não volte sem
+   antes falar com a TI.
 
 ## Antes de atualizar (times que acompanham contratos, v.40)
 

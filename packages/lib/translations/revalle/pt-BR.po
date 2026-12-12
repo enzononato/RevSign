@@ -8100,3 +8100,140 @@ msgstr "Times que acompanham salvos"
 
 msgid "Times que acompanham:"
 msgstr "Times que acompanham:"
+
+# v.41 — notas: Financeiro encerra, busca, cancelar
+
+msgid "· já aprovada"
+msgstr "· já aprovada"
+
+msgid "{0} · por {1}"
+msgstr "{0} · por {1}"
+
+msgid "{cancelReasonLength} de {CHANGE_REASON_MAX} caracteres (mínimo {CHANGE_REASON_MIN})"
+msgstr "{cancelReasonLength} de {CHANGE_REASON_MAX} caracteres (mínimo {CHANGE_REASON_MIN})"
+
+msgid "A conta contábil e o centro de custo de uma nota fiscal foram corrigidos"
+msgstr "A conta contábil e o centro de custo de uma nota fiscal foram corrigidos"
+
+msgid "A nota sai das filas e quem ainda não assinou não consegue mais assinar. O PDF e o histórico ficam guardados. Não dá para desfazer."
+msgstr "A nota sai das filas e quem ainda não assinou não consegue mais assinar. O PDF e o histórico ficam guardados. Não dá para desfazer."
+
+msgid "A nova versão não existe mais: corrija de novo."
+msgstr "A nova versão não existe mais: corrija de novo."
+
+msgid "Buscar por fornecedor, número da nota, remetente ou CNPJ"
+msgstr "Buscar por fornecedor, número da nota, remetente ou CNPJ"
+
+msgid "Cancela o envio inteiro (todas as notas deste envio)."
+msgstr "Cancela o envio inteiro (todas as notas deste envio)."
+
+msgid "Cancelada pelo Financeiro"
+msgstr "Cancelada pelo Financeiro"
+
+msgid "Cancelar a nota?"
+msgstr "Cancelar a nota?"
+
+msgid "Cancelar nota"
+msgstr "Cancelar nota"
+
+msgid "Centro de custo corrigido de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
+msgstr "Centro de custo corrigido de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
+
+msgid "Centro de custo corrigido para {to} (antes {from}): nova versão criada. Motivo: {reason}"
+msgstr "Centro de custo corrigido para {to} (antes {from}): nova versão criada. Motivo: {reason}"
+
+msgid "Centro de custo da nota {index} de {total} ({title}) corrigido de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
+msgstr "Centro de custo da nota {index} de {total} ({title}) corrigido de {from} para {to}: substituído por uma nova versão. Motivo: {reason}"
+
+msgid "Centro de custo da nota {index} de {total} ({title}) corrigido para {to} (antes {from}): nova versão criada; todas as notas aguardam o Financeiro de novo. Motivo: {reason}"
+msgstr "Centro de custo da nota {index} de {total} ({title}) corrigido para {to} (antes {from}): nova versão criada; todas as notas aguardam o Financeiro de novo. Motivo: {reason}"
+
+msgid "Centro de custo da nota fiscal corrigido pelo Financeiro: {documentName}"
+msgstr "Centro de custo da nota fiscal corrigido pelo Financeiro: {documentName}"
+
+msgid "Centro de custo validado: {center}"
+msgstr "Centro de custo validado: {center}"
+
+msgid "Centro de custo validado: {center} (nota {index} de {total}: {title})"
+msgstr "Centro de custo validado: {center} (nota {index} de {total}: {title})"
+
+msgid "Centro de custo: {centerLabel}"
+msgstr "Centro de custo: {centerLabel}"
+
+msgid "Centro de custo: de {centerLabel} para {0}."
+msgstr "Centro de custo: de {centerLabel} para {0}."
+
+msgid "Conta atual: {0}. Centro de custo atual: {centerLabel}. Mude a conta, o centro ou os dois, e escreva o motivo."
+msgstr "Conta atual: {0}. Centro de custo atual: {centerLabel}. Mude a conta, o centro ou os dois, e escreva o motivo."
+
+msgid "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {documentName}"
+msgstr "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {documentName}"
+
+msgid "Conta: {0} – {1}"
+msgstr "Conta: {0} – {1}"
+
+msgid "Conta: de {0} para {1} – {2}."
+msgstr "Conta: de {0} para {1} – {2}."
+
+msgid "Correção feita, mas a nova versão não foi enviada"
+msgstr "Correção feita, mas a nova versão não foi enviada"
+
+msgid "Correção feita. A nova versão foi enviada para todos assinarem de novo."
+msgstr "Correção feita. A nova versão foi enviada para todos assinarem de novo."
+
+msgid "Corrigir"
+msgstr "Corrigir"
+
+msgid "Corrigir a nota?"
+msgstr "Corrigir a nota?"
+
+msgid "Corrigir conta ou centro"
+msgstr "Corrigir conta ou centro"
+
+msgid "Escolha a conta."
+msgstr "Escolha a conta."
+
+msgid "Escolha o centro de custo. Depois, quem corrige é o Financeiro."
+msgstr "Escolha o centro de custo. Depois, quem corrige é o Financeiro."
+
+msgid "Esta nota ainda não tem centro de custo. Escolha o centro para aprovar."
+msgstr "Esta nota ainda não tem centro de custo. Escolha o centro para aprovar."
+
+msgid "Esta nota fiscal foi cancelada pelo Financeiro. Não é mais preciso assinar."
+msgstr "Esta nota fiscal foi cancelada pelo Financeiro. Não é mais preciso assinar."
+
+msgid "Esta nota já estava aprovada."
+msgstr "Esta nota já estava aprovada."
+
+msgid "Esta versão foi substituída (centro de custo corrigido)."
+msgstr "Esta versão foi substituída (centro de custo corrigido)."
+
+msgid "Foi aprovada e depois cancelada"
+msgstr "Foi aprovada e depois cancelada"
+
+msgid "Motivo do cancelamento"
+msgstr "Motivo do cancelamento"
+
+msgid "Nota cancelada pelo Financeiro depois de aprovada. Motivo: {reason}"
+msgstr "Nota cancelada pelo Financeiro depois de aprovada. Motivo: {reason}"
+
+msgid "Nota cancelada pelo Financeiro. Motivo: {reason}"
+msgstr "Nota cancelada pelo Financeiro. Motivo: {reason}"
+
+msgid "Nota cancelada."
+msgstr "Nota cancelada."
+
+msgid "O Financeiro confere a conta e o centro de custo da nota antes de aprovar."
+msgstr "O Financeiro confere a conta e o centro de custo da nota antes de aprovar."
+
+msgid "sem centro"
+msgstr "sem centro"
+
+msgid "Substituída: o Financeiro corrigiu o centro de custo e criou uma nova versão, que todos assinam de novo."
+msgstr "Substituída: o Financeiro corrigiu o centro de custo e criou uma nova versão, que todos assinam de novo."
+
+msgid "Todas as notas do envio voltam a aguardar a aprovação do Financeiro (a conta e o centro das outras notas ficam)."
+msgstr "Todas as notas do envio voltam a aguardar a aprovação do Financeiro (a conta e o centro das outras notas ficam)."
+
+msgid "Ver notas deste fornecedor"
+msgstr "Ver notas deste fornecedor"

@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.41',
+    tag: 'v2.21.1-revalle.41',
+    date: '2026-12-12',
+    title: 'Notas fiscais: Financeiro encerra, busca e cancelar',
+    changes: [
+      'O Financeiro confere a conta e o centro de custo, corrige um deles (ou os dois) numa nova versão em "Corrigir conta ou centro" e aprova para encerrar a nota.',
+      'A Contabilidade deixou de validar: continua vendo a lista, a nota, o PDF e a planilha, sem botões.',
+      'Em Notas fiscais, a busca acha por fornecedor, número da nota, remetente ou CNPJ, e a planilha respeita a busca. Na nota, "Ver notas deste fornecedor" abre a lista dele.',
+      'O Financeiro pode "Cancelar nota", sempre com motivo, antes ou depois de aprovar. As assinaturas pendentes param e o PDF e o histórico ficam.',
+      'A nota cancelada aparece como "Cancelada pelo Financeiro", no filtro "Canceladas", na planilha e no /verificar.',
+    ],
+    later: [],
+  },
+  {
     version: 'v.40',
     tag: 'v2.21.1-revalle.40',
     date: '2026-12-11',

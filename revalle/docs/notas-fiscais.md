@@ -15,19 +15,23 @@ para a contabilidade nem para o Financeiro: tudo o que precisa de ação fica na
 - A sugestão é só uma sugestão: o RevSign nunca escolhe a conta sozinho.
 - Desde a Fase 7, toda NF leva também um **centro de custo**, de uma lista fixa: 101 Puxada, 201 Armazém, 301
   Administrativo, 401 Vendas e 501 Entrega. Quem envia escolhe; a IA não participa. A NF só é enviada com a conta **e**
-  o centro. Depois do envio, o centro já escolhido não muda pela página do documento: a correção é da Contabilidade, e
-  gera uma nova versão que todos assinam de novo (seção 9, "Contabilidade").
+  o centro. Depois do envio, o centro já escolhido não muda pela página do documento: a correção é do Financeiro (sozinha ou junto com a
+  conta) e gera uma nova versão que todos assinam de novo (seção 9, "Corrigir conta ou centro").
 - O centro de custo também **faz parte do que é assinado**: quem assina vê "Nota fiscal · Conta contábil: {código} – {nome}
   · Centro de custo: 101 – Puxada" (numa NF sem centro, a frase de antes; numa NF sem conta, marcada depois do envio,
   "Nota fiscal · Centro de custo: 101 – Puxada"), a prova de cada signatário guarda o centro que a pessoa viu, com ou sem
   conta, e o certificado ganha a linha "Centro de custo visto ao assinar" em cada signatário e a linha
-  "Centro de custo: 101 – Puxada" no topo. O certificado e o `/verificar` só informam o centro: não dizem que a
-  Contabilidade validou. Ver `prova.md`.
+  "Centro de custo: 101 – Puxada" no topo. O certificado e o `/verificar` só informam o centro: não dizem quem
+  conferiu o centro. Ver `prova.md`.
 - Sem a chave do Gemini, tudo funciona do mesmo jeito, só que sem sugestão: o remetente escolhe na lista.
 - Desde a Fase 9, um envio pode ter **várias notas fiscais e boletos**: cada nota tem a sua conta, o seu centro, a sua
   aprovação do Financeiro e a sua linha na lista, e o boleto é conferido com as notas (seção 10).
 - Desde a v.29, cada nota é **conferida** (chave de acesso, número, CNPJ do emitente na Receita, fornecedor e Revalle como
-  destinatária), e o Financeiro ou a Contabilidade registram a conferência no portal oficial (seção 11).
+  destinatária), e o Financeiro registra a conferência no portal oficial (seção 11).
+- Desde a v.41, o **Financeiro** confere a conta e o centro, pode corrigir um deles (ou os dois) numa nova versão e aprova
+  para encerrar a nota. A **Contabilidade** só consulta (lista, página da nota, PDF e planilha). O Financeiro também
+  pode **cancelar** uma nota, com motivo, sem apagá-la (seção 9, "Cancelar nota"), e a lista tem **busca** por
+  fornecedor, número da nota, remetente ou CNPJ (seção 5).
 
 ## 1. Importar a lista de contas
 
@@ -126,10 +130,10 @@ o mesmo PDF for enviado de novo, a sugestão vem do cache, sem nova chamada. Por
 5. Depois do envio, a página do documento mostra ao dono e ao admin:
    - numa NF, o cartão **Conta contábil**, só de leitura: a conta, o centro de custo ("Centro de custo: 101 – Puxada")
      e a situação no Financeiro ("Aguardando aprovação do Financeiro", "Aprovada pelo Financeiro" ou, se o Financeiro
-     trocou a conta ou a Contabilidade corrigiu o centro, "Substituída…" com o botão **Abrir a nova versão**). Depois do
-     envio, quem troca a conta é o Financeiro e quem corrige o centro é a Contabilidade. Numa NF que ainda não tem centro (marcada depois do envio ou
+     corrigiu a conta ou o centro, "Substituída…" com o botão **Abrir a nova versão**; se cancelou, "Cancelada pelo
+     Financeiro"). Depois do envio, quem corrige a conta ou o centro é o Financeiro. Numa NF que ainda não tem centro (marcada depois do envio ou
      enviada antes da Fase 7), o dono ou o admin escolhe o primeiro no próprio cartão, sem nova versão, desde que a NF esteja enviada ou
-     concluída (numa NF recusada, cancelada ou excluída o servidor recusa, como na Contabilidade). Essas NFs
+     concluída (numa NF recusada, cancelada ou excluída o servidor recusa). Essas NFs
      continuam sendo aprovadas e concluídas normalmente sem o centro;
    - num PDF escaneado enviado sem a resposta (pela API), o cartão **Conta contábil** com a pergunta "Este documento é
      uma nota fiscal?" e o botão **Marcar como nota fiscal**;
@@ -137,16 +141,14 @@ o mesmo PDF for enviado de novo, a sugestão vem do cache, sem nova chamada. Por
      **Marcar como nota fiscal**". Nada de cartão, para não pesar na página de cada contrato.
 
    Marcar coloca o documento no fluxo, sem chamar a IA, aguardando a aprovação do Financeiro; em seguida o cartão pede
-   a conta e o centro de custo (só a primeira escolha; depois, quem troca a conta é o Financeiro e quem corrige o centro
-   é a Contabilidade).
+   a conta e o centro de custo (só a primeira escolha; depois, quem corrige a conta ou o centro é o Financeiro).
 6. **Conclusão retida.** Quando todos assinam uma NF que ainda aguarda a aprovação do Financeiro, ela **não é
    concluída**: o documento continua pendente e o PDF não é selado. Nenhum e-mail é enviado: o Financeiro encontra a NF
    em **Notas fiscais**, no filtro **Aguardando o Financeiro**. Quando alguém do Financeiro aprova a conta, o documento
    é selado na hora. Se o Financeiro aprovar antes de todos assinarem, a
    NF é concluída normalmente quando o último assinar. A retenção vale em todos os caminhos que selam (conclusão,
    varredura automática, remoção de destinatário pelo admin, reselagem pelo admin). NF recusada não é retida, e as NFs
-   de antes da Fase 6 (`LEGACY`) concluem como antes. Uma versão **substituída** (conta trocada pelo Financeiro ou
-   centro corrigido pela Contabilidade) e ainda não concluída nunca é selada. Se a selagem disparada pela aprovação se perder, a varredura automática a refaz
+   de antes da Fase 6 (`LEGACY`) concluem como antes. Uma versão **substituída** (conta ou centro corrigido pelo Financeiro) e ainda não concluída nunca é selada. Se a selagem disparada pela aprovação se perder, a varredura automática a refaz
    (de 15 minutos a 6 horas depois da aprovação). A aprovação fica no log de auditoria do documento (também no PDF).
    Pela API: `revalle.finance.approve({ envelopeId })`, só para membros do Financeiro; repetir não faz nada.
 7. No menu, **Notas fiscais** lista as NFs que ele enviou ou que chegaram para ele assinar (inclusive as versões
@@ -190,7 +192,7 @@ Desde 16/11/2026 um documento comum pode ir para qualquer e-mail (`verificacao.m
 **nota fiscal não**: todos os destinatários de uma NF precisam ter e-mail da empresa (`@revalle.com.br`,
 `@revallenordeste.com.br` ou `@revallepe.com.br`). A regra vale em todos os caminhos:
 
-- **Envio** (tela, API v1/v2, modelo, envio em lote e a nova versão do Financeiro ou da Contabilidade): o servidor
+- **Envio** (tela, API v1/v2, modelo, envio em lote e a nova versão do Financeiro): o servidor
   recusa com `400 INVOICE_EXTERNAL_RECIPIENT` e a mensagem "Nota fiscal só pode ser enviada para e-mails da empresa
   (@revalle.com.br, @revallenordeste.com.br ou @revallepe.com.br). Troque o e-mail de fulano@gmail.com." O documento
   continua rascunho. A recusa vem antes da conferência da conta e do centro de custo. Na nova versão do Financeiro, o
@@ -232,7 +234,7 @@ uma sem abrir o PDF. **Podem estar errados**: a IA lê o documento como uma pess
 - **Notas que já tinham sugestão antes da Fase 8** não têm esses dados. A sugestão guardada daquele arquivo deixa de ser
   reaproveitada, e a próxima vez que ele passar por uma sugestão (um documento novo com o mesmo arquivo, ou **Sugerir de
   novo**) a IA é chamada uma vez e os dados passam a existir. Nota já enviada não é lida de novo sozinha.
-- A **nova versão** de uma nota (troca de conta pelo Financeiro ou correção do centro pela Contabilidade) leva os
+- A **nova versão** de uma nota (correção da conta ou do centro pelo Financeiro) leva os
   mesmos dados. **Trocar o arquivo** do rascunho, ou marcar **Não é nota fiscal**, apaga os dados.
 - A **chave de acesso** lida fica guardada junto da sugestão e entra no alerta de nota duplicada (próxima seção). O
   **fornecedor** sai com os números de CPF escondidos (`***.***.***-**`): o nome de um MEI costuma terminar no CPF do
@@ -241,7 +243,7 @@ uma sem abrir o PDF. **Podem estar errados**: a IA lê o documento como uma pess
 ### Alerta de nota duplicada (Fase 8)
 
 O RevSign avisa quando uma nota **parece já ter sido enviada**, para ninguém pagar a mesma nota duas vezes. O aviso é um
-alerta: **ninguém é impedido**. Quem decide é a pessoa (e, depois do envio, o Financeiro e a Contabilidade).
+alerta: **ninguém é impedido**. Quem decide é a pessoa (e, depois do envio, o Financeiro).
 
 **Quando uma nota é "possível duplicada".** Quando **outra nota** tem **uma chave de acesso em comum** ou **o mesmo
 arquivo**, e essa outra nota:
@@ -294,7 +296,7 @@ mesmo arquivo**, não pela chave. Uma nova versão leva as chaves da anterior.
 - No **editor antigo** (documento criado pela API v1 ou por modelo antigo) o alerta aparece, mas **sem a caixa de
   confirmação**: o botão de enviar daquele editor não espera pelo bloco, então a caixa não destravaria nada.
 - O alerta **some** quando a outra nota é recusada, cancelada, excluída ou substituída.
-- **Pela API o envio não é bloqueado**: a confirmação existe só na tela. Aprovar e validar continuam possíveis; o
+- **Pela API o envio não é bloqueado**: a confirmação existe só na tela. Aprovar continua possível; o
   Financeiro e a Contabilidade decidem olhando o alerta.
 - Os dados do alerta (chaves, nomes e datas) **não vão para o log**.
 
@@ -370,13 +372,13 @@ unidades que acompanha (v.26/v.27; veja `unidades-e-acesso.md`).
 
 Desde a Fase 6 também aparecem:
 
-- o **rascunho de uma nova versão** (de uma troca de conta ou de uma correção do centro, aprovada ou aguardando
-  aprovação, com o envio que ainda não saiu), para o Financeiro, a Contabilidade e quem enviou. A coluna de envio diz
+- o **rascunho de uma nova versão** (de uma correção da conta ou do centro, aprovada ou aguardando
+  aprovação, com o envio que ainda não saiu), para o Financeiro, a Contabilidade (só para ver) e quem enviou. A coluna de envio diz
   "não enviada". Outros rascunhos continuam fora: o rascunho comum de outra pessoa não aparece nem abre pelo endereço,
-  para o Financeiro e para a Contabilidade. Esse rascunho também está nas filas **Aguardando o Financeiro** e
-  **Aguardando a Contabilidade** e nos dois contadores (veja abaixo): o link antigo já está bloqueado e não há e-mail de
+  para o Financeiro e para a Contabilidade. Esse rascunho também está na fila **Aguardando o Financeiro** e no contador do
+  Financeiro (veja abaixo): o link antigo já está bloqueado e não há e-mail de
   aviso, então a nota só sai dali quando alguém usa **Enviar de novo**;
-- a **versão substituída** (o Financeiro trocou a conta ou a Contabilidade corrigiu o centro), para quem enviou, quem
+- a **versão substituída** (o Financeiro corrigiu a conta ou o centro), para quem enviou, quem
   assina, o Financeiro e a Contabilidade, mesmo que o documento tenha sumido das listas comuns do RevSign.
 
 **NF excluída pelo remetente:** some para quem enviou e para quem assinou, mas o administrador continua vendo (a
@@ -386,7 +388,7 @@ coluna `status` diz `excluído pelo remetente`.
 A lista vem da mais recente para a mais antiga pela **data de envio**.
 
 **Várias notas no mesmo envio (Fase 9).** A lista tem **uma linha por nota**: um envio com 3 notas aparece 3 vezes, com a
-conta, o centro, a situação no Financeiro e a validação de cada nota, e uma linha menor "Nota 2 de 3 · nf-b.pdf". O
+conta, o centro, a situação no Financeiro de cada nota, e uma linha menor "Nota 2 de 3 · nf-b.pdf". O
 título abre a página da NF já na seção daquela nota. Dentro do envio, as notas seguem a ordem dos arquivos. O filtro de
 conta e as filas valem por nota (uma nota já aprovada sai de **Aguardando o Financeiro** mesmo que as outras ainda
 esperem). Os **contadores do menu contam notas**. Na lista de **Documentos**, um envio com várias notas mostra só a
@@ -395,37 +397,38 @@ etiqueta "3 notas fiscais". Envios de uma nota ficam exatamente como antes.
 Colunas: título, remetente, data de envio, status, conta (número · nome; um traço quando a NF não tem conta, como a de
 antes da Fase 6), **Centro de custo** ("101 – Puxada"; um traço quando a NF ainda não tem centro), "Sugestão aceita?"
 (Sim, Não ou "sem sugestão", quando não havia sugestão na hora da escolha), **Situação no Financeiro** (Aguardando
-aprovação, Aprovada, Substituída ou "Antiga, sem aprovação", para NF de antes da Fase 6), **Validação da Contabilidade**
-(Aguardando validação, Validado, Sem centro de custo ou Sem validação, para a nota recusada, cancelada, substituída ou
-excluída que ninguém validou) e **Versão** (v1, v2…).
+aprovação, Aprovada, Substituída, **Cancelada pelo Financeiro** ou "Antiga, sem aprovação", para NF de antes da Fase 6)
+e **Versão** (v1, v2…). Desde a v.41 não há mais a coluna da Contabilidade: ela só consulta. Uma nota cancelada mostra,
+no cartão, "Cancelada pelo Financeiro" (o motivo aparece ao passar o mouse) e, se já tinha sido aprovada, um discreto
+"· já aprovada".
 
 O título abre o documento: quem enviou vai para a página do documento; o admin, para o painel do admin; quem é do
-Financeiro, a Contabilidade e quem assina, para a **página da NF** (só leitura, seção 9).
+Financeiro, a Contabilidade e quem assina, para a **página da NF** (seção 9).
 
-Filtros: período de envio (dias no horário de Brasília), status, **Situação no Financeiro**, **Validação da
-Contabilidade** e número da conta. A página abre na fila de cada perfil:
+Filtros: **busca**, período de envio (dias no horário de Brasília), status, **Situação no Financeiro** (inclui
+**Canceladas**) e número da conta (uma caixa pequena, ao lado dos filtros). A página abre na fila de cada perfil:
+
+- **Busca (v.41).** O campo no alto procura por **fornecedor**, **número da nota**, **remetente** ou **CNPJ** (de 2 a 100
+  caracteres; sem acento e sem diferença entre maiúscula e minúscula). Digitar uma chave de acesso ou um número de nota com 6
+  dígitos ou mais, mesmo com pontos, traços e barras, também acha a nota. A lista atualiza sozinha pouco depois de parar de
+  digitar, o endereço guarda a busca (`?busca=…`) e **Limpar** zera a busca e os filtros. A planilha respeita a busca. Na
+  página da nota, o link **Ver notas deste fornecedor** abre a lista já buscando por ele.
 
 - quem é do **Financeiro** abre em **Aguardando o Financeiro** (NFs esperando a aprovação e novas versões que ficaram
-  sem enviar), com ou sem a Contabilidade. O filtro **Aguardando aprovação**, da **Situação no Financeiro**, traz só as
+  sem enviar). O filtro **Aguardando aprovação**, da **Situação no Financeiro**, traz só as
   que esperam a aprovação;
-- quem é **só da Contabilidade** abre em **Aguardando a Contabilidade** (NFs que ainda não tiveram o centro de custo
-  validado, inclusive as sem centro, e novas versões que ficaram sem enviar);
-- as outras pessoas abrem sem filtro.
+- as outras pessoas, inclusive a **Contabilidade**, abrem sem filtro: ela só consulta e não tem fila nem contador.
 
-Escolha **Todas** no filtro para ver o resto. Escolher uma fila solta a outra: quem tem os dois perfis e escolhe
-**Aguardando a Contabilidade** deixa de ver só a fila do Financeiro. Os endereços `/notas-fiscais?financeiro=pendentes` e
-`/notas-fiscais?contabilidade=pendentes` abrem direto nesses filtros (`contabilidade` aceita `pendentes`, `validadas` e
-`todas`). **Aguardando a Contabilidade** não inclui nota recusada, substituída ou excluída pelo remetente (a nova versão
-sem enviar, sim, mesmo já validada pela correção do centro, porque a Contabilidade também a envia de novo). **Aguardando
-o Financeiro** também não inclui NF excluída pelo remetente, nem para o administrador que é do Financeiro. Se a data
+Escolha **Todas** no filtro para ver o resto. O endereço `/notas-fiscais?financeiro=pendentes` abre direto na fila do
+Financeiro; `?financeiro=canceladas` mostra as canceladas. O parâmetro antigo `contabilidade` foi desligado: se vier num
+link velho, é ignorado. **Aguardando o Financeiro** não inclui NF excluída pelo remetente, nem cancelada, nem para o
+administrador que é do Financeiro. Se a data
 inicial for depois da final, a tela avisa "A data inicial é depois da data final." e nada é listado nem exportado.
 
-**Contador no menu.** Quem é do Financeiro ou da Contabilidade vê um número ao lado de **Notas fiscais**, no menu do
-computador e no do celular: quantas notas esperam a pessoa (a fila do Financeiro e a da Contabilidade, somadas para quem
-tem os dois perfis). Para quem tem **um** perfil, o número é o mesmo que a página mostra ao abrir na fila. Para quem tem
-os **dois**, o contador é a **soma** das duas filas (uma nota que espera o Financeiro e a Contabilidade conta duas
-vezes) e a página abre só na do Financeiro: o número do menu pode ser maior que a lista que aparece. Ele atualiza a cada
-minuto e some quando não há nada esperando. Quem não tem perfil não vê contador. Não há e-mail de aviso.
+**Contador no menu.** Quem é do Financeiro vê um número ao lado de **Notas fiscais**, no menu do computador e no do
+celular: quantas notas esperam a aprovação, o mesmo número que a página mostra ao abrir na fila. Ele atualiza a cada
+minuto e some quando não há nada esperando. Quem não é do Financeiro (a Contabilidade inclusive) não vê contador. Não
+há e-mail de aviso.
 
 **Exportar planilha** baixa `notas-fiscais-AAAA-MM-DD.csv` (data de hoje em Brasília) com os **mesmos filtros** da tela.
 O arquivo abre direto no Excel (separador `;`, UTF-8 com BOM). Colunas:
@@ -437,7 +440,7 @@ O arquivo abre direto no Excel (separador `;`, UTF-8 com BOM). Colunas:
 | `remetente` | Nome de quem enviou (ou o e-mail, se não tiver nome) |
 | `enviado_em` | Data e hora do envio (Brasília, `dd/mm/aaaa hh:mm`) |
 | `concluido_em` | Data e hora em que todos assinaram (vazio se ainda não concluiu) |
-| `status` | Pendente, Concluído, Recusado, Cancelado, ou `excluído pelo remetente` (só na planilha do admin) |
+| `status` | Pendente, Concluído, Recusado, Cancelado (também a nota cancelada pelo Financeiro), ou `excluído pelo remetente` (só na planilha do admin) |
 | `conta` | Número da conta; vazio quando a NF não tem conta (NF de antes da Fase 6) |
 | `nome_conta` | Nome da conta (vazio quando a NF não tem conta) |
 | `tipo` | `pagar`, `receber` ou vazio |
@@ -445,30 +448,34 @@ O arquivo abre direto no Excel (separador `;`, UTF-8 com BOM). Colunas:
 | `confianca` | Confiança da IA: `alta`, `media` ou `baixa` (vazio sem sugestão) |
 | `aceitou_sugestao` | `sim`, `não`, ou vazio quando não havia sugestão |
 | `link` | Endereço do documento no RevSign para quem exportou (dono: página do documento; admin: painel do admin; Financeiro, Contabilidade e quem assina: página da NF) |
-| `financeiro` | Situação no Financeiro, como na tela (ex.: `Aguardando aprovação`, `Aprovada`, `Substituída`) |
+| `financeiro` | Situação no Financeiro, como na tela (ex.: `Aguardando aprovação`, `Aprovada`, `Substituída`, `Cancelada pelo Financeiro`) |
 | `aprovado_por` | Quem do Financeiro aprovou (ou definiu) a conta; vazio se ainda não foi aprovada |
 | `centro_custo` | Código do centro de custo (101, 201…); vazio quando a NF ainda não tem centro |
 | `nome_centro_custo` | Nome do centro de custo (Puxada, Armazém…); vazio quando a NF ainda não tem centro |
-| `validacao_contabilidade` | `Aguardando validação`, `Validado`, `Sem centro de custo` ou `Sem validação` (nota recusada, cancelada, substituída ou excluída que ninguém validou), como na tela |
-| `validado_por` | Quem da Contabilidade validou o centro (o nome na hora da validação); vazio sem validação |
 | `fornecedor` | Fornecedor lido da nota pela IA (pode estar errado); vazio quando a IA não leu |
 | `numero_nf` | Número da nota lido pela IA; vazio quando a IA não leu |
 | `valor` | Valor total lido pela IA, com vírgula nos centavos e sem símbolo nem ponto (`1234,56`); vazio quando a IA não leu |
 | `chave_acesso` | Chaves de acesso guardadas da nota (a própria de cada página do arquivo e, no escaneado, a que a IA leu), escritas **como no DANFE, em grupos de 4 números separados por espaço** (`2924 1012 …`): 44 números seguidos o Excel lê como número (`2,92E+43`) e perde o final. Várias chaves ficam separadas por ` / `; vazio quando não há |
 | `possivel_duplicada` | `sim` quando outra nota viva tem uma chave em comum ou o mesmo arquivo; vazio nos demais. Só vem preenchida na planilha do Financeiro, da Contabilidade e do admin |
+| `cancelada_em` | Data e hora em que o Financeiro cancelou a nota (Brasília); vazio nas outras (v.41) |
+| `cancelada_por` | Quem do Financeiro cancelou; vazio nas outras (v.41) |
+| `motivo_cancelamento` | O motivo escrito no cancelamento; vazio nas outras (v.41) |
 
-As colunas `financeiro` e `aprovado_por` (Fase 6), as quatro do centro de custo (Fase 7), as três lidas pela IA e, por
-último, `chave_acesso` e `possivel_duplicada` (Fase 8) ficam **no fim**, nesta ordem: as planilhas que já leem as colunas
-anteriores continuam funcionando.
+As colunas `financeiro` e `aprovado_por` (Fase 6), as do centro de custo (Fase 7), as três lidas pela IA, `chave_acesso`
+e `possivel_duplicada` (Fase 8) e, por último, as três do cancelamento (v.41) ficam **no fim**, nesta ordem. **Desde a
+v.41 a planilha não tem mais `validacao_contabilidade` nem `validado_por`**, porque a Contabilidade não valida mais: quem
+lê as colunas pelo nome não perde nada, quem lê pela posição precisa conferir as colunas depois de `aprovado_por`.
+A planilha tem 23 colunas.
 
 **Uma linha por nota (Fase 9).** O cabeçalho não muda. Num envio com várias notas, cada nota tem a sua linha, com `id` e
 `link` do envio, e o `titulo` ganha a posição: `Compra de peças · nota 2 de 3`. Com uma nota, o título é o de sempre. O
 limite de 10.000 conta linhas de nota. Boletos e outros arquivos não têm linha.
 
 **Para a contabilidade: não lance as linhas com `financeiro` = `Substituída`.** Elas são versões que o Financeiro
-substituiu ao trocar a conta ou que a Contabilidade substituiu ao corrigir o centro de custo (a mesma nota aparece de
-novo na linha da nova versão, com a conta ou o centro certo). Uma versão substituída pode aparecer como `Concluído`
-quando a troca ou a correção foi feita depois da conclusão; mesmo assim, vale a linha da nova versão.
+substituiu ao corrigir a conta ou o centro de custo (a mesma nota aparece de novo na linha da nova versão, com a conta
+ou o centro certo). Uma versão substituída pode aparecer como `Concluído` quando a correção foi feita depois da
+conclusão; mesmo assim, vale a linha da nova versão. **Também não lance as linhas `Cancelada pelo Financeiro`**: a nota
+foi cancelada (veja `cancelada_em` e `motivo_cancelamento`), mesmo que já tivesse sido aprovada.
 
 **Nova versão recusada.** Se alguém que assina recusa a nova versão, não há uma terceira: a versão anterior continua
 substituída e o link dela, bloqueado. Quem enviou sobe a NF de novo, como um documento novo (escolhe a conta e o centro
@@ -542,8 +549,7 @@ agora há texto lido de um documento qualquer na planilha.
 
 ## 9. Financeiro (Fase 6)
 
-Toda nota fiscal passa pelo **Financeiro** antes de ser concluída: alguém do Financeiro **aprova** a conta escolhida ou
-**troca** a conta, com o motivo. NFs concluídas antes da Fase 6 ficam como estão.
+Toda nota fiscal passa pelo **Financeiro** antes de ser concluída: alguém do Financeiro **confere** a conta e o centro de custo, **corrige** um deles (ou os dois), com o motivo, e **aprova** para encerrar a nota. NFs concluídas antes da Fase 6 ficam como estão.
 
 ### Quem é do Financeiro
 
@@ -559,13 +565,13 @@ esperando, a tela do admin mostra um alerta.
   pessoa na tela "Suas unidades" (v.26/v.27; veja `unidades-e-acesso.md`), começando pelo filtro **Aguardando o
   Financeiro**.
 - Nos documentos comuns dos times, o Financeiro é como qualquer Membro: vê só o que enviou ou recebeu para assinar.
-- Clicando no título, a **página da NF**, só de leitura: no alto, o título (numa linha só; o nome inteiro aparece ao
+- Clicando no título, a **página da NF**: no alto, o título (numa linha só; o nome inteiro aparece ao
   passar o mouse), a situação, a versão e "Enviada por {nome} em {data}"; o PDF (com o botão **Baixar PDF**, que baixa o
   arquivo, ou **Baixar**, com a lista dos arquivos, quando o envio tem mais de um; depois de concluída, com `_signed` no
   nome), quem assina e a situação de cada um, as versões (link
   para a anterior e a nova, quando houver) e o cartão **Financeiro**, com:
   - a conta atual e a situação;
-  - o centro de custo, só de leitura (quem corrige é a Contabilidade);
+  - o centro de custo (quem corrige é o Financeiro, em **Corrigir conta ou centro**);
   - quem escolheu a conta e quando;
   - a sugestão da IA (com a confiança e o motivo);
   - quem aprovou, quando já foi aprovada.
@@ -573,77 +579,42 @@ esperando, a tela do admin mostra um alerta.
   sem o cartão, e vê a conta e o centro de custo. Quem não é de nenhum dos dois perfis e não está na NF recebe "Nota
   fiscal não encontrada".
 
-### Contabilidade (Fase 7)
+### Contabilidade (Fase 7; só consulta desde a v.41)
 
 Terceiro perfil, ao lado do Financeiro. Todo mundo é **colaborador** (envia e assina); **Financeiro** e
 **Contabilidade** são colaborador mais as funções próprias. O administrador liga **Contabilidade** no mesmo lugar, **Admin
-→ Pessoas → Editar**, com um interruptor por perfil. A mesma pessoa pode ter os dois, e cada interruptor vale ao
-salvar. Se ninguém estiver na Contabilidade **e houver nota esperando a validação**, a tela do admin mostra um aviso com
-o número delas (o mesmo do contador da Contabilidade no menu).
+→ Pessoas → Editar**, com um interruptor por perfil. A mesma pessoa pode ter os dois, e cada interruptor vale ao salvar.
 
-- A Contabilidade vê as NFs **das unidades que acompanha**, como o Financeiro: na lista **Notas fiscais**, na **página
-  da NF**, no PDF e na planilha. Desligada, perde tudo na hora (a página da NF volta a dar "Nota fiscal não encontrada"). Ela não vê o
-  rascunho comum de outra pessoa, como o Financeiro.
-- Ela **não aprova nem troca a conta**: essas ações (`revalle.finance.approve`, `changeAccount`) são só do Financeiro e
-  respondem **403** à Contabilidade. Na página da NF ela vê a conta como quem não é do Financeiro, mais o cartão
-  **Contabilidade**. **Enviar de novo** (`resendVersion`) vale para os dois perfis.
+**Desde a v.41 a Contabilidade saiu do fluxo da nota.** Quem confere a conta e o centro de custo, corrige um deles e
+aprova é o Financeiro. A Contabilidade **só consulta**: lista **Notas fiscais**, página da nota, PDF e planilha, das
+unidades que acompanha, como antes. Desligada, perde tudo na hora (a página da NF volta a dar "Nota fiscal não
+encontrada"). Ela não vê o rascunho comum de outra pessoa.
+
+- Não há mais **Validar centro de custo**, **Corrigir centro de custo** nem **Definir centro de custo** para a
+  Contabilidade, nem o cartão **Contabilidade**, a fila **Aguardando a Contabilidade**, o contador no menu ou o aviso no
+  admin de "ninguém na Contabilidade". A pessoa continua com o perfil, só que sem botões.
+- Todas as ações da nota (`finance.approve`, `finance.correct`, `finance.cancel`, `finance.resendVersion`,
+  `invoice.recheck`, `invoice.markReceita`) respondem **403** à Contabilidade. O administrador age como Financeiro só se
+  também estiver marcado como Financeiro.
 - Ela continua enviando e assinando como qualquer colaborador.
-- O administrador só age aqui se também estiver marcado como Contabilidade: sem a marca, as ações respondem **403**.
-
-**Passo a passo da Contabilidade, sem e-mail.** O RevSign não manda e-mail para a Contabilidade. O aviso é o contador:
-
-1. Entre no RevSign. O número ao lado de **Notas fiscais**, no menu, diz quantas notas esperam você (atualiza a cada minuto).
-2. Abra **Notas fiscais**. A página abre em **Aguardando a Contabilidade**.
-3. Clique no título da nota. Confira o PDF na página da NF e o centro de custo no cartão **Contabilidade**.
-4. Centro certo: clique em **Validar centro de custo** e confirme. A nota sai da sua fila.
-5. Centro errado: clique em **Corrigir centro de custo**, escolha o centro certo e escreva o motivo. Todos assinam de novo
-   a nova versão: eles recebem o aviso e o convite por e-mail, você não.
-6. Para lançar a nota: com ela concluída, clique em **Baixar PDF** na página da NF, ou exporte a planilha em **Notas
-   fiscais** (não lance as linhas com `financeiro` = `Substituída`).
-
-**Cartão Contabilidade.** Só para quem é do perfil. Mostra o centro de custo e a situação: **Aguardando validação**,
-**Validado por {nome} em {data}**, **Sem centro de custo** ou **Sem validação** (nota recusada, cancelada ou substituída
-que ninguém validou).
-
-- **Validar centro de custo** (pede confirmação): a qualquer momento depois do envio, antes ou depois do Financeiro.
-  Grava quem e quando. Repetir não faz nada. A validação **não segura a conclusão**: a NF conclui quando todos assinam e
-  o Financeiro aprova, validada ou não. O certificado e o `/verificar` não falam dela.
-- **Corrigir centro de custo**: escolha o centro certo e escreva o **motivo** (de 10 a 500 caracteres). O diálogo avisa
-  "Todos vão precisar assinar de novo.". Funciona como a troca de conta, inclusive depois de concluída, e não existe
-  "rejeitar":
-  - a versão atual vira **Substituída**; quem abrir o link antigo vê "Este documento foi substituído por uma nova
-    versão.". Se ela já estava concluída, continua concluída;
-  - sai uma **nova versão** (" (v2)", " (v3)"…), com a mesma conta, a mesma situação no Financeiro (se já estava aprovada,
-    continua aprovada, com os mesmos nomes, e conclui sem nova aprovação; se aguardava, continua aguardando), o centro
-    novo e já validada por quem corrigiu;
-  - a exceção é a NF `LEGACY` concluída: corrigida, ela passa a aguardar o Financeiro na nova versão, como qualquer envio;
-  - o remetente e quem assina recebem o aviso "Centro de custo da nota fiscal corrigido pela Contabilidade: {título}",
-    com a frase "O centro de custo foi corrigido de 101 – Puxada para 201 – Armazém. Motivo: {motivo}.";
-  - uma NF sem centro não tem o que corrigir: a tela oferece **Definir centro de custo**.
-- **Definir centro de custo** (NF enviada sem centro, marcada depois do envio ou de antes da Fase 7): grava e valida no
-  mesmo ato, sem nova versão, porque ninguém viu centro ao assinar. Com centro já escolhido, a tela não oferece e o
-  servidor recusa.
-- **Enviar de novo**: nova versão cujo envio falhou. Ver "Enviar de novo" abaixo.
-- Na versão substituída, o cartão é só de leitura, com o motivo e o link **Abrir a nova versão**. Se a nova versão foi
-  apagada (ou a correção parou no meio e passaram 5 minutos), ele diz "A nova versão não existe mais: corrija o centro
-  de custo de novo." e volta a mostrar **Corrigir centro de custo**.
+- Notas antigas que já tinham o centro "validado" seguem iguais: a validação antiga fica no histórico do documento
+  ("Centro de custo validado: …"), mas não aparece mais na lista nem na planilha.
 
 **Quem mudou o quê na nova versão:**
 
-| Quem mudou | Conta | Situação no Financeiro | Centro | Validação |
-|---|---|---|---|---|
-| Financeiro trocou a conta | a nova | aprovada por quem trocou | o mesmo | a mesma da anterior |
-| Contabilidade corrigiu o centro | a mesma | a mesma da anterior, com os nomes (NF `LEGACY`: aguardando aprovação) | o novo | validado por quem corrigiu |
-| Envio com 2+ notas (conta ou centro de uma nota) | a nova só na nota que mudou | **todas as notas aguardam o Financeiro** | o novo só na nota corrigida | as mesmas; a nota corrigida, validada por quem corrigiu |
+| Quem mudou | Conta | Situação no Financeiro | Centro |
+|---|---|---|---|
+| Financeiro corrigiu a conta, o centro ou os dois (uma nota no envio) | a nova, se mudou | aprovada por quem corrigiu | o novo, se mudou |
+| Envio com 2+ notas (conta ou centro de uma nota) | a nova só na nota que mudou | **todas as notas aguardam o Financeiro** | o novo só na nota corrigida |
 
-Financeiro e Contabilidade agindo ao mesmo tempo: um vence, nunca há duas novas versões, e o outro recebe "A situação
-desta nota mudou. Atualize a página e tente de novo." (ou "Esta versão da nota fiscal já foi substituída", se a nova versão
-já saiu).
+Dois do Financeiro agindo ao mesmo tempo: um vence, nunca há duas novas versões, e o outro recebe "A situação desta nota
+mudou. Atualize a página e tente de novo." (ou "Esta versão da nota fiscal já foi substituída", se a nova versão já
+saiu).
+
 - Pela API: `revalle.accounting.me` devolve `{ isMember }`; `revalle.accounting.adminSetMember({ userId, isMember })` é só
   do administrador (sem sessão **401**, usuário comum **403**). `revalle.finance.adminListUsers` devolve, por pessoa,
-  `isFinanceMember` e `isAccountingMember`, e `accountingPendingCount` (notas esperando a Contabilidade).
-  `revalle.invoice.pendingCounts` (sessão) devolve `{ finance, accounting }`, o número de cada fila ou `null` quando a
-  pessoa não é do perfil; é o que o contador do menu lê.
+  `isFinanceMember` e `isAccountingMember`. `revalle.invoice.pendingCounts` (sessão) devolve `{ finance }`: o número da fila
+  do Financeiro, ou `null` para quem não é do Financeiro; é o que o contador do menu lê.
 
 **Botão View.** Depois que a pessoa assina, o botão **View** das listas deixa de ficar inativo (a nota fiscal pode esperar
 dias o Financeiro). Em **Documentos**, quem enviou (ou o Gerente do time) abre a página do documento; quem só recebeu
@@ -654,7 +625,9 @@ continua sem o botão até o documento concluir.
 
 ### Aprovar
 
-Botão **Aprovar conta** (pede confirmação). A NF fica aprovada e:
+Botão **Aprovar conta** (pede confirmação). O Financeiro confere a conta **e o centro de custo** antes: o cartão diz "O
+Financeiro confere a conta e o centro de custo da nota antes de aprovar." Aprovar **encerra** a nota (não há mais passo da
+Contabilidade). A NF fica aprovada e:
 
 - se todos já assinaram, o documento é selado na hora;
 - se ainda falta alguém, ele é concluído normalmente quando o último assinar;
@@ -663,64 +636,98 @@ Botão **Aprovar conta** (pede confirmação). A NF fica aprovada e:
 Quem é do Financeiro pode aprovar uma NF que ele mesmo enviou ou assina; o log de auditoria e o certificado registram
 quem aprovou.
 
+**Nota sem centro de custo.** O Financeiro não aprova uma nota que não tem centro: o diálogo de **Aprovar conta** (e o de
+**Definir e aprovar**) mostra a lista de centros, obrigatória, e o centro escolhido é gravado junto com a aprovação, no
+mesmo ato e sem nova versão (ninguém viu centro ao assinar). Sem escolher, o servidor recusa com "Escolha o centro de
+custo antes de aprovar." Numa nota que já tem centro, o diálogo só o mostra, sem mudar. O histórico registra "Centro de
+custo corrigido para …" nesse caso.
+
 **Seletor de notas (v.31).** Num envio com várias notas, o alto da página tem uma aba por nota: "Nota 2", o nome curto do
-arquivo (sem o começo que todos repetem) e a situação, com ícone e texto: **Aguardando o Financeiro**, **Aguardando a
-Contabilidade** (falta validar o centro) ou **Aprovada** (nada mais falta nela); embaixo, quando houver, **Atenção na
+arquivo (sem o começo que todos repetem) e a situação, com ícone e texto: **Aguardando o Financeiro**, **Aprovada** (nada mais falta nela) ou **Cancelada pelo Financeiro**; embaixo, quando houver, **Atenção na
 conferência** ou **Problema na conferência**. Escolher uma aba mostra só o PDF daquela nota (à esquerda) e só os cartões
 dela (à direita). Os cartões do envio (Destinatários, Boletos, Versões, Informações) ficam sempre, e o PDF do boleto fica
 embaixo do PDF da nota. A nota escolhida vai para a URL (`#nota-…`): dá para copiar o link, e os links da lista (inclusive
-**Corrigir conta**) abrem já nela. No teclado: setas, Home e End. Depois de
+**Corrigir conta ou centro**) abrem já nela. No teclado: setas, Home e End. Depois de
 corrigir a conta ou o centro de uma nota, a nova versão abre na mesma nota. No celular, a faixa das abas rola de lado e os
 cartões ficam depois do PDF (o botão **Ir para os dados da nota** leva direto a eles). Com uma nota só, não há seletor.
 
 **Envio com várias notas (Fase 9).** A página da NF mostra uma seção por nota ("Nota 2 de 3 · nf-b.pdf"; a lista leva
-até ela por `#nota-…`), com a conta, o centro, o que a IA leu, as duplicadas daquela nota e os cartões do Financeiro e
-da Contabilidade dela. O Financeiro aprova nota a nota; o envio só é concluído (e selado) quando a última nota for
-aprovada e todos tiverem assinado. Aprovar de novo a mesma nota não faz nada. A Contabilidade valida e corrige o centro
-nota a nota; nota sem validação não segura a conclusão. Trocar a conta ou corrigir o centro de UMA nota cria a nova
+até ela por `#nota-…`), com a conta, o centro, o que a IA leu, as duplicadas daquela nota e o cartão do Financeiro dela.
+O Financeiro aprova nota a nota; o envio só é concluído (e selado) quando a última nota for
+aprovada e todos tiverem assinado. Aprovar de novo a mesma nota não faz nada. Corrigir a conta ou o centro de UMA nota cria a nova
 versão do envio inteiro (todos assinam de novo) e **todas as notas voltam a aguardar o Financeiro** (seção 10). O aviso
 diz a nota ("A conta contábil da nota fiscal {título} (nota 2 de 3: nf-b.pdf) foi alterada pelo Financeiro de … para
 ….", "O centro de custo da nota 3 de 3 (nf-c.pdf) foi corrigido de … para …."). O cartão "Boletos do envio" mostra o
-que foi lido de cada boleto e os avisos da conferência (Financeiro, Contabilidade, admin e dono; quem só assina não vê
+que foi lido de cada boleto e os avisos da conferência (Financeiro, admin e dono; a Contabilidade vê, sem botões; quem só assina não vê
 os avisos).
 
 **NF marcada depois do envio, ainda sem conta.** O cartão mostra a lista de contas e o botão **Definir e aprovar**
 (pede confirmação): a conta escolhida fica aprovada na hora, sem nova versão e sem ninguém assinar de novo (ninguém viu
 conta ao assinar). Depois segue como na aprovação acima.
 
-### Corrigir a conta
+### Corrigir conta ou centro
 
-Botão **Corrigir conta** (com a NF aguardando aprovação, aprovada ou já concluída; na lista **Notas fiscais**, ele também aparece abaixo de **Aprovar conta** e abre a página da NF já com este diálogo aberto): escolha a nova conta na lista e
-escreva o **motivo** (de 10 a 500 caracteres; o contador mostra quantos já foram). Antes de trocar, a tela confirma:
-"Todos vão assinar de novo uma nova versão."
+Botão **Corrigir conta ou centro** (com a NF aguardando aprovação, aprovada ou já concluída; na lista **Notas fiscais**, ele também aparece abaixo de **Aprovar conta** e abre a página da NF já com este diálogo aberto): o diálogo já vem com a conta e o centro atuais. Escolha a nova conta, o novo centro **ou os dois**, numa
+**só nova versão**, e escreva o **motivo** (de 10 a 500 caracteres; o contador mostra quantos já foram). O botão só libera quando algo muda (conta diferente, centro diferente ou os dois). Numa nota que ainda não tem conta
+ou centro, a tela exige escolher o que falta. Antes de corrigir, a tela confirma, com "Conta: de X para Y" e "Centro de
+custo: de A para B": "Todos vão assinar de novo uma nova versão."
 
 - A versão atual vira **Substituída** e não pode mais ser assinada: quem abrir o link antigo vê "Este documento foi
   substituído por uma nova versão.". Se ela já estava concluída, continua concluída.
 - O RevSign cria uma **nova versão** (mesmo PDF, mesmas pessoas e campos, título com " (v2)", " (v3)"…), já com a
-  conta nova aprovada, o mesmo centro e a mesma validação, e envia na hora. A tela abre a página da nova versão.
+  conta e o centro corrigidos, aprovada por quem corrigiu (se a nota tem 2 ou mais notas fiscais, todas voltam a aguardar o Financeiro), e envia na hora. A tela abre a página da nova versão.
 - Quando a nova versão é enviada, o remetente e todos que assinam (das duas versões) recebem o aviso "Conta contábil da
-  nota fiscal alterada pelo Financeiro: {título}", com o texto "A conta contábil da nota fiscal {título} foi alterada
-  pelo Financeiro de {antiga} para {nova}. Motivo: {motivo}.". O botão leva cada um aonde ele entra: quem assina a nova
+  nota fiscal alterada pelo Financeiro: {título}" (ou "Centro de custo da nota fiscal corrigido pelo Financeiro: {título}",
+  ou "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {título}", conforme o que mudou), com o
+  texto "A conta contábil da nota fiscal {título} foi alterada pelo Financeiro de {antiga} para {nova}. Motivo: {motivo}."
+  (para o centro, "O centro de custo … foi corrigido pelo Financeiro de {A} para {B}."). O botão leva cada um aonde ele entra: quem assina a nova
   versão, ao próprio link de assinatura (**Assinar a nova versão**); o remetente, à página da NF (**Abrir a nova
   versão**); quem não está na nova versão (ou só recebe cópia), ao **/verificar**.
 - Se a nova versão foi criada mas o envio dela falhou (ex.: e-mail de um destinatário fora da empresa), a tela avisa
-  "Conta trocada, mas a nova versão não foi enviada" com o motivo. O remetente pode corrigir o rascunho e enviar, ou o
+  "Correção feita, mas a nova versão não foi enviada" com o motivo. O remetente pode corrigir o rascunho e enviar, ou o
   Financeiro, depois da correção, usa **Enviar de novo** no cartão da nova versão (mesma conta, pede confirmação). O
-  aviso da troca só sai quando a nova versão é enviada.
+  aviso da correção só sai quando a nova versão é enviada.
 - Se a nova versão foi apagada pelo remetente (ou a troca parou no meio e passaram 5 minutos), o cartão da versão
-  substituída diz "A nova versão não existe mais: troque a conta de novo." e volta a mostrar **Corrigir conta**; o link
+  substituída diz "A nova versão não existe mais: corrija de novo." e volta a mostrar **Corrigir conta ou centro**; o link
   **Abrir a nova versão** só aparece enquanto a nova versão existe.
-- Se outra pessoa do Financeiro aprovou ou trocou a conta no mesmo instante, a tela avisa "A situação desta nota mudou.
+- Se outra pessoa do Financeiro aprovou ou corrigiu a nota no mesmo instante, a tela avisa "A situação desta nota mudou.
   Atualize a página e tente de novo."; a conta e o motivo digitados continuam no diálogo.
+
+### Cancelar nota (v.41)
+
+Botão discreto **Cancelar nota**, na parte de baixo do cartão do Financeiro (só para o Financeiro das unidades da nota; a
+Contabilidade e o dono não veem). O Financeiro **nunca apaga** uma nota: cancela.
+
+- O **motivo é obrigatório** (de 10 a 500 caracteres; o contador mostra quantos já foram) e o botão só libera com o
+  motivo válido. Num envio com 2 ou mais notas, o diálogo avisa "Cancela o envio inteiro (todas as notas deste envio).".
+- Funciona **antes ou depois da aprovação**, e também com a nota já concluída. Só não vale para rascunho, versão
+  substituída (cancele a versão atual), nota recusada e nota já cancelada.
+- **As assinaturas pendentes param:** o link de assinatura deixa de funcionar e a página diz "Esta nota fiscal foi
+  cancelada pelo Financeiro. Não é mais preciso assinar." Quem já assinou continua com o seu comprovante.
+- **Nada é apagado:** o PDF, as assinaturas e o histórico ficam. O histórico ganha "Nota cancelada pelo Financeiro.
+  Motivo: …" (ou "… depois de aprovada. Motivo: …").
+- A nota fica marcada **Cancelada pelo Financeiro**, com data, quem cancelou e o motivo, na página da nota (faixa vermelha
+  no alto) e na lista. Se já tinha sido aprovada, aparece também um discreto "Esta nota já estava aprovada." / "· já
+  aprovada". Sai da fila **Aguardando o Financeiro** e do contador.
+- O filtro **Canceladas** (`?financeiro=canceladas`) encontra a nota; a busca também.
+- O **/verificar** mostra "Esta nota foi cancelada pelo Financeiro em {data} (horário de Brasília).", em vermelho, e não a
+  dá como autêntica nem como "em andamento". O motivo e quem cancelou **não** aparecem nessa página pública.
+- A planilha traz `cancelada_em`, `cancelada_por` e `motivo_cancelamento` (seção 5) e, se a nota ainda não tinha concluído, `status` = `Cancelado`.
+- Não há e-mail de aviso. Não há "descancelar": se foi engano, quem enviou sobe a nota de novo.
+- Dois cancelamentos ao mesmo tempo gravam um só; o segundo recebe "Essa nota já foi cancelada.". Se a nota mudou no meio:
+  "A nota mudou enquanto você cancelava. Abra de novo."
+- Pela API: `revalle.finance.cancel({ envelopeId, reason })`, só do Financeiro (403 para os outros), devolve
+  `{ cancelled: true }`. Duas migrações só acrescentam: o valor `CANCELLED` na situação do Financeiro e cinco colunas
+  vazias na classificação da nota.
 
 ### Enviar de novo
 
-Quando a troca de conta ou a correção do centro criou a nova versão mas o envio dela falhou, a nova versão fica como
-rascunho, e os cartões do Financeiro e da Contabilidade mostram o botão **Enviar de novo** (pede confirmação): o RevSign
-envia o documento em nome do dono, com a mesma conta e o mesmo centro. Numa correção do centro, o rascunho fica como foi
-criado, aprovado ou aguardando aprovação, e o reenvio não mexe na aprovação copiada. O remetente não troca a conta nem o
+Quando a correção da conta ou do centro criou a nova versão mas o envio dela falhou, a nova versão fica como
+rascunho, e o cartão do Financeiro mostra o botão **Enviar de novo** (pede confirmação): o RevSign
+envia o documento em nome do dono, com a mesma conta e o mesmo centro. Numa correção feita antes da v.41 pela Contabilidade, o
+rascunho fica como foi criado, aprovado ou aguardando aprovação, e o reenvio não mexe na aprovação copiada. O remetente não troca a conta nem o
 centro desse rascunho: ele corrige o que impediu o envio e envia, ou troca o arquivo, e aí a nota volta a ser um rascunho
-comum dele, que escolhe a conta e o centro de novo (a aprovação e a validação caem). Só a nova versão tem esse botão; uma
+comum dele, que escolhe a conta e o centro de novo (a aprovação cai). Só a nova versão tem esse botão; uma
 NF comum em rascunho é do remetente. Se aparecer "Envio em andamento. Aguarde um instante.", outra pessoa do Financeiro acabou de enviar: espere e atualize (um
 envio que parou no meio pode ser retomado depois de 5 minutos). Se aparecer "O remetente trocou o arquivo; a nota voltou
 para ele.", o remetente substituiu o PDF do rascunho enquanto isso: a NF voltou a ser um rascunho dele, que escolhe a
@@ -730,11 +737,12 @@ conta de novo.
 
 | E-mail | Quando sai | Para quem | Botão |
 |---|---|---|---|
-| "Conta contábil da nota fiscal alterada pelo Financeiro: {título}" | A nova versão de uma troca de conta foi enviada | O remetente e quem assina, das duas versões | **Assinar a nova versão** (quem assina), **Abrir a nova versão** (remetente) ou **Verificar um documento** (os demais) |
-| "Centro de custo da nota fiscal corrigido pela Contabilidade: {título}" | A nova versão de uma correção do centro foi enviada | Os mesmos | Os mesmos |
+| "Conta contábil da nota fiscal alterada pelo Financeiro: {título}" | A nova versão de uma correção da conta foi enviada | O remetente e quem assina, das duas versões | **Assinar a nova versão** (quem assina), **Abrir a nova versão** (remetente) ou **Verificar um documento** (os demais) |
+| "Centro de custo da nota fiscal corrigido pelo Financeiro: {título}" | A nova versão de uma correção do centro foi enviada | Os mesmos | Os mesmos |
+| "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {título}" | A nova versão corrigiu os dois | Os mesmos | Os mesmos |
 
 Ele sai uma vez por pessoa, porque quem assina pode não ter conta no RevSign. O RevSign não manda e-mail pedindo a
-aprovação do Financeiro nem avisando a contabilidade: as notas ficam em **Notas fiscais**.
+aprovação do Financeiro, nem avisando a contabilidade, nem avisando do cancelamento: as notas ficam em **Notas fiscais**.
 
 ### Documentos não selados (admin)
 
@@ -766,7 +774,7 @@ Cada nota é tratada como uma nota; envios de uma nota só continuam **exatament
 lidos daquela nota; cada boleto também, para ler o beneficiário e o CNPJ. Custo: cerca de US$ 0,004 por nota e por
 boleto. Os limites estão na seção 6.
 
-**Cada nota é uma nota.** Conta e centro de custo (seção 4), aprovação do Financeiro e validação da Contabilidade
+**Cada nota é uma nota.** Conta e centro de custo (seção 4) e aprovação do Financeiro
 (seção 9), linha na lista e na planilha (seção 5), alerta de duplicada ("Alerta de nota duplicada"), texto azul no PDF
 final, no bloco dela ("A conta e o centro de custo no PDF final") e, na prova, no certificado e no `/verificar`, uma linha ou um quadro
 por nota (`prova.md`). O envio só sai com conta e centro em todas as notas e só conclui quando todas forem aprovadas.
@@ -793,11 +801,10 @@ por nota (`prova.md`). O envio só sai com conta e centro em todas as notas e s�
 
 ### Nova versão com várias notas
 
-Trocar a conta (Financeiro) ou corrigir o centro (Contabilidade) de **uma** nota cria a nova versão do **envio inteiro**,
-que todos assinam de novo, e **todas as notas voltam a aguardar o Financeiro**, inclusive a que mudou. As contas, os
-centros e as validações das outras notas ficam; só a aprovação reabre ("Quem mudou o quê", seção 9). Decisão do Enzo
-(16/11/2026). Com **uma nota só**, vale a regra de antes: a troca de conta sai aprovada por quem trocou e a correção do
-centro mantém a aprovação.
+Corrigir a conta ou o centro (Financeiro) de **uma** nota cria a nova versão do **envio inteiro**,
+que todos assinam de novo, e **todas as notas voltam a aguardar o Financeiro**, inclusive a que mudou. As contas e os
+centros das outras notas ficam; só a aprovação reabre ("Quem mudou o quê", seção 9). Decisão do Enzo
+(16/11/2026). Com **uma nota só**, a correção sai aprovada por quem corrigiu.
 
 ### Pela API
 
@@ -865,7 +872,7 @@ na nota escaneada, "Nota sem texto: confira o destinatário no PDF".
   a conferência fica incompleta, com "Não foi possível fazer a conferência agora. Use "Conferir de novo"".
 - **Resultado da nota**: **atenção** quando alguma conferência deu ⚠; **incompleta** quando nenhuma deu ⚠ mas alguma não
   pôde ser feita (—); **ok** só quando as cinco deram ✓.
-- **"Conferir de novo"** (Financeiro, Contabilidade ou admin): refaz agora, consultando o CNPJ de novo (sem o cache).
+- **"Conferir de novo"** (Financeiro ou admin; a Contabilidade só vê, desde a v.41): refaz agora, consultando o CNPJ de novo (sem o cache).
   Limite de 60 por pessoa por hora.
 
 ### Nível 2: "Conferir na Receita"
@@ -877,7 +884,7 @@ na nota escaneada, "Nota sem texto: confira o destinatário no PDF".
   - sem chave (NFS-e): Portal Nacional da NFS-e, consulta pública, e "NFS-e municipal: confira no site da prefeitura do
     emitente".
   Os endereços ficam numa constante só (`RECEITA_PORTAL_LINKS`, em `packages/lib/revalle/invoice/invoice-check.ts`).
-- Depois de consultar, quem é do **Financeiro** ou da **Contabilidade** (das unidades da nota) ou o **admin** marca
+- Depois de consultar, quem é do **Financeiro** (das unidades da nota) ou o **admin** marca
   **"Conferida: nota válida"** ou **"Conferida: problema"**, com o motivo obrigatório: cancelada, não encontrada, dados
   diferentes ou outro (com "outro", o detalhe é obrigatório; até 200 caracteres). Fica gravado quem, quando e o
   resultado. Pode refazer: a última vale, e o histórico guarda todas (tabela `RevalleInvoiceReceitaCheck`, "Histórico
@@ -889,11 +896,11 @@ na nota escaneada, "Nota sem texto: confira o destinatário no PDF".
 
 ### Quem vê o quê
 
-- Financeiro, Contabilidade (das unidades da nota), admin: tudo, com os botões.
+- Financeiro (das unidades da nota) e admin: tudo, com os botões. A Contabilidade vê tudo, sem os botões.
 - Dono (quem enviou): as conferências, a marcação, o histórico e "Conferir na Receita", sem marcar nem refazer.
 - Quem só assina: só a marca resumida ("Conferência: ok", "Conferência: incompleta", "Conferência: atenção", "Conferida
   na Receita" ou "Conferida: problema"), sem botões.
-- Marcar ou refazer sem ser do Financeiro, da Contabilidade nem admin: **403**. Nota fora das unidades da pessoa: **404**
+- Marcar ou refazer sem ser do Financeiro nem admin (a Contabilidade inclusive): **403**. Nota fora das unidades da pessoa: **404**
   (a mesma regra das outras ações da nota).
 
 ### Na lista e na planilha
@@ -933,7 +940,7 @@ sistema** muda a nota de lugar na página da nota: botão **Mudar de unidade** (
 - A nota e **todas as versões** (também a substituída e escondida) vão para o time escolhido, saem da pasta e ganham a
   linha "Mudado da unidade A (time X) para a unidade B (time Y). Motivo: …" no histórico, com quem mudou. A linha não
   entra no PDF do histórico nem no PDF assinado.
-- O Financeiro e a Contabilidade da unidade nova passam a ver a nota na hora (lista, fila, contador, planilha e página);
+- O Financeiro e a Contabilidade da unidade nova passam a ver a nota na hora (lista, fila, contador do Financeiro, planilha e página);
   os da unidade antiga deixam de ver (a página dá 404). Assinaturas, comprovantes, o link de assinatura e o /verificar
   não mudam.
 - Recusado: time pessoal ou de organização que não é unidade, modelo, e documento do Patrimônio ou do contrato para

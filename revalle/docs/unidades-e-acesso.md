@@ -141,7 +141,7 @@ O Documenso cria um espaço pessoal para cada conta. Ele não pode ser apagado. 
   - os links de assinatura;
   - o lembrete (reenviar) de documento já enviado pelo pessoal;
   - editar ou excluir um rascunho antigo (mas ele não é enviado: envie de novo pelo time);
-  - a nova versão da nota feita pelo Financeiro ou pela Contabilidade;
+  - a nova versão da nota feita pelo Financeiro;
   - o **Patrimônio**, que envia pela conta de serviço dele;
   - o time **Contratos para colaboradores** do admin.
 - Os documentos e modelos do espaço pessoal vão para o time da unidade principal da pessoa. Isso acontece no
@@ -163,7 +163,7 @@ O papel vem do papel da pessoa no time.
 |---|---|
 | Colaborador (**Membro** do time, o padrão) | Só o que enviou ou recebeu para assinar |
 | **Gerente** do time (ou Administrador do time) | Todos os documentos do time |
-| **Financeiro** / **Contabilidade** | As **notas fiscais** das unidades que acompanha. Nos documentos comuns, como Membro: só o seu |
+| **Financeiro** / **Contabilidade** | As **notas fiscais** das unidades que acompanha: o Financeiro confere, corrige conta ou centro, aprova e cancela; a Contabilidade só consulta (lista, nota, PDF e planilha, desde a v.41). Nos documentos comuns, como Membro: só o seu |
 | **Admin** do sistema | Tudo |
 
 - Quem administra a unidade inteira (quem criou a unidade) vê todos os times dela.
@@ -577,7 +577,7 @@ A regra vale em:
 - a página **Notas fiscais**, as filas e os contadores do menu;
 - a planilha;
 - a página da nota e o PDF, também quando abertos pela lista do time;
-- aprovar, trocar a conta, validar e corrigir o centro de custo.
+- aprovar, corrigir a conta ou o centro de custo e cancelar (só o Financeiro; a Contabilidade só consulta).
 
 Nota de outra unidade dá 404. Nos documentos comuns dos times, Financeiro e Contabilidade são como qualquer Membro: só
 o seu.
