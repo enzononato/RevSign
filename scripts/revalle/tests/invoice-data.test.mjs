@@ -505,10 +505,12 @@ aiTest(
     assert.ok(line, 'a planilha não tem a NF');
     // Os três dados vêm depois do centro de custo (v.41: sem as colunas da validação da Contabilidade); a chave e a marca
     // da duplicada (Fase 8, alerta) e a conferência (v.29) vêm por último.
-    assert.deepEqual(header.slice(-6, -3), ['fornecedor', 'numero_nf', 'valor']);
+    const first = header.indexOf('fornecedor');
+
+    assert.deepEqual(header.slice(first, first + 3), ['fornecedor', 'numero_nf', 'valor']);
     assert.equal(
-      header.indexOf('nome_centro_custo'),
-      header.length - 7,
+      header.indexOf('nome_centro_custo') + 1,
+      first,
       'as colunas novas têm de vir depois do centro de custo',
     );
     assert.ok(!header.includes('validacao_contabilidade') && !header.includes('validado_por'), header.join(';'));

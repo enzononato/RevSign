@@ -388,7 +388,7 @@ test('Fase 7: a migração tirou "deixar para o Financeiro" (colunas e estado) e
 test('a migração marcou como LEGACY as NFs que já existiam', (t) => {
   assert.equal(
     db(`select enum_range(null::"RevalleFinanceStatus")::text`),
-    '{PENDING_APPROVAL,APPROVED,SUPERSEDED,LEGACY}',
+    '{PENDING_APPROVAL,APPROVED,SUPERSEDED,LEGACY,CANCELLED}',
   );
 
   const startedAt = db(`select started_at from "_prisma_migrations" where migration_name = '${MIGRATION}'`);

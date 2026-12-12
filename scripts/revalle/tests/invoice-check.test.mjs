@@ -490,8 +490,8 @@ checkTest('marca na lista e na planilha, e o filtro "Com atenção na conferênc
 
   const sheet = await csvCells(finance.cookie, marked.id);
 
-  assert.equal(sheet.header.at(-1), 'conferencia');
-  assert.equal(sheet.cells?.at(-1), 'Conferida: problema');
+  assert.ok(sheet.header.includes('conferencia'), 'a planilha perdeu a coluna conferencia');
+  assert.equal(sheet.cells?.[sheet.header.indexOf('conferencia')], 'Conferida: problema');
 
   // A planilha segue o filtro (o mesmo parâmetro da URL da tela).
   const filtered = await csvCells(finance.cookie, marked.id, '&conferencia=atencao');

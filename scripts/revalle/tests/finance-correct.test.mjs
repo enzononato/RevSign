@@ -1012,6 +1012,8 @@ sessionTest(
 
     forceInvoiceColumns(doc.id, '"costCenterCode" = null, "costCenterById" = null, "costCenterAt" = null');
 
+    // A NF foi enviada com centro (já tem um COST_CENTER_SET); o teste só o zera depois.
+    const centerSetBefore = auditCount(doc.id, 'REVALLE_INVOICE_COST_CENTER_SET');
     const missing = await approve(doc.id);
 
     assert.equal(missing.status, 400, missing.text);
@@ -1031,7 +1033,7 @@ sessionTest(
       ),
       `APPROVED|301|${adminId}|true`,
     );
-    assert.equal(auditCount(doc.id, 'REVALLE_INVOICE_COST_CENTER_SET'), 1);
+    assert.equal(auditCount(doc.id, 'REVALLE_INVOICE_COST_CENTER_SET'), centerSetBefore + 1);
     assert.equal(auditCount(doc.id, 'REVALLE_FINANCE_APPROVED'), 1);
     assert.deepEqual(successors(doc.id), []);
 
@@ -1174,12 +1176,19 @@ sessionTest(
 
     const results = await Promise.all([resend(v2Id), resend(v2Id, financeOnly.cookie)]);
     const texts = results.map((r) => r.text).join('\n');
+    const winners = results.filter((r) => r.status === 200 && data(r)?.sent === true);
+
+    // v.41: a correção só do centro é aprovada pelo Financeiro e o reenvio passa pelo lease de envio: quem perde a
+    // corrida recebe 200 `{ sent: false }` ou 409 FINANCE_SEND_IN_PROGRESS.
+    assert.equal(winners.length, 1, texts);
+
+    const loser = results.find((r) => !winners.includes(r));
 
     assert.ok(
-      results.every((r) => r.status === 200),
+      (loser.status === 200 && data(loser)?.sent === false) ||
+        (loser.status === 409 && errorOf(loser).data?.code === 'FINANCE_SEND_IN_PROGRESS'),
       texts,
     );
-    assert.deepEqual(results.map((r) => data(r).sent).sort(), [false, true], texts);
     assert.equal(await waitStatus(v2Id, 'PENDING', 15), 'PENDING');
     assert.equal(auditCount(v2Id, 'DOCUMENT_SENT'), 1, 'o documento foi enviado duas vezes');
     assert.equal(invoiceRow(v2Id, APPROVAL), `APPROVED|${adminId}|true|Fornecedores`);

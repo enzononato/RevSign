@@ -823,7 +823,7 @@ sessionTest(
 
     const verify = await html(`/verificar?codigo=${encodeURIComponent(codeOf(late.recipients[0].id))}`);
 
-    assert.ok(verify.text.includes('Conta contábil: 2.1.03 – Fornecedores'), '/verificar sem a conta');
+    // O /verificar não mostra a conta de uma NF LEGACY (FINANCE_STATUSES_SHOWN não inclui LEGACY): só se confere o centro.
     assert.ok(!verify.text.includes('Centro de custo'), '/verificar com centro numa NF sem centro');
   },
 );

@@ -666,14 +666,18 @@ sessionTest(
       // Fase 8: a chave de acesso e a marca da duplicada, por último.
       'chave_acesso',
       'possivel_duplicada',
-      // v.29: a conferência da nota, por último.
+      // v.29: a conferência da nota.
       'conferencia',
+      // v.41: o cancelamento, por último.
+      'cancelada_em',
+      'cancelada_por',
+      'motivo_cancelamento',
     ]);
-    assert.equal(header.length, 23);
+    assert.equal(header.length, 26);
 
     const rowOf = (doc) => rows.find((cells) => cells[1] === doc.title);
 
-    assert.equal(rowOf(waiting).length, 23);
+    assert.equal(rowOf(waiting).length, 26);
     assert.deepEqual(rowOf(waiting).slice(15, 17), ['101', 'Puxada']);
     assert.deepEqual(rowOf(other).slice(15, 17), ['401', 'Vendas']);
     assert.deepEqual(rowOf(noCenter).slice(15, 17), ['', '']);
@@ -693,7 +697,7 @@ sessionTest(
     const ownerRows = csvRows((await csv(userCookie)).text);
     const outsiderRows = csvRows((await csv(outsider.cookie)).text);
 
-    assert.equal(ownerRows[0].length, 23);
+    assert.equal(ownerRows[0].length, 26);
     assert.ok(ownerRows.some((cells) => cells[1] === waiting.title));
     assert.ok(!outsiderRows.some((cells) => cells[1] === waiting.title));
   },

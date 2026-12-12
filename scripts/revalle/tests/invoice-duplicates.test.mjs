@@ -510,12 +510,18 @@ const csvRow = async (cookie, envelopeId) => {
   const line = lines.find((candidate) => candidate.startsWith(`${envelopeId};`));
   const names = header.split(';');
 
-  // v.29: `conferencia` (a conferência da nota) passou a ser a última coluna: as contas "do fim" daqui seguem a partir
-  // de `possivel_duplicada`.
-  assert.equal(names.at(-1), 'conferencia');
+  // As colunas se acham pelo nome: a planilha ganha colunas no fim a cada versão (v.29 `conferencia`, v.41 as do
+  // cancelamento).
+  assert.ok(names.includes('possivel_duplicada'), 'a planilha perdeu a coluna possivel_duplicada');
 
-  return { header: names.slice(0, -1), cells: line?.split(';').slice(0, -1) };
+  return { header: names, cells: line?.split(';') };
 };
+
+// A célula da coluna `name` da linha devolvida por `csvRow`.
+const cellOf = (row, name) => row.cells?.[row.header.indexOf(name)];
+
+// [chave_acesso, possivel_duplicada] da linha devolvida por `csvRow`.
+const keyAndMark = (row) => [cellOf(row, 'chave_acesso'), cellOf(row, 'possivel_duplicada')];
 
 // Os links `href` que levam ao `data-testid` dado.
 const hrefsOf = (text, testId) =>
@@ -886,7 +892,7 @@ sessionTest(
         true,
         'o admin sem perfil não vê a marca',
       );
-      assert.deepEqual((await csvRow(adminCookie, mine.id)).cells?.slice(-2), [spaced(key), 'sim']);
+      assert.deepEqual(keyAndMark(await csvRow(adminCookie, mine.id)), [spaced(key), 'sim']);
     } finally {
       const restored = await trpcAs(adminCookie, 'mutation', 'revalle.finance.adminSetMember', {
         userId: adminId,
@@ -907,13 +913,17 @@ sessionTest(
     // Financeiro vê "sim", o colaborador comum, vazio (com a própria chave).
     const asFinance = await csvRow(adminCookie, mine.id);
 
-    assert.deepEqual(asFinance.header.slice(-2), ['chave_acesso', 'possivel_duplicada']);
-    assert.match(asFinance.cells?.at(-2) ?? '', /^(\d{4} ){10}\d{4}$/, 'a chave não saiu em grupos de 4 dígitos');
-    assert.deepEqual(asFinance.cells?.slice(-2), [spaced(key), 'sim']);
-    assert.deepEqual((await csvRow(adminCookie, finance.id)).cells?.slice(-2), [spaced(key), 'sim']);
-    assert.deepEqual((await csvRow(accountant.cookie, mine.id)).cells?.slice(-2), [spaced(key), 'sim']);
-    assert.deepEqual((await csvRow(userCookie, mine.id)).cells?.slice(-2), [spaced(key), '']);
-    assert.deepEqual((await csvRow(adminCookie, alone.id)).cells?.slice(-2), [
+    assert.ok(asFinance.header.indexOf('possivel_duplicada') === asFinance.header.indexOf('chave_acesso') + 1);
+    assert.match(
+      cellOf(asFinance, 'chave_acesso') ?? '',
+      /^(\d{4} ){10}\d{4}$/,
+      'a chave não saiu em grupos de 4 dígitos',
+    );
+    assert.deepEqual(keyAndMark(asFinance), [spaced(key), 'sim']);
+    assert.deepEqual(keyAndMark(await csvRow(adminCookie, finance.id)), [spaced(key), 'sim']);
+    assert.deepEqual(keyAndMark(await csvRow(accountant.cookie, mine.id)), [spaced(key), 'sim']);
+    assert.deepEqual(keyAndMark(await csvRow(userCookie, mine.id)), [spaced(key), '']);
+    assert.deepEqual(keyAndMark(await csvRow(adminCookie, alone.id)), [
       spaced(accessKeysOf(alone.id).slice(1, -1)),
       '',
     ]);
@@ -959,7 +969,7 @@ sessionTest('o alerta some quando a outra NF é recusada (estado, lista, planilh
     assert.deepEqual(await duplicatesOf(userCookie, mine.id), []);
     assert.equal((await findRow(adminCookie, mine.id))?.isPossibleDuplicate, false, 'a marca ficou na lista');
     assert.equal((await findRow(accountant.cookie, mine.id))?.isPossibleDuplicate, false);
-    assert.equal((await csvRow(adminCookie, mine.id)).cells?.at(-1), '', 'a planilha ainda diz "sim"');
+    assert.equal(cellOf(await csvRow(adminCookie, mine.id), 'possivel_duplicada'), '', 'a planilha ainda diz "sim"');
     assert.ok(!(await html(adminCookie, `/notas-fiscais/${mine.id}`)).text.includes('invoice-view-duplicates'));
   });
 
@@ -1021,7 +1031,11 @@ sessionTest(
         false,
         `${doc.label} com a marca na lista`,
       );
-      assert.equal((await csvRow(adminCookie, doc.id)).cells?.at(-1), '', `${doc.label} com "sim" na planilha`);
+      assert.equal(
+        cellOf(await csvRow(adminCookie, doc.id), 'possivel_duplicada'),
+        '',
+        `${doc.label} com "sim" na planilha`,
+      );
     }
 
     // Controle: uma cópia de verdade da nota original (a mesma chave própria) continua acusando as duas, e só elas.
@@ -1031,7 +1045,7 @@ sessionTest(
     assert.equal((await duplicatesOf(adminCookie, copy.id)).length, 1);
     assert.equal((await findRow(adminCookie, first.id))?.isPossibleDuplicate, true);
     assert.equal((await findRow(adminCookie, copy.id))?.isPossibleDuplicate, true);
-    assert.equal((await csvRow(adminCookie, copy.id)).cells?.at(-1), 'sim');
+    assert.equal(cellOf(await csvRow(adminCookie, copy.id), 'possivel_duplicada'), 'sim');
 
     for (const doc of [returned, transport]) {
       assert.deepEqual(await duplicatesOf(adminCookie, doc.id), [], `${doc.label} passou a acusar depois da cópia`);
@@ -1064,7 +1078,7 @@ sessionTest('fileSha256 nulo nunca casa: duas NFs sem chave e sem hash não se a
   // Lote (lista e planilha).
   for (const doc of [first, second]) {
     assert.equal((await findRow(adminCookie, doc.id))?.isPossibleDuplicate, false, 'o hash nulo casou (lote)');
-    assert.equal((await csvRow(adminCookie, doc.id)).cells?.at(-1), '');
+    assert.equal(cellOf(await csvRow(adminCookie, doc.id), 'possivel_duplicada'), '');
   }
 });
 
@@ -1153,7 +1167,7 @@ aiTest('a chave que a IA devolve não entra quando o texto do PDF já trouxe a c
   await sendNf(own);
   assert.deepEqual(await duplicatesOf(adminCookie, own.id), []);
   assert.equal((await findRow(adminCookie, own.id))?.isPossibleDuplicate, false, 'a lista marca a nota');
-  assert.equal((await csvRow(adminCookie, own.id)).cells?.at(-1), '', 'a planilha marca a nota');
+  assert.equal(cellOf(await csvRow(adminCookie, own.id), 'possivel_duplicada'), '', 'a planilha marca a nota');
 
   // O mesmo vale com um escaneado ao lado do DANFE: o texto trouxe a chave, a da IA fica de fora.
   const mixed = await newEnvelopeWithFiles(
