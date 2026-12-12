@@ -21,6 +21,8 @@
 -- | 16| Teste Codigo RH 2           | 43000000267  | 1989-07-02 | (sem e-mail)             | ativo     | RV-TS             |
 -- | 17| Teste Codigo RH 3           | 43000000348  | 1996-12-19 | (sem e-mail)             | afastado  | RV-TS             |
 -- | 18| Teste Codigo RH 4           | 43000000429  | 1984-05-27 | (sem e-mail)             | desligado | RV-TS             |
+-- | 19| Teste Empresa Unidade       | 44000000101  | 1992-04-16 | (sem e-mail)             | ativo     | RV-TE             |
+-- | 20| Teste Empresa Codigo        | 44000000284  | 1986-09-23 | (sem e-mail)             | ativo     | RV-AL             |
 --
 -- 7 a 9 são exclusivos do aceite da Fase 4 (scripts/revalle/tests/acceptance-f4.test.mjs); nenhum outro teste os usa.
 -- 10 é a pessoa dos cadastros de teste da Fase 7 (signupColaborador em scripts/revalle/tests/helpers.mjs): todo teste que
@@ -30,6 +32,8 @@
 -- 15 a 18 são exclusivos da unidade pelo código do RH (v.28, scripts/revalle/tests/units-hr-code.test.mjs): unidade em
 -- código ("RV-TS") e setor com o sufixo do código ("ESTAGIO - TS"), como na base real. Nenhum outro teste os grava; o
 -- 15 só aparece na conferência do contrato em Word (v.42, collaborator-contract-page.test.mjs: unidade sem revenda).
+-- 19 e 20 são exclusivos dos dados da empresa no contrato em Word (v.42, collaborator-contract-page.test.mjs): o 19 tem
+-- um código que só a unidade de teste ligada a ele leva a uma revenda; o 20, o código de uma revenda ("RV-AL").
 --
 -- Role de leitura: revsign_leitura / revsign_leitura_dev (só desenvolvimento).
 -- Só enxerga a view; a tabela rh_colaboradores é negada.
@@ -114,6 +118,19 @@ FROM (VALUES
 ) AS v (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
 WHERE NOT EXISTS (SELECT 1 FROM rh_colaboradores r WHERE r.cpf_completo = v.cpf_completo);
 -- unidade-codigo-rh:fim
+
+-- contrato-empresa:inicio
+-- Colaboradores FICTÍCIOS dos dados da empresa no contrato em Word (v.42): unidade em código, como na base real. Bloco
+-- idempotente: numa base já criada, rode só este trecho (o teste collaborator-contract-page.test.mjs roda sozinho).
+INSERT INTO rh_colaboradores
+  (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
+SELECT v.*
+FROM (VALUES
+  ('44000000101', 'Teste Empresa Unidade', DATE '1992-04-16', 'Vendedor',   'COMERCIAL - TE', 'RV-TE', '90501', NULL::text, NULL::text, 'ativo'),
+  ('44000000284', 'Teste Empresa Codigo',  DATE '1986-09-23', 'Conferente', 'ARMAZEM - AL',   'RV-AL', '90502', NULL,       NULL,       'ativo')
+) AS v (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
+WHERE NOT EXISTS (SELECT 1 FROM rh_colaboradores r WHERE r.cpf_completo = v.cpf_completo);
+-- contrato-empresa:fim
 
 CREATE VIEW vw_colaboradores_assinatura AS
 SELECT

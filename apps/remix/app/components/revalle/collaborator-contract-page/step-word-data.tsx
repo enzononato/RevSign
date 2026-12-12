@@ -103,12 +103,14 @@ export const StepWordData = ({
         <h3 id={headingId} className="font-display font-extrabold text-[17px]">
           <Trans>Dados para o Word</Trans>
         </h3>
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Suba as planilhas com os dados dos colaboradores (por exemplo, as do DP, uma por unidade). Elas se juntam à
-            lista pelo CPF. A primeira aba de cada planilha precisa ter uma coluna CPF.
-          </Trans>
-        </p>
+        {dataPlaceholders.length > 0 && (
+          <p className="text-muted-foreground text-sm">
+            <Trans>
+              Suba as planilhas com os dados dos colaboradores (por exemplo, as do DP, uma por unidade). Elas se juntam
+              à lista pelo CPF. A primeira aba de cada planilha precisa ter uma coluna CPF.
+            </Trans>
+          </p>
+        )}
       </div>
 
       {dataPlaceholders.length > 0 && (

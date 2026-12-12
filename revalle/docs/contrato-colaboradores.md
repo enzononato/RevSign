@@ -72,20 +72,27 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
 - Os dados das 7 revendas estão no código (`packages/lib/revalle/unit-companies.ts`), copiados dos termos do DP. Não há
   tela para mudar: endereço novo é uma nova versão do RevSign.
 
-  | Revenda no RH | Empresa | CNPJ | Cidade |
-  |---|---|---|---|
-  | Juazeiro | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0001-15 | JUAZEIRO/BA |
-  | Senhor do Bonfim | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0003-87 | SENHOR DO BONFIM/BA |
-  | Alagoinhas | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0001-62 | ALAGOINHAS/BA |
-  | Serrinha | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0002-43 | SERRINHA/BA |
-  | Ribeira do Pombal | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0001-37 | RIBEIRA DO POMBAL/BA |
-  | Paulo Afonso | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0002-18 | PAULO AFONSO/BA |
-  | Petrolina | BEIRA RIO REVENDA DE BEBIDAS LTDA | 07.717.961/0001-60 | PETROLINA/PE |
+  | Unidade | Código no RH | Empresa | CNPJ | Endereço da sede | Cidade |
+  |---|---|---|---|---|---|
+  | Juazeiro | RV-JZ | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0001-15 | 01, 0, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733 | JUAZEIRO/BA |
+  | Bonfim | RV-BF | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0003-87 | LOMANTO JUNIOR, 230, BR 407, SENHOR DO BONFIM/BA, CEP: 48970-000 | SENHOR DO BONFIM/BA |
+  | Alagoinhas | RV-AL | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0001-62 | GOVERNADOR MARIO COVAS, 21, DISTRITO INDUSTRIAL, ALAGOINHAS/BA, CEP: 48008-280 | ALAGOINHAS/BA |
+  | Serrinha | RV-SE | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0002-43 | LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000 | SERRINHA/BA |
+  | Ribeira do Pombal | RV-RP | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0001-37 | EDVAL CALAZANS DE MACEDO, 363, ZONA NORTE, RIBEIRA DO POMBAL/BA, CEP: 48400-000 | RIBEIRA DO POMBAL/BA |
+  | Paulo Afonso | RV-PA | REVENDA REVALLE DO NORDESTE DA BAHIA LTD | 28.098.474/0002-18 | 423, 0, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275 | PAULO AFONSO/BA |
+  | Petrolina | RV-PE | BEIRA RIO REVENDA DE BEBIDAS LTDA | 07.717.961/0001-60 | AV MARIO RODRIGUES COELHO, 99, COHAB MASSANGANO, PETROLINA/PE, CEP: 56310-780 | PETROLINA/PE |
 
-- A revenda é achada pela cidade no nome da unidade do RH, sem diferença de acento e maiúscula ("Revalle Juazeiro",
-  "JUAZEIRO" e "Ribeira do Pombal" valem). Unidade que não leva a nenhuma revenda (ou a mais de uma) dá o erro
-  **Revenda do RH sem dados da empresa** na prévia, e a pessoa não recebe o contrato. O erro só aparece quando o Word
-  usa algum dos quatro campos (e não aparece se todos eles têm `?`).
+- Como a revenda de cada pessoa é achada, a partir da unidade dela na base do RH (que na base real é um código, como
+  "RV-JZ"), nesta ordem:
+  1. A **unidade do RevSign ligada** a essa unidade do RH (Admin → Unidades e times → **Unidade no RH**, desde a v.28;
+     veja `unidades-e-acesso.md`): vale o nome da unidade, que termina com a cidade ("Juazeiro", "Bonfim", "Ribeira do
+     Pombal"...). **Por isso cada uma das 7 unidades precisa estar ligada ao código do RH.**
+  2. O **código** no RH: termina com RV-JZ, RV-BF, RV-AL, RV-SE, RV-RP, RV-PA ou RV-PE.
+  3. A **cidade** no nome da unidade do RH, como palavra inteira no fim ("Revalle Juazeiro", "Senhor do Bonfim").
+     "Juazeiro do Norte" não é Juazeiro.
+- Sem acento nem diferença de maiúscula. Se nenhum dos três leva a uma revenda, a pessoa fica com o erro **Revenda do
+  RH sem dados da empresa** na prévia e não recebe o contrato. O erro só aparece quando o Word usa algum dos quatro
+  campos, e aparece também quando o campo tem `?`: num termo, a empresa não pode ficar em branco.
 - Em **Dados para o Word**, esses campos aparecem como "vem da revenda do colaborador (RH)": não precisam de coluna. Uma
   coluna EMPRESA (ou CNPJ EMPRESA...) nas planilhas é ignorada: vale o sistema.
 - Os dados da empresa entram na **conferência do layout** (a razão social e o endereço mais longos entre as pessoas
@@ -275,10 +282,11 @@ Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) a
   recusada, planilha nova; v.36: o quadro do nome no rascunho, quadro fora do PDF recusado, o nome do RH de cada um no PDF
   dele e nenhum no do representante; v.37: Word inválido recusado, campos lidos, junção pelo CPF com "Falta RG",
   conferência do layout, os dados de cada um no PDF dele com a assinatura do representante, e "Documento enviado por" o
-  representante; v.42: os dados da empresa da revenda de cada um no PDF dele, a unidade sem revenda com erro e a coluna
-  EMPRESA das planilhas ignorada). Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
-- `packages/lib/revalle/unit-companies.test.ts` (Vitest, v.42): as 7 revendas pela unidade do RH, unidade desconhecida
-  ou ambígua, e os campos da empresa fora das planilhas.
+  representante; v.42: os dados da empresa da revenda de cada um no PDF dele, pela unidade de teste ligada a um código
+  do RH, pelo código "RV-AL" e pelo nome, a unidade sem revenda com erro, a coluna EMPRESA das planilhas ignorada e o
+  exemplo com o texto mais longo). Pessoas 19 e 20 do bloco `contrato-empresa` do `dev-seed.sql`, que o teste aplica. Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
+- `packages/lib/revalle/unit-companies.test.ts` (Vitest, v.42): as 7 revendas pela unidade ligada, pelo código e pelo
+  nome da unidade do RH, unidade desconhecida ou de outra cidade, e os campos da empresa fora das planilhas.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
   1280 e 390 px com as colunas novas e o histórico, não admin; v.36: os três quadros, o do nome ligado e desligado e a
   linha na revisão). Roda com a imagem do Playwright.

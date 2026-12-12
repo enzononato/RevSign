@@ -1135,11 +1135,17 @@ colaboradores em Word ganha quatro campos que o RevSign preenche sozinho pela re
 código. Funcionamento: `contrato-colaboradores.md`, "Dados da empresa (v.42)".
 
 1. **Nenhuma migração** e **nada para configurar no env**: não há variável nova.
-2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.42` → **Deploy**.
-3. **Conferir:** em **Contratos para colaboradores → Novo contrato**, suba um Word com `{{EMPRESA}}` e `{{CNPJ EMPRESA}}`,
+2. **Antes de subir, confira a ligação das unidades ao RH** (já é assim desde a v.28): em **Admin → Unidades e times**,
+   cada uma das 7 unidades precisa ter a **Unidade no RH** preenchida com o código dela (ex.: Juazeiro → "RV-JZ"). É por
+   ela que o RevSign acha a revenda de cada pessoa; sem a ligação, vale o código do RH (RV-JZ, RV-BF, RV-AL, RV-SE,
+   RV-RP, RV-PA, RV-PE). Pessoa cuja unidade do RH não leva a nenhuma revenda fica com "Revenda do RH sem dados da
+   empresa" na prévia.
+3. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.42` → **Deploy**.
+4. **Conferir:** em **Contratos para colaboradores → Novo contrato**, suba um Word com `{{EMPRESA}}` e `{{CNPJ EMPRESA}}`,
    cole a lista no passo 3 e veja, em **Dados para o Word**, os dois campos com "vem da revenda do colaborador (RH)" e
-   **Ver o exemplo** com a razão social e o CNPJ. Não é preciso enviar.
-4. **Voltar à imagem anterior (v.41).** Basta a tag. Contratos enviados na v.42 já guardaram os dados da empresa de
+   **Ver o exemplo** com a razão social e o CNPJ. Cole na lista pessoas de duas ou três revendas e confira que nenhuma
+   fica com "Revenda do RH sem dados da empresa". Não é preciso enviar.
+5. **Voltar à imagem anterior (v.41).** Basta a tag. Contratos enviados na v.42 já guardaram os dados da empresa de
    cada pessoa e continuam iguais; um Word com esses campos subido depois da volta passa a pedir as colunas nas
    planilhas de dados, como qualquer campo.
 

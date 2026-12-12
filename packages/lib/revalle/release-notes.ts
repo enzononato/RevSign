@@ -24,9 +24,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: 'Contrato em Word com os dados da empresa de cada revenda',
     changes: [
       'No contrato para colaboradores em Word, os campos {{EMPRESA}}, {{CNPJ EMPRESA}}, {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}} são preenchidos pelo sistema.',
-      'Os dados vêm da revenda de cada colaborador na base do RH: cada pessoa recebe o termo com a razão social, o CNPJ, o endereço da sede e a cidade da revenda dela.',
+      'Os dados vêm da revenda de cada colaborador: a unidade dele no RH (a unidade do RevSign ligada ao código do RH, ou o próprio código, como RV-JZ). Cada pessoa recebe o termo com a razão social, o CNPJ, o endereço da sede e a cidade da revenda dela.',
       'Esses campos não precisam de coluna nas planilhas de dados e entram no teste do texto mais longo antes do envio.',
-      'Quem está numa unidade do RH sem revenda cadastrada aparece na prévia com "Revenda do RH sem dados da empresa" e não recebe o contrato.',
+      'Quem está numa unidade do RH que não leva a nenhuma das 7 revendas aparece na prévia com "Revenda do RH sem dados da empresa" e não recebe o contrato.',
     ],
     later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
   },

@@ -138,14 +138,14 @@ export const UNIT_COMPANY_MISSING_ISSUE = 'Revenda do RH sem dados da empresa';
 
 /**
  * O que vai para o documento desta pessoa e o que falta (v.42). Os campos das planilhas (`pickWordFields`) mais os da
- * empresa da revenda, que o servidor tira da unidade do RH (`hr`; null quando o CPF não está no RH): um valor das
- * planilhas com o nome de um campo da empresa nunca entra. Revenda sem empresa na tabela é erro, a não ser que todos os
- * campos da empresa no Word tenham `?`.
+ * empresa da revenda, que o servidor tira da unidade do RH (`hr`: a unidade e o nome da unidade do RevSign ligada a
+ * ela; null quando o CPF não está no RH): um valor das planilhas com o nome de um campo da empresa nunca entra. Revenda
+ * sem empresa na tabela é sempre erro, também com `?`: num termo, a empresa não pode ficar em branco.
  */
 export const wordRowData = (
   placeholders: WordPlaceholder[],
   fields: WordFields | undefined,
-  hr: { unidade: string | null } | null,
+  hr: { unidade: string | null; unitName?: string | null } | null,
 ): { issues: string[]; fields: WordFields } => {
   const issues = wordRowIssues(placeholders, fields);
   const picked = pickWordFields(placeholders, fields);
@@ -155,12 +155,10 @@ export const wordRowData = (
     return { issues, fields: picked };
   }
 
-  const company = findUnitCompany(hr.unidade);
+  const company = findUnitCompany(hr.unidade, hr.unitName);
 
   if (!company) {
-    const isRequired = companyPlaceholders.some((placeholder) => !placeholder.optional);
-
-    return { issues: isRequired ? [...issues, UNIT_COMPANY_MISSING_ISSUE] : issues, fields: picked };
+    return { issues: [...issues, UNIT_COMPANY_MISSING_ISSUE], fields: picked };
   }
 
   const values = unitCompanyWordValues(company);

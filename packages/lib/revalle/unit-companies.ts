@@ -1,12 +1,15 @@
 // REVALLE (v.42): os dados da empresa de cada revenda para o contrato em Word ({{EMPRESA}}, {{CNPJ EMPRESA}},
 // {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}}), copiados dos termos aditivos do DP. Não há cadastro: mudança de endereço é
-// uma nova versão do RevSign. A revenda de cada pessoa é a `unidade` dela na base do RH (achada pelo CPF).
+// uma nova versão do RevSign. A revenda de cada pessoa sai da `unidade` dela na base do RH (achada pelo CPF), que na
+// base real é um código ("RV-JZ"): veja `findUnitCompany`.
 //
 // ("LTD" em Paulo Afonso e Ribeira do Pombal está assim nos termos do DP; o termo de Senhor do Bonfim escreve
 // "INTEGRACAO" sem cedilha, e a tabela usa a grafia do de Juazeiro.)
 
 export type UnitCompany = {
-  /** Palavra-chave da cidade procurada na unidade do RH (maiúsculas, sem acento). */
+  /** O fim do código da unidade no RH ("RV-JZ"), o mesmo dos nomes dos termos do DP. */
+  code: string;
+  /** Palavra-chave da cidade (maiúsculas, sem acento), no fim do nome da unidade. */
   keyword: string;
   /** Razão social. */
   name: string;
@@ -19,6 +22,7 @@ export type UnitCompany = {
 
 export const UNIT_COMPANIES: readonly UnitCompany[] = [
   {
+    code: 'JZ',
     keyword: 'JUAZEIRO',
     name: 'REVENDA VALLE DA INTEGRAÇÃO LTDA',
     cnpj: '04.690.106/0001-15',
@@ -26,6 +30,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'JUAZEIRO/BA',
   },
   {
+    code: 'BF',
     keyword: 'BONFIM',
     name: 'REVENDA VALLE DA INTEGRAÇÃO LTDA',
     cnpj: '04.690.106/0003-87',
@@ -33,6 +38,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'SENHOR DO BONFIM/BA',
   },
   {
+    code: 'AL',
     keyword: 'ALAGOINHAS',
     name: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
     cnpj: '54.677.520/0001-62',
@@ -40,6 +46,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'ALAGOINHAS/BA',
   },
   {
+    code: 'SE',
     keyword: 'SERRINHA',
     name: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
     cnpj: '54.677.520/0002-43',
@@ -47,6 +54,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'SERRINHA/BA',
   },
   {
+    code: 'RP',
     keyword: 'POMBAL',
     name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTD',
     cnpj: '28.098.474/0001-37',
@@ -54,6 +62,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'RIBEIRA DO POMBAL/BA',
   },
   {
+    code: 'PA',
     keyword: 'PAULO AFONSO',
     name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTD',
     cnpj: '28.098.474/0002-18',
@@ -61,6 +70,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     city: 'PAULO AFONSO/BA',
   },
   {
+    code: 'PE',
     keyword: 'PETROLINA',
     name: 'BEIRA RIO REVENDA DE BEBIDAS LTDA',
     cnpj: '07.717.961/0001-60',
@@ -84,29 +94,52 @@ export const UNIT_COMPANY_WORD_KEYS = [
 
 export const isUnitCompanyWordKey = (key: string) => (UNIT_COMPANY_WORD_KEYS as readonly string[]).includes(key);
 
-const foldUnidade = (value: string) =>
+/** Sem acento, maiúsculas, e o que não é letra ou número vira um espaço ("RV-JZ" → "RV JZ"). */
+const foldWords = (value: string) =>
   value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
-    .replace(/\s+/g, ' ')
+    .replace(/[^A-Z0-9]+/g, ' ')
     .trim();
 
 /**
- * A empresa da unidade do RH: a única linha cuja palavra-chave está na unidade (sem acento nem maiúscula). Nenhuma ou
- * mais de uma: null.
+ * Pelo nome (da unidade do RevSign ou da unidade do RH): a palavra-chave da cidade como palavra inteira no fim, como a
+ * ligação da unidade ao RH (`matchesHrUnit`): "Senhor do Bonfim" e "Revalle Juazeiro" valem; "Juazeiro do Norte" não.
  */
-export const findUnitCompany = (hrUnidade: string | null | undefined): UnitCompany | null => {
-  const folded = foldUnidade(hrUnidade ?? '');
+export const findUnitCompanyByName = (name: string | null | undefined): UnitCompany | null => {
+  const folded = foldWords(name ?? '');
 
   if (!folded) {
     return null;
   }
 
-  const matches = UNIT_COMPANIES.filter((company) => folded.includes(company.keyword));
+  const matches = UNIT_COMPANIES.filter(
+    (company) => folded === company.keyword || folded.endsWith(` ${company.keyword}`),
+  );
 
   return matches.length === 1 ? matches[0] : null;
 };
+
+/** Pelo código da unidade no RH: termina com "RV-XX" (também "RV XX" ou "RVXX"), XX de uma das 7 revendas. */
+export const findUnitCompanyByCode = (hrUnidade: string | null | undefined): UnitCompany | null => {
+  const code = foldWords(hrUnidade ?? '').match(/(?:^| )RV ?([A-Z]{2})$/)?.[1];
+
+  return (code && UNIT_COMPANIES.find((company) => company.code === code)) || null;
+};
+
+/**
+ * A empresa da revenda de uma pessoa, nesta ordem:
+ * 1. a unidade do RevSign ligada à unidade do RH ("Unidade no RH", v.28): pelo nome dela (`linkedUnitName`);
+ * 2. o código da unidade no RH ("RV-JZ");
+ * 3. a palavra-chave da cidade na unidade do RH ("Revalle Juazeiro").
+ * Nenhuma: null (a prévia mostra "Revenda do RH sem dados da empresa").
+ */
+export const findUnitCompany = (
+  hrUnidade: string | null | undefined,
+  linkedUnitName?: string | null,
+): UnitCompany | null =>
+  findUnitCompanyByName(linkedUnitName) ?? findUnitCompanyByCode(hrUnidade) ?? findUnitCompanyByName(hrUnidade);
 
 /** Os valores dos quatro campos para o Word. */
 export const unitCompanyWordValues = (company: UnitCompany): Record<string, string> => ({

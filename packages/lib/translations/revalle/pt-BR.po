@@ -8009,9 +8009,6 @@ msgstr "No exemplo com o texto mais longo de cada campo, o layout muda:"
 msgid "No exemplo mais longo, o texto muda de lugar perto das assinaturas. Ajuste o Word ou os quadros."
 msgstr "No exemplo mais longo, o texto muda de lugar perto das assinaturas. Ajuste o Word ou os quadros."
 
-msgid "NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
-msgstr "NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
-
 msgid "O exemplo com o texto mais longo de cada campo cabe: os quadros de assinatura ficam livres."
 msgstr "O exemplo com o texto mais longo de cada campo cabe: os quadros de assinatura ficam livres."
 
@@ -8242,3 +8239,6 @@ msgstr "Ver notas deste fornecedor"
 
 msgid "vem da revenda do colaborador (RH)"
 msgstr "vem da revenda do colaborador (RH)"
+
+msgid "NOME vem da base do RH, CPF e EMAIL vêm da lista. EMPRESA, CNPJ EMPRESA, ENDEREÇO EMPRESA e CIDADE EMPRESA vêm da revenda do colaborador no RH. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
+msgstr "NOME vem da base do RH, CPF e EMAIL vêm da lista. EMPRESA, CNPJ EMPRESA, ENDEREÇO EMPRESA e CIDADE EMPRESA vêm da revenda do colaborador no RH. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."

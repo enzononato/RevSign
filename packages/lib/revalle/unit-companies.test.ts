@@ -20,20 +20,58 @@ describe('unit companies (v.42)', () => {
     ['JUAZEIRO', '04.690.106/0001-15', 'JUAZEIRO/BA'],
     ['Ribeira do Pombal', '28.098.474/0001-37', 'RIBEIRA DO POMBAL/BA'],
     ['  revalle   paulo   afonso ', '28.098.474/0002-18', 'PAULO AFONSO/BA'],
-  ])('maps the HR unit "%s"', (unidade, cnpj, city) => {
+  ])('maps the HR unit name "%s" by the city', (unidade, cnpj, city) => {
     const company = findUnitCompany(unidade);
 
     expect(company?.cnpj).toBe(cnpj);
     expect(company?.city).toBe(city);
   });
 
-  it('returns null for an empty, unknown or ambiguous unit', () => {
+  it.each([
+    ['RV-JZ', 'JUAZEIRO/BA'],
+    ['RV-BF', 'SENHOR DO BONFIM/BA'],
+    ['RV-AL', 'ALAGOINHAS/BA'],
+    ['rv-se', 'SERRINHA/BA'],
+    ['RV RP', 'RIBEIRA DO POMBAL/BA'],
+    ['RVPA', 'PAULO AFONSO/BA'],
+    ['RV-PE', 'PETROLINA/PE'],
+  ])('maps the HR code "%s" (the real HR base)', (unidade, city) => {
+    expect(findUnitCompany(unidade)?.city).toBe(city);
+  });
+
+  it('prefers the RevSign unit linked to the HR value, then the code, then the city', () => {
+    // A unidade de teste ligada a um código que não é de nenhuma revenda.
+    expect(findUnitCompany('RV-TE', 'Unidade Empresa x1 Petrolina')?.city).toBe('PETROLINA/PE');
+    // Os 7 nomes padrão das unidades.
+    for (const [name, city] of [
+      ['Juazeiro', 'JUAZEIRO/BA'],
+      ['Bonfim', 'SENHOR DO BONFIM/BA'],
+      ['Petrolina', 'PETROLINA/PE'],
+      ['Ribeira do Pombal', 'RIBEIRA DO POMBAL/BA'],
+      ['Paulo Afonso', 'PAULO AFONSO/BA'],
+      ['Alagoinhas', 'ALAGOINHAS/BA'],
+      ['Serrinha', 'SERRINHA/BA'],
+    ]) {
+      expect(findUnitCompany('RV-XX', name)?.city).toBe(city);
+    }
+    expect(findUnitCompany('RV-JZ', 'Serrinha')?.city).toBe('SERRINHA/BA');
+    // A unidade ligada sem revenda no nome: vale o código.
+    expect(findUnitCompany('RV-JZ', 'Matriz')?.city).toBe('JUAZEIRO/BA');
+    expect(findUnitCompany('Revalle Alagoinhas', null)?.city).toBe('ALAGOINHAS/BA');
+  });
+
+  it('returns null for an empty, unknown or other-city unit', () => {
     expect(findUnitCompany(null)).toBeNull();
     expect(findUnitCompany(undefined)).toBeNull();
     expect(findUnitCompany('   ')).toBeNull();
     expect(findUnitCompany('RV-TS')).toBeNull();
+    expect(findUnitCompany('RV-TS', 'Unidade Codigo A x1')).toBeNull();
     expect(findUnitCompany('Revalle Salvador')).toBeNull();
-    expect(findUnitCompany('Juazeiro e Petrolina')).toBeNull();
+    // Palavra inteira no fim, como a ligação ao RH: outra cidade com o mesmo começo não é a revenda.
+    expect(findUnitCompany('Juazeiro do Norte')).toBeNull();
+    expect(findUnitCompany('Bonfim de Feira')).toBeNull();
+    expect(findUnitCompany('Petrolinas')).toBeNull();
+    expect(findUnitCompany('XRV-JZ')).toBeNull();
   });
 
   it('gives the 4 Word values by the comparable keys of the placeholders', () => {
@@ -85,7 +123,7 @@ describe('company fields in the Word contract (v.42)', () => {
     });
   });
 
-  it('a unit without a company is an issue only when the Word uses (and requires) a company field', () => {
+  it('a unit without a company is always an issue when the Word uses a company field (also with ?)', () => {
     expect(wordRowData(placeholders, { RG: '1', EMPRESA: 'Outra' }, { unidade: 'RV-TS' })).toEqual({
       issues: ['Revenda do RH sem dados da empresa'],
       fields: { RG: '1' },
@@ -94,11 +132,17 @@ describe('company fields in the Word contract (v.42)', () => {
       'Sem dados na planilha de dados',
       'Revenda do RH sem dados da empresa',
     ]);
+    expect(
+      wordRowData([{ key: 'EMPRESA', label: 'EMPRESA', optional: true }], undefined, { unidade: 'RV-TS' }).issues,
+    ).toEqual(['Revenda do RH sem dados da empresa']);
     // Fora do RH, a linha já tem o erro do RH.
     expect(wordRowData(placeholders, { RG: '1' }, null)).toEqual({ issues: [], fields: { RG: '1' } });
     expect(wordRowData([placeholders[1]], { RG: '1' }, { unidade: 'RV-TS' }).issues).toEqual([]);
-    expect(
-      wordRowData([{ key: 'EMPRESA', label: 'EMPRESA', optional: true }], undefined, { unidade: 'RV-TS' }).issues,
-    ).toEqual([]);
+  });
+
+  it('use the RevSign unit linked to the HR code', () => {
+    expect(wordRowData(placeholders, { RG: '1' }, { unidade: 'RV-TE', unitName: 'Alagoinhas' }).fields.EMPRESA).toBe(
+      'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
+    );
   });
 });

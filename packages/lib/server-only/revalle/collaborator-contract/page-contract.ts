@@ -272,7 +272,7 @@ export const createCollaboratorContract = async ({
     cpf: normalizeCpf(row.cpf),
   }));
 
-  const preview = await validateCollaboratorRows(parsed);
+  const preview = await validateCollaboratorRows(parsed, { withUnits: !!wordModel });
   const ready = preview.rows
     // v.37: com Word, a linha sem os dados de um campo obrigatório fica de fora (como na conferência).
     // v.42: os dados da empresa saem aqui da unidade do RH e ficam gravados com os campos da linha: o documento (e cada

@@ -48,7 +48,7 @@ export const previewRowsRoute = authenticatedProcedure
       throw error;
     }
 
-    const result = await validateCollaboratorRows(parsed);
+    const result = await validateCollaboratorRows(parsed, { withUnits: !!input.wordModelId });
 
     if (!input.wordModelId) {
       return { ...result, rows: result.rows.map(withoutHr) };

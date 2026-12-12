@@ -276,8 +276,9 @@ const WordFieldsPanel = ({ wordModel }: { wordModel: WizardWordModel }) => {
 
       <p className="text-muted-foreground">
         <Trans>
-          NOME vem da base do RH, CPF e EMAIL vêm da lista. Os outros campos vêm das planilhas de dados (no passo 3): o
-          nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}.
+          NOME vem da base do RH, CPF e EMAIL vêm da lista. EMPRESA, CNPJ EMPRESA, ENDEREÇO EMPRESA e CIDADE EMPRESA vêm
+          da revenda do colaborador no RH. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o
+          título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}.
         </Trans>
       </p>
     </div>

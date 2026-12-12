@@ -26,8 +26,10 @@
 //     RH) e a assinatura do representante copiada no quadro azul; o do representante é o modelo com os campos; a página
 //     de assinatura diz "Documento enviado por" o representante (não o admin).
 //   - v.42: Word com {{EMPRESA}}, {{CNPJ EMPRESA}}, {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}}: cada colaborador recebe os
-//     dados da revenda dele no RH (Maria, Juazeiro; Fernando, Serrinha); a unidade do RH sem revenda na tabela dá
-//     "Revenda do RH sem dados da empresa"; uma coluna EMPRESA das planilhas (ou do navegador) é ignorada.
+//     dados da revenda dele no RH: pela unidade do RevSign ligada ao código do RH (uma unidade de teste "... Petrolina"
+//     ligada a "RV-TE"), pelo código ("RV-AL") ou pelo nome (Maria, Juazeiro; Fernando, Serrinha); a unidade do RH sem
+//     revenda ("RV-TS") dá "Revenda do RH sem dados da empresa"; uma coluna EMPRESA das planilhas (ou do navegador) é
+//     ignorada; o exemplo do pior caso usa a empresa e o endereço mais longos da conferência.
 //
 // Sessões: REVSIGN_USER_* (admin@hml.local, conta comum) e REVSIGN_ADMIN_* (rsadmin, ADMIN), de bootstrap-creds.mjs.
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Nunca imprime CPF, senha nem token.
@@ -47,6 +49,7 @@ import {
   completeWithCode,
   completeWithSentCode,
   db,
+  ensureStandardTeams,
   fetchIdempotent,
   mailById,
   mailsTo,
@@ -95,10 +98,17 @@ const rep5Email = `contrato-pag-rep5-${RUN}@revalle.com.br`;
 const colabCompanyA = `contrato-pag-empresa-a-${RUN}@revalle.com.br`;
 const colabCompanyB = `contrato-pag-empresa-b-${RUN}@revalle.com.br`;
 const colabCompanyOut = `contrato-pag-empresa-fora-${RUN}@revalle.com.br`;
+const colabCompanyUnit = `contrato-pag-empresa-unidade-${RUN}@revalle.com.br`;
+const colabCompanyCode = `contrato-pag-empresa-codigo-${RUN}@revalle.com.br`;
 const companyTitle = `[TESTE] contrato com a empresa ${RUN}`;
 // Pessoa 15 do dev-seed.sql (bloco unidade-codigo-rh): ativa, unidade "RV-TS", que não é de nenhuma revenda da tabela.
 // Só entra na conferência (nada é gravado para ela).
 const CODIGO_RH = { cpf: '43000000186' };
+// Pessoas 19 e 20 do dev-seed.sql (bloco contrato-empresa), com a unidade em código como na base real do RH: "RV-TE",
+// que só a unidade de teste ligada a ele leva a uma revenda, e "RV-AL", o código de Alagoinhas (sem unidade ligada).
+const EMPRESA_UNIDADE = { cpf: '44000000101' };
+const EMPRESA_CODIGO = { cpf: '44000000284' };
+const COMPANY_TEST_HR_CODE = 'RV-TE';
 
 const MARIA_PDF_NAME = 'MARIA TESTE DA SILVA';
 const FERNANDO_PDF_NAME = 'FERNANDO ENSAIO BARBOSA';
@@ -325,7 +335,60 @@ after(() => {
   ].filter(Boolean)) {
     db(`update "RevalleCollaboratorContract" set paused = true where id = '${contractId}'`);
   }
+
+  if (fx.companyUnitId) {
+    deleteTestUnit(fx.companyUnitId);
+  }
 });
+
+const sqlText = (value) => `'${String(value).replaceAll("'", "''")}'`;
+
+/** v.42: a unidade de teste sai inteira; se não puder sair, pelo menos o código do RH fica livre para a próxima vez. */
+const deleteTestUnit = (organisationId) => {
+  try {
+    const [settingsId, claimId, portalId] = db(
+      `select "organisationGlobalSettingsId" || '|' || "organisationClaimId" || '|' || "organisationAuthenticationPortalId"
+       from "Organisation" where id = ${sqlText(organisationId)}`,
+    ).split('|');
+
+    db(`delete from "Organisation" where id = ${sqlText(organisationId)}`);
+
+    if (settingsId) {
+      db(`delete from "OrganisationGlobalSettings" where id = ${sqlText(settingsId)}`);
+      db(`delete from "OrganisationClaim" where id = ${sqlText(claimId)}`);
+      db(`delete from "OrganisationAuthenticationPortal" where id = ${sqlText(portalId)}`);
+    }
+  } catch {
+    db(
+      `update "RevalleUnit" set "hrUnitName" = 'TESTE EMPRESA ANTIGO ' || "organisationId" where "organisationId" = ${sqlText(organisationId)}`,
+    );
+  }
+};
+
+/** v.42: roda um bloco do dev-seed.sql na base do RH de teste (os blocos são idempotentes). */
+const runHrSeedBlock = (name) => {
+  const seed = readFileSync('revalle/colaboradores/dev-seed.sql', 'utf8');
+  const block = seed.match(new RegExp(`-- ${name}:inicio\\n([\\s\\S]*?)-- ${name}:fim`))?.[1];
+
+  assert.ok(block, `bloco ${name} ausente do dev-seed.sql`);
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'revsign-hml-colaboradores-db-1',
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'colaboradores',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    { encoding: 'utf8', input: block },
+  );
+};
 
 sessionTest('não admin: 403 em todas as rotas da página', async () => {
   const id = 'contrato-inexistente';
@@ -1589,7 +1652,7 @@ const companyWordDocx = () =>
     wordParagraph(wordRun('{{ENDEREÇO EMPRESA}}')),
   ]);
 
-// Os dados das revendas da Maria (Juazeiro) e do Fernando (Serrinha), de packages/lib/revalle/unit-companies.ts.
+// Os dados das revendas, de packages/lib/revalle/unit-companies.ts.
 const JUAZEIRO_COMPANY = {
   EMPRESA: 'REVENDA VALLE DA INTEGRAÇÃO LTDA',
   CNPJEMPRESA: '04.690.106/0001-15',
@@ -1602,12 +1665,59 @@ const SERRINHA_COMPANY = {
   ENDERECOEMPRESA: 'LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
   CIDADEEMPRESA: 'SERRINHA/BA',
 };
+const PETROLINA_COMPANY = {
+  EMPRESA: 'BEIRA RIO REVENDA DE BEBIDAS LTDA',
+  CNPJEMPRESA: '07.717.961/0001-60',
+  ENDERECOEMPRESA: 'AV MARIO RODRIGUES COELHO, 99, COHAB MASSANGANO, PETROLINA/PE, CEP: 56310-780',
+  CIDADEEMPRESA: 'PETROLINA/PE',
+};
+const ALAGOINHAS_COMPANY = {
+  EMPRESA: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
+  CNPJEMPRESA: '54.677.520/0001-62',
+  ENDERECOEMPRESA: 'GOVERNADOR MARIO COVAS, 21, DISTRITO INDUSTRIAL, ALAGOINHAS/BA, CEP: 48008-280',
+  CIDADEEMPRESA: 'ALAGOINHAS/BA',
+};
 const SPREADSHEET_COMPANY = 'Empresa da planilha';
+
+/** O valor mais longo de cada campo entre as linhas prontas da conferência, como o assistente (`longestWordValues`). */
+const longestOf = (rows) => {
+  const longest = {};
+
+  for (const row of rows) {
+    for (const [key, value] of Object.entries({ ...row.fields, NOME: row.hrName || row.name })) {
+      if (value.length > (longest[key]?.length ?? -1)) {
+        longest[key] = value;
+      }
+    }
+  }
+
+  return longest;
+};
 
 sessionTest(
   'v.42: com Word, cada colaborador recebe os dados da empresa da revenda dele no RH; a planilha não muda a empresa',
   async () => {
     cleanupLinks();
+    runHrSeedBlock('contrato-empresa');
+
+    // Uma execução anterior interrompida pode ter deixado o código preso numa unidade de teste: solta.
+    db(
+      `update "RevalleUnit" set "hrUnitName" = 'TESTE EMPRESA ANTIGO ' || "organisationId"
+       where lower("hrUnitName") = lower(${sqlText(COMPANY_TEST_HR_CODE)})
+         and "organisationId" in (select id from "Organisation" where name like 'Unidade Empresa %')`,
+    );
+
+    // v.32: a unidade nova nasce com os times padrão. O nome termina com a cidade, como as 7 unidades ("Petrolina").
+    await ensureStandardTeams(fx.adminCookie);
+
+    const unit = await trpcAs(fx.adminCookie, 'mutation', 'revalle.units.create', {
+      name: `Unidade Empresa ${RUN} Petrolina`,
+      hrUnitName: COMPANY_TEST_HR_CODE,
+    });
+
+    assert.equal(unit.status, 200, unit.text);
+    fx.companyUnitId = data(unit).organisationId;
+    assert.ok(fx.companyUnitId, 'a unidade de teste não foi criada');
 
     const uploaded = await retryCreateOnStaleSocket(() =>
       page(
@@ -1661,11 +1771,14 @@ sessionTest(
             'Nome;E-mail;CPF',
             `Maria;${colabCompanyA};${MARIA.cpf}`,
             `Fernando;${colabCompanyB};${FERNANDO.cpf}`,
+            `Unidade;${colabCompanyUnit};${EMPRESA_UNIDADE.cpf}`,
+            `Código AL;${colabCompanyCode};${EMPRESA_CODIGO.cpf}`,
             `Código;${colabCompanyOut};${CODIGO_RH.cpf}`,
           ].join('\n'),
           wordModelId: word.wordModelId,
           wordData: [
             { cpf: MARIA.cpf, fields: spreadsheet },
+            { cpf: EMPRESA_UNIDADE.cpf, fields: spreadsheet },
             { cpf: CODIGO_RH.cpf, fields: spreadsheet },
           ],
         },
@@ -1673,31 +1786,37 @@ sessionTest(
       ),
     );
 
-    assert.equal(preview.ready, 2);
+    assert.equal(preview.ready, 4);
     assert.equal(preview.withErrors, 1);
-    assert.deepEqual(preview.rows[0].issues, []);
-    assert.deepEqual(preview.rows[0].fields, JUAZEIRO_COMPANY);
-    assert.deepEqual(preview.rows[1].issues, []);
-    assert.deepEqual(preview.rows[1].fields, SERRINHA_COMPANY);
-    assert.deepEqual(preview.rows[2].issues, ['Revenda do RH sem dados da empresa']);
-    assert.deepEqual(preview.rows[2].fields, {});
+
+    for (const [index, company] of [
+      JUAZEIRO_COMPANY,
+      SERRINHA_COMPANY,
+      PETROLINA_COMPANY,
+      ALAGOINHAS_COMPANY,
+    ].entries()) {
+      assert.deepEqual(preview.rows[index].issues, [], `linha ${index + 1}`);
+      assert.deepEqual(preview.rows[index].fields, company, `linha ${index + 1}`);
+    }
+
+    assert.deepEqual(preview.rows[4].issues, ['Revenda do RH sem dados da empresa']);
+    assert.deepEqual(preview.rows[4].fields, {});
     // A unidade do RH não volta para o navegador.
     assert.ok(
       preview.rows.every((row) => !('hr' in row) && !('unidade' in row)),
       'a conferência devolveu a unidade',
     );
 
-    // O exemplo do pior caso com o endereço mais longo das pessoas prontas cabe.
+    // O exemplo do pior caso, como o assistente monta: o texto mais longo de cada campo entre as pessoas prontas.
+    const longest = longestOf(preview.rows.filter((row) => row.issues.length === 0));
+
+    assert.equal(longest.ENDERECOEMPRESA, ALAGOINHAS_COMPANY.ENDERECOEMPRESA);
+
     const fits = data(
       await page(
         'mutation',
         'previewWordDocument',
-        {
-          contractId,
-          values: { NOME: 'Fernando Ensaio Barbosa', ...SERRINHA_COMPANY },
-          representativeRect: repRect,
-          collaboratorRect: colabRect,
-        },
+        { contractId, values: longest, representativeRect: repRect, collaboratorRect: colabRect },
         fx.adminCookie,
       ),
     );
@@ -1719,6 +1838,8 @@ sessionTest(
         rows: [
           { name: 'Maria', email: colabCompanyA, cpf: MARIA.cpf, fields: spreadsheet },
           { name: 'Fernando', email: colabCompanyB, cpf: FERNANDO.cpf, fields: {} },
+          { name: 'Unidade', email: colabCompanyUnit, cpf: EMPRESA_UNIDADE.cpf, fields: { ...JUAZEIRO_COMPANY } },
+          { name: 'Código AL', email: colabCompanyCode, cpf: EMPRESA_CODIGO.cpf, fields: {} },
           { name: 'Código', email: colabCompanyOut, cpf: CODIGO_RH.cpf, fields: { ...JUAZEIRO_COMPANY } },
         ],
       },
@@ -1727,13 +1848,15 @@ sessionTest(
 
     assert.equal(res.status, 200, res.text);
     fx.companyContractId = contractId;
-    assert.equal(db(`select "totalRows" from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`), '2');
+    assert.equal(db(`select "totalRows" from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`), '4');
 
     // Os dados da empresa ficam gravados com a linha (cada nova tentativa de criar o documento usa os mesmos).
     const stored = db(`select rows::text from "RevalleBulkSendUpload" where "contractId" = '${contractId}'`);
 
-    assert.ok(stored.includes(JUAZEIRO_COMPANY.CNPJEMPRESA), 'a linha da Maria não guardou o CNPJ de Juazeiro');
-    assert.ok(stored.includes(SERRINHA_COMPANY.CNPJEMPRESA), 'a linha do Fernando não guardou o CNPJ de Serrinha');
+    for (const company of [JUAZEIRO_COMPANY, SERRINHA_COMPANY, PETROLINA_COMPANY, ALAGOINHAS_COMPANY]) {
+      assert.ok(stored.includes(company.CNPJEMPRESA), `a lista gravada não traz o CNPJ de ${company.CIDADEEMPRESA}`);
+    }
+
     assert.ok(!stored.includes(SPREADSHEET_COMPANY), 'a empresa da planilha foi gravada');
 
     const repEnvelopeId = db(
@@ -1769,22 +1892,28 @@ sessionTest(
     assert.ok(done.ok, done.text);
     await waitFor(() => envelopeStatus(repEnvelopeId) === 'COMPLETED', 'a selagem do documento do representante');
     assert.equal(await build(contractId), 'COMPLETED');
-    await waitFor(() => queueCount(contractId) === 2, 'a criação dos documentos a partir do Word com a empresa');
+    await waitFor(() => queueCount(contractId) === 4, 'a criação dos documentos a partir do Word com a empresa');
 
     // Sem espaços: o endereço pode quebrar em qualquer ponto da linha.
     const squash = (text) => text.replace(/\s+/g, '');
-    const maria = squash(pdfTextOf(queueRowOf(contractId, colabCompanyA).envelopeId, 'empresa-maria.pdf'));
-    const fernando = squash(pdfTextOf(queueRowOf(contractId, colabCompanyB).envelopeId, 'empresa-fernando.pdf'));
+    const people = [
+      ['Maria', colabCompanyA, JUAZEIRO_COMPANY],
+      ['Fernando', colabCompanyB, SERRINHA_COMPANY],
+      ['a pessoa da unidade ligada', colabCompanyUnit, PETROLINA_COMPANY],
+      ['a pessoa do código', colabCompanyCode, ALAGOINHAS_COMPANY],
+    ];
 
-    for (const [who, text, own, other] of [
-      ['Maria', maria, JUAZEIRO_COMPANY, SERRINHA_COMPANY],
-      ['Fernando', fernando, SERRINHA_COMPANY, JUAZEIRO_COMPANY],
-    ]) {
+    for (const [who, email, own] of people) {
+      const text = squash(pdfTextOf(queueRowOf(contractId, email).envelopeId, `empresa-${email.split('@')[0]}.pdf`));
+
       for (const expected of Object.values(own)) {
         assert.ok(text.includes(squash(expected)), `o PDF de ${who} não traz "${expected}"`);
       }
 
-      assert.ok(!text.includes(other.CNPJEMPRESA), `o PDF de ${who} traz o CNPJ de outra revenda`);
+      for (const [, , other] of people.filter((person) => person[2] !== own)) {
+        assert.ok(!text.includes(other.CNPJEMPRESA), `o PDF de ${who} traz o CNPJ de outra revenda`);
+      }
+
       assert.ok(!text.includes(squash(SPREADSHEET_COMPANY)), `o PDF de ${who} traz a empresa da planilha`);
       assert.ok(!text.includes('00.000.000/0000-00'), `o PDF de ${who} traz o CNPJ da planilha`);
       assert.ok(!text.includes('{{'), `o PDF de ${who} ainda tem campo do Word`);
