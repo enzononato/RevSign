@@ -24,6 +24,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   DownloadIcon,
+  FileCheckIcon,
   HistoryIcon,
   MailIcon,
   PauseIcon,
@@ -37,6 +38,7 @@ import { Link, useLocation } from 'react-router';
 import type { z } from 'zod';
 
 import { ContractHistoryDialog, type HistoryTarget } from './contract-history';
+import { ContractSignedDownload, signedPdfPath } from './contract-signed-download';
 import { ContractTrackingTeams } from './contract-tracking-teams';
 import {
   CONTRACTS_PATH,
@@ -55,6 +57,7 @@ import {
 // pausar/retomar, baixar a situação, a busca, os filtros e a tabela (cartões no celular). Atualiza sozinha a cada 30 s
 // enquanto a aba está aberta (o react-query não busca com a aba escondida).
 // v.35: por pessoa, enviado em, abriu em, assinou/recusou em, reenvios e "Ver histórico".
+// v.45: "Ver assinado" por pessoa (documento concluído) e "Baixar assinados (.zip)" por unidade.
 
 const REFRESH_MS = 30_000;
 const PER_PAGE = 50;
@@ -318,6 +321,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
             {!exportCsv.isPending && <DownloadIcon className="mr-2 h-4 w-4" aria-hidden />}
             <Trans>Baixar situação</Trans>
           </Button>
+          <ContractSignedDownload contractId={contractId} signedCount={counts.signed} />
         </div>
       </div>
 
@@ -466,6 +470,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
           {rowsData && rowsData.rows.length > 0 ? (
             <>
               <RowsTable
+                contractId={contractId}
                 rows={rowsData.rows}
                 resendingId={resendingId}
                 onResend={onResend}
@@ -473,6 +478,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                 canResend={!isLegacy}
               />
               <RowsCards
+                contractId={contractId}
                 rows={rowsData.rows}
                 resendingId={resendingId}
                 onResend={onResend}
@@ -755,6 +761,7 @@ const Notice = ({
 );
 
 type RowsProps = {
+  contractId: string;
   rows: Row[];
   resendingId: string | null;
   onResend: (row: Row) => void;
@@ -767,7 +774,7 @@ const ResendButton = ({
   resendingId,
   onResend,
   canResend,
-}: Omit<RowsProps, 'rows' | 'onHistory'> & { row: Row }) => {
+}: Omit<RowsProps, 'contractId' | 'rows' | 'onHistory'> & { row: Row }) => {
   const { t } = useLingui();
 
   if (!canResend || !RESENDABLE.includes(row.status)) {
@@ -811,6 +818,30 @@ const HistoryButton = ({
     >
       <HistoryIcon className="mr-1.5 h-4 w-4" aria-hidden />
       <Trans>Ver histórico</Trans>
+    </Button>
+  );
+};
+
+/** v.45: o PDF assinado (selado) da pessoa, numa aba nova. Só com o documento concluído. */
+const SignedPdfLink = ({ contractId, row, className }: { contractId: string; row: Row; className?: string }) => {
+  const { t } = useLingui();
+
+  if (!row.canViewSigned) {
+    return null;
+  }
+
+  return (
+    <Button asChild variant="ghost" size="sm" className={className}>
+      <a
+        href={signedPdfPath(contractId, row.queueId)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t`Ver assinado de ${row.name || row.email}`}
+        data-testid="row-view-signed"
+      >
+        <FileCheckIcon className="mr-1.5 h-4 w-4" aria-hidden />
+        <Trans>Ver assinado</Trans>
+      </a>
     </Button>
   );
 };
@@ -918,6 +949,7 @@ const RowsTable = (props: RowsProps) => (
             </td>
             <td className="px-3 py-3">
               <div className="flex flex-col items-end gap-1.5">
+                <SignedPdfLink contractId={props.contractId} row={row} />
                 <HistoryButton row={row} onHistory={props.onHistory} />
                 <ResendButton row={row} {...props} />
               </div>
@@ -961,6 +993,7 @@ const RowsCards = (props: RowsProps) => (
           <CardFact label={<Trans>Reenvios</Trans>} value={row.resendCount} testId="row-resends" />
         </dl>
         <div className="mt-3 flex flex-wrap gap-2">
+          <SignedPdfLink contractId={props.contractId} row={row} className="flex-1" />
           <HistoryButton row={row} onHistory={props.onHistory} className="flex-1" />
           <ResendButton row={row} {...props} />
         </div>

@@ -35,6 +35,8 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       /** v.35: só na situação "Falhou". */
       failedAt: z.date().nullable(),
       failureReason: z.string().nullable(),
+      /** v.45: documento concluído (o PDF selado): "Ver assinado". */
+      canViewSigned: z.boolean(),
     }),
   ),
   total: z.number(),

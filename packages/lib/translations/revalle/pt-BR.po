@@ -8242,3 +8242,32 @@ msgstr "vem da revenda do colaborador (RH)"
 
 msgid "NOME vem da base do RH, CPF e EMAIL vêm da lista. EMPRESA, CNPJ EMPRESA, ENDEREÇO EMPRESA e CIDADE EMPRESA vêm da revenda do colaborador no RH. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
 msgstr "NOME vem da base do RH, CPF e EMAIL vêm da lista. EMPRESA, CNPJ EMPRESA, ENDEREÇO EMPRESA e CIDADE EMPRESA vêm da revenda do colaborador no RH. Os outros campos vêm das planilhas de dados (no passo 3): o nome do campo é o título da coluna. Campo que pode ficar vazio leva ? no fim, como {OPTIONAL_FIELD_EXAMPLE}."
+
+# v.45 — contratos assinados: ver e baixar .zip por unidade
+
+msgid "Ver assinado"
+msgstr "Ver assinado"
+
+msgid "Ver assinado de {0}"
+msgstr "Ver assinado de {0}"
+
+msgid "Baixar assinados (.zip)"
+msgstr "Baixar assinados (.zip)"
+
+msgid "Baixar contratos assinados"
+msgstr "Baixar contratos assinados"
+
+msgid "Baixar .zip"
+msgstr "Baixar .zip"
+
+msgid "Todas as unidades (uma pasta por unidade)"
+msgstr "Todas as unidades (uma pasta por unidade)"
+
+msgid "Ninguém assinou ainda."
+msgstr "Ninguém assinou ainda."
+
+msgid "Não foi possível baixar os assinados"
+msgstr "Não foi possível baixar os assinados"
+
+msgid "Um arquivo .zip com o PDF assinado de cada colaborador, numa pasta por unidade (a unidade do RH de cada um). O PDF traz os dados completos da pessoa: guarde o arquivo com cuidado."
+msgstr "Um arquivo .zip com o PDF assinado de cada colaborador, numa pasta por unidade (a unidade do RH de cada um). O PDF traz os dados completos da pessoa: guarde o arquivo com cuidado."

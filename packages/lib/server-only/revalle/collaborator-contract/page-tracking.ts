@@ -33,6 +33,7 @@ import { assertCanTrackCollaboratorContract } from './tracking-access';
 // tabela com busca e filtro, "Reenviar" por pessoa, "Pausar/Retomar envio" e "Baixar situação". CPF sempre mascarado.
 // v.35: por pessoa, enviado em, abriu em, assinou/recusou em e reenvios (na tabela e na planilha) e "Ver histórico".
 // v.40: também quem está num time que acompanha o contrato (`tracking-access.ts`).
+// v.45: a linha diz se o documento está concluído ("Ver assinado", `signed-documents.ts`).
 
 export type CollaboratorRowsFilter = 'ALL' | RevalleCollaboratorDocStatus;
 
@@ -105,6 +106,8 @@ const queueRowSelect = {
   recipientId: true,
   envelope: {
     select: {
+      // v.45: "Ver assinado" só com o documento concluído (o PDF selado).
+      status: true,
       recipients: {
         select: { id: true, name: true, role: true, signingStatus: true, readStatus: true, signedAt: true },
       },
@@ -247,6 +250,8 @@ export const findCollaboratorContractRows = async ({
         resendCount,
         failedAt,
         failureReason: status === 'FAILED' ? bulkSendFailureLabel(row.lastErrorCode) : null,
+        // v.45: o documento concluído (todos assinaram e o PDF foi selado): "Ver assinado".
+        canViewSigned: row.status === RevalleBulkSendStatus.SENT && row.envelope.status === DocumentStatus.COMPLETED,
       };
     }),
     total,
