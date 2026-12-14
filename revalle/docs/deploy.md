@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.44`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.44`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.45`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.45`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.44`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.45`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.44` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.45` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1126,6 +1126,27 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (contratos assinados: ver e baixar .zip por unidade, v.45)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.45` (e `revsign-backup` com a mesma tag). Na página de um contrato
+para colaboradores, quem assinou ganha **Ver assinado** (o PDF selado, numa aba nova) e a página ganha **Baixar assinados
+(.zip)**, de uma unidade ou de todas (uma pasta por unidade). Vale para o admin e para os times que acompanham o contrato
+(v.40). A unidade de cada pessoa sai da base do RH, pelo CPF, na hora. Cada abertura e cada .zip ficam em **Admin →
+Acessos ao conteúdo**. Detalhes: `contrato-colaboradores.md`, "Contratos assinados (v.45)".
+
+1. **Nenhuma migração** e **nada para configurar no env** (usa a base do RH que o contrato já usa).
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.45` → **Deploy**.
+3. **Conferir:** abra um contrato com alguém que já assinou. Na linha da pessoa, **Ver assinado** abre o PDF com as
+   assinaturas. **Baixar assinados (.zip)** mostra as unidades com a contagem (por exemplo "Juazeiro (312)"); baixe uma e
+   confira as pastas. Em **Admin → Acessos ao conteúdo** aparecem "Abriu o documento" e "Baixou o documento" com o
+   contrato. Quem não é admin nem está num time que acompanha recebe "Só o administrador ou um time que acompanha este
+   contrato pode fazer isso." (403).
+4. **Se todos caírem em "Sem unidade"**, a base do RH não respondeu ou o CPF não está nela: confira
+   `COLABORADORES_DATABASE_URL` como para a prévia do contrato. Pessoa numa unidade com nome estranho (o código do RH,
+   como "RV-XX"): a unidade do RH dela não está ligada a nenhuma unidade do RevSign nem é de uma das 7 revendas (Admin →
+   Unidades e times → **Unidade no RH**).
+5. **Voltar à imagem anterior (v.44).** Basta a tag. Os botões somem; os registros em "Acessos ao conteúdo" ficam.
 
 ## Antes de atualizar (endereço da empresa com "S/N" no contrato em Word, v.44)
 

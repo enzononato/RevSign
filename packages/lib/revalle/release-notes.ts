@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.45',
+    tag: 'v2.21.1-revalle.45',
+    date: '2026-12-14',
+    title: 'Contratos assinados: ver e baixar por unidade',
+    changes: [
+      'Na página de um contrato para colaboradores, quem já assinou ganha "Ver assinado": o PDF com as assinaturas abre numa aba nova.',
+      '"Baixar assinados (.zip)" baixa os PDFs assinados de uma unidade ou de todas, com uma pasta por unidade e um arquivo com o nome de cada pessoa.',
+      'A unidade de cada pessoa vem da base do RH, pelo CPF; quem não está na base fica em "Sem unidade".',
+      'Vale para o administrador e para os times que acompanham o contrato. Cada abertura e cada .zip ficam em "Acessos ao conteúdo".',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.44',
     tag: 'v2.21.1-revalle.44',
     date: '2026-12-14',

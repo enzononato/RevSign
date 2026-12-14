@@ -213,6 +213,7 @@ Abre ao clicar num contrato já enviado.
   mascarado**; situação; entrou na fila em; enviado em; abriu em; assinou em; recusou em; reenvios; falhou em; motivo da
   falha (v.35). Contratos da
   versão anterior também baixam, com as colunas que tiverem (sem CPF).
+- **Ver assinado** e **Baixar assinados (.zip)** (v.45): veja "Contratos assinados (v.45)".
 - A página **se atualiza sozinha a cada 30 segundos** (enquanto a aba está visível).
 
 ## Times que acompanham (v.40)
@@ -233,6 +234,45 @@ Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) a
 - Rotas: `revalle.collaboratorContract.page.setTrackingTeams` (admin); `list`, `get`, `rows`, `history`, `resend`,
   `resendRepresentative`, `setPaused` e `exportCsv` aceitam admin ou time que acompanha o contrato (403 para os outros).
   Tabela `RevalleCollaboratorContractTeam` (contrato + time padrão + quem liberou).
+
+## Contratos assinados (v.45)
+
+Para quem cobra as assinaturas ter os contratos assinados à mão, sem abrir documento por documento.
+- **Ver assinado**: na tabela (e no cartão, no celular), a pessoa cujo documento está **concluído** (ela assinou e o PDF
+  foi selado) ganha o botão **Ver assinado**. Ele abre o PDF assinado dela numa **aba nova**, com o nome dela como nome
+  do arquivo. Na fila, enviado, visualizado, recusado e falhou não têm o botão (e o endereço dá 404).
+- **Baixar assinados (.zip)**: ao lado de **Baixar situação**. Abre o quadro **Baixar contratos assinados**, com a lista
+  **Todas as unidades (uma pasta por unidade)** e uma linha por unidade que tem assinados, com quantos ("Juazeiro
+  (312)"). Sem ninguém assinado, o botão fica desligado ("Ninguém assinou ainda.").
+  - Dentro do .zip: `<Unidade>/<Nome do colaborador>.pdf`, sempre com a pasta da unidade (também no .zip de uma unidade
+    só). O nome é o do documento (o do RH); os caracteres que o Windows não aceita (`\ / : * ? " < > |`) viram espaço, o
+    nome fica com até 100 letras e, repetido na mesma pasta, ganha " (2)", " (3)". Nunca há CPF, e-mail ou código no nome.
+  - Nome do .zip: `assinados-<título>-<unidade ou todas>-<AAAA-MM-DD>.zip` (data de Brasília).
+  - O .zip sai **aos poucos**, um PDF por vez, sem compactar de novo (o PDF já é compactado): o servidor nunca monta o
+    arquivo inteiro na memória. Com muitas pessoas, o download leva alguns minutos.
+  - Se falhar, aparece "Não foi possível baixar os assinados".
+- **A unidade de cada pessoa** sai da **base do RH, pelo CPF**, na hora de contar e de baixar (uma consulta para todos,
+  em blocos de 500), nesta ordem:
+  1. o nome da **unidade do RevSign ligada** à unidade do RH dela (Admin → Unidades e times → **Unidade no RH**, v.28);
+  2. a **revenda** pelo código ("RV-JZ") ou pela cidade no nome da unidade do RH, com o nome da unidade (Juazeiro, Bonfim,
+     Petrolina, Ribeira do Pombal, Paulo Afonso, Alagoinhas ou Serrinha), a mesma regra de "Dados da empresa (v.42)";
+  3. a unidade do RH como está;
+  4. **Sem unidade** (CPF fora da base, unidade vazia ou contrato da versão anterior, sem CPF).
+  Com mais de uma linha no RH, vale a ativa com unidade. A contagem do quadro e o .zip usam a mesma regra: os números
+  batem. Quem mudou de unidade no RH depois de assinar aparece na unidade nova.
+- **Quem pode**: o administrador e quem está num **time que acompanha** o contrato (v.40), os mesmos que abrem a página.
+  Os outros recebem 403, também quem acompanha outro contrato. Rascunho não tem nada para ver nem baixar.
+- **Dados pessoais**: a tabela continua com o CPF mascarado, mas **o PDF traz os dados completos da pessoa** (CPF, RG,
+  endereço, tudo o que o contrato tem), como ela assinou. Foi escolha do dono do produto: quem acompanha o contrato
+  precisa do documento assinado. O quadro do .zip avisa para guardar o arquivo com cuidado.
+- **Registro**: cada **Ver assinado** e cada **.zip** ficam em **Admin → Acessos ao conteúdo** (v.33), gravados **antes**
+  de o arquivo ser lido (sem registro, nada sai): quem, quando, o IP, o documento da pessoa ("Abriu o documento") ou, no
+  .zip ("Baixou o documento"), o contrato, a unidade escolhida (ou "todas as unidades") e quantos arquivos. Nunca CPF,
+  data de nascimento, código, token ou o conteúdo. Pedidos recusados (403, 404) não ficam.
+- Rotas: `GET /contratos-colaboradores/:id/assinados/:queueId` (o PDF, `inline`, sem cache) e
+  `GET /contratos-colaboradores/:id/assinados-zip?unidade=<nome>` (sem `unidade`, todas; sem diferença de acento e
+  maiúsculas), e `revalle.collaboratorContract.page.signedUnits` (as unidades e as contagens). Código em
+  `packages/lib/server-only/revalle/collaborator-contract/signed-{documents,files}.ts`.
 
 ## Como o colaborador assina
 
@@ -271,7 +311,8 @@ Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) a
 
 ## Privacidade
 
-- O CPF aparece **mascarado** na tela e no arquivo baixado.
+- O CPF aparece **mascarado** na tela e no arquivo baixado ("Baixar situação"). O PDF assinado ("Ver assinado" e o
+  .zip, v.45) traz os dados completos, como a pessoa assinou.
 - Os registros técnicos (logs) **não trazem nome, e-mail nem CPF**.
 - A lista enviada é **apagada** depois de processada; ficam só as linhas da fila. Com Word, os campos de cada pessoa
   (RG, endereço...) vão junto com a lista e são apagados com ela; ficam só no PDF do documento dela.
@@ -289,6 +330,12 @@ Para o time que cobra as assinaturas (por exemplo, o **Departamento Pessoal**) a
   exemplo com o texto mais longo). Pessoas 19 e 20 do bloco `contrato-empresa` do `dev-seed.sql`, que o teste aplica. Roda contra a stack local, com o Gotenberg do `compose.test.yml`.
 - `packages/lib/revalle/unit-companies.test.ts` (Vitest, v.42): as 7 revendas pela unidade ligada, pelo código e pelo
   nome da unidade do RH, unidade desconhecida ou de outra cidade, e os campos da empresa fora das planilhas.
+- `scripts/revalle/tests/collaborator-contract-signed.test.mjs` (v.45): "Ver assinado" do admin e do time que acompanha
+  (PDF inline, sem cache), 403 para quem não acompanha e para o time de outro contrato, 404 para quem não assinou, recusou
+  ou é de outro contrato, a contagem por unidade (pela unidade ligada, pelo código "RV-AL" e "Sem unidade"), o .zip de
+  uma unidade e o de todas (pastas, nomes limpos e repetidos) e o registro em "Acessos ao conteúdo" sem CPF.
+- `packages/lib/server-only/revalle/collaborator-contract/signed-files.test.ts` (Vitest, v.45): a unidade de cada pessoa,
+  os nomes dos arquivos (Windows, 100 letras, repetidos), o nome do .zip e o .zip montado aos poucos.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a
   1280 e 390 px com as colunas novas e o histórico, não admin; v.36: os três quadros, o do nome ligado e desligado e a
   linha na revisão). Roda com a imagem do Playwright.
