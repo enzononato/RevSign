@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.44',
+    tag: 'v2.21.1-revalle.44',
+    date: '2026-12-14',
+    title: 'Endereço da empresa com "S/N" no contrato',
+    changes: [
+      'No contrato para colaboradores em Word, {{ENDEREÇO EMPRESA}} de Juazeiro, Serrinha e Paulo Afonso passa a dizer "S/N" (sem número) onde os termos do DP traziam "0".',
+      'O resto dos endereços, as razões sociais, os CNPJs e as cidades não mudam.',
+      'Contratos já enviados guardaram o endereço de cada pessoa e não mudam.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.43',
     tag: 'v2.21.1-revalle.43',
     date: '2026-12-14',

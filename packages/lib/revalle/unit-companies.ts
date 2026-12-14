@@ -4,8 +4,9 @@
 // base real é um código ("RV-JZ"): veja `findUnitCompany`.
 //
 // (v.43: Paulo Afonso e Ribeira do Pombal usam a razão social da Receita, "...DA BAHIA LTDA"; os termos do DP traziam
-// "LTD", cortado em 40 letras pelo sistema de onde saíram. O termo de Senhor do Bonfim escreve "INTEGRACAO" sem
-// cedilha, e a tabela usa a grafia do de Juazeiro.)
+// "LTD", cortado em 40 letras pelo sistema de onde saíram. v.44: o número "0" dos termos do DP (Juazeiro, Serrinha e
+// Paulo Afonso) vira "S/N", sem número, como na Receita; o resto dos endereços fica como nos termos. O termo de Senhor
+// do Bonfim escreve "INTEGRACAO" sem cedilha, e a tabela usa a grafia do de Juazeiro.)
 
 export type UnitCompany = {
   /** O fim do código da unidade no RH ("RV-JZ"), o mesmo dos nomes dos termos do DP. */
@@ -27,7 +28,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     keyword: 'JUAZEIRO',
     name: 'REVENDA VALLE DA INTEGRAÇÃO LTDA',
     cnpj: '04.690.106/0001-15',
-    address: '01, 0, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733',
+    address: '01, S/N, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733',
     city: 'JUAZEIRO/BA',
   },
   {
@@ -51,7 +52,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     keyword: 'SERRINHA',
     name: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
     cnpj: '54.677.520/0002-43',
-    address: 'LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
+    address: 'LOMANTO JUNIOR VARGENS, S/N, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
     city: 'SERRINHA/BA',
   },
   {
@@ -67,7 +68,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
     keyword: 'PAULO AFONSO',
     name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTDA',
     cnpj: '28.098.474/0002-18',
-    address: '423, 0, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275',
+    address: '423, S/N, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275',
     city: 'PAULO AFONSO/BA',
   },
   {

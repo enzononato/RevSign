@@ -18,6 +18,18 @@ describe('unit companies (v.42)', () => {
     }
   });
 
+  it('writes S/N where the DP terms had the number 0 (v.44)', () => {
+    expect(findUnitCompany('RV-JZ')?.address).toBe('01, S/N, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733');
+    expect(findUnitCompany('RV-SE')?.address).toBe(
+      'LOMANTO JUNIOR VARGENS, S/N, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
+    );
+    expect(findUnitCompany('RV-PA')?.address).toBe('423, S/N, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275');
+
+    for (const company of UNIT_COMPANIES) {
+      expect(company.address).not.toMatch(/, 0,/);
+    }
+  });
+
   it.each([
     ['Revalle Juazeiro', '04.690.106/0001-15', 'JUAZEIRO/BA'],
     ['Revalle Senhor do Bonfim', '04.690.106/0003-87', 'SENHOR DO BONFIM/BA'],
@@ -127,7 +139,7 @@ describe('company fields in the Word contract (v.42)', () => {
       fields: {
         RG: '1',
         EMPRESA: 'REVENDA REVALLE AGRESTE DA BAHIA LTDA',
-        ENDERECOEMPRESA: 'LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
+        ENDERECOEMPRESA: 'LOMANTO JUNIOR VARGENS, S/N, VAQUEJADA, SERRINHA/BA, CEP: 48700-000',
       },
     });
   });

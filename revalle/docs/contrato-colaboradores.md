@@ -71,16 +71,17 @@ Clique em **Novo contrato**. A tela tem 3 passos e, no fim, **Revisar e enviar**
   - `{{CIDADE EMPRESA}}`: a cidade/UF (para o local e a data).
 - Os dados das 7 revendas estão no código (`packages/lib/revalle/unit-companies.ts`), copiados dos termos do DP. Não há
   tela para mudar: endereço novo é uma nova versão do RevSign. A razão social de Ribeira do Pombal e Paulo Afonso segue
-  a da Receita ("...DA BAHIA LTDA", v.43): os termos do DP traziam "LTD", cortado em 40 letras.
+  a da Receita ("...DA BAHIA LTDA", v.43): os termos do DP traziam "LTD", cortado em 40 letras. Onde os termos
+  traziam o número "0", a tabela usa "S/N" (sem número, v.44); o resto dos endereços fica como nos termos do DP.
 
   | Unidade | Código no RH | Empresa | CNPJ | Endereço da sede | Cidade |
   |---|---|---|---|---|---|
-  | Juazeiro | RV-JZ | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0001-15 | 01, 0, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733 | JUAZEIRO/BA |
+  | Juazeiro | RV-JZ | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0001-15 | 01, S/N, DISTRITO INDUSTRIAL, JUAZEIRO/BA, CEP: 48909-733 | JUAZEIRO/BA |
   | Bonfim | RV-BF | REVENDA VALLE DA INTEGRAÇÃO LTDA | 04.690.106/0003-87 | LOMANTO JUNIOR, 230, BR 407, SENHOR DO BONFIM/BA, CEP: 48970-000 | SENHOR DO BONFIM/BA |
   | Alagoinhas | RV-AL | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0001-62 | GOVERNADOR MARIO COVAS, 21, DISTRITO INDUSTRIAL, ALAGOINHAS/BA, CEP: 48008-280 | ALAGOINHAS/BA |
-  | Serrinha | RV-SE | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0002-43 | LOMANTO JUNIOR VARGENS, 0, VAQUEJADA, SERRINHA/BA, CEP: 48700-000 | SERRINHA/BA |
+  | Serrinha | RV-SE | REVENDA REVALLE AGRESTE DA BAHIA LTDA | 54.677.520/0002-43 | LOMANTO JUNIOR VARGENS, S/N, VAQUEJADA, SERRINHA/BA, CEP: 48700-000 | SERRINHA/BA |
   | Ribeira do Pombal | RV-RP | REVENDA REVALLE DO NORDESTE DA BAHIA LTDA | 28.098.474/0001-37 | EDVAL CALAZANS DE MACEDO, 363, ZONA NORTE, RIBEIRA DO POMBAL/BA, CEP: 48400-000 | RIBEIRA DO POMBAL/BA |
-  | Paulo Afonso | RV-PA | REVENDA REVALLE DO NORDESTE DA BAHIA LTDA | 28.098.474/0002-18 | 423, 0, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275 | PAULO AFONSO/BA |
+  | Paulo Afonso | RV-PA | REVENDA REVALLE DO NORDESTE DA BAHIA LTDA | 28.098.474/0002-18 | 423, S/N, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275 | PAULO AFONSO/BA |
   | Petrolina | RV-PE | BEIRA RIO REVENDA DE BEBIDAS LTDA | 07.717.961/0001-60 | AV MARIO RODRIGUES COELHO, 99, COHAB MASSANGANO, PETROLINA/PE, CEP: 56310-780 | PETROLINA/PE |
 
 - Como a revenda de cada pessoa é achada, a partir da unidade dela na base do RH (que na base real é um código, como
