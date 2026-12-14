@@ -3,8 +3,9 @@
 // uma nova versão do RevSign. A revenda de cada pessoa sai da `unidade` dela na base do RH (achada pelo CPF), que na
 // base real é um código ("RV-JZ"): veja `findUnitCompany`.
 //
-// ("LTD" em Paulo Afonso e Ribeira do Pombal está assim nos termos do DP; o termo de Senhor do Bonfim escreve
-// "INTEGRACAO" sem cedilha, e a tabela usa a grafia do de Juazeiro.)
+// (v.43: Paulo Afonso e Ribeira do Pombal usam a razão social da Receita, "...DA BAHIA LTDA"; os termos do DP traziam
+// "LTD", cortado em 40 letras pelo sistema de onde saíram. O termo de Senhor do Bonfim escreve "INTEGRACAO" sem
+// cedilha, e a tabela usa a grafia do de Juazeiro.)
 
 export type UnitCompany = {
   /** O fim do código da unidade no RH ("RV-JZ"), o mesmo dos nomes dos termos do DP. */
@@ -56,7 +57,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
   {
     code: 'RP',
     keyword: 'POMBAL',
-    name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTD',
+    name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTDA',
     cnpj: '28.098.474/0001-37',
     address: 'EDVAL CALAZANS DE MACEDO, 363, ZONA NORTE, RIBEIRA DO POMBAL/BA, CEP: 48400-000',
     city: 'RIBEIRA DO POMBAL/BA',
@@ -64,7 +65,7 @@ export const UNIT_COMPANIES: readonly UnitCompany[] = [
   {
     code: 'PA',
     keyword: 'PAULO AFONSO',
-    name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTD',
+    name: 'REVENDA REVALLE DO NORDESTE DA BAHIA LTDA',
     cnpj: '28.098.474/0002-18',
     address: '423, 0, TANCREDO NEVES II, PAULO AFONSO/BA, CEP: 48609-275',
     city: 'PAULO AFONSO/BA',

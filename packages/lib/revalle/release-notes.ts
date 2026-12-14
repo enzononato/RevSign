@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.43',
+    tag: 'v2.21.1-revalle.43',
+    date: '2026-12-14',
+    title: 'Razão social completa de Ribeira do Pombal e Paulo Afonso no contrato',
+    changes: [
+      'No contrato para colaboradores em Word, {{EMPRESA}} de Ribeira do Pombal e Paulo Afonso passa a ser "REVENDA REVALLE DO NORDESTE DA BAHIA LTDA", como na Receita.',
+      'Os termos do DP traziam "LTD": o nome saiu de um sistema que corta em 40 letras.',
+      'As outras 5 revendas, os CNPJs, os endereços e as cidades não mudam.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.42',
     tag: 'v2.21.1-revalle.42',
     date: '2026-12-12',

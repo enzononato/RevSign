@@ -9,6 +9,15 @@ describe('unit companies (v.42)', () => {
     expect(UNIT_COMPANIES).toHaveLength(7);
   });
 
+  it('uses the full legal names of the Receita (v.43: no "LTD" cut at 40 letters)', () => {
+    expect(findUnitCompany('RV-RP')?.name).toBe('REVENDA REVALLE DO NORDESTE DA BAHIA LTDA');
+    expect(findUnitCompany('RV-PA')?.name).toBe('REVENDA REVALLE DO NORDESTE DA BAHIA LTDA');
+
+    for (const company of UNIT_COMPANIES) {
+      expect(company.name).toMatch(/ LTDA$/);
+    }
+  });
+
   it.each([
     ['Revalle Juazeiro', '04.690.106/0001-15', 'JUAZEIRO/BA'],
     ['Revalle Senhor do Bonfim', '04.690.106/0003-87', 'SENHOR DO BONFIM/BA'],
