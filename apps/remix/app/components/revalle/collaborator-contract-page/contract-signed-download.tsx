@@ -31,19 +31,17 @@ const signedZipPath = (contractId: string, unit: string | null) =>
     unit === null ? '' : `?unidade=${encodeURIComponent(unit)}`
   }`;
 
-const fileNameFrom = (response: Response) =>
-  response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'assinados.zip';
-
-const saveBlob = (blob: Blob, fileName: string) => {
-  const url = URL.createObjectURL(blob);
+// O .zip pode ter centenas de MB: o navegador baixa direto para o disco pelo link (nunca inteiro na memória da página).
+// Acesso e quantidade já vêm conferidos pela lista de unidades do diálogo; um erro tardio aparece na barra de downloads.
+const startDownload = (url: string) => {
   const link = document.createElement('a');
 
   link.href = url;
-  link.download = fileName;
+  link.download = '';
+  link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 };
 
 export const ContractSignedDownload = ({ contractId, signedCount }: { contractId: string; signedCount: number }) => {
@@ -51,7 +49,6 @@ export const ContractSignedDownload = ({ contractId, signedCount }: { contractId
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState(ALL_UNITS);
-  const [isDownloading, setIsDownloading] = useState(false);
 
   const unitsQuery = trpc.revalle.collaboratorContract.page.signedUnits.useQuery(
     { contractId },
@@ -62,28 +59,20 @@ export const ContractSignedDownload = ({ contractId, signedCount }: { contractId
   const total = unitsQuery.data?.total ?? 0;
   const nobodySigned = signedCount === 0;
 
-  const onDownload = async () => {
-    setIsDownloading(true);
-
+  const onDownload = () => {
     try {
-      const response = await fetch(signedZipPath(contractId, choice === ALL_UNITS ? null : choice), {
-        credentials: 'same-origin',
-      });
-
-      if (!response.ok) {
-        throw new Error((await response.text()) || t`Tente de novo.`);
-      }
-
-      saveBlob(await response.blob(), fileNameFrom(response));
+      startDownload(signedZipPath(contractId, choice === ALL_UNITS ? null : choice));
       setOpen(false);
+      toast({
+        title: t`Download iniciado`,
+        description: t`O arquivo aparece na barra de downloads do navegador. Com muitos assinados, pode levar alguns minutos.`,
+      });
     } catch (err) {
       toast({
         title: t`Não foi possível baixar os assinados`,
         description: errorMessage(err, t`Tente de novo.`),
         variant: 'destructive',
       });
-    } finally {
-      setIsDownloading(false);
     }
   };
 
@@ -111,7 +100,7 @@ export const ContractSignedDownload = ({ contractId, signedCount }: { contractId
         )}
       </span>
 
-      <Dialog open={open} onOpenChange={(value) => !isDownloading && setOpen(value)}>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent data-testid="contract-signed-zip-dialog">
           <DialogHeader>
             <DialogTitle>
@@ -161,13 +150,12 @@ export const ContractSignedDownload = ({ contractId, signedCount }: { contractId
           )}
 
           <DialogFooter>
-            <Button variant="outline" disabled={isDownloading} onClick={() => setOpen(false)}>
+            <Button variant="outline" onClick={() => setOpen(false)}>
               <Trans>Cancelar</Trans>
             </Button>
             <Button
-              loading={isDownloading}
               disabled={unitsQuery.isPending || total === 0}
-              onClick={() => void onDownload()}
+              onClick={onDownload}
               data-testid="contract-signed-zip-confirm"
             >
               <Trans>Baixar .zip</Trans>

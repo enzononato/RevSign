@@ -8271,3 +8271,9 @@ msgstr "Não foi possível baixar os assinados"
 
 msgid "Um arquivo .zip com o PDF assinado de cada colaborador, numa pasta por unidade (a unidade do RH de cada um). O PDF traz os dados completos da pessoa: guarde o arquivo com cuidado."
 msgstr "Um arquivo .zip com o PDF assinado de cada colaborador, numa pasta por unidade (a unidade do RH de cada um). O PDF traz os dados completos da pessoa: guarde o arquivo com cuidado."
+
+msgid "Download iniciado"
+msgstr "Download iniciado"
+
+msgid "O arquivo aparece na barra de downloads do navegador. Com muitos assinados, pode levar alguns minutos."
+msgstr "O arquivo aparece na barra de downloads do navegador. Com muitos assinados, pode levar alguns minutos."
