@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.47',
+    tag: 'v2.21.1-revalle.47',
+    date: '2026-12-15',
+    title: 'Convites do contrato cujo e-mail não saiu',
+    changes: [
+      'Na página do contrato para colaboradores, quem ficou como "Enviado" mas nunca recebeu o e-mail do convite aparece como "E-mail não saiu", com contagem e filtro.',
+      'O RevSign manda de novo o convite dessas pessoas sozinho, no mesmo ritmo por hora do envio: até 5 tentativas por pessoa, uma a cada 30 minutos. Depois disso, use "Reenviar".',
+      'Quem nunca recebeu o convite recebe o convite mesmo, sem "Lembrete" no assunto, também pelo "Reenviar".',
+      'Os envios de um mesmo minuto saem espaçados, sem rajada no servidor de e-mail.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.46',
     tag: 'v2.21.1-revalle.46',
     date: '2026-12-15',

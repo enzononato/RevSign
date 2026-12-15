@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.46`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.46`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.47`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.47`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,43 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (convites cujo e-mail não saiu, v.47)
+
+Corrige o envio de 15/12/2026: com o ritmo em 1.300 por hora, cerca de 980 convites ficaram "Enviado" no RevSign sem o
+e-mail sair (o servidor de e-mail recusou; a tarefa do e-mail desistiu depois de 3 tentativas seguidas e nada tentava de
+novo). Agora a página mostra **E-mail não saiu** e o RevSign manda de novo sozinho, no ritmo por hora. Detalhes:
+`contrato-colaboradores.md`, "E-mail não saiu (v.47)".
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Ritmo abaixo do limite do cPanel (importante).** As novas tentativas usam o mesmo
+   `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR`. Com 1.300, o cPanel recusa de novo e as tentativas se gastam. Antes do
+   Deploy, no mesmo **Environment** da troca de tag, ponha um valor **abaixo do limite por hora da conta de e-mail no
+   cPanel**, com folga para os outros e-mails da empresa (código de 6 dígitos, avisos, notas fiscais). Sem saber o
+   limite, use **120**. Ex.: limite de 200 por hora, use 120 a 150. Sai tudo num Deploy só.
+3. **Migração:** `20261215180000_revalle_convite_email_nao_saiu`, roda sozinha na subida e só **acrescenta** duas
+   colunas na fila (`emailRetries`, `emailRetriedAt`).
+4. **Depois da subida**, a varredura começa a mandar de novo, do mais antigo para o mais novo. Quanto demora: pessoas
+   sem e-mail ÷ ritmo por hora (ex.: 980 com 120 por hora, umas 8 horas). Cada pessoa tem até 5 tentativas, uma a cada
+   30 minutos; na primeira recusa do servidor de e-mail num minuto, a varredura para até o minuto seguinte.
+5. **Conferir na tela:** a página do contrato mostra **E-mail não saiu** (contagem, filtro e, na etapa Envio, "N
+   e-mails não saíram"); o número cai a cada minuto. No cPanel, Rastrear entrega: os convites aparecem como entregues,
+   aos poucos.
+6. **Conferir no banco (só leitura),** no console do `revsign-db` (`psql -U revsign -d revsign`, depois
+   `SET default_transaction_read_only = on;`):
+
+   ```sql
+   SELECT r."sendStatus", count(*) FROM "RevalleBulkSendQueue" q JOIN "Recipient" r ON r.id = q."recipientId"
+   WHERE q.status = 'SENT' AND r."signingStatus" = 'NOT_SIGNED' GROUP BY 1;
+   SELECT "emailRetries", count(*) FROM "RevalleBulkSendQueue" WHERE status = 'SENT' GROUP BY 1 ORDER BY 1;
+   ```
+
+   `NOT_SENT` cai a cada hora. Muita gente com `emailRetries` 2 ou mais e `NOT_SENT` parado: o cPanel ainda recusa;
+   baixe o ritmo. No log do serviço `revsign`, "o e-mail do convite não saiu de novo" traz o código do erro.
+7. **Quem já recebeu o e-mail não recebe de novo:** a tarefa que enviou o e-mail e caiu depois (no comprovante) só
+   marca a pessoa como avisada.
+8. **Voltar à imagem anterior (v.46):** basta a tag. As colunas novas ficam no banco, sem uso, e as novas tentativas
+   param.
 
 ## Antes de atualizar (encerrar contrato para colaboradores, v.46)
 

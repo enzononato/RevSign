@@ -184,7 +184,7 @@ Abre ao clicar num contrato já enviado.
 - **Etapas**: Representante (assinou em tal data), Envio (enviados/total) e Assinaturas, com barra de progresso e "X de
   Y assinaram".
 - **Contagens e filtros**: Todos, Na fila, Enviado, Visualizado, Assinado, Recusado e Falhou (e, desde a v.46,
-  **Encerrado**, quando há algum).
+  **Encerrado**, e desde a v.47, **E-mail não saiu**, quando há algum).
 - **Busca** por nome, e-mail ou CPF. A tabela mostra o CPF **mascarado**. No celular a tabela vira cartões.
 - Desde a v.35, cada pessoa mostra também:
   - **Enviado em**: quando o convite saiu da fila.
@@ -330,6 +330,37 @@ desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o ant
   `20261215120000_revalle_contrato_encerrado_status` (o valor `ENDED` na situação do contrato e da fila) e
   `20261215120100_revalle_contrato_encerrado` (as colunas), só acréscimos.
 
+## E-mail não saiu (v.47)
+
+"Enviado" na fila quer dizer que o documento foi **distribuído**. O e-mail do convite sai logo depois, por uma tarefa à
+parte, e só essa tarefa marca a pessoa como avisada. Se o servidor de e-mail recusa (por exemplo, o limite por hora do
+cPanel estourou) ou o app reinicia no meio, o documento fica "Enviado" e a pessoa **nunca recebe o e-mail**. Foi o que
+aconteceu no envio de 15/12/2026, com o ritmo em 1.300 por hora: cerca de 980 convites não saíram.
+
+- **Na página**: a pessoa distribuída que não foi avisada há **15 minutos** ou mais (e não abriu o link) aparece como
+  **E-mail não saiu**, em vermelho, com contagem, filtro e, na etapa Envio, "N e-mails não saíram". Embaixo da situação:
+  - **"O RevSign tenta de novo sozinho."** enquanto houver tentativas;
+  - **"O RevSign tenta de novo sozinho quando o envio for retomado."** com o contrato pausado;
+  - **"O RevSign já tentou de novo 5 vezes. Use Reenviar."** depois das 5 tentativas.
+- **Nova tentativa automática**: a varredura de cada minuto usa o que sobra do lote do minuto (o mesmo ritmo
+  `NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR`; a fila normal vem primeiro) para mandar de novo o convite de quem não
+  recebeu, o mais antigo primeiro. Cada pessoa tem até **5 tentativas**, uma a cada **30 minutos**. O e-mail sai na
+  hora (não numa tarefa à parte), então a falha aparece logo: na primeira recusa do servidor de e-mail, a varredura para
+  e o resto espera o minuto seguinte (não gasta as tentativas de todo mundo numa recusa só). Contrato pausado ou
+  encerrado, documento já respondido ou pessoa que abriu o link: não tenta.
+- **Quem recebe**: o **convite** mesmo, sem "Lembrete: " no assunto (a pessoa nunca recebeu o primeiro). O histórico
+  diz "Convite enviado" e não conta como reenvio. Vale também para o **Reenviar** da página.
+- **Quem recebeu e ficou marcado como não avisado** (a tarefa enviou o e-mail e caiu depois, no comprovante ou na
+  marcação): a varredura vê que o envio do e-mail foi concluído e só marca a pessoa como avisada, sem e-mail novo.
+- **Envios espalhados no minuto**: desde a v.47, os envios de um mesmo minuto saem espaçados (no máximo 3 segundos entre
+  um e outro, tudo em uns 40 segundos), em vez de todos juntos.
+- **Ritmo**: fique **abaixo do limite por hora do cPanel**, com folga para os outros e-mails da empresa (código de 6
+  dígitos, avisos, notas fiscais). Ver `deploy.md`.
+- Migração `20261215180000_revalle_convite_email_nao_saiu` (colunas `emailRetries` e `emailRetriedAt` na fila), só
+  acréscimos. Código: `sweep.ts` (varredura), `page-tracking.ts` e `page-contract.ts` (situação e contagem),
+  `resend-document.ts` (assunto do convite, marcado `REVALLE:`). O log técnico leva só a linha da fila, o documento, a
+  tentativa e o código do erro.
+
 ## Como o colaborador assina
 
 - **Não precisa de conta**, mesmo com e-mail da empresa. Quem já tem conta entra normalmente.
@@ -375,6 +406,11 @@ desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o ant
 - O Word fica guardado com o contrato. Um Word subido e nunca usado num contrato é apagado depois de 2 dias.
 
 ## Testes
+
+- `scripts/revalle/tests/collaborator-contract-email-retry.test.mjs` (v.47): "E-mail não saiu" (contagem, filtro e
+  aviso, só depois de 15 minutos e sem abrir), nova tentativa pela varredura (um e-mail, sem "Lembrete", "Convite
+  enviado" no histórico), quem recebeu marcado sem e-mail novo, 30 minutos entre tentativas, 5 no máximo, pausado não
+  tenta e o "Reenviar" para quem não recebeu.
 
 - `scripts/revalle/tests/collaborator-contract-page.test.mjs`: o motor (permissões, representante, fila, reenvio, gate
   do CPF, certificado, recusa; v.35: datas e reenvios da linha, histórico só com metadados, pessoa de outro contrato
