@@ -9,6 +9,7 @@ import { resendDocument } from '../../document/resend-document';
 import { sendDocument } from '../../document/send-document';
 import { revalleErrorCode } from '../error-code';
 import { lockCollaboratorContract } from './build-documents';
+import { assertCollaboratorContractNotEnded } from './end-contract';
 import { assertCanTrackCollaboratorContract } from './tracking-access';
 
 export const COLLABORATOR_CONTRACT_BUILD_JOB_ID = 'internal.revalle-collaborator-contract-build';
@@ -235,6 +236,9 @@ export const resendToRepresentative = async ({
   if (!contract) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Contrato não encontrado.', statusCode: 404 });
   }
+
+  // v.46: contrato encerrado não manda mais nada, nem ao representante (409).
+  assertCollaboratorContractNotEnded(contract.status);
 
   if (
     contract.status !== RevalleCollaboratorContractStatus.AWAITING_REPRESENTATIVE ||

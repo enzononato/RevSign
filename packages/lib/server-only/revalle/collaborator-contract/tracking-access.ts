@@ -6,6 +6,7 @@ import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-con
 import { standardTeamKey } from '../../../revalle/standard-teams';
 import { isAdmin } from '../../../utils/is-admin';
 import { assertCollaboratorContractAdmin } from './create-from-envelope';
+import { assertCollaboratorContractNotEnded } from './end-contract';
 
 // REVALLE (v.40): o admin escolhe os times padrão (Departamento Pessoal, Gente…) que acompanham um contrato. Quem está
 // num time com esse nome, em qualquer unidade, vê o contrato na lista "Contratos" e faz no acompanhamento o mesmo que o
@@ -164,6 +165,9 @@ export const setCollaboratorContractTrackingTeams = async ({
       statusCode: 404,
     });
   }
+
+  // v.46: encerrado, a lista de quem acompanha fica como estava (409).
+  assertCollaboratorContractNotEnded(contract.status);
 
   if (contract.status === RevalleCollaboratorContractStatus.DRAFT) {
     const message = 'Rascunho não tem acompanhamento: envie o contrato antes de escolher os times.';

@@ -86,6 +86,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: nota conferida na Receita pelo Financeiro ou pela Contabilidade (v.29, fora do PDF)
   'REVALLE_MOVE_REVERTED', // REVALLE: documento devolvido ao espaço pessoal pelo reparo da mudança de 01/12 (v.30, fora do PDF)
   'REVALLE_INVOICE_CANCELLED', // REVALLE: nota cancelada pelo Financeiro, com o motivo (v.41; nada é apagado)
+  'REVALLE_COLLABORATOR_CONTRACT_ENDED', // REVALLE: contrato para colaboradores encerrado pelo admin (v.46; sem e-mail)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1097,6 +1098,17 @@ export const ZDocumentAuditLogEventRevalleInvoiceCancelledSchema = z.object({
   }),
 });
 
+// REVALLE: (v.46) o admin encerrou o contrato para colaboradores: o documento da pessoa que ainda não tinha assinado foi
+// cancelado (sem e-mail). Só o contrato e o aviso de termo novo; o motivo fica no contrato (nunca no documento da
+// pessoa). Quem encerrou fica no `userId`/`name`/`email` do evento.
+export const ZDocumentAuditLogEventRevalleCollaboratorContractEndedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COLLABORATOR_CONTRACT_ENDED),
+  data: z.object({
+    contractId: z.string(),
+    newTermNotice: z.boolean(),
+  }),
+});
+
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
@@ -1162,6 +1174,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleMoveRevertedSchema, // REVALLE: v.30
     ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema, // REVALLE: v.29
     ZDocumentAuditLogEventRevalleInvoiceCancelledSchema, // REVALLE: v.41
+    ZDocumentAuditLogEventRevalleCollaboratorContractEndedSchema, // REVALLE: v.46
   ]),
 );
 

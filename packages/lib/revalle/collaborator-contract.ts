@@ -84,7 +84,8 @@ export const buildCollaboratorContractLine = ({
 }) =>
   `Assinado pela empresa: ${representativeName.trim() || 'Representante'} em ${formatRevalleDateTime(signedAt, { withZoneLabel: true })}, código ${verificationCode}`;
 
-export type RevalleCollaboratorDocStatus = 'QUEUED' | 'FAILED' | 'SENT' | 'OPENED' | 'SIGNED' | 'REJECTED';
+/** v.46: `ENDED` = "Encerrado" (o contrato foi encerrado antes de a pessoa assinar). */
+export type RevalleCollaboratorDocStatus = 'QUEUED' | 'FAILED' | 'SENT' | 'OPENED' | 'SIGNED' | 'REJECTED' | 'ENDED';
 
 export const REVALLE_COLLABORATOR_STATUS_LABELS: Record<RevalleCollaboratorDocStatus, string> = {
   QUEUED: 'Na fila',
@@ -93,18 +94,26 @@ export const REVALLE_COLLABORATOR_STATUS_LABELS: Record<RevalleCollaboratorDocSt
   OPENED: 'Visualizado',
   SIGNED: 'Assinado',
   REJECTED: 'Recusado',
+  ENDED: 'Encerrado',
 };
 
-/** Situação de um documento do contrato: a fila manda até o envio; depois, o que o colaborador fez. */
+/**
+ * Situação de um documento do contrato: a fila manda até o envio; depois, o que o colaborador fez. v.46: encerrado
+ * (`ENDED`) é "Encerrado", menos quem assinou no mesmo instante do encerramento: assinado continua assinado.
+ */
 export const collaboratorDocStatus = ({
   queueStatus,
   signingStatus,
   readStatus,
 }: {
-  queueStatus: 'QUEUED' | 'SENT' | 'FAILED';
+  queueStatus: 'QUEUED' | 'SENT' | 'FAILED' | 'ENDED';
   signingStatus: string | null | undefined;
   readStatus: string | null | undefined;
 }): RevalleCollaboratorDocStatus => {
+  if (queueStatus === 'ENDED') {
+    return signingStatus === 'SIGNED' ? 'SIGNED' : 'ENDED';
+  }
+
   if (queueStatus !== 'SENT') {
     return queueStatus;
   }
@@ -191,7 +200,8 @@ export type RevalleCollaboratorContractStatus =
   | 'SENDING'
   | 'PAUSED'
   | 'COMPLETED'
-  | 'REJECTED_BY_REPRESENTATIVE';
+  | 'REJECTED_BY_REPRESENTATIVE'
+  | 'ENDED';
 
 export const REVALLE_COLLABORATOR_CONTRACT_STATUS_LABELS: Record<RevalleCollaboratorContractStatus, string> = {
   DRAFT: 'Montando',
@@ -200,6 +210,7 @@ export const REVALLE_COLLABORATOR_CONTRACT_STATUS_LABELS: Record<RevalleCollabor
   PAUSED: 'Pausado',
   COMPLETED: 'Concluído',
   REJECTED_BY_REPRESENTATIVE: 'Recusado pelo representante',
+  ENDED: 'Encerrado',
 };
 
 /**
@@ -219,7 +230,12 @@ export const effectiveCollaboratorContractStatus = ({
   finished: number;
   isBuilding: boolean;
 }): RevalleCollaboratorContractStatus => {
-  if (status === 'DRAFT' || status === 'AWAITING_REPRESENTATIVE' || status === 'REJECTED_BY_REPRESENTATIVE') {
+  if (
+    status === 'DRAFT' ||
+    status === 'AWAITING_REPRESENTATIVE' ||
+    status === 'REJECTED_BY_REPRESENTATIVE' ||
+    status === 'ENDED'
+  ) {
     return status;
   }
 
@@ -228,4 +244,40 @@ export const effectiveCollaboratorContractStatus = ({
   }
 
   return paused ? 'PAUSED' : 'SENDING';
+};
+
+// REVALLE (v.46): "Encerrar contrato" (só o admin). Quem ainda não assinou não assina mais (o documento é cancelado, sem
+// e-mail); os assinados ficam. Partes puras: o motivo e quem pode ser encerrado.
+
+export const COLLABORATOR_CONTRACT_END_REASON_MIN = 3;
+export const COLLABORATOR_CONTRACT_END_REASON_MAX = 300;
+
+export const COLLABORATOR_CONTRACT_END_REASON_MESSAGE = `Escreva o motivo, de ${COLLABORATOR_CONTRACT_END_REASON_MIN} a ${COLLABORATOR_CONTRACT_END_REASON_MAX} caracteres.`;
+
+export const COLLABORATOR_CONTRACT_ENDED_MESSAGE = 'Este contrato foi encerrado: nada mais pode ser feito nele.';
+
+/** O motivo do encerramento sem espaços nas pontas, ou null se ficar fora de 3 a 300 caracteres. */
+export const normalizeCollaboratorContractEndReason = (reason: string | null | undefined): string | null => {
+  const trimmed = (reason ?? '').trim();
+
+  return trimmed.length >= COLLABORATOR_CONTRACT_END_REASON_MIN &&
+    trimmed.length <= COLLABORATOR_CONTRACT_END_REASON_MAX
+    ? trimmed
+    : null;
+};
+
+/**
+ * Por que o contrato não pode ser encerrado (a mensagem), ou null se pode: rascunho não foi enviado; encerrado não
+ * encerra de novo. Vale a situação gravada no banco (não a mostrada).
+ */
+export const collaboratorContractEndBlocker = (status: RevalleCollaboratorContractStatus): string | null => {
+  if (status === 'DRAFT') {
+    return 'Rascunho não foi enviado: não há o que encerrar.';
+  }
+
+  if (status === 'ENDED') {
+    return 'Este contrato já foi encerrado.';
+  }
+
+  return null;
 };

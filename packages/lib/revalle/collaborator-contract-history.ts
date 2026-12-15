@@ -104,7 +104,8 @@ export type CollaboratorHistoryKind =
   | 'EXPIRED'
   | 'SIGNED_COPY_SENT'
   | 'DOCUMENT_COMPLETED'
-  | 'DOCUMENT_CANCELLED';
+  | 'DOCUMENT_CANCELLED'
+  | 'CONTRACT_ENDED';
 
 export const COLLABORATOR_HISTORY_LABELS: Record<CollaboratorHistoryKind, string> = {
   INVITE_SENT: 'Convite enviado',
@@ -128,6 +129,7 @@ export const COLLABORATOR_HISTORY_LABELS: Record<CollaboratorHistoryKind, string
   SIGNED_COPY_SENT: 'Recebeu por e-mail o documento assinado',
   DOCUMENT_COMPLETED: 'Documento concluído',
   DOCUMENT_CANCELLED: 'Documento cancelado',
+  CONTRACT_ENDED: 'Contrato encerrado pela empresa',
 };
 
 const LOCK_REASONS: Record<string, string> = {
@@ -181,6 +183,8 @@ export const COLLABORATOR_HISTORY_LOG_TYPES = [
   'DOCUMENT_RECIPIENT_EXPIRED',
   'DOCUMENT_COMPLETED',
   'DOCUMENT_CANCELLED',
+  // v.46: "Encerrar contrato" (o admin). Só o fato: o motivo fica no contrato, nunca no histórico da pessoa.
+  'REVALLE_COLLABORATOR_CONTRACT_ENDED',
 ] as const;
 
 // Eventos do portão: não levam `recipientId`, só o e-mail de quem fez (o destinatário).
@@ -194,7 +198,12 @@ const GATE_TYPES = new Set([
 ]);
 
 // Do documento inteiro (o documento do contrato tem um destinatário só: a pessoa).
-const DOCUMENT_TYPES = new Set(['REVALLE_GATE_UNLOCKED', 'DOCUMENT_COMPLETED', 'DOCUMENT_CANCELLED']);
+const DOCUMENT_TYPES = new Set([
+  'REVALLE_GATE_UNLOCKED',
+  'DOCUMENT_COMPLETED',
+  'DOCUMENT_CANCELLED',
+  'REVALLE_COLLABORATOR_CONTRACT_ENDED',
+]);
 
 // Feitos pela própria pessoa: levam o IP e o navegador. Os outros (e-mails, desbloqueio, conclusão) são do sistema ou
 // do admin, e o IP deles não aparece.
@@ -303,6 +312,8 @@ const describe = (
       return { kind: 'DOCUMENT_COMPLETED' };
     case 'DOCUMENT_CANCELLED':
       return { kind: 'DOCUMENT_CANCELLED' };
+    case 'REVALLE_COLLABORATOR_CONTRACT_ENDED':
+      return { kind: 'CONTRACT_ENDED' };
     default:
       return null;
   }

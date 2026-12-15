@@ -8277,3 +8277,56 @@ msgstr "Download iniciado"
 
 msgid "O arquivo aparece na barra de downloads do navegador. Com muitos assinados, pode levar alguns minutos."
 msgstr "O arquivo aparece na barra de downloads do navegador. Com muitos assinados, pode levar alguns minutos."
+
+# v.46 — encerrar contrato para colaboradores
+
+msgid "{0, plural, one {# documento encerrado} other {# documentos encerrados}}"
+msgstr "{0, plural, one {# documento encerrado} other {# documentos encerrados}}"
+
+msgid "{pendingCount, plural, one {# documento ainda não assinado vai ser encerrado.} other {# documentos ainda não assinados vão ser encerrados.}}"
+msgstr "{pendingCount, plural, one {# documento ainda não assinado vai ser encerrado.} other {# documentos ainda não assinados vão ser encerrados.}}"
+
+msgid "{reasonLength} de {COLLABORATOR_CONTRACT_END_REASON_MAX} caracteres (mínimo {COLLABORATOR_CONTRACT_END_REASON_MIN}). Só a empresa vê o motivo."
+msgstr "{reasonLength} de {COLLABORATOR_CONTRACT_END_REASON_MAX} caracteres (mínimo {COLLABORATOR_CONTRACT_END_REASON_MIN}). Só a empresa vê o motivo."
+
+msgid "Encerrar contrato"
+msgstr "Encerrar contrato"
+
+msgid "Quem ainda não assinou não consegue mais assinar: o link para de funcionar e nenhum e-mail é enviado. Os documentos já assinados continuam guardados e podem ser baixados. Não dá para desfazer."
+msgstr "Quem ainda não assinou não consegue mais assinar: o link para de funcionar e nenhum e-mail é enviado. Os documentos já assinados continuam guardados e podem ser baixados. Não dá para desfazer."
+
+msgid "Ex.: Termo substituído por uma nova versão"
+msgstr "Ex.: Termo substituído por uma nova versão"
+
+msgid "Avisar que um termo novo, atualizado, vai ser enviado"
+msgstr "Avisar que um termo novo, atualizado, vai ser enviado"
+
+msgid "Aparece para quem abrir o link e ainda não tinha assinado."
+msgstr "Aparece para quem abrir o link e ainda não tinha assinado."
+
+msgid "Nenhum documento à espera de assinatura: o contrato só deixa de enviar."
+msgstr "Nenhum documento à espera de assinatura: o contrato só deixa de enviar."
+
+msgid "Contrato encerrado"
+msgstr "Contrato encerrado"
+
+msgid "Não foi possível encerrar o contrato"
+msgstr "Não foi possível encerrar o contrato"
+
+msgid "Contrato encerrado em {at} por {byName}. Motivo: {reason}"
+msgstr "Contrato encerrado em {at} por {byName}. Motivo: {reason}"
+
+msgid "Aviso de termo novo para quem não assinou"
+msgstr "Aviso de termo novo para quem não assinou"
+
+msgid "Termo encerrado"
+msgstr "Termo encerrado"
+
+msgid "Este termo foi encerrado pela empresa e não precisa mais ser assinado."
+msgstr "Este termo foi encerrado pela empresa e não precisa mais ser assinado."
+
+msgid "Este termo foi encerrado pela empresa e não precisa mais ser assinado. Um termo novo, atualizado, vai ser enviado para você por e-mail."
+msgstr "Este termo foi encerrado pela empresa e não precisa mais ser assinado. Um termo novo, atualizado, vai ser enviado para você por e-mail."
+
+msgid "Contrato encerrado pela empresa: este documento não precisa mais ser assinado"
+msgstr "Contrato encerrado pela empresa: este documento não precisa mais ser assinado"

@@ -27,6 +27,7 @@ const CONTRACT_TONES: Record<RevalleCollaboratorContractStatus, InvoiceTone> = {
   PAUSED: 'neutral',
   COMPLETED: 'success',
   REJECTED_BY_REPRESENTATIVE: 'danger',
+  ENDED: 'danger',
 };
 
 export const ContractStatusPill = ({
@@ -48,6 +49,7 @@ const DOC_TONES: Record<RevalleCollaboratorDocStatus, InvoiceTone> = {
   SIGNED: 'success',
   REJECTED: 'danger',
   FAILED: 'danger',
+  ENDED: 'neutral',
 };
 
 export const DocStatusPill = ({ status, className }: { status: RevalleCollaboratorDocStatus; className?: string }) => (

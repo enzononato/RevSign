@@ -34,9 +34,21 @@ export const ZGetCollaboratorContractResponseSchema = z.object({
     signed: z.number(),
     rejected: z.number(),
     failed: z.number(),
+    /** v.46: encerrados (o contrato foi encerrado antes de a pessoa assinar). */
+    ended: z.number(),
     /** Linhas da lista que não viraram documento (erro ao criar); não aparecem em `rows`. */
     notCreated: z.number(),
   }),
+  /** v.46: "Encerrar contrato": quando, quem, o motivo, o aviso de termo novo e quantos foram encerrados. */
+  ended: z
+    .object({
+      at: z.date(),
+      byName: z.string(),
+      reason: z.string(),
+      newTermNotice: z.boolean(),
+      count: z.number(),
+    })
+    .nullable(),
   /** v.40: o admin escolhe os times que acompanham; os outros só veem a lista. */
   canManage: z.boolean(),
   trackingTeams: z.array(z.object({ id: z.string(), name: z.string() })),

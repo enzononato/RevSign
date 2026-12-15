@@ -37,6 +37,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { z } from 'zod';
 
+import { ContractEndButton, ContractEndedBanner, pendingToEnd } from './contract-end';
 import { ContractHistoryDialog, type HistoryTarget } from './contract-history';
 import { ContractSignedDownload, signedPdfPath } from './contract-signed-download';
 import { ContractTrackingTeams } from './contract-tracking-teams';
@@ -58,13 +59,15 @@ import {
 // enquanto a aba está aberta (o react-query não busca com a aba escondida).
 // v.35: por pessoa, enviado em, abriu em, assinou/recusou em, reenvios e "Ver histórico".
 // v.45: "Ver assinado" por pessoa (documento concluído) e "Baixar assinados (.zip)" por unidade.
+// v.46: "Encerrar contrato" (só admin), o aviso do contrato encerrado e o filtro "Encerrado"; encerrado, nada de pausar,
+// retomar, reenviar nem mudar os times.
 
 const REFRESH_MS = 30_000;
 const PER_PAGE = 50;
 
 type Filter = 'ALL' | RevalleCollaboratorDocStatus;
 
-const FILTERS: Filter[] = ['ALL', 'QUEUED', 'SENT', 'OPENED', 'SIGNED', 'REJECTED', 'FAILED'];
+const FILTERS: Filter[] = ['ALL', 'QUEUED', 'SENT', 'OPENED', 'SIGNED', 'REJECTED', 'FAILED', 'ENDED'];
 
 type ContractData = z.infer<typeof ZGetCollaboratorContractResponseSchema>;
 type Row = z.infer<typeof ZFindCollaboratorContractRowsResponseSchema>['rows'][number];
@@ -170,8 +173,12 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
   const { contract, counts, representative } = data;
 
   const isLegacy = contract.isLegacy;
+  const isEnded = contract.status === 'ENDED';
+  // v.46: só o admin encerra; rascunho e encerrado, não.
+  const canEnd = data.canManage && !isLegacy && contract.status !== 'DRAFT' && !isEnded;
   const canPause =
     !isLegacy &&
+    !isEnded &&
     (contract.status === 'AWAITING_REPRESENTATIVE' || contract.status === 'SENDING' || contract.status === 'PAUSED');
   const isPaused = contract.paused || contract.status === 'PAUSED';
   // O representante ainda não recebeu o convite: o documento dele ficou como rascunho (o envio falhou). Vale o que o
@@ -247,14 +254,17 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
   const rowsData = rowsQuery.data;
   const totalPages = rowsData ? Math.max(1, Math.ceil(rowsData.total / PER_PAGE)) : 1;
   const filterCounts: Record<Filter, number> = {
-    ALL: counts.queued + counts.sent + counts.viewed + counts.signed + counts.rejected + counts.failed,
+    ALL: counts.queued + counts.sent + counts.viewed + counts.signed + counts.rejected + counts.failed + counts.ended,
     QUEUED: counts.queued,
     SENT: counts.sent,
     OPENED: counts.viewed,
     SIGNED: counts.signed,
     REJECTED: counts.rejected,
     FAILED: counts.failed,
+    ENDED: counts.ended,
   };
+  // v.46: o filtro "Encerrado" só aparece quando há o que mostrar.
+  const visibleFilters = FILTERS.filter((value) => value !== 'ENDED' || isEnded || counts.ended > 0);
   const filterLabel = (value: Filter) => (value === 'ALL' ? t`Todos` : REVALLE_COLLABORATOR_STATUS_LABELS[value]);
   const hasDocuments = filterCounts.ALL > 0;
 
@@ -322,14 +332,17 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
             <Trans>Baixar situação</Trans>
           </Button>
           <ContractSignedDownload contractId={contractId} signedCount={counts.signed} />
+          {canEnd && <ContractEndButton contractId={contractId} pendingCount={pendingToEnd(counts)} onEnded={reload} />}
         </div>
       </div>
+
+      {data.ended && <ContractEndedBanner ended={data.ended} />}
 
       <StageTrack data={data} />
 
       <ContractTrackingTeams
         contractId={contractId}
-        canManage={data.canManage}
+        canManage={data.canManage && !isEnded}
         trackingTeams={data.trackingTeams}
         standardTeams={data.standardTeams}
         onSaved={reload}
@@ -435,7 +448,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
             <legend className="sr-only">
               <Trans>Filtrar por situação</Trans>
             </legend>
-            {FILTERS.map((value) => {
+            {visibleFilters.map((value) => {
               const isActive = filter === value;
 
               return (
@@ -475,7 +488,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                 resendingId={resendingId}
                 onResend={onResend}
                 onHistory={onHistory}
-                canResend={!isLegacy}
+                canResend={!isLegacy && !isEnded}
               />
               <RowsCards
                 contractId={contractId}
@@ -483,14 +496,14 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                 resendingId={resendingId}
                 onResend={onResend}
                 onHistory={onHistory}
-                canResend={!isLegacy}
+                canResend={!isLegacy && !isEnded}
               />
             </>
           ) : rowsData ? (
             <EmptyState testId="contract-rows-empty">
               <p>
                 {!hasDocuments ? (
-                  contract.status === 'REJECTED_BY_REPRESENTATIVE' ? (
+                  contract.status === 'REJECTED_BY_REPRESENTATIVE' || isEnded ? (
                     <Trans>Nenhum documento foi criado.</Trans>
                   ) : (
                     <Trans>
@@ -657,7 +670,13 @@ const StageTrack = ({ data }: { data: ContractData }) => {
 
         <Stage
           index={3}
-          state={contract.status === 'COMPLETED' ? 'done' : !repSigned || isRejected ? 'todo' : 'current'}
+          state={
+            contract.status === 'COMPLETED' || contract.status === 'ENDED'
+              ? 'done'
+              : !repSigned || isRejected
+                ? 'todo'
+                : 'current'
+          }
           title={<Trans>Assinaturas</Trans>}
           testId="stage-signatures"
         >

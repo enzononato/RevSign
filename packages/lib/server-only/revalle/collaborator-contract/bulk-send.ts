@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, EnvelopeType, FieldType, Prisma } from '@prisma/client';
+import { DocumentStatus, EnvelopeType, FieldType, Prisma, RevalleCollaboratorContractStatus } from '@prisma/client';
 import { z } from 'zod';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { jobs } from '../../../jobs/client';
@@ -446,6 +446,12 @@ export const processCollaboratorBulkSendUpload = async ({
       }
 
       for (let index = firstRow; index < rows.length; index += 1) {
+        // REVALLE (v.46): o admin encerrou o contrato no meio da criação: nenhum documento novo (a lista já saiu do
+        // banco no encerramento; a linha que escapar é encerrada pela varredura).
+        if (await isContractEnded(contractId)) {
+          break;
+        }
+
         const email = normalizeEmail(rows[index].email);
         let outcome: RowOutcome;
 
@@ -533,6 +539,14 @@ export const processCollaboratorBulkSendUpload = async ({
     failedCount: done.failedCount,
   };
 };
+
+const isContractEnded = async (contractId: string) =>
+  (
+    await prisma.revalleCollaboratorContract.findUnique({
+      where: { id: contractId },
+      select: { status: true },
+    })
+  )?.status === RevalleCollaboratorContractStatus.ENDED;
 
 const processRow = async ({
   contractId,

@@ -51,10 +51,13 @@ const findSentContractOrThrow = async (contractId: string) => {
   return contract;
 };
 
-/** As linhas da fila com o documento concluído (o PDF selado). */
+/**
+ * As linhas da fila com o documento concluído (o PDF selado). v.46: também a linha encerrada cujo documento concluiu
+ * (a pessoa assinou no mesmo instante do encerramento): assinado continua assinado.
+ */
 const signedQueueWhere = (contractId: string) => ({
   contractId,
-  status: RevalleBulkSendStatus.SENT,
+  status: { in: [RevalleBulkSendStatus.SENT, RevalleBulkSendStatus.ENDED] },
   envelope: { status: DocumentStatus.COMPLETED },
 });
 

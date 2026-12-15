@@ -1,6 +1,7 @@
 import { router } from '../../../trpc';
 import { createCollaboratorContractRoute } from './create';
 import { deleteCollaboratorContractDraftRoute } from './delete-draft';
+import { endCollaboratorContractRoute } from './end';
 import { exportCollaboratorContractCsvRoute } from './export-csv';
 import { getCollaboratorContractRoute } from './get';
 import { getCollaboratorHistoryRoute } from './history';
@@ -19,6 +20,7 @@ import { uploadWordModelRoute } from './upload-word-model';
 // REVALLE (v.22): `revalle.collaboratorContract.page.*`, a página "Contratos para colaboradores" (só administrador).
 // v.40: o acompanhamento também para os times que acompanham o contrato (`collaboratorContractTrackingProcedure`).
 // v.45: `signedUnits` (as unidades do "Baixar assinados (.zip)").
+// v.46: `end` ("Encerrar contrato", só admin).
 export const collaboratorContractPageRouter = router({
   create: createCollaboratorContractRoute,
   saveDraft: saveCollaboratorContractDraftRoute,
@@ -31,6 +33,7 @@ export const collaboratorContractPageRouter = router({
   resendRepresentative: resendCollaboratorContractRepresentativeRoute,
   setPaused: setCollaboratorContractPausedRoute,
   setTrackingTeams: setCollaboratorContractTrackingTeamsRoute,
+  end: endCollaboratorContractRoute,
   exportCsv: exportCollaboratorContractCsvRoute,
   signedUnits: getCollaboratorContractSignedUnitsRoute,
   previewRows: previewRowsRoute,

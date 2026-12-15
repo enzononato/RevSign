@@ -380,6 +380,10 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
           teamId: true,
           userId: true,
           revalleInvoice: { select: { financeStatus: true } }, // REVALLE: v.41
+          // REVALLE: (v.46) contrato para colaboradores encerrado pelo admin.
+          revalleBulkSendQueue: {
+            select: { status: true, contract: { select: { status: true, endNewTermNotice: true } } },
+          },
         },
       },
     },
@@ -427,6 +431,14 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
   // REVALLE: (v.41) a NF cancelada pelo Financeiro diz isso no lugar do texto do "dono".
   const revalleInvoiceCancelled = foundRecipient.envelope.revalleInvoice?.financeStatus === 'CANCELLED';
 
+  // REVALLE: (v.46) o termo do contrato para colaboradores encerrado pelo admin: o texto diz isso (e, se o admin marcou,
+  // que um termo novo vai ser enviado). Nunca o motivo do encerramento.
+  const revalleQueue = foundRecipient.envelope.revalleBulkSendQueue;
+  const revalleContractEnded =
+    revalleQueue?.status === 'ENDED' && revalleQueue.contract.status === 'ENDED'
+      ? { newTermNotice: revalleQueue.contract.endNewTermNotice }
+      : null;
+
   if (foundRecipient.envelope.internalVersion === 2) {
     const payloadV2 = await handleV2Loader(loaderArgs);
 
@@ -446,6 +458,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
         branding,
         revalleInvoiceAccount: await loadRevalleInvoiceAccount(token, payloadV2), // REVALLE:
         revalleInvoiceCancelled,
+        revalleContractEnded,
       } as const,
       responseHeaders ? { headers: responseHeaders } : undefined,
     );
@@ -460,6 +473,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     branding,
     revalleInvoiceAccount: await loadRevalleInvoiceAccount(token, payloadV1), // REVALLE:
     revalleInvoiceCancelled,
+    revalleContractEnded,
   } as const);
 }
 
@@ -494,9 +508,17 @@ export default function SigningPage() {
       <SigningInvoiceAccountProvider account={data.revalleInvoiceAccount}>
         {/* REVALLE: conta da NF para as telas V1 e V2 */}
         {data.version === 2 ? (
-          <SigningPageV2 data={data.payload} isInvoiceCancelled={data.revalleInvoiceCancelled} />
+          <SigningPageV2
+            data={data.payload}
+            isInvoiceCancelled={data.revalleInvoiceCancelled}
+            contractEnded={data.revalleContractEnded}
+          />
         ) : (
-          <SigningPageV1 data={data.payload} isInvoiceCancelled={data.revalleInvoiceCancelled} />
+          <SigningPageV1
+            data={data.payload}
+            isInvoiceCancelled={data.revalleInvoiceCancelled}
+            contractEnded={data.revalleContractEnded}
+          />
         )}
       </SigningInvoiceAccountProvider>
     </>
@@ -506,9 +528,11 @@ export default function SigningPage() {
 const SigningPageV1 = ({
   data,
   isInvoiceCancelled,
+  contractEnded,
 }: {
   data: Awaited<ReturnType<typeof handleV1Loader>>;
   isInvoiceCancelled: boolean;
+  contractEnded: RevalleContractEnded; // REVALLE: v.46
 }) => {
   const { sessionData } = useOptionalSession();
 
@@ -536,7 +560,8 @@ const SigningPageV1 = ({
     recipientWithFields,
   } = data;
 
-  // REVALLE: (v.41) a NF cancelada pelo Financeiro (envelope CANCELLED) mostra o mesmo cartão: assinar já falha no servidor.
+  // REVALLE: (v.41) a NF cancelada pelo Financeiro e (v.46) o termo do contrato encerrado (envelope CANCELLED) mostram o
+  // mesmo cartão: assinar já falha no servidor.
   if (
     document.deletedAt ||
     document.status === DocumentStatus.REJECTED ||
@@ -547,6 +572,7 @@ const SigningPageV1 = ({
         document={{ title: document.title }}
         isLoggedIn={Boolean(user)}
         isInvoiceCancelled={isInvoiceCancelled}
+        contractEnded={contractEnded}
       />
     );
   }
@@ -584,9 +610,11 @@ const SigningPageV1 = ({
 const SigningPageV2 = ({
   data,
   isInvoiceCancelled,
+  contractEnded,
 }: {
   data: Awaited<ReturnType<typeof handleV2Loader>>;
   isInvoiceCancelled: boolean;
+  contractEnded: RevalleContractEnded; // REVALLE: v.46
 }) => {
   const { sessionData } = useOptionalSession();
   const user = sessionData?.user;
@@ -615,7 +643,8 @@ const SigningPageV2 = ({
 
   const { envelope, recipient } = data.envelopeForSigning;
 
-  // REVALLE: (v.41) a NF cancelada pelo Financeiro (envelope CANCELLED) mostra o mesmo cartão.
+  // REVALLE: (v.41) a NF cancelada pelo Financeiro e (v.46) o termo do contrato encerrado (envelope CANCELLED) mostram o
+  // mesmo cartão.
   if (
     envelope.deletedAt ||
     envelope.status === DocumentStatus.REJECTED ||
@@ -626,6 +655,7 @@ const SigningPageV2 = ({
         document={{ title: envelope.title }}
         isLoggedIn={Boolean(user)}
         isInvoiceCancelled={isInvoiceCancelled}
+        contractEnded={contractEnded}
       />
     );
   }
@@ -651,6 +681,9 @@ const SigningPageV2 = ({
   );
 };
 
+// REVALLE: (v.46) termo do contrato para colaboradores encerrado pelo admin; null em qualquer outro documento.
+type RevalleContractEnded = { newTermNotice: boolean } | null;
+
 // REVALLE (redesign v3): documento cancelado na faixa azul + um cartão (era o cartão de assinatura com a imagem de
 // comemoração). Mesmos textos.
 // `document.title` (expressão com ponto) mantém o msgid de sempre: <0>"{0}"</0> is no longer available to sign.
@@ -658,17 +691,19 @@ const RevalleCancelledDocument = ({
   document,
   isLoggedIn,
   isInvoiceCancelled,
+  contractEnded,
 }: {
   document: { title: string };
   isLoggedIn: boolean;
   isInvoiceCancelled: boolean;
+  contractEnded: RevalleContractEnded;
 }) => (
   <SigningPageFrame titleAs="p" title={<span title={document.title}>{document.title}</span>}>
     <div className="flex flex-col items-center text-center">
       <GateStatusIcon icon={Clock8} tone="danger" />
 
       <span className="mt-4 inline-flex min-h-7 items-center rounded-full bg-danger-bg px-3 py-1 font-semibold text-[13px] text-destructive">
-        <Trans>Document Cancelled</Trans>
+        {contractEnded ? <Trans>Termo encerrado</Trans> : <Trans>Document Cancelled</Trans>}
       </span>
 
       <h1 className="mt-3 max-w-[30ch] break-words font-black font-display text-[22px] leading-snug tracking-[-0.02em]">
@@ -677,9 +712,16 @@ const RevalleCancelledDocument = ({
         </Trans>
       </h1>
 
-      <p className="mt-3 max-w-[46ch] text-[14.5px] text-muted-foreground">
+      <p className="mt-3 max-w-[46ch] text-[14.5px] text-muted-foreground" data-testid="revalle-cancelled-reason">
         {isInvoiceCancelled ? (
           <Trans>Esta nota fiscal foi cancelada pelo Financeiro. Não é mais preciso assinar.</Trans>
+        ) : contractEnded?.newTermNotice ? (
+          <Trans>
+            Este termo foi encerrado pela empresa e não precisa mais ser assinado. Um termo novo, atualizado, vai ser
+            enviado para você por e-mail.
+          </Trans>
+        ) : contractEnded ? (
+          <Trans>Este termo foi encerrado pela empresa e não precisa mais ser assinado.</Trans>
         ) : (
           <Trans>This document has been cancelled by the owner.</Trans>
         )}

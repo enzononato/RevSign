@@ -902,6 +902,12 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE: (v.46) contrato para colaboradores encerrado pelo admin: o documento de quem não assinou foi cancelado.
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_COLLABORATOR_CONTRACT_ENDED }, () => {
+      const text = msg`Contrato encerrado pela empresa: este documento não precisa mais ser assinado`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     .exhaustive();
 
   let selectedDescription = description.anonymous;

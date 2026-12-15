@@ -408,13 +408,22 @@ export const createCollaboratorContract = async ({
   return { contractId: id };
 };
 
-type CountsRow = { queued: number; sent: number; viewed: number; signed: number; rejected: number; failed: number };
+type CountsRow = {
+  queued: number;
+  sent: number;
+  viewed: number;
+  signed: number;
+  rejected: number;
+  failed: number;
+  ended: number;
+};
 
-const emptyCounts = (): CountsRow => ({ queued: 0, sent: 0, viewed: 0, signed: 0, rejected: 0, failed: 0 });
+const emptyCounts = (): CountsRow => ({ queued: 0, sent: 0, viewed: 0, signed: 0, rejected: 0, failed: 0, ended: 0 });
 
 /**
  * Situação de cada documento do contrato, em grupos que não se repetem: na fila, enviado (sem abrir), visualizado,
- * assinado, recusado, falhou. Contagem no banco (um contrato pode ter 3.000 documentos).
+ * assinado, recusado, falhou e (v.46) encerrado. Contagem no banco (um contrato pode ter 3.000 documentos). A mesma
+ * ordem de `collaboratorDocStatus`: quem assinou no instante do encerramento conta como assinado.
  */
 const countsOf = async (contractId: string): Promise<CountsRow> => {
   const rows = await prisma.$queryRaw<Array<{ bucket: string; total: bigint }>>`
@@ -422,6 +431,7 @@ const countsOf = async (contractId: string): Promise<CountsRow> => {
              WHEN q.status = 'QUEUED' THEN 'queued'
              WHEN q.status = 'FAILED' THEN 'failed'
              WHEN r."signingStatus" = 'SIGNED' THEN 'signed'
+             WHEN q.status = 'ENDED' THEN 'ended'
              WHEN r."signingStatus" = 'REJECTED' THEN 'rejected'
              WHEN r."readStatus" = 'OPENED' THEN 'viewed'
              ELSE 'sent'
@@ -458,9 +468,10 @@ const summaryOf = async (contract: { id: string; status: RevalleCollaboratorCont
   const queueTotal = Object.values(counts).reduce((sum, value) => sum + value, 0);
   const expected = (uploads._sum.totalRows ?? 0) - (uploads._sum.duplicateRows ?? 0) - (uploads._sum.skippedCount ?? 0);
   const isBuilding = uploads._count._all > uploads._count.completedAt;
-  // Recusado pelo representante: a lista nunca virou documento.
+  // Recusado pelo representante: a lista nunca virou documento. v.46: encerrado, o que não virou documento não vira mais.
   const total =
-    contract.status === RevalleCollaboratorContractStatus.REJECTED_BY_REPRESENTATIVE
+    contract.status === RevalleCollaboratorContractStatus.REJECTED_BY_REPRESENTATIVE ||
+    contract.status === RevalleCollaboratorContractStatus.ENDED
       ? queueTotal
       : Math.max(queueTotal, expected);
 
@@ -592,12 +603,16 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
     throw notFound();
   }
 
-  const [summary, representative, trackingTeams, standardTeams] = await Promise.all([
+  const [summary, representative, trackingTeams, standardTeams, endedBy] = await Promise.all([
     summaryOf(contract),
     representativeOf(contract.representativeEnvelopeId ?? contract.sourceEnvelopeId),
     findContractTrackingTeams(contract.id),
     // A lista para escolher os times só vai para o admin.
     access.isAdmin ? findStandardTeamOptions() : Promise.resolve([]),
+    // v.46: quem encerrou (o nome; sem nome, o e-mail).
+    contract.endedById === null
+      ? Promise.resolve(null)
+      : prisma.user.findUnique({ where: { id: contract.endedById }, select: { name: true, email: true } }),
   ]);
 
   const parseRect = (value: unknown) => {
@@ -633,6 +648,20 @@ export const getCollaboratorContract = async ({ userId, contractId }: { userId: 
       createdAt: contract.createdAt,
     },
     counts: summary.counts,
+    /**
+     * v.46: o encerramento (admin e times que acompanham veem): quando, quem, o motivo, se quem não assinou vê o aviso de
+     * termo novo e quantos documentos foram encerrados. Null enquanto não foi encerrado.
+     */
+    ended:
+      contract.status === RevalleCollaboratorContractStatus.ENDED && contract.endedAt
+        ? {
+            at: contract.endedAt,
+            byName: endedBy?.name?.trim() || endedBy?.email || '—',
+            reason: contract.endReason ?? '',
+            newTermNotice: contract.endNewTermNotice,
+            count: contract.endedCount ?? summary.counts.ended,
+          }
+        : null,
     /** v.40: quem pode escolher os times que acompanham (o admin). */
     canManage: access.isAdmin,
     trackingTeams,

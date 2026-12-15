@@ -1871,6 +1871,13 @@ model RevalleCollaboratorContract {
   queue                    RevalleBulkSendQueue[]
   /// v.40: os times padrão que acompanham este contrato (além dos admins).
   trackingTeams            RevalleCollaboratorContractTeam[]
+  /// v.46: "Encerrar contrato" (só admin): quando, quem (id do usuário), o motivo (só para a empresa, nunca para quem
+  /// assina), se quem não assinou vê o aviso de termo novo e quantos documentos foram encerrados.
+  endedAt                  DateTime?
+  endedById                Int?
+  endReason                String?
+  endNewTermNotice         Boolean                           @default(false)
+  endedCount               Int?
 
   @@index([sourceEnvelopeId])
   @@index([status])
@@ -1901,6 +1908,8 @@ enum RevalleCollaboratorContractStatus {
   PAUSED
   COMPLETED
   REJECTED_BY_REPRESENTATIVE
+  /// v.46: encerrado pelo admin: quem não assinou não assina mais; nada mais sai.
+  ENDED
 }
 
 /// REVALLE (v.21): uma planilha enviada para um contrato para colaboradores. As linhas (nome e e-mail, já sem repetidos)
@@ -1935,6 +1944,8 @@ enum RevalleBulkSendStatus {
   QUEUED
   SENT
   FAILED
+  /// v.46: o contrato foi encerrado antes de a pessoa assinar (na fila: nunca saiu; enviado: o documento foi cancelado).
+  ENDED
 }
 
 /// REVALLE (v.21): documento criado de um contrato para colaboradores. A linha é a marca "sem conta" do documento e a

@@ -8,6 +8,7 @@ import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import { sendDocument } from '../../document/send-document';
 import { revalleErrorCode } from '../error-code';
+import { endLeftoverQueueOfEndedContracts } from './end-contract';
 import { recoverRepresentativeOutcomes } from './representative';
 import { deleteOrphanWordModels } from './word-model';
 
@@ -111,6 +112,14 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
     }),
   );
 
+  // v.46: contrato encerrado não envia mais nada; o que entrou na fila depois do encerramento também é encerrado.
+  await endLeftoverQueueOfEndedContracts().catch((error) =>
+    logger.warn({
+      msg: '[RevSign] contrato para colaboradores: fila de contrato encerrado falhou',
+      code: revalleErrorCode(error),
+    }),
+  );
+
   const result = {
     sent: 0,
     retried: 0,
@@ -128,7 +137,11 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
   const candidates = await prisma.revalleBulkSendQueue.findMany({
     where: {
       status: RevalleBulkSendStatus.QUEUED,
-      contract: { paused: false, templateEnvelopeId: { not: null } },
+      contract: {
+        paused: false,
+        templateEnvelopeId: { not: null },
+        status: { not: RevalleCollaboratorContractStatus.ENDED },
+      },
       OR: unlocked(),
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -141,7 +154,7 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
       where: {
         id: candidate.id,
         status: RevalleBulkSendStatus.QUEUED,
-        contract: { paused: false },
+        contract: { paused: false, status: { not: RevalleCollaboratorContractStatus.ENDED } },
         OR: unlocked(),
       },
       data: { lockedAt: new Date(), attempts: { increment: 1 } },
@@ -175,8 +188,9 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
         });
       }
 
-      await prisma.revalleBulkSendQueue.update({
-        where: { id: candidate.id },
+      // v.46: só a linha ainda na fila (encerrado no meio do envio: a linha já é `ENDED` e fica assim).
+      await prisma.revalleBulkSendQueue.updateMany({
+        where: { id: candidate.id, status: RevalleBulkSendStatus.QUEUED },
         data: {
           status: RevalleBulkSendStatus.SENT,
           sentAt: new Date(),
@@ -195,8 +209,8 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
 
       // O erro veio depois da distribuição (ex.: um webhook): o documento saiu.
       if (current && current.status !== DocumentStatus.DRAFT) {
-        await prisma.revalleBulkSendQueue.update({
-          where: { id: candidate.id },
+        await prisma.revalleBulkSendQueue.updateMany({
+          where: { id: candidate.id, status: RevalleBulkSendStatus.QUEUED },
           data: {
             status: RevalleBulkSendStatus.SENT,
             sentAt: new Date(),
@@ -211,8 +225,8 @@ export const sweepCollaboratorSendQueue = async ({ now = new Date() }: { now?: D
 
       const isFinal = attempt >= REVALLE_BULK_SEND_MAX_ATTEMPTS;
 
-      await prisma.revalleBulkSendQueue.update({
-        where: { id: candidate.id },
+      await prisma.revalleBulkSendQueue.updateMany({
+        where: { id: candidate.id, status: RevalleBulkSendStatus.QUEUED },
         data: {
           status: isFinal ? RevalleBulkSendStatus.FAILED : RevalleBulkSendStatus.QUEUED,
           lastErrorCode: code.slice(0, 100),

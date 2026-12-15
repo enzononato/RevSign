@@ -27,6 +27,7 @@ import { maskCpf, normalizeCpf } from '../../../revalle/cpf';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { resendDocument } from '../../document/resend-document';
 import { describeUserAgent } from '../proof/user-agent';
+import { assertCollaboratorContractNotEnded } from './end-contract';
 import { assertCanTrackCollaboratorContract } from './tracking-access';
 
 // REVALLE (v.22): acompanhamento do contrato para colaboradores na página própria (só administrador do sistema): a
@@ -34,6 +35,7 @@ import { assertCanTrackCollaboratorContract } from './tracking-access';
 // v.35: por pessoa, enviado em, abriu em, assinou/recusou em e reenvios (na tabela e na planilha) e "Ver histórico".
 // v.40: também quem está num time que acompanha o contrato (`tracking-access.ts`).
 // v.45: a linha diz se o documento está concluído ("Ver assinado", `signed-documents.ts`).
+// v.46: "Encerrado" (contrato encerrado, `end-contract.ts`); reenviar e pausar/retomar não valem mais (409).
 
 export type CollaboratorRowsFilter = 'ALL' | RevalleCollaboratorDocStatus;
 
@@ -69,8 +71,16 @@ const FILTERS: Record<RevalleCollaboratorDocStatus, Prisma.RevalleBulkSendQueueW
   FAILED: { status: RevalleBulkSendStatus.FAILED },
   SENT: withSigner({ signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.NOT_OPENED }),
   OPENED: withSigner({ signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.OPENED }),
-  SIGNED: withSigner({ signingStatus: SigningStatus.SIGNED }),
+  // v.46: quem assinou no mesmo instante do encerramento continua assinado (a linha diz ENDED, a pessoa SIGNED).
+  SIGNED: {
+    status: { in: [RevalleBulkSendStatus.SENT, RevalleBulkSendStatus.ENDED] },
+    envelope: { recipients: { some: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
+  },
   REJECTED: withSigner({ signingStatus: SigningStatus.REJECTED }),
+  ENDED: {
+    status: RevalleBulkSendStatus.ENDED,
+    envelope: { recipients: { none: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
+  },
 };
 
 const searchWhere = (search: string | undefined): Prisma.RevalleBulkSendQueueWhereInput => {
@@ -250,8 +260,11 @@ export const findCollaboratorContractRows = async ({
         resendCount,
         failedAt,
         failureReason: status === 'FAILED' ? bulkSendFailureLabel(row.lastErrorCode) : null,
-        // v.45: o documento concluído (todos assinaram e o PDF foi selado): "Ver assinado".
-        canViewSigned: row.status === RevalleBulkSendStatus.SENT && row.envelope.status === DocumentStatus.COMPLETED,
+        // v.45: o documento concluído (todos assinaram e o PDF foi selado): "Ver assinado". v.46: também a linha
+        // encerrada cujo documento concluiu (assinou no mesmo instante do encerramento).
+        canViewSigned:
+          (row.status === RevalleBulkSendStatus.SENT || row.status === RevalleBulkSendStatus.ENDED) &&
+          row.envelope.status === DocumentStatus.COMPLETED,
       };
     }),
     total,
@@ -277,6 +290,9 @@ export const resendCollaboratorInvite = async ({
 }): Promise<{ ok: true }> => {
   await assertCanTrackCollaboratorContract({ userId, contractId });
 
+  // v.46: contrato encerrado não manda mais nada.
+  assertCollaboratorContractNotEnded((await findContractOrThrow(contractId)).status);
+
   const row = await prisma.revalleBulkSendQueue.findFirst({
     where: { id: queueId, contractId },
     select: {
@@ -298,6 +314,10 @@ export const resendCollaboratorInvite = async ({
 
   if (row.status === RevalleBulkSendStatus.FAILED) {
     throw invalid('O envio para esta pessoa falhou: não dá para reenviar.');
+  }
+
+  if (row.status === RevalleBulkSendStatus.ENDED) {
+    throw invalid('O contrato desta pessoa foi encerrado: não dá para reenviar.');
   }
 
   const recipient = await prisma.recipient.findUnique({
@@ -358,6 +378,9 @@ export const setCollaboratorContractPagePaused = async ({
 
   const contract = await findContractOrThrow(contractId);
 
+  // v.46: contrato encerrado não tem mais envio.
+  assertCollaboratorContractNotEnded(contract.status);
+
   if (
     contract.status === RevalleCollaboratorContractStatus.DRAFT ||
     contract.status === RevalleCollaboratorContractStatus.REJECTED_BY_REPRESENTATIVE
@@ -369,8 +392,9 @@ export const setCollaboratorContractPagePaused = async ({
     contract.status === RevalleCollaboratorContractStatus.SENDING ||
     contract.status === RevalleCollaboratorContractStatus.PAUSED;
 
-  await prisma.revalleCollaboratorContract.update({
-    where: { id: contractId },
+  // Encerrado no meio: a gravação não troca a situação de volta (o encerramento vence).
+  const updated = await prisma.revalleCollaboratorContract.updateMany({
+    where: { id: contractId, status: { not: RevalleCollaboratorContractStatus.ENDED } },
     data: {
       paused,
       ...(isSending
@@ -378,6 +402,10 @@ export const setCollaboratorContractPagePaused = async ({
         : {}),
     },
   });
+
+  if (updated.count === 0) {
+    assertCollaboratorContractNotEnded(RevalleCollaboratorContractStatus.ENDED);
+  }
 
   return { ok: true };
 };

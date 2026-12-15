@@ -14,9 +14,19 @@ export const ZContractStatusSchema = z.enum([
   'PAUSED',
   'COMPLETED',
   'REJECTED_BY_REPRESENTATIVE',
+  'ENDED',
 ]);
 
-export const ZCollaboratorDocStatusSchema = z.enum(['QUEUED', 'FAILED', 'SENT', 'OPENED', 'SIGNED', 'REJECTED']);
+// v.46: `ENDED` = "Encerrado" (contrato e documento).
+export const ZCollaboratorDocStatusSchema = z.enum([
+  'QUEUED',
+  'FAILED',
+  'SENT',
+  'OPENED',
+  'SIGNED',
+  'REJECTED',
+  'ENDED',
+]);
 
 export const ZOkResponseSchema = z.object({ ok: z.literal(true) });
 
