@@ -36,6 +36,8 @@ export const ZGetCollaboratorContractResponseSchema = z.object({
     failed: z.number(),
     /** v.46: encerrados (o contrato foi encerrado antes de a pessoa assinar). */
     ended: z.number(),
+    /** v.47: distribuídos cujo e-mail do convite não saiu (fora de `sent`). */
+    emailNotSent: z.number(),
     /** Linhas da lista que não viraram documento (erro ao criar); não aparecem em `rows`. */
     notCreated: z.number(),
   }),

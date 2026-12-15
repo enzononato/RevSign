@@ -1952,26 +1952,29 @@ enum RevalleBulkSendStatus {
 /// fila de envio em lotes. A dispensa de conta (e o CPF sempre no portão) vale só para `recipientId` e só enquanto o
 /// e-mail dele continua `email` (normalizado); um e-mail por contrato. `lastErrorCode` é só o código, nunca dado pessoal.
 model RevalleBulkSendQueue {
-  id            String                      @id @default(cuid())
-  envelopeId    String                      @unique
-  recipientId   Int                         @unique
-  email         String
-  envelope      Envelope                    @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
-  contractId    String
-  contract      RevalleCollaboratorContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
-  status        RevalleBulkSendStatus       @default(QUEUED)
-  attempts      Int                         @default(0)
-  lastErrorCode String?
-  lockedAt      DateTime?
-  sentAt        DateTime?
+  id             String                      @id @default(cuid())
+  envelopeId     String                      @unique
+  recipientId    Int                         @unique
+  email          String
+  envelope       Envelope                    @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  contractId     String
+  contract       RevalleCollaboratorContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  status         RevalleBulkSendStatus       @default(QUEUED)
+  attempts       Int                         @default(0)
+  lastErrorCode  String?
+  lockedAt       DateTime?
+  sentAt         DateTime?
   /// v.22: o CPF da lista (11 números, como no termo do Patrimônio): o portão só aceita este CPF. Null na v.21.
-  cpf           String?
+  cpf            String?
   /// v.22: o nome usado no documento (o do RH quando a base tem).
-  name          String?
+  name           String?
   /// v.22: último "Reenviar" do admin (no máximo 1 a cada 10 minutos).
-  resentAt      DateTime?
-  createdAt     DateTime                    @default(now())
-  updatedAt     DateTime                    @updatedAt
+  resentAt       DateTime?
+  /// v.47: novas tentativas automáticas do convite cujo e-mail não saiu (no máximo 5, uma a cada 30 minutos).
+  emailRetries   Int                         @default(0)
+  emailRetriedAt DateTime?
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
 
   @@unique([contractId, email])
   @@index([contractId, status])

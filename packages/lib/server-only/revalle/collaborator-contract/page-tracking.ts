@@ -6,6 +6,7 @@ import {
   RecipientRole,
   RevalleBulkSendStatus,
   RevalleCollaboratorContractStatus,
+  SendStatus,
   SigningStatus,
 } from '@prisma/client';
 
@@ -13,7 +14,9 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import {
   bulkSendFailureLabel,
   collaboratorDocStatus,
+  collaboratorEmailNotSentHint,
   REVALLE_COLLABORATOR_RESEND_INTERVAL_MS,
+  REVALLE_EMAIL_NOT_SENT_AFTER_MS,
   type RevalleCollaboratorDocStatus,
 } from '../../../revalle/collaborator-contract';
 import {
@@ -36,6 +39,7 @@ import { assertCanTrackCollaboratorContract } from './tracking-access';
 // v.40: também quem está num time que acompanha o contrato (`tracking-access.ts`).
 // v.45: a linha diz se o documento está concluído ("Ver assinado", `signed-documents.ts`).
 // v.46: "Encerrado" (contrato encerrado, `end-contract.ts`); reenviar e pausar/retomar não valem mais (409).
+// v.47: "E-mail não saiu" (distribuído, mas o e-mail do convite não saiu há 15 minutos; a varredura tenta de novo).
 
 export type CollaboratorRowsFilter = 'ALL' | RevalleCollaboratorDocStatus;
 
@@ -47,7 +51,7 @@ const invalid = (message: string, statusCode = 400) =>
 const findContractOrThrow = async (contractId: string) => {
   const contract = await prisma.revalleCollaboratorContract.findUnique({
     where: { id: contractId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, paused: true },
   });
 
   if (!contract) {
@@ -66,21 +70,45 @@ const withSigner = (where: Prisma.RecipientWhereInput): Prisma.RevalleBulkSendQu
   envelope: { recipients: { some: { role: RecipientRole.SIGNER, ...where } } },
 });
 
-const FILTERS: Record<RevalleCollaboratorDocStatus, Prisma.RevalleBulkSendQueueWhereInput> = {
-  QUEUED: { status: RevalleBulkSendStatus.QUEUED },
-  FAILED: { status: RevalleBulkSendStatus.FAILED },
-  SENT: withSigner({ signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.NOT_OPENED }),
-  OPENED: withSigner({ signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.OPENED }),
-  // v.46: quem assinou no mesmo instante do encerramento continua assinado (a linha diz ENDED, a pessoa SIGNED).
-  SIGNED: {
-    status: { in: [RevalleBulkSendStatus.SENT, RevalleBulkSendStatus.ENDED] },
-    envelope: { recipients: { some: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
-  },
-  REJECTED: withSigner({ signingStatus: SigningStatus.REJECTED }),
-  ENDED: {
-    status: RevalleBulkSendStatus.ENDED,
-    envelope: { recipients: { none: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
-  },
+/**
+ * O filtro de cada situação, na mesma ordem de `collaboratorDocStatus`. v.47: "Enviado" sem abrir se divide em
+ * "E-mail não saiu" (a pessoa nunca foi avisada e o envio tem 15 minutos ou mais) e "Enviado" (o resto).
+ */
+const filtersAt = (now: Date): Record<RevalleCollaboratorDocStatus, Prisma.RevalleBulkSendQueueWhereInput> => {
+  const notSentBefore = new Date(now.getTime() - REVALLE_EMAIL_NOT_SENT_AFTER_MS);
+  const waitingSigner = { signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.NOT_OPENED };
+
+  return {
+    QUEUED: { status: RevalleBulkSendStatus.QUEUED },
+    FAILED: { status: RevalleBulkSendStatus.FAILED },
+    SENT: {
+      AND: [
+        withSigner(waitingSigner),
+        {
+          OR: [
+            { sentAt: null },
+            { sentAt: { gte: notSentBefore } },
+            { envelope: { recipients: { some: { role: RecipientRole.SIGNER, sendStatus: SendStatus.SENT } } } },
+          ],
+        },
+      ],
+    },
+    EMAIL_NOT_SENT: {
+      sentAt: { lt: notSentBefore },
+      ...withSigner({ ...waitingSigner, sendStatus: SendStatus.NOT_SENT }),
+    },
+    OPENED: withSigner({ signingStatus: SigningStatus.NOT_SIGNED, readStatus: ReadStatus.OPENED }),
+    // v.46: quem assinou no mesmo instante do encerramento continua assinado (a linha diz ENDED, a pessoa SIGNED).
+    SIGNED: {
+      status: { in: [RevalleBulkSendStatus.SENT, RevalleBulkSendStatus.ENDED] },
+      envelope: { recipients: { some: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
+    },
+    REJECTED: withSigner({ signingStatus: SigningStatus.REJECTED }),
+    ENDED: {
+      status: RevalleBulkSendStatus.ENDED,
+      envelope: { recipients: { none: { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED } } },
+    },
+  };
 };
 
 const searchWhere = (search: string | undefined): Prisma.RevalleBulkSendQueueWhereInput => {
@@ -114,12 +142,21 @@ const queueRowSelect = {
   updatedAt: true,
   sentAt: true,
   recipientId: true,
+  emailRetries: true,
   envelope: {
     select: {
       // v.45: "Ver assinado" só com o documento concluído (o PDF selado).
       status: true,
       recipients: {
-        select: { id: true, name: true, role: true, signingStatus: true, readStatus: true, signedAt: true },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          signingStatus: true,
+          readStatus: true,
+          sendStatus: true,
+          signedAt: true,
+        },
       },
     },
   },
@@ -127,7 +164,7 @@ const queueRowSelect = {
 
 type QueueRow = Prisma.RevalleBulkSendQueueGetPayload<{ select: typeof queueRowSelect }>;
 
-const describeRow = (row: QueueRow) => {
+const describeRow = (row: QueueRow, now: Date) => {
   const signer =
     row.envelope.recipients.find((recipient) => recipient.id === row.recipientId) ??
     row.envelope.recipients.find((recipient) => recipient.role === RecipientRole.SIGNER) ??
@@ -137,6 +174,9 @@ const describeRow = (row: QueueRow) => {
     queueStatus: row.status,
     signingStatus: signer?.signingStatus,
     readStatus: signer?.readStatus,
+    sendStatus: signer?.sendStatus,
+    sentAt: row.sentAt,
+    now,
   });
 
   const at =
@@ -216,12 +256,13 @@ export const findCollaboratorContractRows = async ({
   perPage: number;
 }) => {
   await assertCanTrackCollaboratorContract({ userId, contractId });
-  await findContractOrThrow(contractId);
+  const contract = await findContractOrThrow(contractId);
+  const now = new Date();
 
+  // Filtro e busca em AND: os dois podem ter OR.
   const where: Prisma.RevalleBulkSendQueueWhereInput = {
     contractId,
-    ...(filter === 'ALL' ? {} : FILTERS[filter]),
-    ...searchWhere(search),
+    AND: [filter === 'ALL' ? {} : filtersAt(now)[filter], searchWhere(search)],
   };
 
   const [rows, total] = await Promise.all([
@@ -242,7 +283,7 @@ export const findCollaboratorContractRows = async ({
 
   return {
     rows: rows.map((row) => {
-      const { signer, status, at, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
+      const { signer, status, at, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row, now);
       const { openedAt, resendCount } = activity.get(row.id) ?? NO_ACTIVITY;
 
       return {
@@ -260,6 +301,11 @@ export const findCollaboratorContractRows = async ({
         resendCount,
         failedAt,
         failureReason: status === 'FAILED' ? bulkSendFailureLabel(row.lastErrorCode) : null,
+        // v.47: "E-mail não saiu": se o RevSign ainda tenta sozinho ou se é com o "Reenviar".
+        emailNotSentHint:
+          status === 'EMAIL_NOT_SENT'
+            ? collaboratorEmailNotSentHint({ emailRetries: row.emailRetries, paused: contract.paused })
+            : null,
         // v.45: o documento concluído (todos assinaram e o PDF foi selado): "Ver assinado". v.46: também a linha
         // encerrada cujo documento concluiu (assinou no mesmo instante do encerramento).
         canViewSigned:
@@ -424,6 +470,7 @@ export const exportCollaboratorContractPageCsv = async ({
 }) => {
   await assertCanTrackCollaboratorContract({ userId, contractId });
   await findContractOrThrow(contractId);
+  const now = new Date();
 
   const [rows, activity] = await Promise.all([
     prisma.revalleBulkSendQueue.findMany({
@@ -435,7 +482,7 @@ export const exportCollaboratorContractPageCsv = async ({
   ]);
 
   const csvRows: CollaboratorCsvRow[] = rows.map((row) => {
-    const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
+    const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row, now);
     const { openedAt, resendCount } = activity.get(row.id) ?? NO_ACTIVITY;
 
     return {
@@ -504,7 +551,7 @@ export const getCollaboratorHistory = async ({
     });
   }
 
-  const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row);
+  const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row, new Date());
 
   const recipient = await prisma.recipient.findFirst({
     where: { id: row.recipientId, envelopeId: row.envelopeId },

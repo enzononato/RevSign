@@ -209,6 +209,9 @@ export const ContractEndedBanner = ({
   );
 };
 
-/** Quantos documentos o encerramento alcança: os que ainda não foram assinados (na fila, enviados, visualizados). */
-export const pendingToEnd = (counts: { queued: number; sent: number; viewed: number }) =>
-  counts.queued + counts.sent + counts.viewed;
+/**
+ * Quantos documentos o encerramento alcança: os que ainda não foram assinados (na fila, enviados, visualizados e, v.47,
+ * os de e-mail que não saiu).
+ */
+export const pendingToEnd = (counts: { queued: number; sent: number; viewed: number; emailNotSent: number }) =>
+  counts.queued + counts.sent + counts.viewed + counts.emailNotSent;

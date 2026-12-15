@@ -4,7 +4,7 @@ import { ZCollaboratorDocStatusSchema, ZContractIdSchema } from './shared.types'
 
 export const ZFindCollaboratorContractRowsRequestSchema = z.object({
   contractId: ZContractIdSchema,
-  /** Todos | Na fila | Enviado | Visualizado | Assinado | Recusado | Falhou | Encerrado (v.46). */
+  /** Todos | Na fila | Enviado | E-mail não saiu (v.47) | Visualizado | Assinado | Recusado | Falhou | Encerrado (v.46). */
   filter: z.union([z.literal('ALL'), ZCollaboratorDocStatusSchema]).default('ALL'),
   /** Nome, e-mail ou o CPF completo. */
   search: z.string().trim().max(254).optional(),
@@ -35,6 +35,8 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       /** v.35: só na situação "Falhou". */
       failedAt: z.date().nullable(),
       failureReason: z.string().nullable(),
+      /** v.47: com "E-mail não saiu", se o RevSign ainda tenta sozinho ou se é com o "Reenviar". */
+      emailNotSentHint: z.string().nullable(),
       /** v.45: documento concluído (o PDF selado): "Ver assinado". */
       canViewSigned: z.boolean(),
     }),

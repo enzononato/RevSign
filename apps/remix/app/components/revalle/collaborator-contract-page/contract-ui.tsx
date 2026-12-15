@@ -45,6 +45,7 @@ export const ContractStatusPill = ({
 const DOC_TONES: Record<RevalleCollaboratorDocStatus, InvoiceTone> = {
   QUEUED: 'neutral',
   SENT: 'neutral',
+  EMAIL_NOT_SENT: 'danger',
   OPENED: 'warning',
   SIGNED: 'success',
   REJECTED: 'danger',

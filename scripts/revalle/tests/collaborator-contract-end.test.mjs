@@ -507,6 +507,7 @@ sessionTest('a página do contrato: contagens, aviso, filtro "Encerrado" e a lis
       rejected: 1,
       failed: 1,
       ended: 2,
+      emailNotSent: 0,
       notCreated: 0,
     });
     assert.equal(got.ended?.reason, REASON);

@@ -17,11 +17,12 @@ export const ZContractStatusSchema = z.enum([
   'ENDED',
 ]);
 
-// v.46: `ENDED` = "Encerrado" (contrato e documento).
+// v.46: `ENDED` = "Encerrado" (contrato e documento). v.47: `EMAIL_NOT_SENT` = "E-mail não saiu".
 export const ZCollaboratorDocStatusSchema = z.enum([
   'QUEUED',
   'FAILED',
   'SENT',
+  'EMAIL_NOT_SENT',
   'OPENED',
   'SIGNED',
   'REJECTED',

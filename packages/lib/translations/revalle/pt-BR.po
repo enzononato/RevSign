@@ -8330,3 +8330,7 @@ msgstr "Este termo foi encerrado pela empresa e não precisa mais ser assinado. 
 
 msgid "Contrato encerrado pela empresa: este documento não precisa mais ser assinado"
 msgstr "Contrato encerrado pela empresa: este documento não precisa mais ser assinado"
+
+# v.47: "E-mail não saiu" na etapa Envio da página do contrato.
+msgid "{0} e-mails não saíram"
+msgstr "{0} e-mails não saíram"

@@ -18,6 +18,63 @@ export const REVALLE_BULK_SEND_SWEEPS_PER_HOUR = 60;
 /** Tentativas de envio de cada documento antes de ficar como "falhou". */
 export const REVALLE_BULK_SEND_MAX_ATTEMPTS = 3;
 
+// REVALLE (v.47): o convite marcado como enviado cujo e-mail não saiu (o servidor de e-mail recusou, ou o envio caiu
+// num reinício). "Enviado" na fila quer dizer que o documento foi distribuído; o e-mail sai depois, num job à parte, e só
+// ele marca a pessoa como avisada (`Recipient.sendStatus`).
+
+/** Depois de quanto tempo sem o e-mail sair o convite conta como "E-mail não saiu" (o job tenta 3 vezes em segundos). */
+export const REVALLE_EMAIL_NOT_SENT_AFTER_MS = 15 * 60 * 1000;
+
+/** Novas tentativas automáticas do convite cujo e-mail não saiu. Depois disso, só o "Reenviar". */
+export const REVALLE_EMAIL_MAX_RETRIES = 5;
+
+/** Intervalo mínimo entre duas tentativas automáticas do mesmo convite. */
+export const REVALLE_EMAIL_RETRY_INTERVAL_MS = 30 * 60 * 1000;
+
+/** Os envios de um minuto se espalham por esta janela (bem menos que o minuto da varredura). */
+export const REVALLE_BULK_SEND_SPREAD_MS = 40 * 1000;
+
+/** Espera máxima entre dois envios do mesmo minuto. */
+export const REVALLE_BULK_SEND_MAX_GAP_MS = 3 * 1000;
+
+/**
+ * Espera entre dois envios seguidos da varredura (v.47): os `count` envios do minuto se espalham pela janela, sem
+ * rajada no servidor de e-mail. Um envio só (ou nenhum): sem espera.
+ */
+export const revalleBulkSendGapMs = (count: number): number => {
+  if (!Number.isFinite(count) || count <= 1) {
+    return 0;
+  }
+
+  return Math.min(REVALLE_BULK_SEND_MAX_GAP_MS, Math.floor(REVALLE_BULK_SEND_SPREAD_MS / count));
+};
+
+/** Se o convite enviado conta como "E-mail não saiu": a pessoa nunca foi avisada e já passou o tempo do job. */
+export const isCollaboratorEmailNotSent = ({
+  sendStatus,
+  sentAt,
+  now = new Date(),
+}: {
+  sendStatus: string | null | undefined;
+  sentAt: Date | null | undefined;
+  now?: Date;
+}) => sendStatus === 'NOT_SENT' && !!sentAt && now.getTime() - sentAt.getTime() >= REVALLE_EMAIL_NOT_SENT_AFTER_MS;
+
+/** O aviso de "E-mail não saiu": se o RevSign ainda tenta de novo sozinho ou se só o "Reenviar" resolve. */
+export const collaboratorEmailNotSentHint = ({
+  emailRetries,
+  paused,
+}: {
+  emailRetries: number;
+  paused: boolean;
+}): string => {
+  if (emailRetries >= REVALLE_EMAIL_MAX_RETRIES) {
+    return 'O RevSign já tentou de novo 5 vezes. Use Reenviar.';
+  }
+
+  return paused ? 'O RevSign tenta de novo sozinho quando o envio for retomado.' : 'O RevSign tenta de novo sozinho.';
+};
+
 /** Signatário genérico do modelo criado a partir do documento do representante. */
 export const REVALLE_COLLABORATOR_RECIPIENT_NAME = 'Colaborador';
 
@@ -84,13 +141,25 @@ export const buildCollaboratorContractLine = ({
 }) =>
   `Assinado pela empresa: ${representativeName.trim() || 'Representante'} em ${formatRevalleDateTime(signedAt, { withZoneLabel: true })}, código ${verificationCode}`;
 
-/** v.46: `ENDED` = "Encerrado" (o contrato foi encerrado antes de a pessoa assinar). */
-export type RevalleCollaboratorDocStatus = 'QUEUED' | 'FAILED' | 'SENT' | 'OPENED' | 'SIGNED' | 'REJECTED' | 'ENDED';
+/**
+ * v.46: `ENDED` = "Encerrado" (o contrato foi encerrado antes de a pessoa assinar). v.47: `EMAIL_NOT_SENT` = "E-mail não
+ * saiu" (distribuído, mas o e-mail do convite não chegou ao servidor de e-mail).
+ */
+export type RevalleCollaboratorDocStatus =
+  | 'QUEUED'
+  | 'FAILED'
+  | 'SENT'
+  | 'EMAIL_NOT_SENT'
+  | 'OPENED'
+  | 'SIGNED'
+  | 'REJECTED'
+  | 'ENDED';
 
 export const REVALLE_COLLABORATOR_STATUS_LABELS: Record<RevalleCollaboratorDocStatus, string> = {
   QUEUED: 'Na fila',
   FAILED: 'Falhou',
   SENT: 'Enviado',
+  EMAIL_NOT_SENT: 'E-mail não saiu',
   OPENED: 'Visualizado',
   SIGNED: 'Assinado',
   REJECTED: 'Recusado',
@@ -99,16 +168,24 @@ export const REVALLE_COLLABORATOR_STATUS_LABELS: Record<RevalleCollaboratorDocSt
 
 /**
  * Situação de um documento do contrato: a fila manda até o envio; depois, o que o colaborador fez. v.46: encerrado
- * (`ENDED`) é "Encerrado", menos quem assinou no mesmo instante do encerramento: assinado continua assinado.
+ * (`ENDED`) é "Encerrado", menos quem assinou no mesmo instante do encerramento: assinado continua assinado. v.47: sem
+ * abrir e sem o e-mail ter saído (`sendStatus` NOT_SENT) há 15 minutos, "E-mail não saiu". Sem `sendStatus` (o quadro da
+ * v.21), continua "Enviado".
  */
 export const collaboratorDocStatus = ({
   queueStatus,
   signingStatus,
   readStatus,
+  sendStatus,
+  sentAt,
+  now,
 }: {
   queueStatus: 'QUEUED' | 'SENT' | 'FAILED' | 'ENDED';
   signingStatus: string | null | undefined;
   readStatus: string | null | undefined;
+  sendStatus?: string | null;
+  sentAt?: Date | null;
+  now?: Date;
 }): RevalleCollaboratorDocStatus => {
   if (queueStatus === 'ENDED') {
     return signingStatus === 'SIGNED' ? 'SIGNED' : 'ENDED';
@@ -126,7 +203,11 @@ export const collaboratorDocStatus = ({
     return 'REJECTED';
   }
 
-  return readStatus === 'OPENED' ? 'OPENED' : 'SENT';
+  if (readStatus === 'OPENED') {
+    return 'OPENED';
+  }
+
+  return isCollaboratorEmailNotSent({ sendStatus, sentAt, now }) ? 'EMAIL_NOT_SENT' : 'SENT';
 };
 
 const FAILURE_LABELS: Record<string, string> = {

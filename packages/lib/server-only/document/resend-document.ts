@@ -273,18 +273,18 @@ export const resendDocument = async ({
       }
 
       // REVALLE: envio simplificado: o mesmo assunto padrão do convite (quem reenviou, ou o time), com "Lembrete: ".
-      emailSubject = i18n._(
-        revalleReminderSubject(
-          i18n._(
-            revalleInviteSubject({
-              role: recipient.role,
-              senderName: revalleContractSender?.senderName ?? user.name, // REVALLE:
-              teamName: envelope.team.name,
-              documentTitle: envelope.title,
-            }),
-          ),
-        ),
+      // v.47: quem nunca recebeu o convite (o e-mail não saiu) recebe o convite mesmo, sem "Lembrete: ".
+      const revalleFirstInvite = recipient.sendStatus === SendStatus.NOT_SENT;
+      const revalleInvite = i18n._(
+        revalleInviteSubject({
+          role: recipient.role,
+          senderName: revalleContractSender?.senderName ?? user.name, // REVALLE:
+          teamName: envelope.team.name,
+          documentTitle: envelope.title,
+        }),
       );
+
+      emailSubject = revalleFirstInvite ? revalleInvite : i18n._(revalleReminderSubject(revalleInvite));
 
       // REVALLE: e-mail em formato de carta (24/11/2026): a 1ª frase do corpo já diz quem enviou o quê. As frases padrão
       // do upstream (quem assina o próprio documento; organização sem mensagem) repetiriam a mesma coisa logo abaixo.
@@ -348,7 +348,12 @@ export const resendDocument = async ({
         // REVALLE: sem resposta configurada, quem reenviou; contrato para colaboradores (v.22), quem criou o contrato.
         replyTo: revalleContractSender?.replyTo ?? revalleInviteReplyTo(replyToEmail, user.email),
         subject: envelope.documentMeta.subject
-          ? renderCustomEmailTemplate(i18n._(msg`Reminder: ${envelope.documentMeta.subject}`), customEmailTemplate)
+          ? renderCustomEmailTemplate(
+              revalleFirstInvite // REVALLE: v.47
+                ? envelope.documentMeta.subject
+                : i18n._(msg`Reminder: ${envelope.documentMeta.subject}`),
+              customEmailTemplate,
+            )
           : emailSubject,
         html,
         text,
@@ -363,7 +368,7 @@ export const resendDocument = async ({
       await recordSendReceiptSafely({
         envelopeId: envelope.id,
         recipient: { id: recipient.id, name: recipient.name, email: recipient.email, role: recipient.role },
-        kind: 'RESEND',
+        kind: revalleFirstInvite ? 'SEND' : 'RESEND', // REVALLE: v.47
         metadata: requestMetadata,
         documents: await receiptDocuments,
       });
@@ -391,7 +396,8 @@ export const resendDocument = async ({
             recipientName: recipient.name,
             recipientRole: recipient.role,
             recipientId: recipient.id,
-            isResending: true,
+            // REVALLE: v.47: o primeiro convite que saiu de fato não é reenvio (o histórico diz "Convite enviado").
+            isResending: !revalleFirstInvite,
           },
         }),
       });

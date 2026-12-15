@@ -14,6 +14,7 @@ import {
   effectiveCollaboratorContractStatus,
   REVALLE_COLLABORATOR_CONTRACT_MAX_ROWS,
   REVALLE_COLLABORATOR_DEFAULT_SENDER_NAME,
+  REVALLE_EMAIL_NOT_SENT_AFTER_MS,
 } from '../../../revalle/collaborator-contract';
 import {
   clampNameRect,
@@ -416,16 +417,27 @@ type CountsRow = {
   rejected: number;
   failed: number;
   ended: number;
+  emailNotSent: number;
 };
 
-const emptyCounts = (): CountsRow => ({ queued: 0, sent: 0, viewed: 0, signed: 0, rejected: 0, failed: 0, ended: 0 });
+const emptyCounts = (): CountsRow => ({
+  queued: 0,
+  sent: 0,
+  viewed: 0,
+  signed: 0,
+  rejected: 0,
+  failed: 0,
+  ended: 0,
+  emailNotSent: 0,
+});
 
 /**
  * Situação de cada documento do contrato, em grupos que não se repetem: na fila, enviado (sem abrir), visualizado,
- * assinado, recusado, falhou e (v.46) encerrado. Contagem no banco (um contrato pode ter 3.000 documentos). A mesma
- * ordem de `collaboratorDocStatus`: quem assinou no instante do encerramento conta como assinado.
+ * assinado, recusado, falhou, (v.46) encerrado e (v.47) e-mail não saiu. Contagem no banco (um contrato pode ter 3.000
+ * documentos). A mesma ordem de `collaboratorDocStatus`: quem assinou no instante do encerramento conta como assinado.
  */
 const countsOf = async (contractId: string): Promise<CountsRow> => {
+  const notSentBefore = new Date(Date.now() - REVALLE_EMAIL_NOT_SENT_AFTER_MS);
   const rows = await prisma.$queryRaw<Array<{ bucket: string; total: bigint }>>`
     SELECT CASE
              WHEN q.status = 'QUEUED' THEN 'queued'
@@ -434,6 +446,7 @@ const countsOf = async (contractId: string): Promise<CountsRow> => {
              WHEN q.status = 'ENDED' THEN 'ended'
              WHEN r."signingStatus" = 'REJECTED' THEN 'rejected'
              WHEN r."readStatus" = 'OPENED' THEN 'viewed'
+             WHEN r."sendStatus" = 'NOT_SENT' AND q."sentAt" < ${notSentBefore} THEN 'emailNotSent'
              ELSE 'sent'
            END AS bucket,
            count(*) AS total

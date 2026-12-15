@@ -61,18 +61,29 @@ import {
 // v.45: "Ver assinado" por pessoa (documento concluído) e "Baixar assinados (.zip)" por unidade.
 // v.46: "Encerrar contrato" (só admin), o aviso do contrato encerrado e o filtro "Encerrado"; encerrado, nada de pausar,
 // retomar, reenviar nem mudar os times.
+// v.47: "E-mail não saiu" (distribuído, mas o e-mail do convite não saiu): filtro, contagem e o aviso na linha.
 
 const REFRESH_MS = 30_000;
 const PER_PAGE = 50;
 
 type Filter = 'ALL' | RevalleCollaboratorDocStatus;
 
-const FILTERS: Filter[] = ['ALL', 'QUEUED', 'SENT', 'OPENED', 'SIGNED', 'REJECTED', 'FAILED', 'ENDED'];
+const FILTERS: Filter[] = [
+  'ALL',
+  'QUEUED',
+  'SENT',
+  'EMAIL_NOT_SENT',
+  'OPENED',
+  'SIGNED',
+  'REJECTED',
+  'FAILED',
+  'ENDED',
+];
 
 type ContractData = z.infer<typeof ZGetCollaboratorContractResponseSchema>;
 type Row = z.infer<typeof ZFindCollaboratorContractRowsResponseSchema>['rows'][number];
 
-const RESENDABLE: RevalleCollaboratorDocStatus[] = ['SENT', 'OPENED'];
+const RESENDABLE: RevalleCollaboratorDocStatus[] = ['SENT', 'EMAIL_NOT_SENT', 'OPENED'];
 
 export const ContractStatus = ({ contractId }: { contractId: string }) => {
   const { t } = useLingui();
@@ -254,17 +265,30 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
   const rowsData = rowsQuery.data;
   const totalPages = rowsData ? Math.max(1, Math.ceil(rowsData.total / PER_PAGE)) : 1;
   const filterCounts: Record<Filter, number> = {
-    ALL: counts.queued + counts.sent + counts.viewed + counts.signed + counts.rejected + counts.failed + counts.ended,
+    ALL:
+      counts.queued +
+      counts.sent +
+      counts.emailNotSent +
+      counts.viewed +
+      counts.signed +
+      counts.rejected +
+      counts.failed +
+      counts.ended,
     QUEUED: counts.queued,
     SENT: counts.sent,
+    EMAIL_NOT_SENT: counts.emailNotSent,
     OPENED: counts.viewed,
     SIGNED: counts.signed,
     REJECTED: counts.rejected,
     FAILED: counts.failed,
     ENDED: counts.ended,
   };
-  // v.46: o filtro "Encerrado" só aparece quando há o que mostrar.
-  const visibleFilters = FILTERS.filter((value) => value !== 'ENDED' || isEnded || counts.ended > 0);
+  // v.46: o filtro "Encerrado" só aparece quando há o que mostrar. v.47: "E-mail não saiu" também (ou se está nele).
+  const visibleFilters = FILTERS.filter(
+    (value) =>
+      (value !== 'ENDED' || isEnded || counts.ended > 0) &&
+      (value !== 'EMAIL_NOT_SENT' || counts.emailNotSent > 0 || filter === 'EMAIL_NOT_SENT'),
+  );
   const filterLabel = (value: Filter) => (value === 'ALL' ? t`Todos` : REVALLE_COLLABORATOR_STATUS_LABELS[value]);
   const hasDocuments = filterCounts.ALL > 0;
 
@@ -661,6 +685,11 @@ const StageTrack = ({ data }: { data: ContractData }) => {
               <Trans>{formatCount(counts.failed)} falharam</Trans>
             </span>
           )}
+          {counts.emailNotSent > 0 && (
+            <span className="block text-destructive" data-testid="stage-email-not-sent">
+              <Trans>{formatCount(counts.emailNotSent)} e-mails não saíram</Trans>
+            </span>
+          )}
           {counts.notCreated > 0 && (
             <span className="block text-destructive">
               <Trans>{formatCount(counts.notCreated)} sem documento</Trans>
@@ -959,6 +988,11 @@ const RowsTable = (props: RowsProps) => (
               <DocStatusPill status={row.status} />
               <StatusSince row={row} className="mt-1 text-xs" />
               {row.failureReason && <p className="mt-1 text-destructive text-xs">{row.failureReason}</p>}
+              {row.emailNotSentHint && (
+                <p className="mt-1 text-destructive text-xs" data-testid="row-email-not-sent-hint">
+                  {row.emailNotSentHint}
+                </p>
+              )}
             </td>
             <DateCell date={row.sentAt} testId="row-sent-at" />
             <DateCell date={row.openedAt} testId="row-opened-at" />
@@ -1001,6 +1035,11 @@ const RowsCards = (props: RowsProps) => (
         {row.cpfMasked && <p className="mt-0.5 text-muted-foreground text-sm tabular-nums">CPF {row.cpfMasked}</p>}
         <StatusSince row={row} className="mt-1 text-sm" />
         {row.failureReason && <p className="mt-1 text-destructive text-sm">{row.failureReason}</p>}
+        {row.emailNotSentHint && (
+          <p className="mt-1 text-destructive text-sm" data-testid="row-email-not-sent-hint">
+            {row.emailNotSentHint}
+          </p>
+        )}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
           <CardFact label={<Trans>Enviado em</Trans>} value={dateOrDash(row.sentAt)} testId="row-sent-at" />
           <CardFact label={<Trans>Abriu em</Trans>} value={dateOrDash(row.openedAt)} testId="row-opened-at" />
