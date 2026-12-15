@@ -139,6 +139,10 @@ const addPerson = async ({ key, cpf, name, minutesAgo, sendStatus, opened = fals
   const recipientId = Number(db(`select id from "Recipient" where "envelopeId" = ${sqlText(envelopeId)} limit 1`));
 
   db(`update "Envelope" set status = 'PENDING' where id = ${sqlText(envelopeId)}`);
+  // A montagem cria sem distribuir (`distributionMethod` NONE: nenhum e-mail); o documento do contrato vai por e-mail.
+  db(
+    `update "DocumentMeta" set "distributionMethod" = 'EMAIL' where id = (select "documentMetaId" from "Envelope" where id = ${sqlText(envelopeId)})`,
+  );
   db(
     `update "Recipient" set "signingStatus" = 'NOT_SIGNED', "sendStatus" = '${sendStatus}', "readStatus" = '${opened ? 'OPENED' : 'NOT_OPENED'}' where id = ${recipientId}`,
   );
