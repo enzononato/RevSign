@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.46',
+    tag: 'v2.21.1-revalle.46',
+    date: '2026-12-15',
+    title: 'Encerrar contrato para colaboradores',
+    changes: [
+      'O administrador pode encerrar um contrato para colaboradores já enviado (por exemplo, quando o texto saiu errado), com o motivo. Não dá para desfazer.',
+      'Quem ainda não assinou não consegue mais assinar: o link mostra que o termo foi encerrado e, se o administrador marcar, que um termo novo vai ser enviado. Nenhum e-mail sai.',
+      'Os documentos já assinados continuam guardados: "Ver assinado" e "Baixar assinados (.zip)" seguem funcionando.',
+      'A página do contrato mostra quem encerrou, quando e o motivo, e a situação "Encerrado" na tabela, no filtro e na planilha. Lembretes, reenvios e a fila param.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.45',
     tag: 'v2.21.1-revalle.45',
     date: '2026-12-14',

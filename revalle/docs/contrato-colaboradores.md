@@ -183,7 +183,8 @@ puderam receber o documento".
 Abre ao clicar num contrato já enviado.
 - **Etapas**: Representante (assinou em tal data), Envio (enviados/total) e Assinaturas, com barra de progresso e "X de
   Y assinaram".
-- **Contagens e filtros**: Todos, Na fila, Enviado, Visualizado, Assinado, Recusado e Falhou.
+- **Contagens e filtros**: Todos, Na fila, Enviado, Visualizado, Assinado, Recusado e Falhou (e, desde a v.46,
+  **Encerrado**, quando há algum).
 - **Busca** por nome, e-mail ou CPF. A tabela mostra o CPF **mascarado**. No celular a tabela vira cartões.
 - Desde a v.35, cada pessoa mostra também:
   - **Enviado em**: quando o convite saiu da fila.
@@ -214,6 +215,7 @@ Abre ao clicar num contrato já enviado.
   falha (v.35). Contratos da
   versão anterior também baixam, com as colunas que tiverem (sem CPF).
 - **Ver assinado** e **Baixar assinados (.zip)** (v.45): veja "Contratos assinados (v.45)".
+- **Encerrar contrato** (v.46, só o admin): veja "Encerrar contrato (v.46)".
 - A página **se atualiza sozinha a cada 30 segundos** (enquanto a aba está visível).
 
 ## Times que acompanham (v.40)
@@ -273,6 +275,60 @@ Para quem cobra as assinaturas ter os contratos assinados à mão, sem abrir doc
   `GET /contratos-colaboradores/:id/assinados-zip?unidade=<nome>` (sem `unidade`, todas; sem diferença de acento e
   maiúsculas), e `revalle.collaboratorContract.page.signedUnits` (as unidades e as contagens). Código em
   `packages/lib/server-only/revalle/collaborator-contract/signed-{documents,files}.ts`.
+
+## Encerrar contrato (v.46)
+
+Para quando o contrato saiu com o texto errado (por exemplo, um termo aditivo enviado a 1.183 pessoas com o texto
+desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o antigo não pode mais assiná-lo.
+
+- **Quem**: só o **administrador do sistema** (o mesmo que cria contratos). Quem está num time que acompanha (v.40) vê o
+  resultado, mas não o botão (a rota dá 403).
+- **Onde**: na página de um contrato **já enviado** (não em rascunho, não num já encerrado), o botão vermelho **Encerrar
+  contrato**, ao lado de **Baixar assinados (.zip)**. Contrato da versão anterior (v.21) não tem o botão.
+- **O quadro** "Encerrar contrato" explica: quem ainda não assinou não consegue mais assinar (o link para de funcionar e
+  **nenhum e-mail é enviado**); os documentos já assinados continuam guardados e podem ser baixados; não dá para desfazer.
+  Mostra quantos documentos ainda não assinados vão ser encerrados (na fila, enviados e visualizados).
+  - **Motivo** (obrigatório, de 3 a 300 caracteres, sem contar os espaços das pontas; exemplo "Termo substituído por uma
+    nova versão"). Só a empresa vê o motivo: nunca aparece para o colaborador nem no histórico do documento dele.
+  - **Avisar que um termo novo, atualizado, vai ser enviado** (marcado de início): muda o texto que o colaborador vê no
+    link (abaixo).
+  - Botões **Voltar** e **Encerrar contrato**.
+- **O que acontece**, numa só operação (sob a trava do contrato, a mesma da criação dos documentos):
+  - **Na fila** (ainda não recebeu): nunca vai receber. A linha fica **Encerrado** e o rascunho do documento é cancelado.
+  - **Enviado ou visualizado, sem assinar**: o documento é **cancelado** como a nota fiscal cancelada pelo Financeiro
+    (v.41): o envelope vai de pendente para cancelado direto no banco, **sem** o cancelamento do Documenso (que mandaria
+    e-mail de "documento cancelado" e o webhook). A linha fica **Encerrado**.
+  - **Assinado**, **recusado**, **falhou** e o **documento do representante**: não mudam. "Ver assinado" e "Baixar
+    assinados (.zip)" continuam funcionando.
+  - Quem assinou **no mesmo instante**: a condição é conferida na própria gravação (o documento ainda pendente e a pessoa
+    ainda sem assinar), não numa lista lida antes. Quem já assinou continua assinado.
+  - A lista ainda não processada (o representante não assinou ou a criação dos documentos está no meio) sai do banco:
+    nenhum documento novo nasce. Se a criação gravar uma linha logo depois, a varredura da fila a encerra no minuto
+    seguinte (sem e-mail).
+  - Encerrar de novo: "Este contrato já foi encerrado." (409), sem mudar nada (a data do primeiro encerramento fica).
+- **Depois**: nada mais sai. A varredura da fila e a criação dos documentos não mexem no contrato encerrado; os
+  **lembretes automáticos** param (só valem para documento pendente). **Reenviar**, **Pausar/Retomar envio**, **Reenviar
+  para o representante** e **Escolher times** somem da tela e, no servidor, dão 409 "Este contrato foi encerrado: nada
+  mais pode ser feito nele.".
+- **O que o colaborador vê** no link (no lugar do documento, sem pedir CPF): a marca "Termo encerrado" e
+  - com o aviso marcado: "Este termo foi encerrado pela empresa e não precisa mais ser assinado. Um termo novo,
+    atualizado, vai ser enviado para você por e-mail.";
+  - sem o aviso: "Este termo foi encerrado pela empresa e não precisa mais ser assinado.".
+  Assinar, recusar e concluir dão erro no servidor. O `/verificar` não mostra o documento encerrado como assinado (só
+  documentos assinados têm código, e o cancelado não aparece na consulta).
+- **Na página do contrato** (admin e times que acompanham): no topo, "Contrato encerrado em {data e hora} por {nome}.
+  Motivo: {motivo}" e, se marcado, "· Aviso de termo novo para quem não assinou". A situação do contrato fica
+  **Encerrado** na página e na lista; as linhas encerradas mostram **Encerrado**, com o filtro e a contagem próprios. Em
+  **Baixar situação**, a coluna situação diz "Encerrado". No **Ver histórico** da pessoa aparece "Contrato encerrado pela
+  empresa" (sem o motivo).
+- **Registro**: o contrato guarda quando (`endedAt`), quem (`endedById`), o motivo (`endReason`), o aviso
+  (`endNewTermNotice`) e quantos documentos foram encerrados (`endedCount`). Cada documento cancelado ganha o evento
+  `REVALLE_COLLABORATOR_CONTRACT_ENDED` (quem encerrou, sem o motivo). O log técnico leva só o contrato e as contagens
+  (nunca nome, e-mail, CPF ou código).
+- **Rota**: `revalle.collaboratorContract.page.end` (`contractId`, `reason`, `newTermNotice`). Código em
+  `packages/lib/server-only/revalle/collaborator-contract/end-contract.ts`. Migrações
+  `20261215120000_revalle_contrato_encerrado_status` (o valor `ENDED` na situação do contrato e da fila) e
+  `20261215120100_revalle_contrato_encerrado` (as colunas), só acréscimos.
 
 ## Como o colaborador assina
 
@@ -334,6 +390,15 @@ Para quem cobra as assinaturas ter os contratos assinados à mão, sem abrir doc
   (PDF inline, sem cache), 403 para quem não acompanha e para o time de outro contrato, 404 para quem não assinou, recusou
   ou é de outro contrato, a contagem por unidade (pela unidade ligada, pelo código "RV-AL" e "Sem unidade"), o .zip de
   uma unidade e o de todas (pastas, nomes limpos e repetidos) e o registro em "Acessos ao conteúdo" sem CPF.
+- `scripts/revalle/tests/collaborator-contract-end.test.mjs` (v.46): o admin encerra um contrato com quem assinou,
+  quem não assinou, quem está na fila, quem recusou e quem falhou (só os dois do meio viram "Encerrado", documento
+  cancelado; o representante não muda); motivo vazio ou curto (400); o time que acompanha recebe 403 mas vê o aviso e a
+  situação; encerrar de novo (409, a data fica); o link com e sem o aviso do termo novo, sem o motivo, e assinar e
+  concluir falhando; o PDF assinado e o .zip da v.45; nenhum e-mail (Mailpit) e nenhum `DOCUMENT_CANCELLED`; o histórico;
+  a planilha com "Encerrado"; reenviar, pausar, retomar, representante e times com 409; a varredura sem enviar nada e
+  encerrando a linha que entrou depois.
+- `packages/lib/revalle/collaborator-contract-end.test.ts` (Vitest, v.46): a situação "Encerrado" (quem assinou no
+  instante continua assinado), o motivo de 3 a 300 caracteres, quem pode ser encerrado, a planilha e o histórico.
 - `packages/lib/server-only/revalle/collaborator-contract/signed-files.test.ts` (Vitest, v.45): a unidade de cada pessoa,
   os nomes dos arquivos (Windows, 100 letras, repetidos), o nome do .zip e o .zip montado aos poucos.
 - `scripts/revalle/tests/collaborator-contract-page-ui.test.mjs`: o navegador (assistente, rascunho, acompanhamento a

@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.45`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.45`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.46`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.46`
 
 ## O que você precisa ter antes
 
@@ -101,7 +101,7 @@ Por quê: o navegador precisa achar o endereço `assinatura-hml.revalle.com.br`.
 2. Em **Service Name**, escreva `revsign`.
 3. Clique em **Create**.
 4. Na aba **Source**, escolha **Docker Image**.
-5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.45`.
+5. No campo **Image**, escreva `ghcr.io/enzononato/revsign:v2.21.1-revalle.46`.
 6. Clique em **Save**.
 7. Abra a aba **Environment** (veja o passo 5 antes de salvar).
 
@@ -148,7 +148,7 @@ Por quê: é o e-mail que envia os convites de assinatura.
 Por quê: copia o banco todo dia, cifrado, para fora da VPS. Detalhes em `backup.md`; crie antes a conta FTP lá descrita (ou deixe `BACKUP_REMOTE_TYPE=none` por enquanto e volte depois). Com `none`, cada backup mostra no log `AVISO: cópia remota desativada` e grava `"remote":"disabled"` e `"warning"` no `last-run.json`, porque os backups ficam só na VPS e não protegem contra a perda do servidor.
 
 1. No projeto, clique em **+ Service** e depois **App**. Nome: `revsign-backup`.
-2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.45` → **Save**.
+2. Aba **Source** → **Docker Image** → `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.46` → **Save**.
 3. Abra `backup.env` (do passo 0) no bloco de notas e:
    - Troque `BACKUP_DATABASE_URL=<preencher>` pela mesma Internal Connection URL do passo 2.
    - Para a cópia fora da VPS (recomendada), tire o `#` do começo das linhas `BACKUP_REMOTE_*` do exemplo FTPS e preencha host, usuário e senha da conta FTP (veja `backup.md`). Atenção à pasta: se a conta FTP está presa na pasta `revsign-backups`, use `BACKUP_REMOTE_PATH=/`; se vê a pasta pessoal inteira, mantenha `revsign-backups` (senão cria `revsign-backups/revsign-backups`). Deixe `BACKUP_REMOTE_KNOWN_HOSTS_FILE` comentada (só se usa em SFTP).
@@ -1126,6 +1126,66 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (encerrar contrato para colaboradores, v.46)
+
+Imagem `ghcr.io/enzononato/revsign:v2.21.1-revalle.46` (e `revsign-backup` com a mesma tag). Na página de um contrato
+para colaboradores já enviado, o admin ganha **Encerrar contrato** (com motivo e a opção "Avisar que um termo novo,
+atualizado, vai ser enviado"): quem ainda não assinou não assina mais (o link diz que o termo foi encerrado), nada mais
+sai do contrato e **nenhum e-mail é enviado**; os assinados ficam (Ver assinado e o .zip da v.45 continuam). Não dá para
+desfazer. Detalhes: `contrato-colaboradores.md`, "Encerrar contrato (v.46)".
+
+1. **Backup antes** (seção "Backup antes de atualizar"). Duas migrações rodam sozinhas na subida, como as anteriores, e
+   só ACRESCENTAM:
+   - `20261215120000_revalle_contrato_encerrado_status`: o valor `ENDED` na situação do contrato
+     (`RevalleCollaboratorContractStatus`) e na situação da linha da fila (`RevalleBulkSendStatus`). Fica sozinha porque
+     o Postgres não deixa usar um valor novo de enum na mesma transação em que ele foi criado (como na v.41).
+   - `20261215120100_revalle_contrato_encerrado`: cinco colunas vazias no contrato (`endedAt`, `endedById`, `endReason`,
+     `endNewTermNotice` com padrão `false`, `endedCount`).
+
+   Nada é apagado nem reescrito. **Nada para configurar no env.**
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.46` → **Deploy**.
+3. **Conferir as migrações** (console do banco, só leitura):
+
+   ```sql
+   SELECT migration_name, finished_at FROM _prisma_migrations WHERE migration_name LIKE '20261215%' ORDER BY 1;
+   SELECT enum_range(NULL::"RevalleCollaboratorContractStatus"), enum_range(NULL::"RevalleBulkSendStatus");
+   ```
+
+   As duas migrações com `finished_at` preenchido e `ENDED` no fim das duas listas.
+4. **Conferir na tela:** abra um contrato enviado como admin: o botão vermelho **Encerrar contrato** aparece ao lado de
+   **Baixar assinados (.zip)** (não aparece em rascunho, nem para quem só acompanha pelo time). Abra o quadro e feche em
+   **Voltar** sem encerrar: ele mostra quantos documentos ainda não assinados seriam encerrados. **Não encerre um
+   contrato de verdade só para testar**: não dá para desfazer. Para testar, use um contrato de teste com um colaborador
+   seu.
+5. **Depois de encerrar o contrato real:** a página mostra no topo "Contrato encerrado em ... por ... Motivo: ..." e a
+   situação **Encerrado**; o link de quem não assinou mostra "Este termo foi encerrado pela empresa e não precisa mais
+   ser assinado." (e a frase do termo novo, se marcada). Nenhum e-mail sai no encerramento: quem não assinou só fica
+   sabendo ao abrir o link (ou pelo termo novo que o RH mandar).
+6. **Voltar à imagem anterior (v.45).** Enquanto **nenhum** contrato foi encerrado, basta a tag. Depois de encerrar um,
+   a v.45 **não conhece** o valor `ENDED`: a lista de contratos (e a página desse contrato) dá erro para todos, porque o
+   Prisma da v.45 não sabe ler a situação nova. Os valores de enum não podem ser tirados do banco, então antes de trocar
+   a tag rode no console do banco (com backup):
+
+   ```sql
+   BEGIN;
+   UPDATE "RevalleBulkSendQueue" SET status = 'FAILED', "lastErrorCode" = 'CONTRACT_ENDED' WHERE status = 'ENDED';
+   UPDATE "RevalleCollaboratorContract" SET status = 'PAUSED', paused = true WHERE status = 'ENDED';
+   COMMIT;
+   ```
+
+   Na v.45 o contrato encerrado aparece como **Pausado** e quem foi encerrado como **Falhou** ("Erro no envio
+   (CONTRACT_ENDED)"). Os documentos continuam cancelados (o link segue sem assinar, com o texto genérico "documento
+   cancelado"), nada volta a sair (não há linha na fila) e **Retomar envio** não envia ninguém; mesmo assim, não use.
+   As colunas novas ficam no banco, sem uso. Ao subir a v.46 de novo, devolva a situação:
+
+   ```sql
+   BEGIN;
+   UPDATE "RevalleBulkSendQueue" SET status = 'ENDED', "lastErrorCode" = NULL
+     WHERE status = 'FAILED' AND "lastErrorCode" = 'CONTRACT_ENDED';
+   UPDATE "RevalleCollaboratorContract" SET status = 'ENDED' WHERE "endedAt" IS NOT NULL;
+   COMMIT;
+   ```
 
 ## Antes de atualizar (contratos assinados: ver e baixar .zip por unidade, v.45)
 
