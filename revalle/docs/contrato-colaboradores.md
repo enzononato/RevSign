@@ -330,6 +330,13 @@ desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o ant
   `20261215120000_revalle_contrato_encerrado_status` (o valor `ENDED` na situação do contrato e da fila) e
   `20261215120100_revalle_contrato_encerrado` (as colunas), só acréscimos.
 
+## "Enviado em" é a hora do e-mail (v.48)
+
+"Enviado em" (na tabela, na planilha exportada e no "Ver histórico") é a hora em que o servidor de e-mail aceitou o
+convite da pessoa: o primeiro envio, uma nova tentativa automática (v.47) ou o "Reenviar". Até a v.47 era a hora em que a
+fila processou a pessoa, que podia ser horas antes do e-mail quando o primeiro envio falhou. Quem está em "E-mail não
+saiu" (o e-mail ainda não foi aceito) continua com a hora da fila.
+
 ## E-mail não saiu (v.47)
 
 "Enviado" na fila quer dizer que o documento foi **distribuído**. O e-mail do convite sai logo depois, por uma tarefa à

@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.48',
+    tag: 'v2.21.1-revalle.48',
+    date: '2026-12-16',
+    title: '"Enviado em" com a hora real do e-mail',
+    changes: [
+      'Na página do contrato para colaboradores, "Enviado em" agora mostra a hora em que o servidor de e-mail aceitou o convite, e não a hora em que a pessoa saiu da fila.',
+      'Quem recebeu o convite numa nova tentativa ou pelo "Reenviar" passa a mostrar a hora desse e-mail.',
+      'A planilha exportada e o "Ver histórico" usam a mesma hora.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.47',
     tag: 'v2.21.1-revalle.47',
     date: '2026-12-15',

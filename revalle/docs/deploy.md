@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.47`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.47`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.48`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.48`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,14 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar ("Enviado em" com a hora real do e-mail, v.48)
+
+Sem migração e sem variável nova: só a troca de tag (com o backup antes, como sempre). Na página do contrato para
+colaboradores, "Enviado em" passa a ser a hora em que o servidor de e-mail aceitou o convite (`Recipient.sentAt`), e não a
+hora em que a fila processou a pessoa. Quem recebeu numa nova tentativa da v.47 ou pelo "Reenviar" mostra a hora desse
+e-mail; quem ainda está em "E-mail não saiu" continua com a hora da fila. Vale também para a planilha exportada e o "Ver
+histórico". Voltar para a v.47 é só trocar a tag.
 
 ## Antes de atualizar (convites cujo e-mail não saiu, v.47)
 

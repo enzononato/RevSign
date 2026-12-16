@@ -155,6 +155,7 @@ const queueRowSelect = {
           signingStatus: true,
           readStatus: true,
           sendStatus: true,
+          sentAt: true,
           signedAt: true,
         },
       },
@@ -179,6 +180,14 @@ const describeRow = (row: QueueRow, now: Date) => {
     now,
   });
 
+  // v.48: "Enviado em" is when the mail server accepted the invite (Recipient.sentAt is only written then: first send,
+  // v.47 retry or "Reenviar"). The queue time stays only for whoever has not had an e-mail accepted yet; before, someone
+  // reached by a retry showed the queue time, hours before the e-mail.
+  const sentAt =
+    row.status !== RevalleBulkSendStatus.QUEUED && signer?.sendStatus === SendStatus.SENT && signer.sentAt
+      ? signer.sentAt
+      : row.sentAt;
+
   const at =
     status === 'SIGNED' || status === 'REJECTED'
       ? (signer?.signedAt ?? row.updatedAt)
@@ -186,14 +195,14 @@ const describeRow = (row: QueueRow, now: Date) => {
         ? row.createdAt
         : status === 'FAILED'
           ? row.updatedAt
-          : row.sentAt;
+          : sentAt;
 
   return {
     signer,
     status,
     at,
     queuedAt: row.createdAt,
-    sentAt: row.sentAt,
+    sentAt,
     signedAt: status === 'SIGNED' ? at : null,
     rejectedAt: status === 'REJECTED' ? at : null,
     failedAt: status === 'FAILED' ? at : null,

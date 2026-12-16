@@ -726,6 +726,7 @@ Toda edição em arquivo do upstream é marcada com `REVALLE:` no código e list
 | `packages/lib/server-only/document/resend-document.ts` (v.47, marcado `REVALLE:`) | Destinatário que nunca foi avisado (`sendStatus` NOT_SENT): o assunto do convite sem "Lembrete: ", comprovante `SEND` e `EMAIL_SENT` com `isResending` falso | v.47 |
 | `apps/remix/app/components/revalle/collaborator-contract-page/{contract-status,contract-ui,contract-end}.tsx` (v.47) | Situação, filtro e contagem "E-mail não saiu", o aviso na linha e o "Reenviar" para essas pessoas | v.47 |
 | `scripts/revalle/tests/{collaborator-contract-email-retry,collaborator-contract-end,farol}.test.mjs`, `revalle/docs/{contrato-colaboradores,deploy}.md`, `revalle/backup/restore-test.sh`, `packages/lib/revalle/{release-notes.ts,farol/farol.test.ts}`, `packages/lib/translations/revalle/pt-BR.po` (v.47) | Integração, documentação, tag `v2.21.1-revalle.47`, Novidades e textos | v.47 |
+| `packages/lib/server-only/revalle/collaborator-contract/page-tracking.ts` (v.48) | "Enviado em" da página, da planilha e do histórico do contrato para colaboradores: `Recipient.sentAt` (hora em que o e-mail foi aceito) quando a pessoa já foi avisada; a hora da fila só para quem não foi | v.48 |
 
 ## Checklist de atualização do upstream
 
