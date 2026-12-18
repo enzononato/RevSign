@@ -37,6 +37,7 @@ import { useNavigate } from 'react-router';
 import { match } from 'ts-pattern';
 import * as z from 'zod';
 import { InvoiceAccountPanel } from '~/components/revalle/invoice/invoice-account-panel'; // REVALLE:
+import { flushInvoiceDescriptionSaves } from '~/components/revalle/invoice/invoice-description-field'; // REVALLE: v.50
 import { getDistributeErrorMessage } from '~/utils/toast-error-messages';
 
 export type EnvelopeDistributeDialogProps = {
@@ -199,6 +200,9 @@ export const EnvelopeDistributeDialog = ({
 
   const onFormSubmit = async ({ meta }: TEnvelopeDistributeFormSchema) => {
     try {
+      // REVALLE: v.50, a última digitação da "Descrição da nota" é gravada antes do envio.
+      await flushInvoiceDescriptionSaves();
+
       await distributeEnvelope({ envelopeId: envelope.id, meta });
 
       await onDistribute?.();

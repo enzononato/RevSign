@@ -16,7 +16,15 @@ import { AccountCombobox } from './account-combobox';
 import { CostCenterSelect } from './cost-center-select';
 import { InvoiceDuplicateNotice } from './invoice-duplicate-notice';
 import { InvoiceFileHeader } from './invoice-file-block';
-import { InvoiceCard, InvoiceCode, InvoiceRow, InvoiceRows, InvoiceStatePill, splitCodeLabel } from './invoice-ui';
+import {
+  InvoiceCard,
+  InvoiceCode,
+  InvoiceDescriptionRow,
+  InvoiceRow,
+  InvoiceRows,
+  InvoiceStatePill,
+  splitCodeLabel,
+} from './invoice-ui';
 
 export type InvoiceAccountCardProps = {
   envelope: { id: string; userId: number; status: DocumentStatus };
@@ -37,6 +45,7 @@ export type InvoiceAccountCardProps = {
  * Marcar (sem IA) abre em seguida a escolha da conta, no cartão; a NF fica aguardando a aprovação do Financeiro.
  * Fase 9: com duas ou mais notas, um resumo por nota (`Nota 2 de 3 · nf-b.pdf`, conta, centro, o aviso de duplicada
  * dela) e a primeira escolha da conta e do centro de cada nota; a situação no Financeiro é a do envio.
+ * v.50: a "Descrição de quem enviou" de cada nota, quando houver (só leitura).
  */
 export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
   const { user } = useSession();
@@ -169,6 +178,8 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
 
   const invoiceDocuments = state.documents.filter((doc) => doc.kind === 'NF');
   const isPerFile = invoiceDocuments.length > 1;
+  // v.50: com uma nota só, a descrição dela (o boleto ao lado tem a dele na página da nota).
+  const singleDescription = invoiceDocuments[0]?.description ?? null;
   // Aguardando só aparece com alguma conta escolhida (com várias notas, em alguma delas).
   const hasChoice = isPerFile ? invoiceDocuments.some((doc) => doc.choice !== null) : Boolean(state.choice);
 
@@ -246,6 +257,8 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
               )}
 
               {financeRowOf(doc.financeStatus, doc.choice !== null)}
+
+              {doc.description && <InvoiceDescriptionRow description={doc.description} />}
             </InvoiceRows>
 
             {/* Depois do envio o aviso é só informação, sem a confirmação do diálogo de envio. */}
@@ -308,6 +321,8 @@ export const InvoiceAccountCard = ({ envelope }: InvoiceAccountCardProps) => {
         )}
 
         {financeRow}
+
+        {singleDescription && <InvoiceDescriptionRow description={singleDescription} />}
       </InvoiceRows>
 
       {/* REVALLE (Fase 8): depois do envio o aviso é só informação, sem a confirmação do diálogo de envio. */}

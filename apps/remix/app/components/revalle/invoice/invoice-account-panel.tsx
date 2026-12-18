@@ -19,8 +19,10 @@ import { InvoiceAnnotationBoxWarnings, InvoicePdfAnnotationLine } from './annota
 import { flushAnnotationBoxSaves } from './annotation-box/use-annotation-boxes';
 import { CostCenterSelect } from './cost-center-select';
 import { InvoiceBoletoBlock } from './invoice-boleto-block';
+import { flushInvoiceDescriptionSaves, InvoiceDescriptionField } from './invoice-description-field';
 import { InvoiceDuplicateNotice } from './invoice-duplicate-notice';
 import {
+  InvoiceDescriptionText,
   InvoiceFileBlock,
   InvoiceFileSummary,
   InvoiceOtherFileRow,
@@ -143,8 +145,10 @@ export const InvoiceAccountPanel = ({
 
   useEffect(() => {
     // Os arquivos podem ter mudado no editor: classifica (só refaz a detecção se mudaram). Antes, o bloco de conta e centro
-    // que acabou de ser movido no editor termina de gravar: o estado traz a página certa.
+    // que acabou de ser movido no editor termina de gravar: o estado traz a página certa. v.50: a descrição digitada antes
+    // de fechar o diálogo também.
     flushAnnotationBoxSaves()
+      .then(flushInvoiceDescriptionSaves)
       .then(async () => await classify({ envelopeId }))
       .then(store)
       .catch(() => undefined)
@@ -410,7 +414,15 @@ export const InvoiceAccountPanel = ({
     <InvoicePdfAnnotationLine state={state} envelopeItemId={envelopeItemId} hasAnnotationBox={hasAnnotationBox} />
   );
   const annotationWarnings = <InvoiceAnnotationBoxWarnings state={state} />;
-  const singleInvoiceItemId = documents.find((doc) => doc.kind === 'NF')?.envelopeItemId ?? null;
+  const singleInvoice = documents.find((doc) => doc.kind === 'NF') ?? null;
+  const singleInvoiceItemId = singleInvoice?.envelopeItemId ?? null;
+  // v.50: "Descrição (opcional)" de uma nota ou de um boleto. Não depende de `isBusy`: digitar não espera outra gravação.
+  const descriptionFieldOf = (doc: TInvoiceState['documents'][number]) => (
+    <InvoiceDescriptionField envelopeId={envelopeId} envelopeItemId={doc.envelopeItemId} value={doc.description} />
+  );
+  const singleDescriptionText = singleInvoice?.description ? (
+    <InvoiceDescriptionText description={singleInvoice.description} />
+  ) : null;
   const duplicateNotice = (
     <InvoiceDuplicateNotice
       duplicates={duplicates}
@@ -488,6 +500,7 @@ export const InvoiceAccountPanel = ({
               onResuggest={() => void onResuggest(envelopeItemId)}
               onNotInvoice={() => void onFileKind(envelopeItemId, 'OTHER')}
               pdfLine={pdfLineOf(envelopeItemId)}
+              descriptionField={descriptionFieldOf(doc)}
             />
           );
         case 'BOLETO':
@@ -498,6 +511,7 @@ export const InvoiceAccountPanel = ({
               hasGivenUp={hasGivenUp}
               disabled={isBusy}
               onNotBoleto={() => void onFileKind(envelopeItemId, 'OTHER')}
+              descriptionField={descriptionFieldOf(doc)}
             />
           );
         case 'UNKNOWN':
@@ -587,6 +601,7 @@ export const InvoiceAccountPanel = ({
             <Trans>Centro de custo: {costCenterLabel(state.costCenter.code)}</Trans>
           </p>
         )}
+        {singleDescriptionText}
         {pdfLineOf(singleInvoiceItemId)}
         {annotationWarnings}
         <p className="text-muted-foreground text-sm">
@@ -614,6 +629,7 @@ export const InvoiceAccountPanel = ({
             <Trans>Centro de custo: {costCenterLabel(state.costCenter.code)}</Trans>
           </p>
         )}
+        {singleDescriptionText}
         {pdfLineOf(singleInvoiceItemId)}
         <p className="text-muted-foreground text-sm">
           <Trans>O Financeiro está enviando esta nova versão. Os convites saem em instantes.</Trans>
@@ -752,6 +768,8 @@ export const InvoiceAccountPanel = ({
             <Trans>Escolha o centro de custo.</Trans>
           </p>
         )}
+
+        {singleInvoice && descriptionFieldOf(singleInvoice)}
 
         {pdfLineOf(singleInvoiceItemId)}
 

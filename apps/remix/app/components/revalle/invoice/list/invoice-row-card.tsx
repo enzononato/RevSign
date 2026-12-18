@@ -79,6 +79,17 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
 
           {isMulti && <NoteLine row={row} />}
 
+          {/* REVALLE (v.50): a descrição de quem enviou, numa linha cortada (inteira ao passar o mouse). */}
+          {row.description && (
+            <p
+              className="mt-0.5 line-clamp-1 break-words text-[13px] text-muted-foreground"
+              data-testid="invoice-row-description"
+              title={row.description}
+            >
+              {row.description}
+            </p>
+          )}
+
           {/* REVALLE: as etiquetas quebram linha em vez de cortar o nome da conta (é o que o Financeiro aprova). */}
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">

@@ -27,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
+import { flushInvoiceDescriptionSaves } from '~/components/revalle/invoice/invoice-description-field'; // REVALLE: v.50
 import { useCurrentTeam } from '~/providers/team';
 import { useCspNonce } from '~/utils/nonce';
 import { getDistributeErrorMessage } from '~/utils/toast-error-messages';
@@ -368,6 +369,8 @@ export const DocumentEditForm = ({ className, initialDocument, documentRootPath 
 
   const onAddSubjectFormSubmit = async (data: TAddSubjectFormSchema) => {
     try {
+      await flushInvoiceDescriptionSaves(); // REVALLE: v.50, a "Descrição da nota" gravada antes do envio
+
       await sendDocumentWithSubject(data);
 
       if (data.meta.distributionMethod === DocumentDistributionMethod.EMAIL) {

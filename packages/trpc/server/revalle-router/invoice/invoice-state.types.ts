@@ -103,6 +103,8 @@ export const ZInvoiceDocumentStateSchema = z.object({
   financeStatus: z.enum(FINANCE_STATUSES).nullable(),
   /** Só BOLETO (nulo nos outros tipos). */
   boleto: ZInvoiceBoletoStateSchema.nullable(),
+  /** v.50: só NF e BOLETO: a "Descrição da nota" de quem enviou (nula sem descrição). */
+  description: z.string().nullable(),
 });
 
 export const ZInvoiceStateSchema = z.object({

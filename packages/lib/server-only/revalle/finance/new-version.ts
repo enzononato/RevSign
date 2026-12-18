@@ -660,6 +660,8 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     approvedAt: old.approvedAt,
     approvedAccountName: old.approvedAccountName,
     approvedByName: old.approvedByName,
+    // v.50: a descrição de quem enviou vale para a nota em qualquer versão.
+    description: old.description,
   };
 };
 

@@ -672,12 +672,14 @@ sessionTest(
       'cancelada_em',
       'cancelada_por',
       'motivo_cancelamento',
+      // v.50: a descrição de quem enviou.
+      'descricao',
     ]);
-    assert.equal(header.length, 26);
+    assert.equal(header.length, 27);
 
     const rowOf = (doc) => rows.find((cells) => cells[1] === doc.title);
 
-    assert.equal(rowOf(waiting).length, 26);
+    assert.equal(rowOf(waiting).length, 27);
     assert.deepEqual(rowOf(waiting).slice(15, 17), ['101', 'Puxada']);
     assert.deepEqual(rowOf(other).slice(15, 17), ['401', 'Vendas']);
     assert.deepEqual(rowOf(noCenter).slice(15, 17), ['', '']);
@@ -697,7 +699,7 @@ sessionTest(
     const ownerRows = csvRows((await csv(userCookie)).text);
     const outsiderRows = csvRows((await csv(outsider.cookie)).text);
 
-    assert.equal(ownerRows[0].length, 26);
+    assert.equal(ownerRows[0].length, 27);
     assert.ok(ownerRows.some((cells) => cells[1] === waiting.title));
     assert.ok(!outsiderRows.some((cells) => cells[1] === waiting.title));
   },

@@ -35,6 +35,7 @@ import {
   financeTone,
   InvoiceCard,
   InvoiceCode,
+  InvoiceDescriptionRow, // REVALLE: v.50
   InvoiceRow,
   InvoiceRows,
   InvoiceStatePill,
@@ -267,6 +268,8 @@ const InvoiceNoteSection = ({
           <InvoiceRow label={<Trans>Centro de custo</Trans>}>
             {note.costCenterLabel ? <InvoiceCode {...splitCodeLabel(note.costCenterLabel)} /> : '-'}
           </InvoiceRow>
+          {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
+          {note.description && <InvoiceDescriptionRow description={note.description} />}
         </InvoiceRows>
         {note.invoiceData && <InvoiceReadData data={note.invoiceData} />}
       </InvoiceCard>
@@ -314,11 +317,13 @@ const InvoiceBoletos = ({ boletos }: { boletos: ViewBoleto[] }) => (
             data-testid="invoice-view-boleto"
           >
             <p className="break-words font-semibold">{boleto.title}</p>
-            {(amount || dueDate || beneficiary) && (
+            {(amount || dueDate || beneficiary || boleto.description) && (
               <InvoiceRows>
                 {amount && <InvoiceRow label={<Trans>Value</Trans>}>{amount}</InvoiceRow>}
                 {dueDate && <InvoiceRow label={<Trans>Vencimento</Trans>}>{dueDate}</InvoiceRow>}
                 {beneficiary && <InvoiceRow label={<Trans>Beneficiário</Trans>}>{beneficiary}</InvoiceRow>}
+                {/* REVALLE (v.50): o que quem enviou escreveu sobre o boleto */}
+                {boleto.description && <InvoiceDescriptionRow description={boleto.description} />}
               </InvoiceRows>
             )}
             {boleto.warnings.map((warning) => (
@@ -639,6 +644,8 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                   <InvoiceRow label={<Trans>Centro de custo</Trans>} testId="invoice-view-cost-center">
                     {finance.costCenterLabel ? <InvoiceCode {...splitCodeLabel(finance.costCenterLabel)} /> : '-'}
                   </InvoiceRow>
+                  {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
+                  {singleNote?.description && <InvoiceDescriptionRow description={singleNote.description} />}
                 </InvoiceRows>
                 {invoiceData && <InvoiceReadData data={invoiceData} />}
               </InvoiceCard>

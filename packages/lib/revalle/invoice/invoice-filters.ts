@@ -47,7 +47,7 @@ export const ZInvoiceFiltersSchema = z.object({
   to: ZDaySchema.optional(),
   status: z.enum(INVOICE_LIST_STATUSES).optional(),
   accountCode: z.string().trim().min(1).max(64).optional(),
-  /** v.41: busca por fornecedor, número, título, remetente ou CNPJ/chave. */
+  /** v.41: busca por fornecedor, número, título, remetente ou CNPJ/chave (v.50: também a descrição de quem enviou). */
   query: z.string().trim().min(2).max(100).optional(),
   /** Situação no Financeiro (Fase 6). */
   finance: z.enum(FINANCE_FILTERS).optional(),

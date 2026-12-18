@@ -4,6 +4,7 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Spinner } from '@documenso/ui/primitives/spinner';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TriangleAlertIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useId } from 'react';
 
 import { FILE_HEADER_CLASS } from './invoice-file-block';
@@ -17,6 +18,8 @@ export type InvoiceBoletoBlockProps = {
   disabled?: boolean;
   /** "Não é boleto": vira documento comum (o remetente pode dizer outro tipo em seguida). */
   onNotBoleto: () => void;
+  /** v.50: o campo "Descrição (opcional)" deste boleto. */
+  descriptionField?: ReactNode;
 };
 
 const formatCnpj = (cnpj: string) =>
@@ -33,6 +36,7 @@ export const InvoiceBoletoBlock = ({
   hasGivenUp,
   disabled = false,
   onNotBoleto,
+  descriptionField,
 }: InvoiceBoletoBlockProps) => {
   const { t } = useLingui();
   const title = document.title;
@@ -105,6 +109,8 @@ export const InvoiceBoletoBlock = ({
           ))}
         </ul>
       )}
+
+      {descriptionField}
     </section>
   );
 };

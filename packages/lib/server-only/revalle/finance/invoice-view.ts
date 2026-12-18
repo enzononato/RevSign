@@ -284,6 +284,8 @@ export type InvoiceViewDocument = {
   check: InvoiceViewCheck;
   /** v.31: o estado da nota no seletor de notas (envio com várias notas). */
   status: InvoiceNoteStatus;
+  /** v.50: "Descrição de quem enviou" (nula sem descrição). */
+  description: string | null;
 };
 
 /**
@@ -317,6 +319,8 @@ export type InvoiceViewBoleto = {
   title: string;
   data: BoletoData | null;
   warnings: Array<BoletoWarning & { message: string }>;
+  /** v.50: "Descrição de quem enviou" (nula sem descrição). */
+  description: string | null;
 };
 
 export type InvoiceViewDuplicate = {
@@ -558,6 +562,7 @@ const toViewDocuments = async ({
         isDeleted,
         checkMark: check.mark,
       }),
+      description: file.description,
     };
   });
 };
@@ -631,6 +636,7 @@ const toViewBoletos = (
             title: file.title,
             data: state.data,
             warnings: showWarnings ? state.warnings : [],
+            description: file.description,
           },
         ]
       : [];
