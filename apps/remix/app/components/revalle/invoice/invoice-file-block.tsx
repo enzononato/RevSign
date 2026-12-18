@@ -60,6 +60,8 @@ export type InvoiceFileBlockProps = {
   onNotInvoice: () => void;
   /** A linha "No PDF: …" desta nota (o bloco de conta e centro do editor). */
   pdfLine?: ReactNode;
+  /** v.50: o campo "Descrição (opcional)" desta nota. */
+  descriptionField?: ReactNode;
 };
 
 /**
@@ -80,6 +82,7 @@ export const InvoiceFileBlock = ({
   onResuggest,
   onNotInvoice,
   pdfLine,
+  descriptionField,
 }: InvoiceFileBlockProps) => {
   const [isChanging, setIsChanging] = useState(false);
   const headerId = useId();
@@ -213,6 +216,8 @@ export const InvoiceFileBlock = ({
         </p>
       )}
 
+      {descriptionField}
+
       {pdfLine}
     </section>
   );
@@ -239,10 +244,18 @@ export const InvoiceFileSummary = ({ document, children }: { document: InvoiceDo
           <Trans>Centro de custo: {costCenterLabel(document.costCenter.code)}</Trans>
         </p>
       )}
+      {document.description && <InvoiceDescriptionText description={document.description} />}
       {children}
     </div>
   );
 };
+
+/** v.50: a descrição gravada, só leitura (nova versão: ela vem da versão anterior), com as quebras de linha. */
+export const InvoiceDescriptionText = ({ description }: { description: string }) => (
+  <p className="whitespace-pre-wrap break-words text-muted-foreground text-sm" data-testid="invoice-description-text">
+    <Trans>Descrição: {description}</Trans>
+  </p>
+);
 
 /** Fase 9: arquivo sem texto (UNKNOWN): o remetente diz o tipo antes de enviar. */
 export const InvoiceUnknownFileBlock = ({

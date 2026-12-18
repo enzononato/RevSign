@@ -1,5 +1,6 @@
 import { JobClient } from './client/client';
 import { REVALLE_SEND_FINANCE_ACCOUNT_CHANGED_EMAIL_JOB_DEFINITION } from './definitions/emails/revalle-send-finance-account-changed-email'; // REVALLE: conta trocada pelo Financeiro
+import { REVALLE_SEND_FINANCE_INVOICE_CANCELLED_EMAIL_JOB_DEFINITION } from './definitions/emails/revalle-send-finance-invoice-cancelled-email'; // REVALLE: v.50, nota cancelada pelo Financeiro
 import { SEND_ACCOUNT_DISABLED_EMAIL_JOB_DEFINITION } from './definitions/emails/send-account-disabled-email';
 import { SEND_ADMIN_RECIPIENT_REMOVED_EMAILS_JOB_DEFINITION } from './definitions/emails/send-admin-recipient-removed-emails';
 import { SEND_ADMIN_USER_CREATED_EMAIL_JOB_DEFINITION } from './definitions/emails/send-admin-user-created-email';
@@ -91,6 +92,8 @@ export const jobsClient = new JobClient([
   REVALLE_INVOICE_SUGGEST_JOB_DEFINITION,
   // REVALLE: aviso da troca de conta pelo Financeiro (nova versão) ao remetente e aos destinatários (Fase 6).
   REVALLE_SEND_FINANCE_ACCOUNT_CHANGED_EMAIL_JOB_DEFINITION,
+  // REVALLE: v.50, aviso a quem enviou que o Financeiro cancelou a nota.
+  REVALLE_SEND_FINANCE_INVOICE_CANCELLED_EMAIL_JOB_DEFINITION,
   // REVALLE: avisos (webhook) ao Patrimônio, com a varredura das tentativas vencidas.
   REVALLE_PATRIMONIO_WEBHOOK_JOB_DEFINITION,
   REVALLE_PATRIMONIO_WEBHOOK_SWEEP_JOB_DEFINITION,

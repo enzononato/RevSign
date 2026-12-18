@@ -8388,3 +8388,43 @@ msgstr "Unidade e time"
 
 msgid "Minha conta"
 msgstr "Minha conta"
+
+# v.50: descrição da nota e aviso do cancelamento a quem enviou
+msgid "Abrir o documento"
+msgstr "Abrir o documento"
+
+msgid "Cancelada por {cancelledByName} em {cancelledAt}. Se foi engano, envie a nota de novo como um documento novo."
+msgstr "Cancelada por {cancelledByName} em {cancelledAt}. Se foi engano, envie a nota de novo como um documento novo."
+
+msgid "Descrição (opcional)"
+msgstr "Descrição (opcional)"
+
+msgid "Descrição de quem enviou"
+msgstr "Descrição de quem enviou"
+
+msgid "Descrição: {description}"
+msgstr "Descrição: {description}"
+
+msgid "Do que se trata? Ex.: conserto do ar-condicionado do armazém"
+msgstr "Do que se trata? Ex.: conserto do ar-condicionado do armazém"
+
+msgid "Documento: {documentName}"
+msgstr "Documento: {documentName}"
+
+msgid "Motivo: {reason}"
+msgstr "Motivo: {reason}"
+
+msgid "Não foi possível salvar a descrição. Tente de novo."
+msgstr "Não foi possível salvar a descrição. Tente de novo."
+
+msgid "Nota cancelada pelo Financeiro: {documentName}"
+msgstr "Nota cancelada pelo Financeiro: {documentName}"
+
+msgid "Nota cancelada:"
+msgstr "Nota cancelada:"
+
+msgid "Notas canceladas:"
+msgstr "Notas canceladas:"
+
+msgid "O Financeiro cancelou uma nota fiscal que você enviou"
+msgstr "O Financeiro cancelou uma nota fiscal que você enviou"

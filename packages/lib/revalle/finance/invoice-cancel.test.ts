@@ -5,7 +5,10 @@ import {
   CANCEL_NOT_SENT_MESSAGE,
   CANCEL_SUPERSEDED_MESSAGE,
   invoiceCancelBlocker,
+  invoiceCancelledNoteLines,
+  invoiceCancelledSubject,
   isInvoiceCancellable,
+  shouldNotifyInvoiceOwner,
   toInvoiceCancelled,
 } from './invoice-cancel';
 
@@ -71,5 +74,29 @@ describe('toInvoiceCancelled', () => {
         cancelledAfterApproval: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe('e-mail do cancelamento para quem enviou (v.50)', () => {
+  it('o assunto leva o título do documento', () => {
+    expect(invoiceCancelledSubject('Compra de peças')).toBe('Nota cancelada pelo Financeiro: Compra de peças');
+  });
+
+  it('uma nota: só o nome do arquivo; várias: "Nota 2 de 3 · arquivo", na ordem das notas', () => {
+    expect(invoiceCancelledNoteLines([{ title: 'nf.pdf', index: 1, total: 1 }])).toEqual(['nf.pdf']);
+    expect(
+      invoiceCancelledNoteLines([
+        { title: 'nf-b.pdf', index: 2, total: 3 },
+        { title: 'nf-a.pdf', index: 1, total: 3 },
+        { title: 'nf-c.pdf', index: 3, total: 3 },
+      ]),
+    ).toEqual(['Nota 1 de 3 · nf-a.pdf', 'Nota 2 de 3 · nf-b.pdf', 'Nota 3 de 3 · nf-c.pdf']);
+    expect(invoiceCancelledNoteLines([])).toEqual([]);
+  });
+
+  it('não avisa a conta desativada nem quem cancelou a própria nota', () => {
+    expect(shouldNotifyInvoiceOwner({ ownerId: 1, ownerDisabled: false, cancelledById: 2 })).toBe(true);
+    expect(shouldNotifyInvoiceOwner({ ownerId: 1, ownerDisabled: true, cancelledById: 2 })).toBe(false);
+    expect(shouldNotifyInvoiceOwner({ ownerId: 1, ownerDisabled: false, cancelledById: 1 })).toBe(false);
   });
 });

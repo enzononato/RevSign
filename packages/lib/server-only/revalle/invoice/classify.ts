@@ -135,6 +135,8 @@ export type InvoiceDocumentState = {
   costCenter: InvoiceState['costCenter'];
   /** Só BOLETO: a leitura do boleto e a conferência com as notas do envio (nulo nos outros tipos). */
   boleto: InvoiceBoletoState | null;
+  /** v.50: só NF e BOLETO: o que quem enviou escreveu sobre o arquivo (nulo sem descrição e nos outros tipos). */
+  description: string | null;
 };
 
 /**
@@ -365,6 +367,7 @@ export const toInvoiceDocuments = async (
       duplicateInEnvelope: sameIndex === null ? null : { index: sameIndex },
       financeStatus: isNf ? fileFinanceStatus(financeStatus, file.approvedAt) : null,
       boleto: boletos.get(file.id) ?? null,
+      description: isNf || file.kind === RevalleInvoiceFileKind.BOLETO ? file.description : null,
     };
   });
 };

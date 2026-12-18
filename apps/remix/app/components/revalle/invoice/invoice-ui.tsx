@@ -1,4 +1,5 @@
 import { cn } from '@documenso/ui/lib/utils';
+import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 
 /**
@@ -67,6 +68,16 @@ export const InvoiceRow = ({
       {children}
     </dd>
   </div>
+);
+
+/**
+ * v.50: "Descrição de quem enviou" (nota ou boleto), com as quebras de linha que a pessoa digitou. Texto puro: nunca é
+ * interpretado como HTML.
+ */
+export const InvoiceDescriptionRow = ({ description }: { description: string }) => (
+  <InvoiceRow label={<Trans>Descrição de quem enviou</Trans>} stacked testId="invoice-description">
+    <span className="block whitespace-pre-wrap break-words font-normal">{description}</span>
+  </InvoiceRow>
 );
 
 export const InvoiceCode = ({ code, name }: { code: string; name?: string | null }) => (

@@ -24,6 +24,7 @@ import {
 import { type InvoiceCancelled, toInvoiceCancelled } from '../../../revalle/finance/invoice-cancel';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { costCenterLabel, costCenterName } from '../../../revalle/invoice/cost-centers';
+import { invoiceDescriptionOneLine } from '../../../revalle/invoice/description';
 import { buildInvoiceExportCsv, type InvoiceExportRow } from '../../../revalle/invoice/export-csv';
 import {
   INVOICE_CHECK_MARK_LABELS,
@@ -125,6 +126,8 @@ export type InvoiceListRow = {
    * se não foi cancelada.
    */
   cancelled: InvoiceCancelled | null;
+  /** v.50: a "Descrição da nota" de quem enviou (nula sem descrição). */
+  description: string | null;
 };
 
 export type FindInvoicesOptions = InvoiceViewer & {
@@ -250,8 +253,8 @@ const FOLD_TO = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN';
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 /**
- * v.41: ids das notas que casam com o texto da busca (fornecedor, número, título, remetente; com 6+ dígitos, também o
- * CNPJ/chave de acesso). Sem acento e sem diferença de maiúscula; `%`, `_` e `\` do texto valem como letras.
+ * v.41: ids das notas que casam com o texto da busca (fornecedor, número, título, remetente, v.50: a descrição de quem
+ * enviou; com 6+ dígitos, também o CNPJ/chave de acesso). Sem acento e sem diferença de maiúscula; `%`, `_` e `\` do texto valem como letras.
  */
 const findSearchFileIds = async (query: string): Promise<string[]> => {
   const fold = (value: Prisma.Sql) => Prisma.sql`lower(translate(${value}, ${FOLD_FROM}, ${FOLD_TO}))`;
@@ -274,6 +277,7 @@ const findSearchFileIds = async (query: string): Promise<string[]> => {
       OR ${like(Prisma.sql`COALESCE(e.title, '')`)}
       OR ${like(Prisma.sql`COALESCE(u.name, '')`)}
       OR ${like(Prisma.sql`COALESCE(u.email, '')`)}
+      OR ${like(Prisma.sql`COALESCE(f.description, '')`)}
       ${digitsMatch}`;
 
   return rows.map((row) => row.id);
@@ -429,6 +433,7 @@ const fileSelect = {
   approvedAt: true,
   approvedById: true,
   costCenterCode: true,
+  description: true, // v.50
   check: { select: { status: true, receitaResult: true } }, // v.29
 } satisfies Prisma.RevalleInvoiceFileSelect;
 
@@ -568,6 +573,7 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
         receitaResult: file.check?.receitaResult ?? null,
       }),
       cancelled: envelope.revalleInvoice ? toInvoiceCancelled(envelope.revalleInvoice) : null,
+      description: file.description,
     };
   });
 };
@@ -709,6 +715,7 @@ export const exportInvoicesCsv = async ({
       cancelledAt: row.cancelled?.at ?? null,
       cancelledBy: row.cancelled?.byName ?? null,
       cancelReason: row.cancelled?.reason ?? null,
+      description: row.description ? invoiceDescriptionOneLine(row.description) : null,
     }),
   );
 
