@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { match } from 'ts-pattern';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
+import { TextBoxesView } from '~/components/revalle/text-box/text-box-view'; // REVALLE: v.50
 import { handleCheckboxFieldClick } from '~/utils/field-signing/checkbox-field';
 import { handleDropdownFieldClick } from '~/utils/field-signing/dropdown-field';
 import { handleEmailFieldClick } from '~/utils/field-signing/email-field';
@@ -612,6 +613,12 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
           showRecipientTooltip={true}
         />
       ))}
+
+      {/* REVALLE (v.50): as caixas de texto de quem envia, só leitura, por baixo dos campos. */}
+      <TextBoxesView
+        boxes={(envelope.revalleTextBoxes ?? []).filter((box) => box.envelopeItemId === currentEnvelopeItem.id)}
+        pageData={pageData}
+      />
 
       {/* The element Konva will inject it's canvas into. */}
       <div className="konva-container absolute inset-0 z-10 w-full" ref={konvaContainer}></div>

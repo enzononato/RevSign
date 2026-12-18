@@ -1,20 +1,21 @@
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
-import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { type AnnotationBoxRect, clampAnnotationBox } from '../../../revalle/invoice/annotation-box';
-import { getEnvelopeWhereInput } from '../../envelope/get-envelope-by-id';
+import {
+  assertEnvelopeReadable,
+  draftItemNotFound,
+  type EditableDraftItemTarget,
+  withEditableDraftItem as withSharedEditableDraftItem,
+} from '../editable-draft-item';
 
 export type InvoiceAnnotationBox = AnnotationBoxRect & { envelopeItemId: string };
 
-type BoxTarget = { userId: number; teamId: number; envelopeId: string; envelopeItemId: string };
+type BoxTarget = EditableDraftItemTarget;
 
-const notFound = () => new AppError(AppErrorCode.NOT_FOUND, { message: 'Documento não encontrado.' });
+const NOT_DRAFT_MESSAGE = 'O bloco de conta e centro só muda enquanto o documento é rascunho.';
 
-const notDraft = () =>
-  new AppError(AppErrorCode.INVALID_REQUEST, {
-    message: 'O bloco de conta e centro só muda enquanto o documento é rascunho.',
-  });
+const notFound = draftItemNotFound;
 
 const toRect = (row: AnnotationBoxRect): AnnotationBoxRect => ({
   page: row.page,
@@ -24,48 +25,8 @@ const toRect = (row: AnnotationBoxRect): AnnotationBoxRect => ({
   height: row.height,
 });
 
-/**
- * Mesma regra de edição dos campos do editor: o envelope que a pessoa pode abrir (`getEnvelopeWhereInput`, com o time
- * da sessão), o arquivo é dele e ele ainda é rascunho. Sem acesso, ou arquivo de outro envelope: 404. Já enviado: 400.
- * Na transação, trava a linha do envelope (`FOR UPDATE`) e confere o rascunho de novo: um envio ao mesmo tempo espera.
- */
-const withEditableDraftItem = async <T>(
-  { userId, teamId, envelopeId, envelopeItemId }: BoxTarget,
-  write: (tx: Prisma.TransactionClient) => Promise<T>,
-): Promise<T> => {
-  const { envelopeWhereInput } = await getEnvelopeWhereInput({
-    id: { type: 'envelopeId', id: envelopeId },
-    type: null,
-    userId,
-    teamId,
-  }).catch(() => {
-    throw notFound();
-  });
-
-  const envelope = await prisma.envelope.findFirst({
-    where: envelopeWhereInput,
-    select: { id: true, status: true, envelopeItems: { where: { id: envelopeItemId }, select: { id: true } } },
-  });
-
-  if (!envelope || envelope.envelopeItems.length === 0) {
-    throw notFound();
-  }
-
-  if (envelope.status !== DocumentStatus.DRAFT) {
-    throw notDraft();
-  }
-
-  return await prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<Array<{ status: string }>>`
-      SELECT "status"::text AS "status" FROM "Envelope" WHERE "id" = ${envelopeId} FOR UPDATE`;
-
-    if (locked[0]?.status !== DocumentStatus.DRAFT) {
-      throw notDraft();
-    }
-
-    return await write(tx);
-  });
-};
+const withEditableDraftItem = <T>(target: BoxTarget, write: (tx: Prisma.TransactionClient) => Promise<T>) =>
+  withSharedEditableDraftItem(target, NOT_DRAFT_MESSAGE, write);
 
 /** Põe (ou move) o bloco do arquivo: um por arquivo, sempre dentro da página e com o tamanho mínimo. */
 export const setInvoiceAnnotationBox = async ({
@@ -124,20 +85,7 @@ export const findInvoiceAnnotationBoxesForUser = async ({
   teamId: number;
   envelopeId: string;
 }): Promise<InvoiceAnnotationBox[]> => {
-  const { envelopeWhereInput } = await getEnvelopeWhereInput({
-    id: { type: 'envelopeId', id: envelopeId },
-    type: null,
-    userId,
-    teamId,
-  }).catch(() => {
-    throw notFound();
-  });
-
-  const envelope = await prisma.envelope.findFirst({ where: envelopeWhereInput, select: { id: true } });
-
-  if (!envelope) {
-    throw notFound();
-  }
+  await assertEnvelopeReadable({ userId, teamId, envelopeId });
 
   return await findInvoiceAnnotationBoxes(envelopeId);
 };

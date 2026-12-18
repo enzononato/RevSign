@@ -383,6 +383,13 @@ aprovada)" e "CC: (centro de custo)"). Dá para mover, redimensionar (o tamanho 
   motivo vai para o log do servidor (`revalle invoice annotation`), sem dados da nota. Nesse caso, resselar o documento
   depois que o problema passar escreve o texto.
 
+### Caixa de texto (v.50)
+
+Além do bloco de conta e centro, quem envia pode pôr **caixas de texto** com o que quiser escrever (até 96 letras por
+caixa, várias por arquivo), com o botão **Texto** logo abaixo de **Conta e centro de custo**. Diferente do bloco, a
+caixa vale em **qualquer documento** (nota, boleto, contrato), o texto sai em **preto** e quem assina já o vê na tela de
+assinatura. Tudo sobre ela está em `caixa-de-texto.md`.
+
 ## 5. Página "Notas fiscais" e planilha
 
 No menu do site, **Notas fiscais**. Cada pessoa vê as NFs já enviadas em que está envolvida: as que enviou e as que

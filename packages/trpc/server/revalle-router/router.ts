@@ -14,6 +14,7 @@ import { invoiceRouter } from './invoice/router';
 import { peopleRouter } from './people/router';
 import { recipientAccountNameRoute } from './recipient-account-name';
 import { recipientLinkStatusRoute } from './recipient-link-status';
+import { textBoxRouter } from './text-box/router';
 import { unitChoiceRouter } from './unit-choice/router';
 import { unitsRouter } from './units/router';
 import { verifyIdentityRoute } from './verify-identity';
@@ -43,4 +44,5 @@ export const revalleRouter = router({
   farol: farolRouter, // v.30: farol mensal (só admin)
   adminDocuments: adminDocumentsRouter, // v.33: Admin → Documentos (só admin)
   content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
+  textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
 });

@@ -13,6 +13,9 @@ import { DocumentStatus, type Recipient, SigningStatus } from '@prisma/client';
 import type Konva from 'konva';
 import { useEffect, useMemo } from 'react';
 
+import { TextBoxesView } from '~/components/revalle/text-box/text-box-view'; // REVALLE: v.50
+import { useViewerTextBoxes } from '~/components/revalle/text-box/use-viewer-text-boxes'; // REVALLE: v.50
+
 type GenericLocalField = TEnvelope['fields'][number] & {
   recipient: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>;
 };
@@ -41,6 +44,12 @@ export const EnvelopeGenericPageRenderer = ({ pageData }: { pageData: PageRender
   }, pageData);
 
   const { scale, pageNumber } = pageData;
+
+  // REVALLE (v.50): as caixas de texto de quem envia (rascunho e pendente; o PDF concluído já as traz).
+  const revalleTextBoxes = useViewerTextBoxes({
+    envelopeId: currentEnvelopeItem?.envelopeId ?? null,
+    envelopeStatus,
+  });
 
   const localPageFields = useMemo((): GenericLocalField[] => {
     if (envelopeStatus === DocumentStatus.COMPLETED) {
@@ -178,6 +187,12 @@ export const EnvelopeGenericPageRenderer = ({ pageData }: { pageData: PageRender
             showRecipientTooltip={overrideSettings?.showRecipientTooltip}
           />
         ))}
+
+      {/* REVALLE (v.50): as caixas de texto de quem envia, só leitura, por baixo dos campos. */}
+      <TextBoxesView
+        boxes={revalleTextBoxes.filter((box) => box.envelopeItemId === currentEnvelopeItem.id)}
+        pageData={pageData}
+      />
 
       {/* The element Konva will inject it's canvas into. */}
       <div className="konva-container absolute inset-0 z-10 w-full" ref={konvaContainer}></div>

@@ -103,6 +103,8 @@ export const UNSAFE_replaceEnvelopeItemPdf = async ({
     // envelope vem antes de tudo (mesma ordem da gravação do bloco: envelope, depois item), senão as duas se travam.
     await tx.$queryRaw`SELECT 1 FROM "Envelope" WHERE "id" = ${envelope.id} FOR UPDATE`;
     await tx.revalleInvoiceAnnotationBox.deleteMany({ where: { envelopeItemId } });
+    // REVALLE (v.50): as caixas de texto também eram do desenho do arquivo antigo.
+    await tx.revalleTextBox.deleteMany({ where: { envelopeItemId } });
 
     const updatedItem = await tx.envelopeItem.update({
       where: {

@@ -29,6 +29,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AnnotationBoxPaletteButton } from '~/components/revalle/invoice/annotation-box/annotation-box-palette-button'; // REVALLE:
+import { TextBoxPaletteButton } from '~/components/revalle/text-box/text-box-palette-button'; // REVALLE: v.50
 
 const MIN_HEIGHT_PX = 12;
 const MIN_WIDTH_PX = 36;
@@ -291,6 +292,9 @@ export const EnvelopeEditorFieldDragDrop = ({
 
       {/* REVALLE: o bloco "Conta e centro de custo" (sem destinatário; não é campo). */}
       <AnnotationBoxPaletteButton envelopeItemId={selectedEnvelopeItemId} />
+
+      {/* REVALLE (v.50): a caixa de texto de quem envia (sem destinatário; não é campo; várias por arquivo). */}
+      <TextBoxPaletteButton envelopeItemId={selectedEnvelopeItemId} />
 
       {selectedField && (
         <div

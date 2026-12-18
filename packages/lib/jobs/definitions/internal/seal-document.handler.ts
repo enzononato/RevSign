@@ -31,6 +31,8 @@ import {
   type RevalleInvoiceAnnotation,
 } from '../../../server-only/revalle/invoice/pdf-annotation'; // REVALLE:
 import { loadRevalleStamps } from '../../../server-only/revalle/proof/load-stamps'; // REVALLE:
+import { drawRevalleTextBoxes, loadRevalleTextBoxesForSeal } from '../../../server-only/revalle/text-box/pdf-text-box'; // REVALLE: v.50
+import type { RevalleTextBoxData } from '../../../server-only/revalle/text-box/text-box'; // REVALLE: v.50
 import { getTeamSettings } from '../../../server-only/team/get-team-settings';
 import { triggerWebhook } from '../../../server-only/webhooks/trigger/trigger-webhook';
 import { DOCUMENT_AUDIT_LOG_TYPE, type TDocumentAuditLog } from '../../../types/document-audit-logs';
@@ -243,6 +245,8 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
     const revalleStamps = await loadRevalleStamps(envelope.id);
     // REVALLE: conta e centro de custo da NF, escritos em cada NF acima da primeira assinatura dela; NF recusada não leva.
     const revalleInvoiceAnnotations = isRejected ? [] : await loadRevalleInvoiceAnnotations(envelope.id);
+    // REVALLE (v.50): as caixas de texto de quem envia (em qualquer documento; também no recusado, como quem assinou viu).
+    const revalleTextBoxes = await loadRevalleTextBoxesForSeal(envelope.id);
 
     const needsCertificate = settings.includeSigningCertificate;
     const needsAuditLog = settings.includeAuditLog;
@@ -330,6 +334,7 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
         auditLogDoc,
         revalleStamps, // REVALLE:
         revalleInvoiceAnnotations, // REVALLE:
+        revalleTextBoxes, // REVALLE: v.50
       });
 
       newDocumentData.push(result);
@@ -454,6 +459,7 @@ type DecorateAndSignPdfOptions = {
   auditLogDoc: PDF | null;
   revalleStamps: Map<number, RevalleStamp>; // REVALLE:
   revalleInvoiceAnnotations: RevalleInvoiceAnnotation[]; // REVALLE:
+  revalleTextBoxes: RevalleTextBoxData[]; // REVALLE: v.50
 };
 
 /**
@@ -470,6 +476,7 @@ const decorateAndSignPdf = async ({
   auditLogDoc,
   revalleStamps, // REVALLE:
   revalleInvoiceAnnotations, // REVALLE:
+  revalleTextBoxes, // REVALLE: v.50
 }: DecorateAndSignPdfOptions) => {
   let pdfDoc = await PDF.load(pdfData);
   const revalleDocumentPageCount = pdfDoc.getPageCount(); // REVALLE: páginas do arquivo, antes do certificado
@@ -581,6 +588,15 @@ const decorateAndSignPdf = async ({
   await drawRevalleInvoiceAnnotation({
     pdfDoc,
     annotations: revalleInvoiceAnnotations,
+    envelopeItemId: envelopeItem.id,
+    documentPageCount: revalleDocumentPageCount,
+  });
+
+  // REVALLE (v.50): o texto das caixas de quem envia, em preto, dentro de cada caixa (só nas páginas do arquivo).
+  await drawRevalleTextBoxes({
+    pdfDoc,
+    envelopeId: envelope.id,
+    boxes: revalleTextBoxes,
     envelopeItemId: envelopeItem.id,
     documentPageCount: revalleDocumentPageCount,
   });

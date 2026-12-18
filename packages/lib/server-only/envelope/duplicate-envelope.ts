@@ -16,6 +16,7 @@ import { assertCollaboratorContractMutable } from '../revalle/collaborator-contr
 import { recordPermissionAccess } from '../revalle/content/team-access'; // REVALLE: v.33
 import { copyInvoiceAnnotationBoxes } from '../revalle/invoice/annotation-box'; // REVALLE:
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
+import { copyRevalleTextBoxes } from '../revalle/text-box/text-box'; // REVALLE: v.50
 import { resolveSignatureLevel } from '../signature-level/resolve-signature-level';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -208,6 +209,12 @@ export const duplicateEnvelope = async ({
 
   // REVALLE: o bloco "Conta e centro de custo" de cada arquivo vai junto com o arquivo copiado.
   await copyInvoiceAnnotationBoxes({
+    itemMap: oldEnvelopeItemToNewEnvelopeItemIdMap,
+    envelopeId: duplicatedEnvelope.id,
+  });
+
+  // REVALLE (v.50): as caixas de texto de quem envia também (duplicar, salvar como modelo, nova versão do Financeiro).
+  await copyRevalleTextBoxes({
     itemMap: oldEnvelopeItemToNewEnvelopeItemIdMap,
     envelopeId: duplicatedEnvelope.id,
   });

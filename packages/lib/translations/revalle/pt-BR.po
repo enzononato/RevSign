@@ -8370,6 +8370,21 @@ msgstr "Trocar e-mail"
 msgid "Trocar e-mail de {0}"
 msgstr "Trocar e-mail de {0}"
 
+# v.50: caixa de texto de quem envia
+msgid "Cada arquivo pode ter até {TEXT_BOX_MAX_PER_ITEM} caixas de texto."
+msgstr "Cada arquivo pode ter até {TEXT_BOX_MAX_PER_ITEM} caixas de texto."
+
+msgid "Escreva aqui"
+msgstr "Escreva aqui"
+
+msgid "Não foi possível salvar a caixa de texto. Tente de novo."
+msgstr "Não foi possível salvar a caixa de texto. Tente de novo."
+
+msgid "Texto"
+msgstr "Texto"
+
+msgid "Tirar a caixa de texto"
+msgstr "Tirar a caixa de texto"
 msgid "{count} revendas"
 msgstr "{count} revendas"
 

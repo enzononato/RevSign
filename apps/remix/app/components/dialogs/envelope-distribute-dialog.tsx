@@ -38,6 +38,7 @@ import { match } from 'ts-pattern';
 import * as z from 'zod';
 import { InvoiceAccountPanel } from '~/components/revalle/invoice/invoice-account-panel'; // REVALLE:
 import { flushInvoiceDescriptionSaves } from '~/components/revalle/invoice/invoice-description-field'; // REVALLE: v.50
+import { flushTextBoxSaves } from '~/components/revalle/text-box/use-text-boxes'; // REVALLE: v.50
 import { getDistributeErrorMessage } from '~/utils/toast-error-messages';
 
 export type EnvelopeDistributeDialogProps = {
@@ -200,6 +201,8 @@ export const EnvelopeDistributeDialog = ({
 
   const onFormSubmit = async ({ meta }: TEnvelopeDistributeFormSchema) => {
     try {
+      // REVALLE (v.50): a caixa de texto que acabou de ser escrita ou movida termina de gravar antes do envio.
+      await flushTextBoxSaves();
       // REVALLE: v.50, a última digitação da "Descrição da nota" é gravada antes do envio.
       await flushInvoiceDescriptionSaves();
 
