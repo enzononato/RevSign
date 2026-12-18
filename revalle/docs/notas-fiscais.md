@@ -878,10 +878,16 @@ No servidor, aprovar, corrigir a conta ou o centro, "Conferir de novo" e a marca
 **daquela nota** (`envelopeItemId`): fora dela, **404 "Nota fiscal não encontrada."**, mesmo para quem é destinatário do
 documento. O admin continua sem escopo.
 
-Duas ações são do **envio inteiro** e exigem só que **uma** nota dele seja das unidades da pessoa: **Cancelar nota**
-(cancela o envio, com todas as notas: com notas de duas revendas, o Financeiro de qualquer uma delas pode cancelar) e
-**Enviar de novo** (a nova versão parada leva todas as notas). Exigir todas as unidades deixaria o envio misto sem
-ninguém, fora o admin, que pudesse cancelá-lo.
+Duas ações são do **envio inteiro**:
+
+- **Cancelar nota** cancela o envio com todas as notas. Por isso, quem não é admin precisa cobrir a revenda de **todas**
+  as notas do envio. Num envio com notas de outras revendas, o Financeiro recebe "Este envio tem notas de outras revendas.
+  Para cancelar o envio inteiro, fale com o administrador." (403), e o admin cancela.
+- **Enviar de novo** (a nova versão parada leva todas as notas) exige só que **uma** nota do envio seja das unidades da
+  pessoa: ele não muda nenhuma nota, só manda de novo a versão já corrigida.
+
+A revenda achada pelo CNPJ só vale em envio feito por um **time de unidade**: a nota enviada pelo espaço pessoal antigo
+continua fora do Financeiro e da Contabilidade (regra da v.26), mesmo com o CNPJ de uma revenda.
 
 **No envio.** No diálogo de envio, a nota cuja revenda (pelo CNPJ) é outra que a do envio ganha a linha "Unidade desta
 nota: Alagoinhas (pelo CNPJ na nota)". Na página da nota, cada nota de um envio com várias mostra a linha **Revenda**.
@@ -1042,8 +1048,8 @@ sistema** muda a nota de lugar na página da nota: botão **Mudar de unidade** (
   os da unidade antiga deixam de ver (a página dá 404). Assinaturas, comprovantes, o link de assinatura e o /verificar
   não mudam.
 - v.50: a decisão do admin vence a revenda achada pelo CNPJ de cada nota (seção 10, "Notas de várias revendas no mesmo
-  envio"): ao mudar, **todas as notas do envio** (e das versões) perdem a unidade própria e passam a ser da unidade
-  escolhida.
+  envio"): ao mudar, **todas as notas do envio** (e das versões) passam a ser da unidade escolhida (gravada em cada
+  nota, para a leitura da subida não desfazer a mudança).
 - Recusado: time pessoal ou de organização que não é unidade, modelo, e documento do Patrimônio ou do contrato para
   colaboradores. A mesma nota mudada ao mesmo tempo em outra aba (ou ganhando uma nova versão no meio): "A nota mudou
   agora. Tente de novo."

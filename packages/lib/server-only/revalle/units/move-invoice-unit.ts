@@ -83,7 +83,9 @@ const moveInvoiceChain = async ({
 
     // v.50: todas as versões, também as que já estavam no time de destino: a nota inteira segue a unidade escolhida.
     if (clearFileUnits) {
-      await clearInvoiceFileUnits(tx, ids);
+      const target = await tx.team.findUniqueOrThrow({ where: { id: toTeamId }, select: { organisationId: true } });
+
+      await clearInvoiceFileUnits(tx, ids, target.organisationId);
     }
 
     return await moveChainToTeamInTx(tx, {

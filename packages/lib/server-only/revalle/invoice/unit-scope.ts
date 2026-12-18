@@ -30,7 +30,11 @@ export const invoiceFileScopeWhere = (userId: number) =>
   ({
     OR: [
       { unitOrganisationId: null, envelope: invoiceScopeWhere(userId) },
-      { unitOrganisation: { is: coveredUnitWhere(userId) } },
+      // A unidade da nota só vale em envio feito por um time de unidade: a nota do espaço pessoal nunca entra (v.26).
+      {
+        unitOrganisation: { is: coveredUnitWhere(userId) },
+        envelope: { team: { organisation: { revalleUnit: { isNot: null } } } },
+      },
     ],
   }) satisfies Prisma.RevalleInvoiceFileWhereInput;
 
@@ -93,5 +97,36 @@ export const assertInvoiceInUserScope = async ({
 
   if (!user || !(await isInvoiceInUserScope({ envelopeId, envelopeItemId, userId }))) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota fiscal não encontrada.' });
+  }
+};
+
+/**
+ * v.50: ação do envio INTEIRO que mexe em todas as notas ("Cancelar nota"): quem não é admin precisa cobrir a revenda de
+ * TODAS as notas do envio. Num envio com notas de outras revendas, o Financeiro de uma não cancela a nota da outra.
+ * Chamar depois de `assertInvoiceInUserScope` (que já dá 404 para quem não cobre nenhuma).
+ */
+export const assertAllInvoiceNotesInUserScope = async ({
+  envelopeId,
+  userId,
+}: {
+  envelopeId: string;
+  userId: number;
+}) => {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { roles: true } });
+
+  if (user && isAdmin(user)) {
+    return;
+  }
+
+  const note = { envelopeId, kind: RevalleInvoiceFileKind.NF };
+  const [total, covered] = await Promise.all([
+    prisma.revalleInvoiceFile.count({ where: note }),
+    prisma.revalleInvoiceFile.count({ where: { ...note, ...invoiceFileScopeWhere(userId) } }),
+  ]);
+
+  if (covered < total) {
+    throw new AppError(AppErrorCode.FORBIDDEN, {
+      message: 'Este envio tem notas de outras revendas. Para cancelar o envio inteiro, fale com o administrador.',
+    });
   }
 };

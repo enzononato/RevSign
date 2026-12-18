@@ -415,13 +415,30 @@ sessionTest('filtro "Revenda": opções por perfil, unidade de fora ignorada, pl
 
   const lines = sheet.text.replace(/^﻿/, '').split('\r\n');
 
-  assert.ok(lines[0].endsWith(';motivo_cancelamento;revenda'), lines[0]);
+  assert.ok(lines[0].endsWith(';motivo_cancelamento;revenda;descricao'), lines[0]);
 
   const mine = lines.filter((line) => line.startsWith(`${fx.envelopeId};`));
 
   assert.equal(mine.length, 1, 'a planilha filtrada tem só a nota de Alagoinhas do envio');
-  assert.ok(mine[0].endsWith(`;${fx.units.AL.name}`), mine[0]);
+  assert.ok(mine[0].endsWith(`;${fx.units.AL.name};`), mine[0]);
 });
+
+sessionTest(
+  'cancelar o envio misto: o Financeiro de uma revenda leva 403 (o cancelamento pegaria a nota da outra)',
+  async () => {
+    const refused = await trpcAs(fx.finance.AL.cookie, 'mutation', 'revalle.finance.cancel', {
+      envelopeId: fx.envelopeId,
+      reason: 'Teste: cancelar envio com notas de duas revendas',
+    });
+
+    assert.equal(refused.status, 403, refused.text);
+    assert.ok(refused.text.includes('notas de outras revendas'), refused.text);
+    assert.equal(
+      db(`select "cancelledAt" is null from "RevalleInvoiceClassification" where "envelopeId" = '${fx.envelopeId}'`),
+      't',
+    );
+  },
+);
 
 sessionTest('"Mudar de unidade" (admin) vence a unidade de cada nota', async () => {
   const target = standardTeamOf(
@@ -435,8 +452,8 @@ sessionTest('"Mudar de unidade" (admin) vence a unidade de cada nota', async () 
   });
 
   assert.equal(moved.status, 200, moved.text);
-  assert.equal(fileColumn(fx.items.AL, 'unitOrganisationId'), '-');
-  assert.equal(fileColumn(fx.items.SE, 'unitOrganisationId'), '-');
+  assert.equal(fileColumn(fx.items.AL, 'unitOrganisationId'), fx.units.SE.organisationId);
+  assert.equal(fileColumn(fx.items.SE, 'unitOrganisationId'), fx.units.SE.organisationId);
 
   // As duas são de Serrinha agora: o de Serrinha vê as duas; o de Alagoinhas fica fora da fila.
   const listSE = await rowsOf(fx.finance.SE.cookie, fx.envelopeId);

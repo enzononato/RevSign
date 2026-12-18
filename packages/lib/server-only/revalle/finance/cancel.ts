@@ -21,7 +21,7 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { logger } from '../../../utils/logger';
 import { lockInvoiceEnvelope } from '../invoice/invoice-files';
-import { assertInvoiceInUserScope } from '../invoice/unit-scope';
+import { assertAllInvoiceNotesInUserScope, assertInvoiceInUserScope } from '../invoice/unit-scope';
 import { isFinanceMember } from './members';
 
 export type CancelInvoiceResult = { cancelled: true };
@@ -77,6 +77,8 @@ export const cancelInvoice = async ({
   }
 
   await assertInvoiceInUserScope({ envelopeId, userId });
+  // v.50: o cancelamento vale para todas as notas do envio: só quem cobre a revenda de todas (ou o admin).
+  await assertAllInvoiceNotesInUserScope({ envelopeId, userId });
 
   const trimmedReason = reason.trim();
 

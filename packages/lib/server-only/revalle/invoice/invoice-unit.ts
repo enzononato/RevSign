@@ -15,7 +15,7 @@ import { type InvoiceFileContent, loadEnvelopeFile, readFilesContent } from './e
  * - na nota refeita de um envio de antes da Fase 9 (`ensureLegacyInvoiceFiles`);
  * - copiada da versão anterior na nova versão do Financeiro;
  * - depois, por `fillInvoiceFileUnits` (marcar como nota depois do envio, e o preenchimento na subida).
- * "Mudar de unidade" (admin) apaga a de todas as notas do envio: a decisão do admin vence a detecção.
+ * "Mudar de unidade" (admin) grava a unidade escolhida em todas as notas do envio: a decisão do admin vence a detecção.
  */
 
 /** As unidades do RevSign com os CNPJs das empresas delas. */
@@ -151,13 +151,20 @@ export const backfillInvoiceFileUnits = async (
   return result;
 };
 
-/** "Mudar de unidade" (admin): as notas dos envios voltam a seguir a unidade do envio. Dentro da transação do mover. */
-export const clearInvoiceFileUnits = async (tx: Prisma.TransactionClient, envelopeIds: string[]) =>
+/**
+ * "Mudar de unidade" (admin): todas as notas dos envios passam para a unidade escolhida. Grava a unidade (e não vazio)
+ * para o preenchimento da subida, que só lê notas sem unidade, não desfazer a decisão do admin. Dentro da transação.
+ */
+export const clearInvoiceFileUnits = async (
+  tx: Prisma.TransactionClient,
+  envelopeIds: string[],
+  organisationId: string,
+) =>
   envelopeIds.length === 0
     ? 0
     : (
         await tx.revalleInvoiceFile.updateMany({
-          where: { envelopeId: { in: envelopeIds }, unitOrganisationId: { not: null } },
-          data: { unitOrganisationId: null },
+          where: { envelopeId: { in: envelopeIds } },
+          data: { unitOrganisationId: organisationId },
         })
       ).count;
