@@ -2,7 +2,8 @@
 // aprovação. Confere:
 //   - nota aguardando o Financeiro: o envelope vira CANCELLED, a nota sai da fila (`financeiro=pendentes`) e do contador
 //     do menu e entra em `financeiro=canceladas`; quem ainda não assinou não assina nem conclui mais (o link falha); o
-//     dono ainda baixa o PDF; o histórico tem o evento com o motivo; nenhum e-mail sai; a linha da lista traz `cancelled`;
+//     dono ainda baixa o PDF; o histórico tem o evento com o motivo; nenhum e-mail para quem assina (v.50: quem enviou
+//     recebe um, ver invoice-description-cancel-email.test.mjs); a linha da lista traz `cancelled`;
 //   - nota aprovada e concluída (selada): o envelope continua COMPLETED, `cancelledAfterApproval` = true, o /verificar
 //     mostra a prova com a marca de cancelada; o segundo cancelamento é 400 "já foi cancelada"; dois cancelamentos ao
 //     mesmo tempo gravam (e registram) uma vez só;
@@ -696,8 +697,9 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
   const [header, ...lines] = sheet.text.split(/\r?\n/);
   const columns = header.replace('﻿', '').split(';');
 
-  assert.deepEqual(columns.slice(-3), CANCEL_COLUMNS);
-  assert.equal(columns.length, 26);
+  // v.50: `descricao` veio depois do cancelamento.
+  assert.deepEqual(columns.slice(-4, -1), CANCEL_COLUMNS);
+  assert.equal(columns.length, 27);
 
   const line = lines.find((item) => item.includes(doc.title));
 
@@ -705,11 +707,11 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
 
   const cells = line.split(';');
 
-  assert.equal(cells.length, 26, line);
+  assert.equal(cells.length, 27, line);
   assert.equal(cells[columns.indexOf('financeiro')], 'Cancelada pelo Financeiro');
-  assert.match(cells.at(-3), /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/, 'cancelada_em');
-  assert.equal(cells.at(-2), displayName(adminId));
-  assert.equal(cells.at(-1), REASON);
+  assert.match(cells[columns.indexOf('cancelada_em')], /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/, 'cancelada_em');
+  assert.equal(cells[columns.indexOf('cancelada_por')], displayName(adminId));
+  assert.equal(cells[columns.indexOf('motivo_cancelamento')], REASON);
 
   // A nota viva sai com as três colunas vazias.
   const live = await newInvoice('planilha-viva');

@@ -154,15 +154,34 @@ o mesmo PDF for enviado de novo, a sugestão vem do cache, sem nova chamada. Por
 7. No menu, **Notas fiscais** lista as NFs que ele enviou ou que chegaram para ele assinar (inclusive as versões
    substituídas).
 
+**Descrição da nota (v.50).** Abaixo do centro de custo, cada nota (e cada boleto) tem o campo **Descrição (opcional)**:
+quem envia explica do que se trata ("Do que se trata? Ex.: conserto do ar-condicionado do armazém"), porque às vezes o
+fornecedor não descreve na nota. É texto livre, de uma ou mais linhas, até **500 caracteres** (o contador "123/500" fica
+embaixo da caixa); a caixa quebra a linha sozinha e cresce um pouco com o texto. Não é obrigatória e não trava o
+**Enviar**. Ela é gravada sozinha quando a pessoa para de digitar (e ao sair da caixa); ao clicar em **Enviar**, o
+RevSign espera a última gravação antes de enviar. Espaços nas pontas são tirados e a caixa vazia apaga a descrição.
+
+- Só muda no rascunho, por quem pode abrir o documento (a mesma regra da conta). Depois do envio, ninguém troca a
+  descrição. Na nova versão criada pelo Financeiro (correção da conta ou do centro), ela vem copiada da versão anterior e
+  aparece só para leitura no diálogo ("Descrição: …"). Duplicar o documento não copia a descrição (como a conta e o
+  centro).
+- Quem vê: o Financeiro e todos que abrem a página da NF ("Descrição de quem enviou", seção 9), o dono e o admin no
+  cartão **Nota fiscal**/**Notas fiscais** da página do documento, a lista e a planilha (seção 5).
+- Trocar o tipo do arquivo para "Outro documento" esconde o campo; trocar o arquivo do rascunho começa sem descrição.
+- Pela API: `revalle.invoice.setDescription({ envelopeId, envelopeItemId, description })` (sessão; `description` vazia
+  ou `null` apaga). Depois do envio: 400 "Depois do envio, a descrição da nota não muda."; mais de 500 caracteres: 400;
+  arquivo que não é nota nem boleto: 404. O estado da nota (`revalle.invoice.get`) traz `description` em cada arquivo.
+
 **Várias notas e boletos no mesmo envio (Fase 9).** Com duas ou mais notas, ou com um boleto ou um arquivo sem texto
 junto da nota, o diálogo de envio mostra um bloco por arquivo, na ordem dos arquivos:
 
 - **nota:** "Nota 2 de 3 · nf-b.pdf", com a sugestão, "Lido pela IA", **Sugerir de novo**, a conta e o centro de custo
-  daquela nota, e o botão **Não é nota fiscal** (o arquivo vira documento comum). Se a nota parece já ter sido enviada,
+  daquela nota, a **Descrição (opcional)** dela (v.50), e o botão **Não é nota fiscal** (o arquivo vira documento comum).
+  Se a nota parece já ter sido enviada,
   o aviso dela tem a própria caixa "Sei disso e quero enviar mesmo assim". Se é a mesma de outra nota do envio: "Esta
   nota parece ser a mesma da nota 1 deste envio." (só aviso);
 - **boleto:** "Boleto · boleto.pdf", com "Lido: Fornecedor · R$ 1.500,00 · vence 01/12/2026" e, em âmbar, os avisos da
-  conferência com as notas (seção 10). Os avisos não impedem o envio;
+  conferência com as notas (seção 10), e a **Descrição (opcional)** do boleto (v.50). Os avisos não impedem o envio;
 - **sem texto (escaneado):** "Este arquivo é:" com **Nota fiscal**, **Boleto** e **Outro documento**;
 - **documento comum** (contrato): uma linha "contrato.pdf · documento comum", com o mesmo seletor para corrigir o tipo.
 
@@ -394,6 +413,9 @@ conta e as filas valem por nota (uma nota já aprovada sai de **Aguardando o Fin
 esperem). Os **contadores do menu contam notas**. Na lista de **Documentos**, um envio com várias notas mostra só a
 etiqueta "3 notas fiscais". Envios de uma nota ficam exatamente como antes.
 
+**Descrição (v.50).** Quando quem enviou escreveu a descrição da nota, o cartão da lista mostra uma linha pequena com ela,
+logo abaixo do título, cortada numa linha (o texto inteiro aparece ao passar o mouse). Sem descrição, nada muda.
+
 Colunas: título, remetente, data de envio, status, conta (número · nome; um traço quando a NF não tem conta, como a de
 antes da Fase 6), **Centro de custo** ("101 – Puxada"; um traço quando a NF ainda não tem centro), "Sugestão aceita?"
 (Sim, Não ou "sem sugestão", quando não havia sugestão na hora da escolha), **Situação no Financeiro** (Aguardando
@@ -408,7 +430,8 @@ Financeiro, a Contabilidade e quem assina, para a **página da NF** (seção 9).
 Filtros: **busca**, período de envio (dias no horário de Brasília), status, **Situação no Financeiro** (inclui
 **Canceladas**) e número da conta (uma caixa pequena, ao lado dos filtros). A página abre na fila de cada perfil:
 
-- **Busca (v.41).** O campo no alto procura por **fornecedor**, **número da nota**, **remetente** ou **CNPJ** (de 2 a 100
+- **Busca (v.41).** O campo no alto procura por **fornecedor**, **número da nota**, **remetente**, **descrição de quem
+  enviou** (v.50) ou **CNPJ** (de 2 a 100
   caracteres; sem acento e sem diferença entre maiúscula e minúscula). Digitar uma chave de acesso ou um número de nota com 6
   dígitos ou mais, mesmo com pontos, traços e barras, também acha a nota. A lista atualiza sozinha pouco depois de parar de
   digitar, o endereço guarda a busca (`?busca=…`) e **Limpar** zera a busca e os filtros. A planilha respeita a busca. Na
@@ -460,12 +483,14 @@ O arquivo abre direto no Excel (separador `;`, UTF-8 com BOM). Colunas:
 | `cancelada_em` | Data e hora em que o Financeiro cancelou a nota (Brasília); vazio nas outras (v.41) |
 | `cancelada_por` | Quem do Financeiro cancelou; vazio nas outras (v.41) |
 | `motivo_cancelamento` | O motivo escrito no cancelamento; vazio nas outras (v.41) |
+| `descricao` | A descrição que quem enviou escreveu sobre a nota (v.50), numa linha só: as quebras de linha viram ` / `; vazio sem descrição |
 
 As colunas `financeiro` e `aprovado_por` (Fase 6), as do centro de custo (Fase 7), as três lidas pela IA, `chave_acesso`
-e `possivel_duplicada` (Fase 8) e, por último, as três do cancelamento (v.41) ficam **no fim**, nesta ordem. **Desde a
+e `possivel_duplicada` (Fase 8), as três do cancelamento (v.41) e, por último, `descricao` (v.50) ficam **no fim**,
+nesta ordem. **Desde a
 v.41 a planilha não tem mais `validacao_contabilidade` nem `validado_por`**, porque a Contabilidade não valida mais: quem
 lê as colunas pelo nome não perde nada, quem lê pela posição precisa conferir as colunas depois de `aprovado_por`.
-A planilha tem 23 colunas.
+A planilha tem 27 colunas.
 
 **Uma linha por nota (Fase 9).** O cabeçalho não muda. Num envio com várias notas, cada nota tem a sua linha, com `id` e
 `link` do envio, e o `titulo` ganha a posição: `Compra de peças · nota 2 de 3`. Com uma nota, o título é o de sempre. O
@@ -575,6 +600,9 @@ esperando, a tela do admin mostra um alerta.
   - quem escolheu a conta e quando;
   - a sugestão da IA (com a confiança e o motivo);
   - quem aprovou, quando já foi aprovada.
+- **Descrição de quem enviou (v.50).** Quando quem enviou escreveu a descrição, ela aparece no cartão de cada nota, logo
+  abaixo do centro de custo (com as quebras de linha que a pessoa digitou), e no cartão **Boletos do envio**, em cada
+  boleto descrito. Quem abre a página da NF vê.
 - Quem não é do Financeiro nem da Contabilidade também abre a página da NF em que está envolvido (enviou ou assina),
   sem o cartão, e vê a conta e o centro de custo. Quem não é de nenhum dos dois perfis e não está na NF recebe "Nota
   fiscal não encontrada".
@@ -675,7 +703,7 @@ custo: de A para B": "Todos vão assinar de novo uma nova versão."
 - A versão atual vira **Substituída** e não pode mais ser assinada: quem abrir o link antigo vê "Este documento foi
   substituído por uma nova versão.". Se ela já estava concluída, continua concluída.
 - O RevSign cria uma **nova versão** (mesmo PDF, mesmas pessoas e campos, título com " (v2)", " (v3)"…), já com a
-  conta e o centro corrigidos, aprovada por quem corrigiu (se a nota tem 2 ou mais notas fiscais, todas voltam a aguardar o Financeiro), e envia na hora. A tela abre a página da nova versão.
+  conta e o centro corrigidos, aprovada por quem corrigiu (se a nota tem 2 ou mais notas fiscais, todas voltam a aguardar o Financeiro), e envia na hora. A tela abre a página da nova versão. A descrição de cada nota e de cada boleto (v.50) vai junto, igual.
 - Quando a nova versão é enviada, o remetente e todos que assinam (das duas versões) recebem o aviso "Conta contábil da
   nota fiscal alterada pelo Financeiro: {título}" (ou "Centro de custo da nota fiscal corrigido pelo Financeiro: {título}",
   ou "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {título}", conforme o que mudou), com o
@@ -713,7 +741,14 @@ Contabilidade e o dono não veem). O Financeiro **nunca apaga** uma nota: cancel
 - O **/verificar** mostra "Esta nota foi cancelada pelo Financeiro em {data} (horário de Brasília).", em vermelho, e não a
   dá como autêntica nem como "em andamento". O motivo e quem cancelou **não** aparecem nessa página pública.
 - A planilha traz `cancelada_em`, `cancelada_por` e `motivo_cancelamento` (seção 5) e, se a nota ainda não tinha concluído, `status` = `Cancelado`.
-- Não há e-mail de aviso. Não há "descancelar": se foi engano, quem enviou sobe a nota de novo.
+- **Quem enviou recebe um e-mail (v.50)**: "Nota cancelada pelo Financeiro: {título}", com o documento, as notas
+  canceladas (o nome do arquivo; com várias, "Nota 2 de 3 · nf-b.pdf" em cada linha), o motivo, quem cancelou e quando
+  (horário de Brasília), e o botão **Abrir o documento** (a página do documento, no time). Sai uma vez só (o segundo
+  cancelamento é recusado), depois que o cancelamento foi gravado; se o envio do e-mail falhar, o cancelamento continua
+  valendo (fica só um aviso no log, sem dados pessoais). Não sai quando a conta de quem enviou está desativada (inclusive
+  pela folha) nem quando quem cancelou é a própria pessoa que enviou. Quem assina não recebe e-mail. O e-mail não fica no
+  histórico do documento.
+- Não há "descancelar": se foi engano, quem enviou sobe a nota de novo.
 - Dois cancelamentos ao mesmo tempo gravam um só; o segundo recebe "Essa nota já foi cancelada.". Se a nota mudou no meio:
   "A nota mudou enquanto você cancelava. Abra de novo."
 - Pela API: `revalle.finance.cancel({ envelopeId, reason })`, só do Financeiro (403 para os outros), devolve
@@ -742,7 +777,8 @@ conta de novo.
 | "Conta contábil e centro de custo da nota fiscal corrigidos pelo Financeiro: {título}" | A nova versão corrigiu os dois | Os mesmos | Os mesmos |
 
 Ele sai uma vez por pessoa, porque quem assina pode não ter conta no RevSign. O RevSign não manda e-mail pedindo a
-aprovação do Financeiro, nem avisando a contabilidade, nem avisando do cancelamento: as notas ficam em **Notas fiscais**.
+aprovação do Financeiro nem avisando a contabilidade: as notas ficam em **Notas fiscais**. O cancelamento avisa só quem
+enviou (v.50, seção "Cancelar nota").
 
 ### Documentos não selados (admin)
 
