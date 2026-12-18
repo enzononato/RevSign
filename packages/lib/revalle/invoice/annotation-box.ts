@@ -26,10 +26,13 @@ export const ANNOTATION_BOX_MIN: { width: number; height: number } = { width: 12
 const clampNumber = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 
-/** Dentro da página (0 a 100) e nunca menor que o mínimo: o bloco que passa da borda volta para dentro. */
-export const clampAnnotationBox = (rect: AnnotationBoxRect): AnnotationBoxRect => {
-  const width = clampNumber(rect.width, ANNOTATION_BOX_MIN.width, 100);
-  const height = clampNumber(rect.height, ANNOTATION_BOX_MIN.height, 100);
+/**
+ * Dentro da página (0 a 100) e nunca menor que `min`: o retângulo que passa da borda volta para dentro. Vale para o bloco
+ * de conta e centro e para a caixa de texto (cada um com o seu mínimo).
+ */
+export const clampPageRect = (rect: AnnotationBoxRect, min: { width: number; height: number }): AnnotationBoxRect => {
+  const width = clampNumber(rect.width, min.width, 100);
+  const height = clampNumber(rect.height, min.height, 100);
 
   return {
     page: Math.max(1, Math.floor(Number.isFinite(rect.page) ? rect.page : 1)),
@@ -40,7 +43,11 @@ export const clampAnnotationBox = (rect: AnnotationBoxRect): AnnotationBoxRect =
   };
 };
 
-type Measure = (text: string, size: number) => number;
+/** Dentro da página (0 a 100) e nunca menor que o mínimo: o bloco que passa da borda volta para dentro. */
+export const clampAnnotationBox = (rect: AnnotationBoxRect): AnnotationBoxRect =>
+  clampPageRect(rect, ANNOTATION_BOX_MIN);
+
+export type Measure = (text: string, size: number) => number;
 
 /** Palavra mais larga que o bloco: quebra por letra (nada se perde). */
 const breakWord = (word: string, maxWidth: number, size: number, measure: Measure) => {
@@ -61,7 +68,8 @@ const breakWord = (word: string, maxWidth: number, size: number, measure: Measur
   return parts;
 };
 
-const wrapLine = (text: string, maxWidth: number, size: number, measure: Measure) => {
+/** Quebra o texto por palavra na largura `maxWidth` (a palavra maior que a largura quebra por letra). */
+export const wrapLine = (text: string, maxWidth: number, size: number, measure: Measure) => {
   const wrapped: string[] = [];
   let current = '';
 
@@ -158,12 +166,12 @@ export const placeAnnotationText = ({
   minSize,
 }: {
   lines: string[];
-  box: { x: number; y: number; width: number; height: number };
+  box: PtBox;
   pageHeight: number;
   measure: Measure;
   maxSize: number;
   minSize: number;
-}): { size: number; lines: { text: string; x: number; baseline: number }[] } => {
+}): PlacedText => {
   const padding = ANNOTATION_BOX_PADDING_PT;
   const layout = layoutAnnotationText({
     lines,
@@ -173,6 +181,36 @@ export const placeAnnotationText = ({
     maxSize,
     minSize,
   });
+
+  return placeTextLayout({ layout, box, pageHeight });
+};
+
+/** Retângulo em pt, origem no topo-esquerda da página (no sentido em que a página é vista). */
+export type PtBox = { x: number; y: number; width: number; height: number };
+
+/** O texto posto na página: `x` e `baseline` em pt, origem no topo-esquerda. */
+export type PlacedText = { size: number; lines: { text: string; x: number; baseline: number }[] };
+
+/** Altura que `lineCount` linhas ocupam na fonte `size`: do alto da primeira até o pé da última letra. */
+export const textBlockHeight = (lineCount: number, size: number) =>
+  lineCount === 0
+    ? 0
+    : size * BASELINE_RATIO + (lineCount - 1) * size * LINE_HEIGHT_RATIO + size * ANNOTATION_TEXT_DESCENT_RATIO;
+
+/**
+ * Põe as linhas já medidas (`layout`) no alto e à esquerda do retângulo, com a folga. Se o texto passaria do pé da
+ * página, sobe inteiro até caber (nunca é cortado). Usado pelo bloco de conta e centro e pela caixa de texto.
+ */
+export const placeTextLayout = ({
+  layout,
+  box,
+  pageHeight,
+}: {
+  layout: { size: number; lines: string[] };
+  box: PtBox;
+  pageHeight: number;
+}): PlacedText => {
+  const padding = ANNOTATION_BOX_PADDING_PT;
   const { size } = layout;
   const lastBaseline = box.y + padding + size * BASELINE_RATIO + (layout.lines.length - 1) * size * LINE_HEIGHT_RATIO;
   const overflow = lastBaseline + size * ANNOTATION_TEXT_DESCENT_RATIO - (pageHeight - padding);

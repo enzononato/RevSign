@@ -95,6 +95,22 @@ export const ZEnvelopeForSigningResponse = z.object({
       name: true,
       email: true,
     }),
+
+    // REVALLE (v.50): as caixas de texto de quem envia (só as deste envelope, com texto), que quem assina vê por cima
+    // da página. Opcional: o link direto de modelo (desligado na Revalle) não manda.
+    revalleTextBoxes: z
+      .object({
+        id: z.string(),
+        envelopeItemId: z.string(),
+        page: z.number(),
+        positionX: z.number(),
+        positionY: z.number(),
+        width: z.number(),
+        height: z.number(),
+        text: z.string(),
+      })
+      .array()
+      .optional(),
   }),
 
   /**
@@ -203,6 +219,21 @@ export const getEnvelopeForRecipientSigning = async ({
         },
       },
       envelopeItems: true,
+      // REVALLE (v.50): caixas de texto de quem envia, deste envelope; vazia não aparece.
+      revalleTextBoxes: {
+        where: { text: { not: '' } },
+        select: {
+          id: true,
+          envelopeItemId: true,
+          page: true,
+          positionX: true,
+          positionY: true,
+          width: true,
+          height: true,
+          text: true,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      },
       team: {
         select: {
           id: true,

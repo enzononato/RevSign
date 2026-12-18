@@ -1,11 +1,9 @@
-import { PDFDocument, rgb } from '@cantoo/pdf-lib';
+import { rgb } from '@cantoo/pdf-lib';
 import { prisma } from '@documenso/prisma';
-import { PDF } from '@libpdf/core';
-import fontkit from '@pdf-lib/fontkit';
+import type { PDF } from '@libpdf/core';
 import type { Prisma } from '@prisma/client';
 import { FieldType, RevalleFinanceStatus, RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
 
-import { NEXT_PRIVATE_INTERNAL_WEBAPP_URL } from '../../../constants/app';
 import { type AnnotationBoxRect, placeAnnotationText } from '../../../revalle/invoice/annotation-box';
 import { fileFinanceStatus } from '../../../revalle/invoice/invoice-files';
 import {
@@ -15,6 +13,7 @@ import {
   pickAnnotationField,
 } from '../../../revalle/invoice/pdf-annotation';
 import { logger } from '../../../utils/logger';
+import { drawTextOverlay } from '../pdf-text-overlay';
 import { findInvoiceAnnotationBoxes } from './annotation-box';
 import { loadInvoiceFiles } from './invoice-files';
 
@@ -266,90 +265,43 @@ export const drawRevalleInvoiceAnnotation = async ({
 const drawOne = async (pdfDoc: PDF, annotation: RevalleInvoiceAnnotation, documentPageCount: number) => {
   try {
     const pageNumber = annotation.box?.page ?? annotation.field?.page ?? 1;
-    const page = pageNumber >= 1 && pageNumber <= documentPageCount ? pdfDoc.getPage(pageNumber - 1) : null;
+
+    const result = await drawTextOverlay({
+      pdfDoc,
+      pageNumber,
+      documentPageCount,
+      color: ANNOTATION_COLOR,
+      layout: ({ pageWidth, pageHeight, measure, toPt }) => {
+        const field = annotation.field;
+
+        return [
+          annotation.box
+            ? placeAnnotationText({
+                lines: annotation.lines,
+                box: toPt(annotation.box),
+                pageHeight,
+                measure,
+                maxSize: INVOICE_ANNOTATION_FONT_SIZE,
+                minSize: ANNOTATION_BOX_MIN_FONT_SIZE,
+              })
+            : layoutInvoiceAnnotation({
+                lines: annotation.lines,
+                field: field ? toPt(field) : null,
+                page: { width: pageWidth, height: pageHeight },
+                measure,
+              }),
+        ];
+      },
+    });
 
     // O bloco numa página que não existe mais (o arquivo foi trocado por um mais curto): sai sem o texto.
-    if (!page) {
+    if (result === 'page-missing') {
       logger.error({
         msg: 'revalle invoice annotation: a página da conta e do centro não existe no PDF',
         envelopeId: annotation.envelopeId,
         error: 'AnnotationPageMissing',
       });
-
-      return;
     }
-
-    const pageWidth = page.width;
-    const pageHeight = page.height;
-
-    const fontResponse = await fetch(`${NEXT_PRIVATE_INTERNAL_WEBAPP_URL()}/fonts/noto-sans.ttf`);
-
-    if (!fontResponse.ok) {
-      throw new Error(`Font request failed with ${fontResponse.status}`);
-    }
-
-    const fontBytes = await fontResponse.arrayBuffer();
-
-    const overlay = await PDFDocument.create();
-
-    overlay.registerFontkit(fontkit);
-
-    const font = await overlay.embedFont(fontBytes);
-    const overlayPage = overlay.addPage([pageWidth, pageHeight]);
-
-    const toPt = (rect: { positionX: number; positionY: number; width: number; height: number }) => ({
-      x: pageWidth * (rect.positionX / 100),
-      y: pageHeight * (rect.positionY / 100),
-      width: pageWidth * (rect.width / 100),
-      height: pageHeight * (rect.height / 100),
-    });
-    const measure = (text: string, size: number) => font.widthOfTextAtSize(text, size);
-    const field = annotation.field;
-    const layout = annotation.box
-      ? placeAnnotationText({
-          lines: annotation.lines,
-          box: toPt(annotation.box),
-          pageHeight,
-          measure,
-          maxSize: INVOICE_ANNOTATION_FONT_SIZE,
-          minSize: ANNOTATION_BOX_MIN_FONT_SIZE,
-        })
-      : layoutInvoiceAnnotation({
-          lines: annotation.lines,
-          field: field ? toPt(field) : null,
-          page: { width: pageWidth, height: pageHeight },
-          measure,
-        });
-
-    for (const line of layout.lines) {
-      overlayPage.drawText(line.text, {
-        x: line.x,
-        y: pageHeight - line.baseline,
-        size: layout.size,
-        font,
-        color: ANNOTATION_COLOR,
-      });
-    }
-
-    const embeddedPage = await pdfDoc.embedPage(await PDF.load(await overlay.save()), 0);
-
-    let translateX = 0;
-    let translateY = 0;
-
-    switch (page.rotation) {
-      case 90:
-        translateX = pageHeight;
-        break;
-      case 180:
-        translateX = pageWidth;
-        translateY = pageHeight;
-        break;
-      case 270:
-        translateY = pageWidth;
-        break;
-    }
-
-    page.drawPage(embeddedPage, { x: translateX, y: translateY, rotate: { angle: page.rotation } });
   } catch (error) {
     logger.error({
       msg: 'revalle invoice annotation: não foi possível escrever a conta e o centro no PDF',

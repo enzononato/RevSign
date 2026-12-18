@@ -58,6 +58,7 @@ import { assertRecipientEmailsAllowed } from '../revalle/assert-recipient-domain
 import { assertCollaboratorContractTemplateUse } from '../revalle/collaborator-contract/create-from-envelope'; // REVALLE:
 import { copyInvoiceAnnotationBoxes } from '../revalle/invoice/annotation-box'; // REVALLE:
 import { fillRecipientNamesFromAccounts } from '../revalle/recipients/fill-recipient-names'; // REVALLE:
+import { copyRevalleTextBoxes } from '../revalle/text-box/text-box'; // REVALLE: v.50
 import { assertCompatibleRecipientGrouping } from '../signature-level/assert-compatible-recipient-grouping';
 import { assertCompatibleRecipientRole } from '../signature-level/assert-compatible-recipient-role';
 import { resolveSignatureLevel } from '../signature-level/resolve-signature-level';
@@ -769,13 +770,18 @@ export const createDocumentFromTemplate = async ({
         .map((item) => item.id),
     );
 
+    const itemMapWithSamePdf = Object.fromEntries(
+      Object.entries(oldEnvelopeItemToNewEnvelopeItemIdMap).filter(([oldId]) => !itemsWithCustomPdf.has(oldId)),
+    );
+
     await copyInvoiceAnnotationBoxes({
-      itemMap: Object.fromEntries(
-        Object.entries(oldEnvelopeItemToNewEnvelopeItemIdMap).filter(([oldId]) => !itemsWithCustomPdf.has(oldId)),
-      ),
+      itemMap: itemMapWithSamePdf,
       envelopeId: envelope.id,
       tx,
     });
+
+    // REVALLE (v.50): as caixas de texto do modelo vão junto, com a mesma regra (não no arquivo com PDF trocado).
+    await copyRevalleTextBoxes({ itemMap: itemMapWithSamePdf, envelopeId: envelope.id, tx });
 
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({

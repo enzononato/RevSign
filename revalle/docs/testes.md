@@ -313,6 +313,8 @@ node --test --test-concurrency=1 scripts/revalle/tests/acceptance-f7.test.mjs
 
 `invoice-pdf-annotation.test.mjs` marca os envios dele como "enviados antes da atualização" (`markAutoAnnotation`, em `helpers.mjs`) para continuar testando o texto automático acima da assinatura; o bloco novo é testado no `invoice-annotation-box`. O `acceptance-f9` põe um bloco em cada nota (`setAnnotationBox`) antes de enviar.
 
+`text-box.test.mjs` (v.50) cobre a caixa de texto de quem envia, num documento comum (rotas `revalle.textBox.{find,create,update,delete}`, banco, página de assinatura e texto do PDF selado): no rascunho, o texto vira um parágrafo só e aparado; mais de 96 letras é recusado (ao criar e ao editar) e exatamente 96 passa; mover para fora da página volta para dentro; arquivo de outro envelope, caixa de outro envelope e outro usuário dão 404; até 20 caixas por arquivo; tirar. Depois: duplicar leva as caixas; enviado, nada muda (400); a página de assinatura traz o texto; e, assinado e concluído, o PDF selado tem o texto uma vez só, na página 1, dentro da caixa, e a caixa vazia não imprime nada. Sem sessão (`REVSIGN_USER_*`), os casos são pulados.
+
 `recipient-name.test.mjs` (v.20) cobre o nome de quem assina sem digitar: ao gravar por tRPC e pela API, o nome vem da conta; sem conta, a saudação usa o e-mail; o portão grava o nome da base do RH, com o evento no histórico e só se o nome mudou; com a base fora do ar o nome não muda (o teste para e religa o `colaboradores-db`, como o `gate.test`).
 
 `recipient-name-ui.test.mjs` (v.20) confere no navegador, na imagem do Playwright (sem ela, os casos são pulados), que o editor não tem o campo Nome, mostra a dica "Conta:" e deixa enviar só com o e-mail.

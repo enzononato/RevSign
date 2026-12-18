@@ -37,6 +37,7 @@ import { CopyPlusIcon, ShapesIcon, SquareStackIcon, TrashIcon, UserCircleIcon } 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAnnotationBoxCanvas } from '~/components/revalle/invoice/annotation-box/use-annotation-box-canvas'; // REVALLE:
+import { useTextBoxCanvas } from '~/components/revalle/text-box/use-text-box-canvas'; // REVALLE: v.50
 
 import { fieldButtonList } from './envelope-editor-fields-drag-drop';
 import { EnvelopeRecipientSelectorCommand } from './envelope-recipient-selector';
@@ -73,6 +74,16 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
 
   // REVALLE: o bloco "Conta e centro de custo", num grupo Konva próprio (fora de `editorFields`).
   const annotationBox = useAnnotationBoxCanvas({
+    stage,
+    pageLayer,
+    pageData,
+    envelopeItemId: currentEnvelopeItem?.id ?? null,
+    isFieldSelected: selectedKonvaFieldGroups.length > 0,
+    onSelect: () => setSelectedFields([]),
+  });
+
+  // REVALLE (v.50): as caixas de texto de quem envia, também em grupos Konva próprios (fora de `editorFields`).
+  const textBoxes = useTextBoxCanvas({
     stage,
     pageLayer,
     pageData,
@@ -798,6 +809,9 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
 
       {/* REVALLE: etiqueta e botão de tirar do bloco de conta e centro. */}
       {annotationBox.overlay}
+
+      {/* REVALLE (v.50): etiqueta, botão de tirar e a escrita da caixa de texto. */}
+      {textBoxes.overlay}
 
       {/* The element Konva will inject it's canvas into. */}
       <div className="konva-container absolute inset-0 z-10 w-full" ref={konvaContainer}></div>
