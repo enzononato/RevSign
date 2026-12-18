@@ -52,6 +52,7 @@ import {
   syncInvoiceEnvelopeMirror,
   updateInvoiceFiles,
 } from './invoice-files';
+import { detectContentUnit, loadUnitCnpjs } from './invoice-unit';
 import { getRevalleInvoiceAiConfig } from './settings';
 import type { InvoiceFailureReason, InvoiceRequester } from './suggest';
 import { INVOICE_SUGGESTION_STALE_MS, startInvoiceFileRead } from './suggest';
@@ -135,6 +136,11 @@ export type InvoiceDocumentState = {
   costCenter: InvoiceState['costCenter'];
   /** Só BOLETO: a leitura do boleto e a conferência com as notas do envio (nulo nos outros tipos). */
   boleto: InvoiceBoletoState | null;
+  /**
+   * v.50: só NF: a unidade achada pelo CNPJ da Revalle no texto desta nota, quando é outra que a do envio (é o Financeiro
+   * dela que aprova a nota). Nulo quando é a mesma, ou quando nada foi achado.
+   */
+  otherUnitName: string | null;
 };
 
 /**
@@ -348,6 +354,7 @@ export const toInvoiceDocuments = async (
   const accounts = await loadAccounts(files);
   const positions = invoicePositions(files);
   const boletos = boletoStates(files);
+  const otherUnits = await loadOtherUnitNames(files);
 
   return files.map((file) => {
     const isNf = file.kind === RevalleInvoiceFileKind.NF;
@@ -365,8 +372,41 @@ export const toInvoiceDocuments = async (
       duplicateInEnvelope: sameIndex === null ? null : { index: sameIndex },
       financeStatus: isNf ? fileFinanceStatus(financeStatus, file.approvedAt) : null,
       boleto: boletos.get(file.id) ?? null,
+      otherUnitName: isNf ? (otherUnits.get(file.id) ?? null) : null,
     };
   });
+};
+
+/**
+ * v.50: o nome da unidade de cada nota cuja unidade (achada pelo CNPJ nela) é outra que a do time do envio. Só consulta o
+ * banco quando alguma nota tem unidade própria.
+ */
+const loadOtherUnitNames = async (files: LoadedInvoiceFile[]): Promise<Map<string, string>> => {
+  const withUnit = files.filter((file) => file.kind === RevalleInvoiceFileKind.NF && file.unitOrganisationId !== null);
+
+  if (withUnit.length === 0) {
+    return new Map();
+  }
+
+  const [envelope, organisations] = await Promise.all([
+    prisma.envelope.findUnique({
+      where: { id: withUnit[0].envelopeId },
+      select: { team: { select: { organisationId: true } } },
+    }),
+    prisma.organisation.findMany({
+      where: { id: { in: [...new Set(withUnit.map((file) => file.unitOrganisationId ?? ''))] } },
+      select: { id: true, name: true },
+    }),
+  ]);
+  const names = new Map(organisations.map((organisation) => [organisation.id, organisation.name]));
+
+  return new Map(
+    withUnit.flatMap((file) => {
+      const name = file.unitOrganisationId ? names.get(file.unitOrganisationId) : undefined;
+
+      return name && file.unitOrganisationId !== envelope?.team.organisationId ? [[file.id, name] as const] : [];
+    }),
+  );
 };
 
 /**
@@ -628,6 +668,8 @@ const refreshDraftInvoiceFiles = async (envelopeId: string, requester: InvoiceRe
   }
 
   const contents = await readFilesContent(files);
+  // v.50: a unidade de cada arquivo pelo CNPJ da Revalle no texto (só a das notas conta no escopo).
+  const unitCnpjs = await loadUnitCnpjs();
   const textKinds = new Map(contents.map((content) => [content.file.envelopeItemId, textKindOf(content)]));
   const kinds = new Map(
     [...textKinds].map(([envelopeItemId, kind]) => [envelopeItemId, legacyNo ? demotedByNo(kind) : kind]),
@@ -688,6 +730,7 @@ const refreshDraftInvoiceFiles = async (envelopeId: string, requester: InvoiceRe
         signals: textKind === RevalleInvoiceFileKind.NF ? content.detection.signals : [],
         fileSha256: content.file.sha256,
         accessKeys: content.isSparse ? [] : extractAccessKeys(content.pages),
+        unitOrganisationId: detectContentUnit(content, unitCnpjs),
         boletoData: kind === RevalleInvoiceFileKind.BOLETO ? initialBoletoData(content) : Prisma.DbNull,
         ...CLEARED_FILE_READ,
         ...CLEARED_FILE_CHOICE,

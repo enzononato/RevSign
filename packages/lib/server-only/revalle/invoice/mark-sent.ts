@@ -19,6 +19,7 @@ import { getInvoiceState } from './classify';
 import { filesKey, loadEnvelopeFiles } from './envelope-files';
 import { assertInvoiceRecipientEmails } from './external-recipients';
 import { loadInvoiceFiles, lockInvoiceEnvelope, syncInvoiceEnvelopeMirror } from './invoice-files';
+import { fillInvoiceFileUnitsQuietly } from './invoice-unit';
 
 /**
  * Documento JÁ ENVIADO (pendente ou concluído) que não ficou como NF (`UNKNOWN`, `NO` ou sem classificação, ex.: NF
@@ -161,6 +162,9 @@ export const markSentEnvelopeAsInvoice = async ({
 
     await syncInvoiceEnvelopeMirror(tx, envelopeId);
   });
+
+  // v.50: a unidade da nota pelo CNPJ nela (só leitura do texto, sem IA). Falhar não desfaz a marca.
+  await fillInvoiceFileUnitsQuietly(envelopeId);
 
   return await getInvoiceState(envelopeId);
 };

@@ -11,6 +11,7 @@ export const resendFinanceVersionRoute = financeProcedure
   .mutation(async ({ input, ctx }) => {
     const { envelopeId } = input;
 
+    // v.50: ação do envio inteiro (a nova versão leva todas as notas): basta uma nota dele nas unidades da pessoa.
     await assertInvoiceInUserScope({ envelopeId, userId: ctx.user.id });
 
     return await resendInvoiceVersion({

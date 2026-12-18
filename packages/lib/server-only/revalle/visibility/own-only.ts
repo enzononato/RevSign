@@ -7,7 +7,7 @@ import { NEW_VERSION_DRAFT_STATUSES } from '../../../revalle/finance/finance-sta
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { isAdmin } from '../../../utils/is-admin';
 import { contentAccountSelect, contentStandingOf, isContentControlled } from '../content/permission';
-import { invoiceScopeWhere } from '../invoice/unit-scope';
+import { invoiceEnvelopeScopeWhere } from '../invoice/unit-scope';
 
 /**
  * REVALLE (v.27): "ver só o que enviou ou recebeu para assinar", agora pelo papel no time.
@@ -211,7 +211,8 @@ export const revalleOwnOnlyAccessWhere = (scope: RevalleOwnOnlyScope): Prisma.En
       {
         AND: [
           { revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES } },
-          invoiceScopeWhere(scope.userId),
+          // v.50: alguma nota do envio é das unidades da pessoa.
+          invoiceEnvelopeScopeWhere(scope.userId),
           {
             OR: [
               { status: { not: DocumentStatus.DRAFT } },

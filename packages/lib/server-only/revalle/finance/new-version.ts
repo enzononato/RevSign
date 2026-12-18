@@ -660,6 +660,8 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     approvedAt: old.approvedAt,
     approvedAccountName: old.approvedAccountName,
     approvedByName: old.approvedByName,
+    // v.50: a unidade da nota (pelo CNPJ nela) segue na nova versão.
+    unitOrganisationId: old.unitOrganisationId,
   };
 };
 

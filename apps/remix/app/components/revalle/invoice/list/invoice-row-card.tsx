@@ -100,6 +100,13 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
                 )}
               </span>
 
+              {/* REVALLE (v.50): a revenda da nota (pelo CNPJ nela, ou a unidade do envio). */}
+              {row.unitName && (
+                <span data-testid="invoice-row-unit" className="contents" title={t`Revenda: ${row.unitName}`}>
+                  <Tag>{row.unitName}</Tag>
+                </span>
+              )}
+
               {/* REVALLE (Fase 8): só vem verdadeiro para o Financeiro, a Contabilidade e o admin. */}
               {row.isPossibleDuplicate && (
                 <span

@@ -43,6 +43,26 @@ export const InvoiceFileHeader = ({ document, id }: { document: InvoiceDocument;
   );
 };
 
+/**
+ * REVALLE (v.50): "Unidade desta nota: Alagoinhas (pelo CNPJ na nota)", quando a unidade achada pelo CNPJ da Revalle na
+ * nota é outra que a do envio: é o Financeiro de lá que aprova esta nota. Não há escolha manual.
+ */
+export const InvoiceNoteUnitLine = ({ document }: { document: InvoiceDocument }) => {
+  const unit = document.otherUnitName;
+
+  if (!unit) {
+    return null;
+  }
+
+  return (
+    <p className="text-sm" data-testid="invoice-note-unit">
+      <Trans>
+        Unidade desta nota: <strong className="font-semibold">{unit}</strong> (pelo CNPJ na nota)
+      </Trans>
+    </p>
+  );
+};
+
 export type InvoiceFileBlockProps = {
   document: InvoiceDocument;
   accounts: InvoiceAccountOption[];
@@ -115,6 +135,8 @@ export const InvoiceFileBlock = ({
           <Trans>Não é nota fiscal</Trans>
         </Button>
       </div>
+
+      <InvoiceNoteUnitLine document={document} />
 
       <InvoiceDuplicateNotice duplicates={document.duplicates} acknowledgement={acknowledgement} />
 

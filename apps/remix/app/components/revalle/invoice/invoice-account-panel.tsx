@@ -23,6 +23,7 @@ import { InvoiceDuplicateNotice } from './invoice-duplicate-notice';
 import {
   InvoiceFileBlock,
   InvoiceFileSummary,
+  InvoiceNoteUnitLine,
   InvoiceOtherFileRow,
   InvoiceUnknownFileBlock,
 } from './invoice-file-block';
@@ -410,7 +411,8 @@ export const InvoiceAccountPanel = ({
     <InvoicePdfAnnotationLine state={state} envelopeItemId={envelopeItemId} hasAnnotationBox={hasAnnotationBox} />
   );
   const annotationWarnings = <InvoiceAnnotationBoxWarnings state={state} />;
-  const singleInvoiceItemId = documents.find((doc) => doc.kind === 'NF')?.envelopeItemId ?? null;
+  const singleInvoiceDocument = documents.find((doc) => doc.kind === 'NF') ?? null;
+  const singleInvoiceItemId = singleInvoiceDocument?.envelopeItemId ?? null;
   const duplicateNotice = (
     <InvoiceDuplicateNotice
       duplicates={duplicates}
@@ -642,6 +644,9 @@ export const InvoiceAccountPanel = ({
         </h3>
 
         {externalNotice}
+
+        {/* REVALLE (v.50): a nota de outra unidade (pelo CNPJ nela) vai para o Financeiro de lá. */}
+        {singleInvoiceDocument && <InvoiceNoteUnitLine document={singleInvoiceDocument} />}
 
         {duplicateNotice}
 

@@ -696,8 +696,10 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
   const [header, ...lines] = sheet.text.split(/\r?\n/);
   const columns = header.replace('﻿', '').split(';');
 
-  assert.deepEqual(columns.slice(-3), CANCEL_COLUMNS);
-  assert.equal(columns.length, 26);
+  // v.50: `revenda` veio depois das três.
+  assert.deepEqual(columns.slice(-4, -1), CANCEL_COLUMNS);
+  assert.equal(columns.at(-1), 'revenda');
+  assert.equal(columns.length, 27);
 
   const line = lines.find((item) => item.includes(doc.title));
 
@@ -705,18 +707,18 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
 
   const cells = line.split(';');
 
-  assert.equal(cells.length, 26, line);
+  assert.equal(cells.length, 27, line);
   assert.equal(cells[columns.indexOf('financeiro')], 'Cancelada pelo Financeiro');
-  assert.match(cells.at(-3), /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/, 'cancelada_em');
-  assert.equal(cells.at(-2), displayName(adminId));
-  assert.equal(cells.at(-1), REASON);
+  assert.match(cells.at(-4), /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/, 'cancelada_em');
+  assert.equal(cells.at(-3), displayName(adminId));
+  assert.equal(cells.at(-2), REASON);
 
   // A nota viva sai com as três colunas vazias.
   const live = await newInvoice('planilha-viva');
   const all = await csv(adminCookie);
   const liveLine = all.text.split(/\r?\n/).find((item) => item.includes(live.title));
 
-  assert.ok(liveLine?.endsWith(';;;'), liveLine);
+  assert.deepEqual(liveLine?.split(';').slice(-4, -1), ['', '', ''], liveLine);
 });
 
 sessionTest(

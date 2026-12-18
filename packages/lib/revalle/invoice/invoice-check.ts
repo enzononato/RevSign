@@ -166,7 +166,7 @@ export const parseCompanyCnpjs = (raw: string | null | undefined): string[] => {
 export const isCnpjLookupEnabled = (raw: string | null | undefined): boolean =>
   (raw ?? '').trim().toLowerCase() !== 'disabled';
 
-const CNPJ_IN_TEXT = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g;
+export const CNPJ_IN_TEXT = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/g;
 
 /**
  * O primeiro CNPJ da Revalle que aparece no texto da nota (com ou sem pontuação), ou `null`. O CNPJ do emitente (`issuer`)

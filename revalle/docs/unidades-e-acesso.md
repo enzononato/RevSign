@@ -566,7 +566,10 @@ A comparação entre setor e time é sem acento e sem maiúsculas.
 ## Financeiro e Contabilidade: as unidades de cada pessoa
 
 Quem é do Financeiro ou da Contabilidade só vê e age nas notas fiscais das unidades que acompanha. A unidade da nota é
-a unidade do time pelo qual a nota foi enviada.
+a unidade do time pelo qual a nota foi enviada. Desde a v.50, **cada nota é da revenda dela**: a unidade achada pelo CNPJ
+da Revalle (tomadora/destinatária) no texto da nota vale no lugar da do envio, então um envio com notas de várias
+revendas aparece para o Financeiro de cada uma, que vê e aprova só a sua (`notas-fiscais.md`, seção 10, "Notas de várias
+revendas no mesmo envio").
 
 Onde marcar: **Admin → Pessoas → Editar**. Ligue **Financeiro** ou **Contabilidade** e marque as unidades em **Notas
 fiscais que acompanha** (não precisa ter time nelas). A própria pessoa também marca no bloco "Notas fiscais que você
@@ -579,7 +582,9 @@ A regra vale em:
 - a página da nota e o PDF, também quando abertos pela lista do time;
 - aprovar, corrigir a conta ou o centro de custo e cancelar (só o Financeiro; a Contabilidade só consulta).
 
-Nota de outra unidade dá 404. Nos documentos comuns dos times, Financeiro e Contabilidade são como qualquer Membro: só
+Nota de outra unidade dá 404, mesmo quando a pessoa é destinatária do documento. Num envio com notas de várias revendas,
+a página abre se uma nota for das unidades da pessoa; as outras aparecem sem ações ("quem aprova é o Financeiro de lá").
+Cancelar e "Enviar de novo" são do envio inteiro: basta uma nota dele nas unidades da pessoa. Nos documentos comuns dos times, Financeiro e Contabilidade são como qualquer Membro: só
 o seu.
 
 **Sem unidades:** quem é do Financeiro ou da Contabilidade e não acompanha unidade nenhuma não vê nota nas filas. A

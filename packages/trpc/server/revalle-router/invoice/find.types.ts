@@ -51,6 +51,8 @@ export const ZInvoiceListRowSchema = z.object({
   cancelled: z
     .object({ at: z.date(), byName: z.string().nullable(), reason: z.string(), afterApproval: z.boolean() })
     .nullable(),
+  /** v.50: a revenda (unidade efetiva) da nota: a achada pelo CNPJ nela, ou a do envio. Nula fora das unidades. */
+  unitName: z.string().nullable(),
   /** REVALLE (redesign v3): quem assina, na ordem de assinatura; sem cópia nem visualizador. */
   recipients: z.array(
     z.object({

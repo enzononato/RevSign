@@ -9,7 +9,11 @@ export const getFinanceCardRoute = financeProcedure
   .input(ZGetFinanceCardRequestSchema)
   .output(ZGetFinanceCardResponseSchema)
   .query(async ({ input, ctx }) => {
-    await assertInvoiceInUserScope({ envelopeId: input.envelopeId, userId: ctx.user.id });
+    await assertInvoiceInUserScope({
+      envelopeId: input.envelopeId,
+      envelopeItemId: input.envelopeItemId,
+      userId: ctx.user.id,
+    });
 
     return await getFinanceCard(input.envelopeId, input.envelopeItemId);
   });

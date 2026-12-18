@@ -51,7 +51,8 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAccountingMember } from '../accounting/members';
 import { isFinanceMember } from '../finance/members';
 import { findDuplicateFileIdsOrEmpty, sentAtOf } from './duplicates';
-import { invoiceScopeWhere } from './unit-scope';
+import { invoiceFileUnitInWhere, resolveInvoiceUnitFilter } from './unit-filter';
+import { invoiceFileScopeWhere } from './unit-scope';
 
 export type InvoiceViewer = { userId: number; isAdmin: boolean };
 
@@ -125,6 +126,8 @@ export type InvoiceListRow = {
    * se não foi cancelada.
    */
   cancelled: InvoiceCancelled | null;
+  /** v.50: a revenda (unidade efetiva) da nota: a achada pelo CNPJ nela, ou a do envio. Nula fora das unidades. */
+  unitName: string | null;
 };
 
 export type FindInvoicesOptions = InvoiceViewer & {
@@ -283,9 +286,9 @@ const findSearchFileIds = async (query: string): Promise<string[]> => {
  * Visibilidade igual à do documento no RevSign (só organizações pessoais): o dono, quem é destinatário pelo e-mail (sem
  * ter escondido o documento) e o admin, que vê todas. Fase 6: quem é do Financeiro também vê (conferido no banco a cada
  * pedido: desmarcado, deixa de ver na hora); Fase 7: a Contabilidade também. v.26: o Financeiro e a Contabilidade veem
- * só as notas das unidades do seu escopo (`invoiceScopeWhere`); sem escopo, só o que enviaram ou assinam. NF excluída
- * pelo remetente some para o dono, para os destinatários, para o Financeiro e para a Contabilidade, mas o admin continua
- * vendo (a contabilidade pode já ter lançado).
+ * só as notas das unidades do seu escopo (v.50: pela unidade de cada nota, `invoiceFileScopeWhere`); sem escopo, só o que
+ * enviaram ou assinam. NF excluída pelo remetente some para o dono, para os destinatários, para o Financeiro e para a
+ * Contabilidade, mas o admin continua vendo (a contabilidade pode já ter lançado).
  *
  * Fase 6, além das NFs enviadas:
  * - o rascunho de uma nova versão, com o envio parado (`isNewVersionDraftRow`), para o Financeiro, a Contabilidade e o dono
@@ -304,6 +307,8 @@ const buildInvoiceFileWhere = async ({
   filters,
 }: ResolvedViewer & { filters: TInvoiceFilters }) => {
   const conditions: Prisma.EnvelopeWhereInput[] = [];
+  // v.50: o escopo é de cada nota (a unidade dela), então a visibilidade fica na linha da nota.
+  const visibility: Prisma.RevalleInvoiceFileWhereInput[] = [];
 
   if (!isAdmin) {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
@@ -322,12 +327,12 @@ const buildInvoiceFileWhere = async ({
     // v.41: a Contabilidade não tem fila; ela só consulta as notas das suas unidades.
     const isProfileQueue = isFinance && filters.finance;
 
-    conditions.push(
+    visibility.push(
       !isFinance && !isAccounting
-        ? { OR: ownOrReceived }
+        ? { envelope: { OR: ownOrReceived } }
         : isProfileQueue
-          ? invoiceScopeWhere(userId)
-          : { OR: [...ownOrReceived, invoiceScopeWhere(userId)] },
+          ? invoiceFileScopeWhere(userId)
+          : { OR: [{ envelope: { OR: ownOrReceived } }, invoiceFileScopeWhere(userId)] },
     );
   }
 
@@ -356,9 +361,20 @@ const buildInvoiceFileWhere = async ({
     });
   }
 
-  const fileConditions = [financeFilterWhere(filters.finance), checkFilterWhere(filters.check)].filter(
-    (condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null,
-  );
+  // v.50: "Revenda": só as unidades que a pessoa pode escolher valem (as outras caem).
+  const unitIds = await resolveInvoiceUnitFilter({
+    userId,
+    isAdmin,
+    isProfile: isFinance || isAccounting,
+    requested: filters.units,
+  });
+
+  const fileConditions = [
+    ...visibility,
+    financeFilterWhere(filters.finance),
+    checkFilterWhere(filters.check),
+    unitIds ? invoiceFileUnitInWhere(unitIds) : null,
+  ].filter((condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null);
 
   const searchIds = filters.query ? await findSearchFileIds(filters.query) : null;
 
@@ -385,7 +401,10 @@ const envelopeSelect = {
   deletedAt: true,
   userId: true,
   user: { select: { name: true, email: true } },
-  team: { select: { url: true } },
+  // v.50: a unidade do envio (a revenda da nota sem unidade própria).
+  team: {
+    select: { url: true, organisation: { select: { name: true, revalleUnit: { select: { organisationId: true } } } } },
+  },
   auditLogs: { where: { type: SENT }, orderBy: { createdAt: 'asc' }, take: 1, select: { createdAt: true } },
   // REVALLE (redesign v3): só leitura, para os encaixes; cópia e visualizador não assinam.
   recipients: {
@@ -430,6 +449,8 @@ const fileSelect = {
   approvedById: true,
   costCenterCode: true,
   check: { select: { status: true, receitaResult: true } }, // v.29
+  // v.50: a unidade achada pelo CNPJ na nota.
+  unitOrganisation: { select: { name: true, revalleUnit: { select: { organisationId: true } } } },
 } satisfies Prisma.RevalleInvoiceFileSelect;
 
 type SelectedEnvelope = Prisma.EnvelopeGetPayload<{ select: typeof envelopeSelect }>;
@@ -568,8 +589,16 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
         receitaResult: file.check?.receitaResult ?? null,
       }),
       cancelled: envelope.revalleInvoice ? toInvoiceCancelled(envelope.revalleInvoice) : null,
+      unitName: effectiveUnitName(file, envelope),
     };
   });
+};
+
+/** v.50: o nome da revenda da nota (a unidade dela, ou a do envio); nulo quando não é unidade (espaço pessoal). */
+const effectiveUnitName = (file: SelectedFile, envelope: SelectedEnvelope): string | null => {
+  const organisation = file.unitOrganisation ?? envelope.team.organisation;
+
+  return organisation.revalleUnit ? organisation.name : null;
 };
 
 /**
@@ -709,6 +738,7 @@ export const exportInvoicesCsv = async ({
       cancelledAt: row.cancelled?.at ?? null,
       cancelledBy: row.cancelled?.byName ?? null,
       cancelReason: row.cancelled?.reason ?? null,
+      unitName: row.unitName,
     }),
   );
 

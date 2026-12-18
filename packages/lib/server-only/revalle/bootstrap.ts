@@ -5,6 +5,7 @@ import { mergeRevalleClaimFlags, REVALLE_CLAIM_LIMITS, revalleEnvelopeItemCount 
 import { getContentOwnersProblem } from './content/permission';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
+import { backfillInvoiceFileUnits } from './invoice/invoice-unit';
 
 const toFlagsRecord = (flags: unknown): Record<string, unknown> => {
   if (typeof flags === 'object' && flags !== null && !Array.isArray(flags)) {
@@ -130,6 +131,23 @@ export const runRevalleBootstrap = async () => {
   } catch (err) {
     console.error(
       '[RevSign] bootstrap: falha ao contar as notas sem linha por arquivo',
+      err instanceof Error ? err.name : 'unknown',
+    );
+  }
+
+  // v.50: as notas de envios com 2+ notas ganham a unidade pelo CNPJ nelas (as de várias revendas no mesmo envio). Depois
+  // das linhas por arquivo (acima). Só contagens no log. Falhar aqui não impede a subida.
+  try {
+    const units = await backfillInvoiceFileUnits();
+
+    if (units.envelopes > 0) {
+      console.log(
+        `[RevSign] bootstrap: unidade das notas: ${units.envelopes} envio(s), ${units.read} nota(s) lida(s), ${units.filled} com unidade, ${units.failed} falha(s)`,
+      );
+    }
+  } catch (err) {
+    console.error(
+      '[RevSign] bootstrap: falha ao achar a unidade das notas',
       err instanceof Error ? err.name : 'unknown',
     );
   }

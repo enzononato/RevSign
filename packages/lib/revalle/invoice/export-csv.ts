@@ -34,6 +34,8 @@ export type InvoiceExportRow = {
   cancelledAt?: Date | null;
   cancelledBy?: string | null;
   cancelReason?: string | null;
+  /** v.50: a revenda (unidade efetiva) da nota; vazio fora das unidades. */
+  unitName?: string | null;
 };
 
 const HEADER = [
@@ -69,6 +71,8 @@ const HEADER = [
   'cancelada_em',
   'cancelada_por',
   'motivo_cancelamento',
+  // v.50: a revenda da nota, por último.
+  'revenda',
 ];
 
 const BOM = '﻿';
@@ -135,6 +139,7 @@ export const buildInvoiceExportCsv = (rows: InvoiceExportRow[]): string => {
       formatDate(row.cancelledAt ?? null),
       row.cancelledBy ?? '',
       row.cancelReason ?? '',
+      row.unitName ?? '',
     ]
       .map(escapeCsvCell)
       .join(';');

@@ -7,6 +7,9 @@ import { INVOICE_CHECK_FILTERS } from './invoice-check';
 
 export const INVOICE_EXPORT_LIMIT = 10_000;
 
+/** v.50: quantas unidades cabem no filtro "Revenda" (são 7). */
+export const INVOICE_UNIT_FILTER_LIMIT = 20;
+
 export const INVOICE_EXPORT_LIMIT_MESSAGE = 'Filtre por período para exportar menos de 10.000 notas.';
 
 export const INVOICE_DATE_ORDER_MESSAGE = 'A data inicial é depois da data final.';
@@ -53,6 +56,11 @@ export const ZInvoiceFiltersSchema = z.object({
   finance: z.enum(FINANCE_FILTERS).optional(),
   /** v.29: "Com atenção na conferência". */
   check: z.enum(INVOICE_CHECK_FILTERS).optional(),
+  /**
+   * v.50: "Revenda": os ids das unidades (organizações) escolhidas. Vale a unidade de cada nota. O servidor ignora a que
+   * não está no escopo da pessoa (nunca amplia o que ela vê).
+   */
+  units: z.array(z.string().trim().min(1).max(64)).min(1).max(INVOICE_UNIT_FILTER_LIMIT).optional(),
 });
 
 export type TInvoiceFilters = z.infer<typeof ZInvoiceFiltersSchema>;
@@ -69,7 +77,23 @@ export const INVOICE_FILTER_PARAMS = {
   query: 'busca',
   finance: 'financeiro',
   check: 'conferencia',
+  /** v.50: ids separados por vírgula. */
+  units: 'revenda',
 } as const;
+
+/** v.50: `?revenda=a,b` → `['a', 'b']` (sem vazios nem repetidos); nada → `undefined`. */
+const splitUnitIds = (raw: string | undefined) => {
+  const ids = [
+    ...new Set(
+      (raw ?? '')
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  return ids.length > 0 ? ids : undefined;
+};
 
 const readParams = (params: URLSearchParams) => {
   const value = (name: string) => {
@@ -86,6 +110,7 @@ const readParams = (params: URLSearchParams) => {
     query: value(INVOICE_FILTER_PARAMS.query),
     finance: value(INVOICE_FILTER_PARAMS.finance),
     check: value(INVOICE_FILTER_PARAMS.check),
+    units: splitUnitIds(value(INVOICE_FILTER_PARAMS.units)),
   };
 };
 
@@ -151,6 +176,10 @@ export const invoiceFiltersToParams = (filters: TInvoiceFilters) => {
 
   if (filters.check) {
     params.set(INVOICE_FILTER_PARAMS.check, filters.check);
+  }
+
+  if (filters.units && filters.units.length > 0) {
+    params.set(INVOICE_FILTER_PARAMS.units, filters.units.join(','));
   }
 
   return params;

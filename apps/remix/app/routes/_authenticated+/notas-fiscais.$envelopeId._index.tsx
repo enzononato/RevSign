@@ -224,6 +224,7 @@ const InvoiceNoteSection = ({
   envelopeId,
   envelopeStatus,
   isFinance,
+  isProfile,
   canCancel,
   canActOnCheck,
   onChanged,
@@ -233,6 +234,8 @@ const InvoiceNoteSection = ({
   envelopeId: string;
   envelopeStatus: Route.ComponentProps['loaderData']['view']['status'];
   isFinance: boolean;
+  /** REVALLE (v.50): abriu como Financeiro ou Contabilidade (a nota de outra unidade ganha o aviso, sem ações). */
+  isProfile: boolean;
   canCancel: boolean;
   /** REVALLE (v.29): Financeiro ou admin: "Conferir de novo" e a marcação da Receita. */
   canActOnCheck: boolean;
@@ -267,8 +270,23 @@ const InvoiceNoteSection = ({
           <InvoiceRow label={<Trans>Centro de custo</Trans>}>
             {note.costCenterLabel ? <InvoiceCode {...splitCodeLabel(note.costCenterLabel)} /> : '-'}
           </InvoiceRow>
+          {/* REVALLE (v.50): cada nota é da revenda dela (pelo CNPJ na nota), mesmo num envio com várias revendas. */}
+          {note.unitName && (
+            <InvoiceRow label={<Trans>Revenda</Trans>} testId="invoice-view-note-unit">
+              {note.unitName}
+            </InvoiceRow>
+          )}
         </InvoiceRows>
         {note.invoiceData && <InvoiceReadData data={note.invoiceData} />}
+        {isProfile && !note.canAct && (
+          <p className="text-muted-foreground text-sm" data-testid="invoice-view-other-unit">
+            {note.unitName ? (
+              <Trans>Nota da unidade {note.unitName}: quem aprova é o Financeiro de lá.</Trans>
+            ) : (
+              <Trans>Nota de outra unidade: quem aprova é o Financeiro de lá.</Trans>
+            )}
+          </p>
+        )}
       </InvoiceCard>
 
       {note.duplicates.length > 0 && <InvoiceDuplicates duplicates={note.duplicates} />}
@@ -278,11 +296,11 @@ const InvoiceNoteSection = ({
         check={note.check}
         envelopeId={envelopeId}
         envelopeItemId={note.envelopeItemId}
-        canAct={canActOnCheck}
+        canAct={canActOnCheck && note.canAct}
         onChanged={onChanged}
       />
 
-      {isFinance && (
+      {isFinance && note.canAct && (
         <FinanceCard
           envelopeId={envelopeId}
           envelopeItemId={note.envelopeItemId}
@@ -621,6 +639,7 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 envelopeId={view.id}
                 envelopeStatus={view.status}
                 isFinance={view.viewer.isFinance}
+                isProfile={view.viewer.isFinance || view.viewer.isAccounting}
                 canCancel={view.viewer.canCancel}
                 canActOnCheck={canActOnCheck}
                 onChanged={onChanged}

@@ -4,7 +4,7 @@ import { EnvelopeType, type Prisma, RevalleInvoiceStatus } from '@prisma/client'
 import { isAdmin } from '../../../utils/is-admin';
 import { isFinanceMember } from '../finance/members';
 import { financePendingFileWhere } from './find-invoices';
-import { invoiceScopeWhere } from './unit-scope';
+import { invoiceFileScopeWhere } from './unit-scope';
 
 // A contagem lê o mesmo filtro da fila da página (`financeiro=pendentes`), para o número do menu bater com o que a pessoa
 // vê ao abrir "Notas fiscais". NF excluída pelo remetente não espera ninguém. Fase 9: conta NOTAS (linhas de arquivo NF),
@@ -13,8 +13,9 @@ const invoiceFiles = {
   envelope: { type: EnvelopeType.DOCUMENT, deletedAt: null, revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES } },
 };
 
+// v.50: pela unidade de cada nota (a dela, ou a do envio).
 const scoped = (scopeUserId: number | undefined): Prisma.RevalleInvoiceFileWhereInput =>
-  scopeUserId === undefined ? {} : { envelope: invoiceScopeWhere(scopeUserId) };
+  scopeUserId === undefined ? {} : invoiceFileScopeWhere(scopeUserId);
 
 /**
  * Notas aguardando a aprovação do Financeiro. v.26: com `scopeUserId`, só as das unidades dessa pessoa (o contador do
