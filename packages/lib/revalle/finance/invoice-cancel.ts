@@ -71,3 +71,31 @@ export const toInvoiceCancelled = (row: {
         afterApproval: row.cancelledAfterApproval,
       }
     : null;
+
+/** v.50: o assunto do e-mail que avisa quem enviou que o Financeiro cancelou a nota. */
+export const invoiceCancelledSubject = (title: string) => `Nota cancelada pelo Financeiro: ${title}`;
+
+/**
+ * v.50: as notas canceladas, uma linha por nota, para o e-mail de quem enviou. O cancelamento vale para o envio inteiro:
+ * com uma nota, só o nome do arquivo; com várias, "Nota 2 de 3 · nf-b.pdf" na ordem dos arquivos. Sem linha de arquivo
+ * (envio de antes da Fase 9), vazio: o e-mail fica só com o título do documento.
+ */
+export const invoiceCancelledNoteLines = (notes: Array<{ title: string; index: number; total: number }>): string[] => {
+  const sorted = [...notes].sort((a, b) => a.index - b.index);
+
+  return sorted.map((note) => (note.total > 1 ? `Nota ${note.index} de ${note.total} · ${note.title}` : note.title));
+};
+
+/**
+ * v.50: quem enviou recebe o aviso do cancelamento, menos quando não há quem avisar: a conta dele foi desativada, ou foi
+ * ele mesmo quem cancelou (é do Financeiro).
+ */
+export const shouldNotifyInvoiceOwner = ({
+  ownerId,
+  ownerDisabled,
+  cancelledById,
+}: {
+  ownerId: number;
+  ownerDisabled: boolean;
+  cancelledById: number | null;
+}) => !ownerDisabled && ownerId !== cancelledById;

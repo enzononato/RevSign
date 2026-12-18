@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { jobs } from '../../../jobs/client';
 import { CHANGE_REASON_MESSAGE, isValidChangeReason } from '../../../revalle/finance/account-change';
 import {
   CANCEL_ALREADY_CANCELLED_MESSAGE,
@@ -18,6 +19,7 @@ import {
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { logger } from '../../../utils/logger';
 import { lockInvoiceEnvelope } from '../invoice/invoice-files';
 import { assertInvoiceInUserScope } from '../invoice/unit-scope';
 import { isFinanceMember } from './members';
@@ -53,8 +55,9 @@ const stateChanged = () =>
  * - Envelope PENDING vira CANCELLED (`completedAt` = agora): o upstream já recusa assinar, recusar e concluir, e a
  *   selagem retida nunca sai (`holdSealForFinance`). O selado (COMPLETED) continua COMPLETED: a marca da NF é que diz
  *   "cancelada" na tela e no /verificar.
- * - Evento `REVALLE_INVOICE_CANCELLED` com o nome e o e-mail de quem cancelou. Sem e-mail e sem webhook (as NFs não têm
- *   e-mail de fluxo).
+ * - Evento `REVALLE_INVOICE_CANCELLED` com o nome e o e-mail de quem cancelou. Sem webhook.
+ * - v.50: depois de gravado (fora da transação), o aviso por e-mail a quem enviou (`notifyInvoiceOwner`). Sai uma vez: o
+ *   segundo cancelamento é recusado antes de chegar aqui.
  */
 export const cancelInvoice = async ({
   userId,
@@ -194,5 +197,23 @@ export const cancelInvoice = async ({
     });
   });
 
+  await notifyInvoiceOwner(envelopeId);
+
   return { cancelled: true };
+};
+
+/**
+ * v.50: dispara o e-mail a quem enviou (o job confere a conta desativada e quem cancelou). Uma falha só fica no log, sem
+ * dados pessoais: o cancelamento já está gravado e nunca é desfeito por causa do aviso.
+ */
+const notifyInvoiceOwner = async (envelopeId: string) => {
+  try {
+    await jobs.triggerJob({ name: 'send.revalle.finance.invoice.cancelled.email', payload: { envelopeId } });
+  } catch (error) {
+    logger.warn({
+      msg: 'revalle finance: falha ao disparar o aviso do cancelamento a quem enviou',
+      envelopeId,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
 };

@@ -5,8 +5,8 @@ import { financeProcedure } from './finance-procedure';
 
 /**
  * v.41, "Cancelar nota" (só membro do Financeiro, nas unidades dele): a nota (o envio inteiro) sai do fluxo com o motivo,
- * sem apagar nada. Pendente: as assinaturas que faltam param. Selada: continua selada, marcada como cancelada. Sem e-mail
- * e sem webhook.
+ * sem apagar nada. Pendente: as assinaturas que faltam param. Selada: continua selada, marcada como cancelada. Sem
+ * webhook; v.50: quem enviou recebe um e-mail.
  */
 export const cancelFinanceInvoiceRoute = financeProcedure
   .input(ZCancelFinanceInvoiceRequestSchema)
