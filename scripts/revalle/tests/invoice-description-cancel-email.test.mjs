@@ -40,6 +40,7 @@ import {
   mailsTo,
   retryCreateOnStaleSocket,
   signIn,
+  trpc,
   trpcAs,
   waitNewMail,
 } from './helpers.mjs';
@@ -283,17 +284,13 @@ sessionTest('descrição no rascunho: grava, normaliza, apaga, recusa o longo e 
   refused(await setDescription(userCookie, doc.id, other.itemId, 'arquivo de outro envio'), 404, null, 'outro envio');
   assert.equal(storedDescription(other.itemId), '<nulo>');
 
-  const anonymous = await fetchIdempotent(
-    `${BASE_URL}/api/trpc/revalle.invoice.setDescription`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: new URL(BASE_URL).origin },
-      body: JSON.stringify({ json: { envelopeId: doc.id, envelopeItemId: doc.itemId, description: 'x' } }),
-    },
-    async (res) => res.status,
-  );
+  const anonymous = await trpc('revalle.invoice.setDescription', {
+    envelopeId: doc.id,
+    envelopeItemId: doc.itemId,
+    description: 'x',
+  });
 
-  assert.equal(anonymous, 401);
+  assert.equal(anonymous.status, 401);
   assert.equal(storedDescription(doc.itemId).length, 500);
 });
 
