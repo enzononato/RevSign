@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.49`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.49`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.50`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.50`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,20 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (revenda por nota, descrição, aviso de cancelamento e caixa de texto, v.50)
+
+**Tem migração** (`20261218120000_revalle_v50_descricao_unidade_texto`), só de acréscimos: duas colunas novas em
+`RevalleInvoiceFile` (`description` e `unitOrganisationId`) e a tabela `RevalleTextBox`. Ela roda sozinha na subida. Faça o
+backup antes, como sempre. Sem variável nova.
+
+- Na primeira subida, o servidor lê o texto das notas dos envios com 2 ou mais notas (até 300 envios por subida, sem IA) e
+  grava a revenda de cada nota pelo CNPJ da Revalle nela. Envio antigo de várias revendas (como o de 7 notas de 26/11)
+  passa a aparecer para o Financeiro de cada revenda. O log diz só quantos foram lidos.
+- O aviso de cancelamento sai pelo mesmo e-mail dos convites (fila de jobs).
+- Voltar para a v.49: troque a tag. As colunas e a tabela novas ficam no banco sem uso (a v.49 não as lê); a revenda de
+  cada nota deixa de valer e volta a valer a do envio, e as caixas de texto deixam de sair nos documentos selados depois
+  da volta.
 
 ## Antes de atualizar (trocar o e-mail de uma pessoa no contrato, v.49)
 

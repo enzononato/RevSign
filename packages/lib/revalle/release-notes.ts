@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.50',
+    tag: 'v2.21.1-revalle.50',
+    date: '2026-12-18',
+    title: 'Cada nota com a sua revenda, descrição e caixa de texto',
+    changes: [
+      'Num envio com notas de várias revendas, cada nota vai para o Financeiro da revenda dela (pelo CNPJ da Revalle na nota), e cada um só aprova as notas da sua revenda.',
+      'A lista de notas fiscais ganhou a coluna e o filtro "Revenda".',
+      'No envio, cada nota e cada boleto têm o campo "Descrição", que o Financeiro vê na página da nota.',
+      'Quando o Financeiro cancela uma nota, quem enviou recebe um e-mail com o motivo.',
+      'No passo de pôr os campos há o botão "Texto": arraste para a página e escreva até 96 letras; o texto quebra a linha sozinho e sai no documento.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.49',
     tag: 'v2.21.1-revalle.49',
     date: '2026-12-18',
