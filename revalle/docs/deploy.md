@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.48`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.48`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.49`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.49`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,14 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (trocar o e-mail de uma pessoa no contrato, v.49)
+
+Sem migração e sem variável nova: só a troca de tag (com o backup antes, como sempre). Na página do contrato para
+colaboradores, "Trocar e-mail" (admin e times que acompanham o contrato) corrige o e-mail de quem recebeu o convite e
+ainda não assinou: o convite sai na hora para o e-mail novo e o link antigo para de funcionar. A troca fica no "Ver
+histórico" e no histórico do documento (`RECIPIENT_UPDATED`). Voltar para a v.48 é só trocar a tag; as trocas feitas
+continuam valendo.
 
 ## Antes de atualizar ("Enviado em" com a hora real do e-mail, v.48)
 

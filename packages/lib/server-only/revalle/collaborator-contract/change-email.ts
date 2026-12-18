@@ -21,8 +21,9 @@ import { collaboratorContractEndedError } from './end-contract';
 import { assertCanTrackCollaboratorContract } from './tracking-access';
 
 // REVALLE (v.49): "Trocar e-mail" de uma pessoa no contrato para colaboradores (admin ou time que acompanha). O
-// destinatário continua o mesmo (o portão, o CPF esperado e o histórico são dele); muda o e-mail e o link: o token é
-// trocado, e o link mandado ao e-mail antigo para de funcionar. O convite sai na hora para o e-mail novo, sem
+// destinatário continua o mesmo (o CPF esperado e o histórico são dele); muda o e-mail e o link: o token é trocado, e o
+// link mandado ao e-mail antigo para de funcionar. O portão recomeça sozinho com o e-mail novo (`ensureRevalleGate`):
+// termo e CPF de novo. O convite sai na hora para o e-mail novo, sem
 // "Lembrete" (a pessoa nunca foi avisada nele). Se o servidor de e-mail recusar, a troca fica e a varredura da v.47 tenta
 // de novo (as tentativas automáticas recomeçam do zero).
 

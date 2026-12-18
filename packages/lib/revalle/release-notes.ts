@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.49',
+    tag: 'v2.21.1-revalle.49',
+    date: '2026-12-18',
+    title: 'Trocar o e-mail de uma pessoa no contrato',
+    changes: [
+      'Na página do contrato para colaboradores, "Trocar e-mail" corrige o e-mail de quem recebeu o convite e ainda não assinou.',
+      'O convite sai na hora para o e-mail novo, e o link mandado ao e-mail antigo para de funcionar.',
+      'O administrador e os times que acompanham o contrato podem trocar.',
+      'O "Ver histórico" da pessoa mostra a troca: o e-mail antigo, o novo, quem trocou e quando.',
+    ],
+    later: ['Tela para editar os dados das empresas.', 'Data automática no contrato.'],
+  },
+  {
     version: 'v.48',
     tag: 'v2.21.1-revalle.48',
     date: '2026-12-16',

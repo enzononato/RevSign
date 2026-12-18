@@ -330,6 +330,24 @@ desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o ant
   `20261215120000_revalle_contrato_encerrado_status` (o valor `ENDED` na situação do contrato e da fila) e
   `20261215120100_revalle_contrato_encerrado` (as colunas), só acréscimos.
 
+## Trocar o e-mail de uma pessoa (v.49)
+
+"Trocar e-mail", na linha da pessoa, corrige o e-mail de quem já recebeu o convite e ainda não assinou nem recusou
+(situações Enviado, E-mail não saiu e Visualizado). Podem trocar o administrador e quem está num time que acompanha o
+contrato.
+
+- O convite sai na hora para o e-mail novo, sem "Lembrete" no assunto. O link mandado ao e-mail antigo para de funcionar
+  (o link é refeito), e nada é mandado ao e-mail antigo.
+- A pessoa continua a mesma: o CPF que o portão confere e o histórico não mudam. No link novo ela aceita o termo e
+  confirma o CPF de novo (o portão recomeça quando o e-mail muda, para quem recebe o link novo não herdar o que foi feito
+  pelo e-mail antigo); as tentativas erradas e um bloqueio continuam valendo.
+- O "Ver histórico" mostra "E-mail trocado", com o e-mail antigo, o novo e quem trocou. O histórico do documento também
+  registra a troca.
+- Se o servidor de e-mail recusar o e-mail novo, a troca fica, a linha mostra "E-mail não saiu" e as tentativas
+  automáticas da v.47 recomeçam do zero.
+- Não troca: quem ainda está na fila (o envio pode estar saindo naquele instante; troque depois que o convite sair), quem
+  já assinou ou recusou, contrato encerrado, e-mail inválido e e-mail de outra pessoa do mesmo contrato.
+
 ## "Enviado em" é a hora do e-mail (v.48)
 
 "Enviado em" (na tabela, na planilha exportada e no "Ver histórico") é a hora em que o servidor de e-mail aceitou o

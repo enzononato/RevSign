@@ -229,8 +229,6 @@ sessionTest('admin troca o e-mail: convite no e-mail novo, nada no antigo, link 
   const oldMails = await mailIdsTo(oldEmail);
   const newMails = await mailIdsTo(normalized);
 
-  assert.equal((await signingPage(oldToken)).status, 200, 'o link antigo funcionava antes da troca');
-
   const res = await changeEmail('maria', ` ${newEmail} `);
 
   assert.equal(res.status, 200, res.text);
@@ -249,18 +247,20 @@ sessionTest('admin troca o e-mail: convite no e-mail novo, nada no antigo, link 
   assert.ok(!mail.HTML.includes(oldToken), 'o convite não leva o link antigo');
   assert.deepEqual(queueOf('maria'), { email: normalized, retries: 0 });
 
-  assert.notEqual((await signingPage(oldToken)).status, 200, 'o link antigo continua funcionando');
-  assert.equal((await signingPage(recipient.token)).status, 200);
   assert.deepEqual(
     (await mailsTo(oldEmail)).filter((message) => !oldMails.has(message.ID)),
     [],
     'saiu e-mail para o endereço antigo',
   );
 
+  // Antes de abrir o link novo (abrir marca "Visualizado").
   const row = (await rowsOf()).get(fx.rows.maria.queueId);
 
   assert.equal(row.email, normalized);
   assert.equal(row.status, 'SENT');
+
+  assert.notEqual((await signingPage(oldToken)).status, 200, 'o link antigo continua funcionando');
+  assert.equal((await signingPage(recipient.token)).status, 200);
 
   const history = await page('query', 'history', { contractId: fx.contractId, queueId: fx.rows.maria.queueId });
 
