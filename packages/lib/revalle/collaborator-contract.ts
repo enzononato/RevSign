@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { maskCpf } from './cpf';
 import { formatRevalleDateTime } from './date-format';
 import { normalizeEmail } from './email-domain';
@@ -361,4 +363,14 @@ export const collaboratorContractEndBlocker = (status: RevalleCollaboratorContra
   }
 
   return null;
+};
+
+// A mesma regra do e-mail da lista do envio (`validate-rows.ts`).
+const ZCollaboratorEmail = z.string().trim().toLowerCase().max(254).email();
+
+/** v.49: o e-mail do "Trocar e-mail" em minúsculas e sem espaços, ou null se não for um e-mail válido. */
+export const normalizeCollaboratorEmail = (email: string | null | undefined): string | null => {
+  const parsed = ZCollaboratorEmail.safeParse(email ?? '');
+
+  return parsed.success ? parsed.data : null;
 };

@@ -1,4 +1,5 @@
 import { router } from '../../../trpc';
+import { changeCollaboratorEmailRoute } from './change-email';
 import { createCollaboratorContractRoute } from './create';
 import { deleteCollaboratorContractDraftRoute } from './delete-draft';
 import { endCollaboratorContractRoute } from './end';
@@ -21,6 +22,7 @@ import { uploadWordModelRoute } from './upload-word-model';
 // v.40: o acompanhamento também para os times que acompanham o contrato (`collaboratorContractTrackingProcedure`).
 // v.45: `signedUnits` (as unidades do "Baixar assinados (.zip)").
 // v.46: `end` ("Encerrar contrato", só admin).
+// v.49: `changeEmail` ("Trocar e-mail" de uma pessoa, admin ou time que acompanha).
 export const collaboratorContractPageRouter = router({
   create: createCollaboratorContractRoute,
   saveDraft: saveCollaboratorContractDraftRoute,
@@ -30,6 +32,7 @@ export const collaboratorContractPageRouter = router({
   rows: findCollaboratorContractRowsRoute,
   history: getCollaboratorHistoryRoute,
   resend: resendCollaboratorInviteRoute,
+  changeEmail: changeCollaboratorEmailRoute,
   resendRepresentative: resendCollaboratorContractRepresentativeRoute,
   setPaused: setCollaboratorContractPausedRoute,
   setTrackingTeams: setCollaboratorContractTrackingTeamsRoute,

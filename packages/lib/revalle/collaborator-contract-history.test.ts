@@ -226,6 +226,38 @@ describe('buildCollaboratorHistory', () => {
     expect(history.map((entry) => entry.at)).toEqual([at('2026-12-07T10:03:00Z')]);
   });
 
+  it('"Trocar e-mail" shows old, new and who changed; gate events of the old e-mail stay with the person', () => {
+    const changed = { ...RECIPIENT, email: 'maria.nova@gmail.com' };
+    const emailChange = (iso: string, recipientId: number, from: string, to: string) =>
+      log(
+        'RECIPIENT_UPDATED',
+        iso,
+        { recipientId, changes: [{ type: 'EMAIL', from, to }] },
+        { name: 'Ana do DP', email: 'ana@revalle.com.br', ...person },
+      );
+
+    const history = buildCollaboratorHistory(
+      [
+        log('REVALLE_TERM_ACCEPTED', '2026-12-07T10:00:00Z', {}, { email: 'maria@revalle.com.br' }),
+        emailChange('2026-12-07T11:00:00Z', 7, 'maria@revalle.com.br', 'maria.nova@gmail.com'),
+        // Mudou o nome, não o e-mail; e a troca de outra pessoa.
+        log('RECIPIENT_UPDATED', '2026-12-07T11:01:00Z', {
+          recipientId: 7,
+          changes: [{ type: 'NAME', from: 'a', to: 'b' }],
+        }),
+        emailChange('2026-12-07T11:02:00Z', 99, 'x@revalle.com.br', 'y@revalle.com.br'),
+        log('REVALLE_TERM_ACCEPTED', '2026-12-07T11:03:00Z', {}, { email: 'outro@revalle.com.br' }),
+      ],
+      changed,
+    );
+
+    expect(history.map(({ kind, detail, ipAddress }) => [kind, detail, ipAddress])).toEqual([
+      ['TERM_ACCEPTED', null, null],
+      ['EMAIL_CHANGED', 'De maria@revalle.com.br para maria.nova@gmail.com · por Ana do DP', null],
+    ]);
+    expect(COLLABORATOR_HISTORY_LOG_TYPES).toContain('RECIPIENT_UPDATED');
+  });
+
   it("the completed e-mail of the owner is not the person's, even with the same id", () => {
     const history = buildCollaboratorHistory(
       [

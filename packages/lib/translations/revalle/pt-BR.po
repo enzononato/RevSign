@@ -8334,3 +8334,44 @@ msgstr "Contrato encerrado pela empresa: este documento não precisa mais ser as
 # v.47: "E-mail não saiu" na etapa Envio da página do contrato.
 msgid "{0} e-mails não saíram"
 msgstr "{0} e-mails não saíram"
+
+# REVALLE (v.49): "Trocar e-mail" no contrato para colaboradores.
+
+msgid "Digite um e-mail válido."
+msgstr "Digite um e-mail válido."
+
+msgid "E-mail atual: {email}"
+msgstr "E-mail atual: {email}"
+
+msgid "E-mail novo"
+msgstr "E-mail novo"
+
+msgid "E-mail trocado e convite enviado"
+msgstr "E-mail trocado e convite enviado"
+
+msgid "E-mail trocado, mas o convite não saiu agora"
+msgstr "E-mail trocado, mas o convite não saiu agora"
+
+msgid "Este já é o e-mail da pessoa."
+msgstr "Este já é o e-mail da pessoa."
+
+msgid "Não foi possível trocar o e-mail"
+msgstr "Não foi possível trocar o e-mail"
+
+msgid "nome@exemplo.com"
+msgstr "nome@exemplo.com"
+
+msgid "O convite sai agora para o e-mail novo, e o link mandado ao e-mail antigo para de funcionar. A troca fica no histórico da pessoa, com quem trocou e quando."
+msgstr "O convite sai agora para o e-mail novo, e o link mandado ao e-mail antigo para de funcionar. A troca fica no histórico da pessoa, com quem trocou e quando."
+
+msgid "O RevSign tenta de novo sozinho. Se não chegar, use \"Reenviar\" mais tarde."
+msgstr "O RevSign tenta de novo sozinho. Se não chegar, use \"Reenviar\" mais tarde."
+
+msgid "Trocar e enviar"
+msgstr "Trocar e enviar"
+
+msgid "Trocar e-mail"
+msgstr "Trocar e-mail"
+
+msgid "Trocar e-mail de {0}"
+msgstr "Trocar e-mail de {0}"

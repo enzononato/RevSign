@@ -37,6 +37,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { z } from 'zod';
 
+import { ChangeEmailButton } from './contract-change-email';
 import { ContractEndButton, ContractEndedBanner, pendingToEnd } from './contract-end';
 import { ContractHistoryDialog, type HistoryTarget } from './contract-history';
 import { ContractSignedDownload, signedPdfPath } from './contract-signed-download';
@@ -512,6 +513,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                 resendingId={resendingId}
                 onResend={onResend}
                 onHistory={onHistory}
+                onEmailChanged={reload}
                 canResend={!isLegacy && !isEnded}
               />
               <RowsCards
@@ -520,6 +522,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                 resendingId={resendingId}
                 onResend={onResend}
                 onHistory={onHistory}
+                onEmailChanged={reload}
                 canResend={!isLegacy && !isEnded}
               />
             </>
@@ -814,6 +817,8 @@ type RowsProps = {
   resendingId: string | null;
   onResend: (row: Row) => void;
   onHistory: (row: Row) => void;
+  /** v.49: depois do "Trocar e-mail" (a linha mostra o e-mail novo). */
+  onEmailChanged: () => Promise<void>;
   canResend: boolean;
 };
 
@@ -822,7 +827,7 @@ const ResendButton = ({
   resendingId,
   onResend,
   canResend,
-}: Omit<RowsProps, 'contractId' | 'rows' | 'onHistory'> & { row: Row }) => {
+}: Pick<RowsProps, 'resendingId' | 'onResend' | 'canResend'> & { row: Row }) => {
   const { t } = useLingui();
 
   if (!canResend || !RESENDABLE.includes(row.status)) {
@@ -841,6 +846,32 @@ const ResendButton = ({
     >
       <Trans>Reenviar</Trans>
     </Button>
+  );
+};
+
+/** v.49: mesmas situações do "Reenviar" (convite enviado e a pessoa ainda não respondeu). */
+const RowChangeEmailButton = ({
+  row,
+  className,
+  ...props
+}: Pick<RowsProps, 'contractId' | 'resendingId' | 'onEmailChanged' | 'canResend'> & {
+  row: Row;
+  className?: string;
+}) => {
+  if (!props.canResend || !RESENDABLE.includes(row.status)) {
+    return null;
+  }
+
+  return (
+    <ChangeEmailButton
+      contractId={props.contractId}
+      queueId={row.queueId}
+      name={row.name}
+      email={row.email}
+      disabled={props.resendingId === row.queueId}
+      className={className}
+      onChanged={props.onEmailChanged}
+    />
   );
 };
 
@@ -1004,6 +1035,7 @@ const RowsTable = (props: RowsProps) => (
               <div className="flex flex-col items-end gap-1.5">
                 <SignedPdfLink contractId={props.contractId} row={row} />
                 <HistoryButton row={row} onHistory={props.onHistory} />
+                <RowChangeEmailButton row={row} {...props} />
                 <ResendButton row={row} {...props} />
               </div>
             </td>
@@ -1053,6 +1085,7 @@ const RowsCards = (props: RowsProps) => (
         <div className="mt-3 flex flex-wrap gap-2">
           <SignedPdfLink contractId={props.contractId} row={row} className="flex-1" />
           <HistoryButton row={row} onHistory={props.onHistory} className="flex-1" />
+          <RowChangeEmailButton row={row} {...props} className="flex-1" />
           <ResendButton row={row} {...props} />
         </div>
       </li>

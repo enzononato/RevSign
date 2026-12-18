@@ -28,6 +28,8 @@ export type CollaboratorAuditLog = {
   data: unknown;
   /** E-mail de quem gerou o evento (os eventos do portão não levam `recipientId`, só o e-mail do destinatário). */
   email?: string | null;
+  /** Nome de quem gerou o evento (v.49: quem trocou o e-mail). */
+  name?: string | null;
   ipAddress?: string | null;
   userAgent?: string | null;
 };
@@ -105,7 +107,8 @@ export type CollaboratorHistoryKind =
   | 'SIGNED_COPY_SENT'
   | 'DOCUMENT_COMPLETED'
   | 'DOCUMENT_CANCELLED'
-  | 'CONTRACT_ENDED';
+  | 'CONTRACT_ENDED'
+  | 'EMAIL_CHANGED';
 
 export const COLLABORATOR_HISTORY_LABELS: Record<CollaboratorHistoryKind, string> = {
   INVITE_SENT: 'Convite enviado',
@@ -130,6 +133,7 @@ export const COLLABORATOR_HISTORY_LABELS: Record<CollaboratorHistoryKind, string
   DOCUMENT_COMPLETED: 'Documento concluído',
   DOCUMENT_CANCELLED: 'Documento cancelado',
   CONTRACT_ENDED: 'Contrato encerrado pela empresa',
+  EMAIL_CHANGED: 'E-mail trocado',
 };
 
 const LOCK_REASONS: Record<string, string> = {
@@ -162,7 +166,8 @@ export const REPEAT_VIEW_GAP_MS = 30 * 60 * 1000;
  *   - os eventos do representante (ficam no documento dele, não neste) e os de assinatura com certificado (CSC), que o
  *     contrato não usa.
  * De cada evento que entra, só o tipo, a data e hora e, quando foi a própria pessoa, o IP e o navegador. Nunca o CPF
- * (nem mascarado), o código, a data de nascimento, tokens, links, nomes ou e-mails.
+ * (nem mascarado), o código, a data de nascimento, tokens, links, nomes ou e-mails. A exceção é o "Trocar e-mail"
+ * (v.49): o e-mail antigo, o novo e quem trocou, que quem abre o histórico já vê na tabela.
  */
 export const COLLABORATOR_HISTORY_LOG_TYPES = [
   'EMAIL_SENT',
@@ -185,6 +190,8 @@ export const COLLABORATOR_HISTORY_LOG_TYPES = [
   'DOCUMENT_CANCELLED',
   // v.46: "Encerrar contrato" (o admin). Só o fato: o motivo fica no contrato, nunca no histórico da pessoa.
   'REVALLE_COLLABORATOR_CONTRACT_ENDED',
+  // v.49: só a troca de e-mail feita no "Trocar e-mail" (ver `readEmailChange`).
+  'RECIPIENT_UPDATED',
 ] as const;
 
 // Eventos do portão: não levam `recipientId`, só o e-mail de quem fez (o destinatário).
@@ -234,13 +241,32 @@ export type CollaboratorHistoryEntry = {
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
-const belongsTo = (log: CollaboratorAuditLog, recipient: { id: number; email: string }) => {
+/** v.49: a troca de e-mail de um RECIPIENT_UPDATED (o antigo e o novo), ou null se o evento não trocou o e-mail. */
+const readEmailChange = (log: Pick<CollaboratorAuditLog, 'type' | 'data'>): { from: string; to: string } | null => {
+  if (log.type !== 'RECIPIENT_UPDATED') {
+    return null;
+  }
+
+  const changes = readField(log.data, 'changes');
+
+  if (!Array.isArray(changes)) {
+    return null;
+  }
+
+  const change = changes.find((item: unknown) => readString(item, 'type') === 'EMAIL');
+  const from = readString(change, 'from');
+  const to = readString(change, 'to');
+
+  return from && to ? { from, to } : null;
+};
+
+const belongsTo = (log: CollaboratorAuditLog, recipient: { id: number }, recipientEmails: Set<string>) => {
   if (readRecipientId(log.data) !== null) {
     return isOfRecipient(log, recipient.id);
   }
 
   if (GATE_TYPES.has(log.type)) {
-    return !log.email || normalizeEmail(log.email) === normalizeEmail(recipient.email);
+    return !log.email || recipientEmails.has(normalizeEmail(log.email));
   }
 
   return DOCUMENT_TYPES.has(log.type);
@@ -314,6 +340,17 @@ const describe = (
       return { kind: 'DOCUMENT_CANCELLED' };
     case 'REVALLE_COLLABORATOR_CONTRACT_ENDED':
       return { kind: 'CONTRACT_ENDED' };
+    case 'RECIPIENT_UPDATED': {
+      const change = readEmailChange(log);
+
+      if (!change) {
+        return null;
+      }
+
+      const by = log.name?.trim() || log.email?.trim();
+
+      return { kind: 'EMAIL_CHANGED', detail: `De ${change.from} para ${change.to}${by ? ` · por ${by}` : ''}` };
+    }
     default:
       return null;
   }
@@ -329,10 +366,23 @@ export const buildCollaboratorHistory = (
 ): CollaboratorHistoryEntry[] => {
   const ordered = [...logs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const entries: CollaboratorHistoryEntry[] = [];
+
+  // Os eventos do portão gravam o e-mail da época: depois de um "Trocar e-mail" (v.49), os do e-mail antigo continuam
+  // sendo da pessoa.
+  const recipientEmails = new Set([normalizeEmail(recipient.email)]);
+
+  for (const log of ordered) {
+    const change = isOfRecipient(log, recipient.id) ? readEmailChange(log) : null;
+
+    if (change) {
+      recipientEmails.add(normalizeEmail(change.from));
+      recipientEmails.add(normalizeEmail(change.to));
+    }
+  }
   let lastViewAt: number | null = null;
 
   for (const log of ordered) {
-    if (!belongsTo(log, recipient)) {
+    if (!belongsTo(log, recipient, recipientEmails)) {
       continue;
     }
 

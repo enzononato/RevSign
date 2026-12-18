@@ -526,6 +526,7 @@ const historyLogSelect = {
   createdAt: true,
   data: true,
   email: true,
+  name: true,
   ipAddress: true,
   userAgent: true,
 } satisfies Prisma.DocumentAuditLogSelect;
