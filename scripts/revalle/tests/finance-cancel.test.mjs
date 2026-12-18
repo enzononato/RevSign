@@ -719,7 +719,7 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
   const all = await csv(adminCookie);
   const liveLine = all.text.split(/\r?\n/).find((item) => item.includes(live.title));
 
-  assert.deepEqual(liveLine?.split(';').slice(-4, -1), ['', '', ''], liveLine);
+  assert.deepEqual(liveLine?.split(';').slice(-5, -2), ['', '', ''], liveLine);
 });
 
 sessionTest(
