@@ -336,23 +336,26 @@ export const OrgMenuSwitcher = ({ side = 'right', contentClassName }: OrgMenuSwi
                 </DropdownMenuItem>
               )}
 
-              <DropdownMenuItem className="px-4 py-2 text-muted-foreground" asChild>
-                <Link
-                  to={
-                    canAccessOrganisationSettings
-                      ? `/o/${currentOrganisation?.url}/settings/general`
-                      : canAccessTeamSettings
-                        ? `/t/${currentTeam?.url}/settings/general`
-                        : '/settings/profile'
-                  }
-                >
-                  <Trans>Settings</Trans>
-                </Link>
-              </DropdownMenuItem>
+              {/* REVALLE (v.50): "Configurações" e "Conta" levavam à mesma página para quem não cuida do time, e lá dentro
+                  tudo se chamava "Configurações da…". Agora: "Unidade e time" só para quem pode mexer neles, e
+                  "Minha conta" para todos. */}
+              {(canAccessOrganisationSettings || canAccessTeamSettings) && (
+                <DropdownMenuItem className="px-4 py-2 text-muted-foreground" asChild>
+                  <Link
+                    to={
+                      canAccessOrganisationSettings
+                        ? `/o/${currentOrganisation?.url}/settings/general`
+                        : `/t/${currentTeam?.url}/settings/general`
+                    }
+                  >
+                    <Trans>Unidade e time</Trans>
+                  </Link>
+                </DropdownMenuItem>
+              )}
 
               <DropdownMenuItem className="px-4 py-2 text-muted-foreground" asChild>
                 <Link to="/settings/profile">
-                  <Trans>Account</Trans>
+                  <Trans>Minha conta</Trans>
                 </Link>
               </DropdownMenuItem>
 

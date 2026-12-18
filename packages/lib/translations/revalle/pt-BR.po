@@ -2027,9 +2027,6 @@ msgstr "Buscar organizações…"
 msgid "{0} Plan"
 msgstr "Plano {0}"
 
-msgid "Account Settings"
-msgstr "Configurações da conta"
-
 msgid "Search teams…"
 msgstr "Buscar equipes…"
 
@@ -2672,9 +2669,6 @@ msgstr "Nenhuma pasta ainda."
 
 msgid "Here you can set certificate and audit log preferences for your team."
 msgstr "Aqui você define as preferências de certificado e de registro de auditoria da sua equipe."
-
-msgid "General settings"
-msgstr "Configurações gerais"
 
 msgid "Here you can edit your team's details."
 msgstr "Aqui você pode editar os detalhes da sua equipe."
@@ -8375,3 +8369,22 @@ msgstr "Trocar e-mail"
 
 msgid "Trocar e-mail de {0}"
 msgstr "Trocar e-mail de {0}"
+
+# REVALLE (v.50): sem "Configurações" dentro de "Configurações".
+msgid "Organisation Settings"
+msgstr "Unidade"
+
+msgid "Team Settings"
+msgstr "Time"
+
+msgid "Account Settings"
+msgstr "Minha conta"
+
+msgid "General settings"
+msgstr "Dados do time"
+
+msgid "Unidade e time"
+msgstr "Unidade e time"
+
+msgid "Minha conta"
+msgstr "Minha conta"
