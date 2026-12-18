@@ -1,6 +1,7 @@
 import type { PageRenderData } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { ANNOTATION_BOX_PADDING_PT } from '@documenso/lib/revalle/invoice/annotation-box';
 import {
+  normalizeTextBoxInput,
   placeTextBoxText,
   TEXT_BOX_MAX_FONT_SIZE,
   TEXT_BOX_MAX_LENGTH,
@@ -400,6 +401,7 @@ export const useTextBoxCanvas = ({
 
       {isEditing && (
         <TextBoxEditor
+          key={active.id}
           box={active}
           scale={scale}
           minHeight={height}
@@ -432,6 +434,9 @@ type TextBoxEditorProps = {
  */
 const TextBoxEditor = ({ box, scale, minHeight, placeholder, onChange, onDone }: TextBoxEditorProps) => {
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  // O texto da escrita fica aqui enquanto a pessoa digita: o cache da tela (de onde vem `box.text`) só se atualiza um
+  // instante depois de cada tecla, e uma textarea controlada por ele perdia e embaralhava letras digitadas depressa.
+  const [value, setValue] = useState(box.text);
 
   useEffect(() => {
     const element = ref.current;
@@ -449,13 +454,13 @@ const TextBoxEditor = ({ box, scale, minHeight, placeholder, onChange, onDone }:
       element.style.height = 'auto';
       element.style.height = `${Math.max(minHeight, element.scrollHeight)}px`;
     }
-  }, [box.text, minHeight, scale]);
+  }, [value, minHeight, scale]);
 
   return (
     <div className="absolute top-0 left-0 w-full">
       <textarea
         ref={ref}
-        value={box.text}
+        value={value}
         maxLength={TEXT_BOX_MAX_LENGTH}
         rows={1}
         wrap="soft"
@@ -471,7 +476,12 @@ const TextBoxEditor = ({ box, scale, minHeight, placeholder, onChange, onDone }:
           fontFamily: konvaTextFontFamily,
           overflowWrap: 'anywhere',
         }}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          const next = normalizeTextBoxInput(event.target.value).slice(0, TEXT_BOX_MAX_LENGTH);
+
+          setValue(next);
+          onChange(next);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === 'Escape') {
             event.preventDefault();
@@ -486,7 +496,7 @@ const TextBoxEditor = ({ box, scale, minHeight, placeholder, onChange, onDone }:
           className="rounded-sm bg-white/90 px-1 text-[11px] text-slate-500 tabular-nums leading-tight"
           data-testid="text-box-counter"
         >
-          {box.text.length}/{TEXT_BOX_MAX_LENGTH}
+          {value.length}/{TEXT_BOX_MAX_LENGTH}
         </span>
       </div>
     </div>
