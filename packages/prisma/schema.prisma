@@ -514,6 +514,7 @@ model Envelope {
   revallePatrimonioTermo      RevallePatrimonioTermo? // REVALLE: back-relation (termo do Patrimônio)
   revalleInvoiceFiles         RevalleInvoiceFile[] // REVALLE: back-relation (Fase 9, uma linha por arquivo da NF)
   revalleAnnotationBoxes      RevalleInvoiceAnnotationBox[] // REVALLE: back-relation (bloco de conta e centro no PDF)
+  revalleTextBoxes            RevalleTextBox[] // REVALLE: back-relation (v.50, caixas de texto de quem envia)
   revalleCollaboratorContract RevalleCollaboratorContract?  @relation("RevalleCollaboratorContractTemplate") // REVALLE: back-relation (v.21, modelo marcado como contrato para colaboradores)
   revalleBulkSendQueue        RevalleBulkSendQueue? // REVALLE: back-relation (v.21, documento do contrato para colaboradores: marca "sem conta" e fila de envio)
 
@@ -543,6 +544,7 @@ model EnvelopeItem {
   revalleHash          RevalleDocumentHash? // REVALLE: back-relation (hashes SHA-256)
   revalleInvoiceFile   RevalleInvoiceFile? // REVALLE: back-relation (Fase 9, a linha da nota deste arquivo)
   revalleAnnotationBox RevalleInvoiceAnnotationBox? // REVALLE: back-relation (bloco de conta e centro no PDF)
+  revalleTextBoxes     RevalleTextBox[] // REVALLE: back-relation (v.50, caixas de texto de quem envia)
 
   @@unique([documentDataId])
   @@index([envelopeId])
@@ -876,9 +878,10 @@ model Organisation {
 
   avatarImage AvatarImage? @relation(fields: [avatarImageId], references: [id], onDelete: SetNull)
 
-  revalleUnit        RevalleUnit? // REVALLE: back-relation (v.26, organização marcada como unidade)
-  revalleUnitScopes  RevalleUnitScope[] // REVALLE: back-relation (v.26, escopo de unidades)
-  revalleUnitChoices RevalleUnitChoice[] // REVALLE: back-relation (unidade principal escolhida pelo colaborador)
+  revalleUnit             RevalleUnit? // REVALLE: back-relation (v.26, organização marcada como unidade)
+  revalleUnitScopes       RevalleUnitScope[] // REVALLE: back-relation (v.26, escopo de unidades)
+  revalleUnitChoices      RevalleUnitChoice[] // REVALLE: back-relation (unidade principal escolhida pelo colaborador)
+  revalleInvoiceFileUnits RevalleInvoiceFile[] @relation("RevalleInvoiceFileUnit") // REVALLE: back-relation (v.50, unidade de cada nota)
 
   ownerUserId Int
   owner       User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
@@ -1633,8 +1636,15 @@ model RevalleInvoiceFile {
   /// v.29: a conferência automática da nota e o que o Financeiro ou a Contabilidade marcou depois de conferir na Receita.
   check                     RevalleInvoiceCheck?
   receitaChecks             RevalleInvoiceReceitaCheck[]
+  /// v.50: o que quem enviou escreveu sobre a nota ou o boleto ("Descrição da nota"), até 500 letras. Vazio = nada.
+  description               String?
+  /// v.50: a unidade desta nota, achada pelo CNPJ da Revalle (tomadora) no texto do arquivo. Vazia = a unidade do time
+  /// por onde o envio saiu (como antes). É por ela que o Financeiro de cada unidade vê e aprova a nota.
+  unitOrganisationId        String?
+  unitOrganisation          Organisation?                @relation("RevalleInvoiceFileUnit", fields: [unitOrganisationId], references: [id], onDelete: SetNull)
 
   @@index([envelopeId])
+  @@index([unitOrganisationId])
   @@index([accessKeys], type: Gin)
   @@index([fileSha256])
 }
@@ -1827,6 +1837,27 @@ model RevalleInvoiceAnnotationBox {
   updatedAt      DateTime     @updatedAt
 
   @@index([envelopeId])
+}
+
+/// REVALLE (v.50): caixa de texto que quem envia arrasta para a página e escreve (até 96 letras). Não é campo: não tem
+/// destinatário. Quem assina a vê por cima da página e a selagem escreve o texto no PDF final. Vários por arquivo.
+model RevalleTextBox {
+  id             String       @id @default(cuid())
+  envelopeId     String
+  envelope       Envelope     @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  envelopeItemId String
+  envelopeItem   EnvelopeItem @relation(fields: [envelopeItemId], references: [id], onDelete: Cascade)
+  page           Int
+  positionX      Float
+  positionY      Float
+  width          Float
+  height         Float
+  text           String       @default("")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([envelopeId])
+  @@index([envelopeItemId])
 }
 
 /// REVALLE (v.21): modelo marcado como "contrato para colaboradores". Nasce de um documento concluído (o representante da
