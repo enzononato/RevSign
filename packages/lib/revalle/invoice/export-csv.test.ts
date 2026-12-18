@@ -35,7 +35,7 @@ describe('buildInvoiceExportCsv', () => {
 
     expect(csv.startsWith('﻿')).toBe(true);
     expect(lines(csv)[0]).toBe(
-      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;descricao',
+      '﻿id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;revenda;descricao',
     );
   });
 
@@ -324,7 +324,8 @@ describe('buildInvoiceExportCsv', () => {
     const header = lines(buildInvoiceExportCsv([]))[0]?.replace('\uFEFF', '').split(';') ?? [];
 
     expect(header.at(-1)).toBe('descricao');
-    expect(header.at(-2)).toBe('motivo_cancelamento');
+    expect(header.at(-2)).toBe('revenda');
+    expect(header).toHaveLength(28);
 
     const csv = buildInvoiceExportCsv([
       { ...baseRow, description: 'Conserto do ar / armazém; urgente' },
@@ -335,5 +336,17 @@ describe('buildInvoiceExportCsv', () => {
     expect(lines(csv)[1]?.endsWith(';"Conserto do ar / armazém; urgente"')).toBe(true);
     expect(lines(csv)[2]?.split(';').at(-1)).toBe("'-desconto combinado");
     expect(lines(csv)[3]?.split(';').at(-1)).toBe('');
+  });
+});
+
+describe('v.50: revenda', () => {
+  it('vem depois de motivo_cancelamento e antes de descricao, com o nome da unidade da nota', () => {
+    const csv = buildInvoiceExportCsv([{ ...baseRow, unitName: 'Alagoinhas' }, baseRow]);
+    const header = lines(csv)[0]?.replace('\uFEFF', '').split(';') ?? [];
+
+    expect(header.slice(-3)).toEqual(['motivo_cancelamento', 'revenda', 'descricao']);
+    expect(header).toHaveLength(28);
+    expect(lines(csv)[1]?.split(';').at(-2)).toBe('Alagoinhas');
+    expect(lines(csv)[2]?.split(';').at(-2)).toBe('');
   });
 });

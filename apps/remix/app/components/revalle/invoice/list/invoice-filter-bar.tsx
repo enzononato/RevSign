@@ -10,6 +10,7 @@ import {
   type TInvoiceFilters,
 } from '@documenso/lib/revalle/invoice/invoice-filters';
 import { cn } from '@documenso/ui/lib/utils';
+import { Checkbox } from '@documenso/ui/primitives/checkbox';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@documenso/ui/primitives/popover';
@@ -31,6 +32,8 @@ export type InvoiceFilterBarProps = {
   onSearchInputChange: (value: string) => void;
   setFilter: <K extends keyof TInvoiceFilters>(key: K, value: TInvoiceFilters[K]) => void;
   onClear: () => void;
+  /** REVALLE (v.50): as revendas que a pessoa pode filtrar; vazio = o filtro "Revenda" não aparece. */
+  unitOptions?: { id: string; name: string }[];
 };
 
 /**
@@ -48,6 +51,7 @@ export const InvoiceFilterBar = ({
   onSearchInputChange,
   setFilter,
   onClear,
+  unitOptions = [],
 }: InvoiceFilterBarProps) => {
   const { t } = useLingui();
 
@@ -122,6 +126,9 @@ export const InvoiceFilterBar = ({
         />
 
         <SentDateBox filters={filters} setFilter={setFilter} />
+
+        {/* REVALLE (v.50): a revenda de cada nota (o servidor ignora a que a pessoa não cobre) */}
+        {unitOptions.length > 0 && <UnitBox filters={filters} setFilter={setFilter} unitOptions={unitOptions} />}
 
         <label htmlFor="invoices-account" className={filterBoxClassName(isAccountSet)}>
           <span>
@@ -210,6 +217,74 @@ const SentDateBox = ({ filters, setFilter }: Pick<InvoiceFilterBarProps, 'filter
             onChange={(event) => setFilter('to', event.target.value || undefined)}
           />
         </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+/**
+ * REVALLE (v.50): "Revenda": uma ou várias unidades. Vale a revenda de cada nota (pelo CNPJ nela, ou a do envio). O
+ * endereço guarda a escolha (`?revenda=<id>,<id>`).
+ */
+const UnitBox = ({
+  filters,
+  setFilter,
+  unitOptions,
+}: Pick<InvoiceFilterBarProps, 'filters' | 'setFilter'> & { unitOptions: { id: string; name: string }[] }) => {
+  const { t } = useLingui();
+  const chosen = new Set(filters.units ?? []);
+  const chosenOptions = unitOptions.filter((unit) => chosen.has(unit.id));
+  const count = chosenOptions.length;
+  const value = count === 0 ? t`Todas` : count === 1 ? chosenOptions[0].name : t`${count} revendas`;
+
+  const toggle = (id: string, checked: boolean) => {
+    const next = new Set(chosen);
+
+    if (checked) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+
+    // Na ordem das unidades, para o endereço não mudar com a ordem dos cliques.
+    const ids = unitOptions.filter((unit) => next.has(unit.id)).map((unit) => unit.id);
+
+    setFilter('units', ids.length > 0 ? ids : undefined);
+  };
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <FilterButtonBox
+          label={<Trans>Revenda</Trans>}
+          value={value}
+          isSet={count > 0}
+          aria-label={t`Revenda`}
+          data-testid="invoices-unit-filter"
+        />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))]">
+        <fieldset className="flex flex-col">
+          <legend className="mb-1 font-semibold text-sm">
+            <Trans>Revenda</Trans>
+          </legend>
+          {unitOptions.map((unit) => {
+            const id = `invoices-unit-${unit.id}`;
+
+            return (
+              <div key={unit.id} className="flex min-h-11 items-center gap-3">
+                <Checkbox
+                  id={id}
+                  checked={chosen.has(unit.id)}
+                  onCheckedChange={(checked) => toggle(unit.id, checked === true)}
+                />
+                <Label htmlFor={id} className="flex-1 cursor-pointer py-2 font-normal">
+                  {unit.name}
+                </Label>
+              </div>
+            );
+          })}
+        </fieldset>
       </PopoverContent>
     </Popover>
   );

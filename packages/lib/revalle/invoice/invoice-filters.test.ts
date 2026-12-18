@@ -122,3 +122,21 @@ describe('invoicesDefaultFilters', () => {
     expect(invoicesDefaultFilters({ isFinance: false, isAccounting: false })).toEqual({});
   });
 });
+
+describe('v.50: filtro "Revenda"', () => {
+  it('lê os ids separados por vírgula, sem vazios nem repetidos', () => {
+    expect(readInvoiceFilterParams(new URLSearchParams('revenda=a, b,,a'))).toEqual({ units: ['a', 'b'] });
+    expect(readInvoiceFilterParams(new URLSearchParams('revenda=,'))).toEqual({});
+  });
+
+  it('volta para o endereço juntando com vírgula', () => {
+    expect(invoiceFiltersToParams({ units: ['a', 'b'] }).toString()).toBe('revenda=a%2Cb');
+    expect(invoiceFiltersToParams({ units: [] }).toString()).toBe('');
+  });
+
+  it('a planilha aceita o filtro', () => {
+    const parsed = parseInvoiceFilterParams(new URLSearchParams('revenda=org1,org2'));
+
+    expect(parsed.success && parsed.data.units).toEqual(['org1', 'org2']);
+  });
+});

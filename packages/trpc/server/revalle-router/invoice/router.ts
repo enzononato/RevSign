@@ -22,6 +22,7 @@ import { setInvoiceCostCenterRoute } from './set-cost-center';
 import { setInvoiceDescriptionRoute } from './set-description';
 import { setInvoiceFileKindRoute } from './set-file-kind';
 import { setInvoiceFlagRoute } from './set-invoice-flag';
+import { invoiceUnitOptionsRoute } from './unit-options';
 
 export const invoiceRouter = router({
   adminPreviewAccounts: adminPreviewAccountsRoute,
@@ -48,4 +49,5 @@ export const invoiceRouter = router({
   moveUnitOptions: invoiceMoveUnitOptionsRoute, // v.30: "Mudar de unidade" (só o admin)
   moveUnit: invoiceMoveUnitRoute,
   moveDraftUnit: invoiceMoveDraftUnitRoute, // v.38: a unidade da nota no envio (o rascunho da própria pessoa)
+  unitOptions: invoiceUnitOptionsRoute, // v.50: o filtro "Revenda" da lista
 });

@@ -14,7 +14,7 @@ export const correctFinanceInvoiceRoute = financeProcedure
   .mutation(async ({ input, ctx }) => {
     const { envelopeId, envelopeItemId, accountCode, costCenterCode, reason } = input;
 
-    await assertInvoiceInUserScope({ envelopeId, userId: ctx.user.id });
+    await assertInvoiceInUserScope({ envelopeId, envelopeItemId, userId: ctx.user.id });
 
     return await createInvoiceNewVersion({
       envelopeId,

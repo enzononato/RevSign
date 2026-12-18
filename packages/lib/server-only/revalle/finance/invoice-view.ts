@@ -52,7 +52,7 @@ import {
   sentAtOf,
 } from '../invoice/duplicates';
 import { type LoadedInvoiceFile, loadInvoiceFiles, refreshLegacyInvoiceFiles } from '../invoice/invoice-files';
-import { invoiceScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
+import { invoiceEnvelopeScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
 import { isFinanceMember } from './members';
 import { findVisibleSuccessor } from './successor';
 
@@ -87,7 +87,14 @@ const loadEnvelope = async (envelopeId: string) =>
       deletedAt: true,
       createdAt: true,
       completedAt: true,
-      team: { select: { url: true } },
+      // v.50: a unidade do envio (a da nota sem unidade própria).
+      team: {
+        select: {
+          url: true,
+          organisationId: true,
+          organisation: { select: { name: true, revalleUnit: { select: { organisationId: true } } } },
+        },
+      },
       user: { select: { name: true, email: true } },
       // REVALLE (v.31): a data do envio no cabeçalho, a mesma da lista.
       auditLogs: {
@@ -157,7 +164,8 @@ const resolveViewer = async (envelope: LoadedEnvelope, userId: number): Promise<
   // O rascunho comum é trabalho do dono: o perfil não vale nele. Quem o abre por ser admin ou dono vê a leitura, sem os
   // cartões, cujas rotas dão 404 nele.
   const isOpenToProfiles = envelope.status !== DocumentStatus.DRAFT || isNewVersionDraftRow(invoice);
-  // v.26: fora das unidades da pessoa, o perfil não vale (ela só abre como dona ou destinatária, sem os cartões).
+  // v.26: fora das unidades da pessoa, o perfil não vale (ela só abre como dona ou destinatária, sem os cartões). v.50:
+  // basta uma nota do envio nas unidades dela; as notas de outras unidades aparecem sem as ações (`canAct`).
   const isProfileInScope =
     (isFinance || isAccounting) && isOpenToProfiles
       ? isAdmin || (await isInvoiceInUserScope({ envelopeId: envelope.id, userId }))
@@ -284,6 +292,13 @@ export type InvoiceViewDocument = {
   check: InvoiceViewCheck;
   /** v.31: o estado da nota no seletor de notas (envio com várias notas). */
   status: InvoiceNoteStatus;
+  /** v.50: a revenda da nota (a achada pelo CNPJ nela, ou a do envio); nula fora das unidades. */
+  unitName: string | null;
+  /**
+   * v.50: quem abre age nesta nota (cartão do Financeiro, conferência): o admin, ou o Financeiro e a Contabilidade das
+   * unidades que cobrem a revenda dela. Falso para os demais, e para a nota de outra unidade (aparece só para ver).
+   */
+  canAct: boolean;
   /** v.50: "Descrição de quem enviou" (nula sem descrição). */
   description: string | null;
 };
@@ -438,6 +453,7 @@ export const getInvoiceView = async ({
     isDeleted: envelope.deletedAt !== null,
     duplicatesOf: (file) => (noteDuplicates.byFile.get(file.id) ?? []).map(toViewDuplicate),
     showFullCheck,
+    units: await loadNoteUnits({ nfs, envelope, userId, viewer }),
   });
   const boletos = toViewBoletos(files, { showWarnings: canOpenOthers || viewer.isOwner });
 
@@ -495,11 +511,66 @@ const findOpenableDuplicateIds = async (userId: number, envelopeIds: string[]): 
   }
 
   const rows = await prisma.envelope.findMany({
-    where: { id: { in: ids }, OR: [{ userId }, invoiceScopeWhere(userId)] },
+    where: { id: { in: ids }, OR: [{ userId }, invoiceEnvelopeScopeWhere(userId)] },
     select: { id: true },
   });
 
   return new Set(rows.map((row) => row.id));
+};
+
+type NoteUnit = { unitName: string | null; canAct: boolean };
+
+/**
+ * v.50: a revenda de cada nota (a dela, ou a do envio) e se quem abre age nela: o admin sempre; o Financeiro e a
+ * Contabilidade (já no escopo do envio) só nas notas das unidades que cobrem; os demais, nunca (não têm ações).
+ */
+const loadNoteUnits = async ({
+  nfs,
+  envelope,
+  userId,
+  viewer,
+}: {
+  nfs: LoadedInvoiceFile[];
+  envelope: LoadedEnvelope;
+  userId: number;
+  viewer: InvoiceViewer;
+}): Promise<Map<string, NoteUnit>> => {
+  const envelopeUnit = envelope.team.organisation.revalleUnit ? envelope.team.organisation.name : null;
+  const ownUnitIds = [...new Set(nfs.flatMap((file) => (file.unitOrganisationId ? [file.unitOrganisationId] : [])))];
+  const isProfile = !viewer.isAdmin && (viewer.isFinance || viewer.isAccounting);
+
+  const [names, covered] = await Promise.all([
+    ownUnitIds.length > 0
+      ? prisma.organisation
+          .findMany({
+            where: { id: { in: ownUnitIds }, revalleUnit: { isNot: null } },
+            select: { id: true, name: true },
+          })
+          .then((rows) => new Map(rows.map((row) => [row.id, row.name])))
+      : new Map<string, string>(),
+    isProfile
+      ? prisma.revalleUnitScope
+          .findMany({
+            where: { userId, organisation: { revalleUnit: { isNot: null } } },
+            select: { organisationId: true },
+          })
+          .then((rows) => new Set(rows.map((row) => row.organisationId)))
+      : new Set<string>(),
+  ]);
+
+  return new Map(
+    nfs.map((file) => {
+      const unitId = file.unitOrganisationId ?? envelope.team.organisationId;
+
+      return [
+        file.id,
+        {
+          unitName: file.unitOrganisationId ? (names.get(file.unitOrganisationId) ?? null) : envelopeUnit,
+          canAct: viewer.isAdmin || (isProfile && covered.has(unitId)),
+        },
+      ];
+    }),
+  );
 };
 
 /** Fase 9: uma entrada por nota, na ordem dos arquivos. */
@@ -511,6 +582,7 @@ const toViewDocuments = async ({
   isDeleted,
   duplicatesOf,
   showFullCheck,
+  units,
 }: {
   nfs: LoadedInvoiceFile[];
   positions: Map<string, InvoicePosition>;
@@ -519,6 +591,7 @@ const toViewDocuments = async ({
   isDeleted: boolean;
   duplicatesOf: (file: LoadedInvoiceFile) => InvoiceViewDuplicate[];
   showFullCheck: boolean;
+  units: Map<string, NoteUnit>;
 }): Promise<InvoiceViewDocument[]> => {
   const ids = nfs.map((file) => file.id);
   const [checks, history] = await Promise.all([
@@ -562,6 +635,8 @@ const toViewDocuments = async ({
         isDeleted,
         checkMark: check.mark,
       }),
+      unitName: units.get(file.id)?.unitName ?? null,
+      canAct: units.get(file.id)?.canAct ?? false,
       description: file.description,
     };
   });

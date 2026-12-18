@@ -8370,6 +8370,23 @@ msgstr "Trocar e-mail"
 msgid "Trocar e-mail de {0}"
 msgstr "Trocar e-mail de {0}"
 
+msgid "{count} revendas"
+msgstr "{count} revendas"
+
+msgid "Nota da unidade {0}: quem aprova é o Financeiro de lá."
+msgstr "Nota da unidade {0}: quem aprova é o Financeiro de lá."
+
+msgid "Nota de outra unidade: quem aprova é o Financeiro de lá."
+msgstr "Nota de outra unidade: quem aprova é o Financeiro de lá."
+
+msgid "Revenda"
+msgstr "Revenda"
+
+msgid "Revenda: {0}"
+msgstr "Revenda: {0}"
+
+msgid "Unidade desta nota: <0>{unit}</0> (pelo CNPJ na nota)"
+msgstr "Unidade desta nota: <0>{unit}</0> (pelo CNPJ na nota)"
 # REVALLE (v.50): sem "Configurações" dentro de "Configurações".
 msgid "Organisation Settings"
 msgstr "Unidade"

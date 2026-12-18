@@ -12,7 +12,7 @@ export const recheckInvoiceRoute = invoiceCheckProcedure
   .mutation(async ({ input, ctx }) => {
     const { envelopeId, envelopeItemId } = input;
 
-    await assertInvoiceInUserScope({ envelopeId, userId: ctx.user.id });
+    await assertInvoiceInUserScope({ envelopeId, envelopeItemId, userId: ctx.user.id });
     await assertInvoiceCheckActor({ envelopeId, userId: ctx.user.id });
 
     return await recheckInvoice({

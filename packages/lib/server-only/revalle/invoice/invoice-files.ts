@@ -14,6 +14,7 @@ import { extractAccessKeys } from '../../../revalle/invoice/detect-invoice';
 import { invoiceMirrorColumns, pickLegacyInvoiceFile } from '../../../revalle/invoice/invoice-files';
 import { logger } from '../../../utils/logger';
 import { loadEnvelopeFiles, readFilesContent } from './envelope-files';
+import { detectContentUnit, loadUnitCnpjs } from './invoice-unit';
 
 /**
  * Fase 9: as linhas por arquivo do envio (`RevalleInvoiceFile`), a trava do envio e o espelho na linha do envio.
@@ -197,6 +198,9 @@ const legacyRowsFromContent = async (envelopeId: string): Promise<LegacyRowsOf |
     return null;
   }
 
+  // v.50: a unidade da nota pelo CNPJ da Revalle no texto dela.
+  const unitOrganisationId = detectContentUnit(picked.invoice, await loadUnitCnpjs());
+
   return (current) =>
     contents.map((content) => {
       if (content !== picked.invoice) {
@@ -222,6 +226,7 @@ const legacyRowsFromContent = async (envelopeId: string): Promise<LegacyRowsOf |
         envelopeItemId: content.file.envelopeItemId,
         kind: RevalleInvoiceFileKind.NF,
         fileSha256: content.file.sha256,
+        unitOrganisationId,
         ...nf,
         ...(isBlocked
           ? { suggestionStatus: RevalleSuggestionStatus.FAILED, suggestion: { failure: 'NO_CONTENT' } }

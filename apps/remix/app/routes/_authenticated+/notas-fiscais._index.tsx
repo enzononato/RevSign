@@ -143,6 +143,9 @@ export default function InvoicesPage() {
   // Fase 8: a legenda explica a linha curta de cada nota (no toque não há `title`); só aparece se alguma linha tem os dados.
   const hasInvoiceData = Boolean(data?.data.some((row) => formatInvoiceDataLine(row.invoiceData) !== null));
 
+  // REVALLE (v.50): as revendas do filtro "Revenda" (admin: todas; Financeiro e Contabilidade: as que cobrem).
+  const { data: unitOptionsData } = trpc.revalle.invoice.unitOptions.useQuery();
+
   // REVALLE (redesign v3): os números das filas são os do contador do menu (mesma consulta, mesmo cache).
   const { data: pendingCounts } = trpc.revalle.invoice.pendingCounts.useQuery(undefined, { refetchInterval: 60_000 });
 
@@ -232,6 +235,7 @@ export default function InvoicesPage() {
                 setSearchInput('');
                 applyFilters({});
               }}
+              unitOptions={unitOptionsData?.units}
             />
           </div>
 

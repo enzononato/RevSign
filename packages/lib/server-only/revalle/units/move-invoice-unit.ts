@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { revalleErrorCode } from '../error-code';
+import { clearInvoiceFileUnits } from '../invoice/invoice-unit';
 import { loadPeopleUnits } from '../people/load';
 import { assertNotPersonalTeam, findRevalleUnitTeams, getPrimaryUnitTeamForMove } from '../visibility/unit-team';
 import { loadInvoiceChainRows, lockChain, MOVE_TX_OPTIONS } from './chain-lock';
@@ -43,6 +44,7 @@ const moveInvoiceChain = async ({
   reason,
   origin,
   requestMetadata,
+  clearFileUnits = false,
 }: {
   seedIds: string[];
   toTeamId: number;
@@ -52,6 +54,8 @@ const moveInvoiceChain = async ({
   /** v.32: MANUAL em "Mudar de unidade" (escolha à mão do admin, que "Levar os documentos…" respeita). */
   origin: MoveOrigin;
   requestMetadata: ApiRequestMetadata | undefined;
+  /** v.50: "Mudar de unidade": as notas da cadeia perdem a unidade achada pelo CNPJ (a decisão do admin vence). */
+  clearFileUnits?: boolean;
 }): Promise<number> =>
   await prisma.$transaction(async (tx) => {
     // A cadeia inteira travada (também contra "Corrigir conta" em andamento) e lida de novo.
@@ -76,6 +80,11 @@ const moveInvoiceChain = async ({
     }
 
     const { moveIds } = planChainMove(lockedRows, toTeamId);
+
+    // v.50: todas as versões, também as que já estavam no time de destino: a nota inteira segue a unidade escolhida.
+    if (clearFileUnits) {
+      await clearInvoiceFileUnits(tx, ids);
+    }
 
     return await moveChainToTeamInTx(tx, {
       envelopeIds: moveIds,
@@ -222,6 +231,7 @@ export const getInvoiceMoveOptions = async ({ envelopeId }: { envelopeId: string
 /**
  * "Mudar de unidade" (só o admin; a rota confere): a nota e todas as versões dela vão para o time `teamId`. O Financeiro e
  * a Contabilidade da unidade nova passam a vê-la na hora (o escopo segue o time da nota); os da antiga deixam de ver.
+ * v.50: as notas perdem a unidade achada pelo CNPJ nelas (`unitOrganisationId`): todas passam a ser da unidade escolhida.
  */
 export const moveInvoiceToUnit = async ({
   envelopeId,
@@ -251,6 +261,7 @@ export const moveInvoiceToUnit = async ({
       reason: normalizeMoveReason(reason),
       origin: 'MANUAL',
       requestMetadata,
+      clearFileUnits: true,
     });
   } catch (error) {
     console.error(`[revalle] Mudar de unidade: falhou (${revalleErrorCode(error)}).`);

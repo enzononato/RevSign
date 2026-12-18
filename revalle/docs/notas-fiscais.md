@@ -387,7 +387,8 @@ aprovada)" e "CC: (centro de custo)"). Dá para mover, redimensionar (o tamanho 
 
 No menu do site, **Notas fiscais**. Cada pessoa vê as NFs já enviadas em que está envolvida: as que enviou e as que
 chegaram para ela assinar. O **administrador** vê todas. Quem é do **Financeiro** ou da **Contabilidade** vê as das
-unidades que acompanha (v.26/v.27; veja `unidades-e-acesso.md`).
+unidades que acompanha (v.26/v.27; veja `unidades-e-acesso.md`). Desde a v.50 vale a **revenda de cada nota** (seção 10,
+"Notas de várias revendas no mesmo envio").
 
 Desde a Fase 6 também aparecem:
 
@@ -420,7 +421,9 @@ Colunas: título, remetente, data de envio, status, conta (número · nome; um t
 antes da Fase 6), **Centro de custo** ("101 – Puxada"; um traço quando a NF ainda não tem centro), "Sugestão aceita?"
 (Sim, Não ou "sem sugestão", quando não havia sugestão na hora da escolha), **Situação no Financeiro** (Aguardando
 aprovação, Aprovada, Substituída, **Cancelada pelo Financeiro** ou "Antiga, sem aprovação", para NF de antes da Fase 6)
-e **Versão** (v1, v2…). Desde a v.41 não há mais a coluna da Contabilidade: ela só consulta. Uma nota cancelada mostra,
+e **Versão** (v1, v2…). Desde a v.50, cada linha mostra também a **Revenda** da nota (Juazeiro, Bonfim…: a unidade
+achada pelo CNPJ na nota ou, sem ela, a do time por onde o envio saiu; nada na nota de fora das unidades). Desde a v.41
+não há mais a coluna da Contabilidade: ela só consulta. Uma nota cancelada mostra,
 no cartão, "Cancelada pelo Financeiro" (o motivo aparece ao passar o mouse) e, se já tinha sido aprovada, um discreto
 "· já aprovada".
 
@@ -428,7 +431,13 @@ O título abre o documento: quem enviou vai para a página do documento; o admin
 Financeiro, a Contabilidade e quem assina, para a **página da NF** (seção 9).
 
 Filtros: **busca**, período de envio (dias no horário de Brasília), status, **Situação no Financeiro** (inclui
-**Canceladas**) e número da conta (uma caixa pequena, ao lado dos filtros). A página abre na fila de cada perfil:
+**Canceladas**), número da conta (uma caixa pequena, ao lado dos filtros) e **Revenda** (v.50). A página abre na fila de
+cada perfil:
+
+- **Revenda (v.50).** Escolha uma ou várias unidades; vale a revenda de cada nota. As opções: o **administrador** vê
+  todas as unidades; quem é do **Financeiro** ou da **Contabilidade**, só as que acompanha; os demais não veem o filtro.
+  O servidor confere: uma unidade que a pessoa não acompanha é ignorada (o filtro só restringe, nunca mostra mais). O
+  endereço guarda a escolha (`?revenda=<id>,<id>`), **Limpar** zera e a planilha respeita o filtro.
 
 - **Busca (v.41).** O campo no alto procura por **fornecedor**, **número da nota**, **remetente**, **descrição de quem
   enviou** (v.50) ou **CNPJ** (de 2 a 100
@@ -480,17 +489,19 @@ O arquivo abre direto no Excel (separador `;`, UTF-8 com BOM). Colunas:
 | `valor` | Valor total lido pela IA, com vírgula nos centavos e sem símbolo nem ponto (`1234,56`); vazio quando a IA não leu |
 | `chave_acesso` | Chaves de acesso guardadas da nota (a própria de cada página do arquivo e, no escaneado, a que a IA leu), escritas **como no DANFE, em grupos de 4 números separados por espaço** (`2924 1012 …`): 44 números seguidos o Excel lê como número (`2,92E+43`) e perde o final. Várias chaves ficam separadas por ` / `; vazio quando não há |
 | `possivel_duplicada` | `sim` quando outra nota viva tem uma chave em comum ou o mesmo arquivo; vazio nos demais. Só vem preenchida na planilha do Financeiro, da Contabilidade e do admin |
+| `conferencia` | A marca da conferência da nota (v.29, seção 11), como na tela; vazio sem conferência pronta |
 | `cancelada_em` | Data e hora em que o Financeiro cancelou a nota (Brasília); vazio nas outras (v.41) |
 | `cancelada_por` | Quem do Financeiro cancelou; vazio nas outras (v.41) |
 | `motivo_cancelamento` | O motivo escrito no cancelamento; vazio nas outras (v.41) |
+| `revenda` | A revenda da nota (v.50): o nome da unidade achada pelo CNPJ na nota ou, sem ela, a do time por onde o envio saiu; vazio na nota de fora das unidades (espaço pessoal antigo) |
 | `descricao` | A descrição que quem enviou escreveu sobre a nota (v.50), numa linha só: as quebras de linha viram ` / `; vazio sem descrição |
 
 As colunas `financeiro` e `aprovado_por` (Fase 6), as do centro de custo (Fase 7), as três lidas pela IA, `chave_acesso`
-e `possivel_duplicada` (Fase 8), as três do cancelamento (v.41) e, por último, `descricao` (v.50) ficam **no fim**,
-nesta ordem. **Desde a
+e `possivel_duplicada` (Fase 8), `conferencia` (v.29), as três do cancelamento (v.41) e, por último, `revenda` e
+`descricao` (v.50) ficam **no fim**, nesta ordem. **Desde a
 v.41 a planilha não tem mais `validacao_contabilidade` nem `validado_por`**, porque a Contabilidade não valida mais: quem
 lê as colunas pelo nome não perde nada, quem lê pela posição precisa conferir as colunas depois de `aprovado_por`.
-A planilha tem 27 colunas.
+A planilha tem 28 colunas.
 
 **Uma linha por nota (Fase 9).** O cabeçalho não muda. Num envio com várias notas, cada nota tem a sua linha, com `id` e
 `link` do envio, e o `titulo` ganha a posição: `Compra de peças · nota 2 de 3`. Com uma nota, o título é o de sempre. O
@@ -835,6 +846,50 @@ por nota (`prova.md`). O envio só sai com conta e centro em todas as notas e s�
   como nota (uma chamada) e o boleto dentro dele **não** é lido nem conferido. Para conferir o boleto, envie-o como um
   arquivo separado.
 
+### Notas de várias revendas no mesmo envio (v.50)
+
+**Cada nota é da revenda dela.** Quem enviou pode juntar num envio só notas de revendas diferentes (uma de Juazeiro,
+outra de Alagoinhas...). O RevSign procura, no texto de cada nota, o **CNPJ da Revalle que aparece como tomadora ou
+destinatária** (os CNPJs das 7 revendas estão em `packages/lib/revalle/unit-companies.ts`, ligados a cada unidade como no
+contrato em Word: pelo código ou nome da unidade no RH, depois pelo nome da unidade):
+
+- o CNPJ é comparado inteiro, com ou sem pontuação (Juazeiro e Bonfim têm a mesma raiz: filiais 0001 e 0003);
+- o CNPJ do emitente (o da chave de acesso) não conta: numa nota que a própria Revalle emitiu, ele aparece sem ela ser a
+  destinatária;
+- achou **exatamente uma** revenda: a nota é dela. Nenhuma, mais de uma, ou nota escaneada (sem texto): a nota fica com a
+  unidade do time por onde o envio saiu, como antes. Não há escolha manual (decisão).
+
+A unidade é achada quando o rascunho é lido (a classificação, que já lê o texto de cada arquivo), na nota marcada como
+nota depois do envio e na nota refeita de um envio de antes da Fase 9. A **nova versão** do Financeiro e o "Enviar de
+novo" levam a unidade da versão anterior. Coluna `RevalleInvoiceFile.unitOrganisationId` (vazia = a unidade do envio).
+
+**Quem vê e quem aprova.** O Financeiro e a Contabilidade de cada revenda veem, na lista, nas filas, no contador do menu e
+na planilha, **só as notas da revenda que acompanham**, mesmo que o envio tenha notas de outras. A página da nota abre
+quando pelo menos uma nota do envio é das unidades da pessoa; a nota de outra revenda aparece só para ver, sem o cartão
+do Financeiro e sem as ações da conferência, com a linha "Nota da unidade Alagoinhas: quem aprova é o Financeiro de lá."
+No servidor, aprovar, corrigir a conta ou o centro, "Conferir de novo" e a marcação da Receita conferem a unidade
+**daquela nota** (`envelopeItemId`): fora dela, **404 "Nota fiscal não encontrada."**, mesmo para quem é destinatário do
+documento. O admin continua sem escopo.
+
+Duas ações são do **envio inteiro** e exigem só que **uma** nota dele seja das unidades da pessoa: **Cancelar nota**
+(cancela o envio, com todas as notas: com notas de duas revendas, o Financeiro de qualquer uma delas pode cancelar) e
+**Enviar de novo** (a nova versão parada leva todas as notas). Exigir todas as unidades deixaria o envio misto sem
+ninguém, fora o admin, que pudesse cancelá-lo.
+
+**No envio.** No diálogo de envio, a nota cuja revenda (pelo CNPJ) é outra que a do envio ganha a linha "Unidade desta
+nota: Alagoinhas (pelo CNPJ na nota)". Na página da nota, cada nota de um envio com várias mostra a linha **Revenda**.
+
+**Notas já enviadas.** Na subida do app, as notas dos envios com 2 ou mais notas, ainda sem unidade, são lidas (só o
+texto do PDF, como a classificação; sem IA) e ganham a unidade quando o CNPJ casa. No máximo 300 envios por subida, os
+mais novos primeiro; uma nota que não casou volta a ser lida na próxima subida (são poucas). O log diz só as contagens:
+`[RevSign] bootstrap: unidade das notas: N envio(s), N nota(s) lida(s), N com unidade, N falha(s)`. Envios de uma nota
+só não são relidos (ficam na unidade do envio; o admin usa **Mudar de unidade** se precisar).
+
+**Mudar de unidade (admin) vence.** Ao mudar a nota de unidade (seção 12), a unidade achada pelo CNPJ é apagada de todas
+as notas do envio e de todas as versões: todas passam a ser da unidade escolhida.
+
+Suíte: `scripts/revalle/tests/invoice-unit-per-note.test.mjs`.
+
 ### Nova versão com várias notas
 
 Corrigir a conta ou o centro (Financeiro) de **uma** nota cria a nova versão do **envio inteiro**,
@@ -979,6 +1034,9 @@ sistema** muda a nota de lugar na página da nota: botão **Mudar de unidade** (
 - O Financeiro e a Contabilidade da unidade nova passam a ver a nota na hora (lista, fila, contador do Financeiro, planilha e página);
   os da unidade antiga deixam de ver (a página dá 404). Assinaturas, comprovantes, o link de assinatura e o /verificar
   não mudam.
+- v.50: a decisão do admin vence a revenda achada pelo CNPJ de cada nota (seção 10, "Notas de várias revendas no mesmo
+  envio"): ao mudar, **todas as notas do envio** (e das versões) perdem a unidade própria e passam a ser da unidade
+  escolhida.
 - Recusado: time pessoal ou de organização que não é unidade, modelo, e documento do Patrimônio ou do contrato para
   colaboradores. A mesma nota mudada ao mesmo tempo em outra aba (ou ganhando uma nova versão no meio): "A nota mudou
   agora. Tente de novo."
