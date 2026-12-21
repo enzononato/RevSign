@@ -5,6 +5,7 @@ import { useSession } from '@documenso/lib/client-only/providers/session';
 import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
 import { isUnitChoiceExemptPath, UNIT_CHOICE_PATH } from '@documenso/lib/revalle/unit-choice'; // REVALLE:
 import { canTrackCollaboratorContracts } from '@documenso/lib/server-only/revalle/collaborator-contract/tracking-access'; // REVALLE:
+import { canViewPatrimonioTermos } from '@documenso/lib/server-only/revalle/patrimonio/viewer-access'; // REVALLE:
 import { mustConfirmUnitChoice } from '@documenso/lib/server-only/revalle/unit-choice/gate'; // REVALLE:
 import { findRevalleUnitTeams, getPrimaryUnitTeamUrl } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { getSiteSettings } from '@documenso/lib/server-only/site-settings/get-site-settings';
@@ -65,6 +66,9 @@ export async function loader({ request }: Route.LoaderArgs) {
       ? await canTrackCollaboratorContracts(sessionUser.id).catch(() => false)
       : false;
 
+  // REVALLE (v.51): "Termos de equipamento" no menu para o admin e para quem está num time liberado.
+  const canViewTermos = sessionUser ? await canViewPatrimonioTermos(sessionUser.id).catch(() => false) : false;
+
   return {
     banner,
     // REVALLE: último time aberto, para o menu sair certo já na renderização do servidor (ver shell-nav).
@@ -73,6 +77,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     unitTeamIds: unitTeams.map((team) => team.id), // REVALLE:
     unitChoiceGate, // REVALLE:
     canTrackContracts, // REVALLE:
+    canViewTermos, // REVALLE:
   };
 }
 

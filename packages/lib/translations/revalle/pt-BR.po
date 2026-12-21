@@ -8460,3 +8460,65 @@ msgstr "Notas canceladas:"
 
 msgid "O Financeiro cancelou uma nota fiscal que você enviou"
 msgstr "O Financeiro cancelou uma nota fiscal que você enviou"
+
+
+# REVALLE (v.51): Termos de equipamento
+msgid "Assinado em"
+msgstr "Assinado em"
+
+msgid "Buscar por nome, e-mail ou título"
+msgstr "Buscar por nome, e-mail ou título"
+
+msgid "Colaborador"
+msgstr "Colaborador"
+
+msgid "Filtrar por tipo"
+msgstr "Filtrar por tipo"
+
+msgid "Limpar busca e filtros"
+msgstr "Limpar busca e filtros"
+
+msgid "Motivo da recusa:"
+msgstr "Motivo da recusa:"
+
+msgid "Motivo:"
+msgstr "Motivo:"
+
+msgid "Nenhum termo ainda. Os termos chegam aqui quando o Patrimônio manda assinar."
+msgstr "Nenhum termo ainda. Os termos chegam aqui quando o Patrimônio manda assinar."
+
+msgid "Nenhum termo com essa busca ou filtro."
+msgstr "Nenhum termo com essa busca ou filtro."
+
+msgid "Os termos de empréstimo e de devolução que o Patrimônio manda assinar: quem já assinou, quem falta e o PDF assinado. Para cancelar ou reenviar um termo, use o Patrimônio."
+msgstr "Os termos de empréstimo e de devolução que o Patrimônio manda assinar: quem já assinou, quem falta e o PDF assinado. Para cancelar ou reenviar um termo, use o Patrimônio."
+
+msgid "Página {currentPage} de {totalPages}"
+msgstr "Página {currentPage} de {totalPages}"
+
+msgid "Quem está nesses times, em qualquer unidade, vê os termos de todas as revendas."
+msgstr "Quem está nesses times, em qualquer unidade, vê os termos de todas as revendas."
+
+msgid "Quem está num time marcado, em qualquer unidade, vê \"Termos de equipamento\" no menu, com os termos de todas as revendas, e abre os assinados. Ninguém cancela nem reenvia por aqui: isso é no Patrimônio."
+msgstr "Quem está num time marcado, em qualquer unidade, vê \"Termos de equipamento\" no menu, com os termos de todas as revendas, e abre os assinados. Ninguém cancela nem reenvia por aqui: isso é no Patrimônio."
+
+msgid "Termos"
+msgstr "Termos"
+
+msgid "Termos de equipamento"
+msgstr "Termos de equipamento"
+
+msgid "Times que veem esta página:"
+msgstr "Times que veem esta página:"
+
+msgid "Times que veem os termos de equipamento"
+msgstr "Times que veem os termos de equipamento"
+
+msgid "Times salvos"
+msgstr "Times salvos"
+
+msgid "Todas as situações"
+msgstr "Todas as situações"
+
+msgid "Todos os tipos"
+msgstr "Todos os tipos"

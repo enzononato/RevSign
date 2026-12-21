@@ -36,7 +36,7 @@ const subscribeToNothing = () => () => {};
  */
 const useLayoutTeamData = () =>
   useRouteLoaderData('routes/_authenticated+/_layout') as
-    | { lastTeamUrl?: string | null; unitTeamUrl?: string | null; canTrackContracts?: boolean }
+    | { lastTeamUrl?: string | null; unitTeamUrl?: string | null; canTrackContracts?: boolean; canViewTermos?: boolean }
     | undefined;
 
 export const useLastTeamUrl = () => {
@@ -61,6 +61,7 @@ const useShellNavLinks = (): ShellNavLink[] => {
   const lastTeamUrl = useLastTeamUrl();
   const unitTeamUrl = useLayoutTeamData()?.unitTeamUrl ?? null; // v.26: o time da unidade, sem último time aberto
   const canTrackContracts = useLayoutTeamData()?.canTrackContracts ?? false; // v.40: time que acompanha um contrato
+  const canViewTermos = useLayoutTeamData()?.canViewTermos ?? false; // v.51: admin ou time liberado
 
   return useMemo(() => {
     const teamUrl = pickDocumentsTeamUrl({
@@ -104,6 +105,16 @@ const useShellNavLinks = (): ShellNavLink[] => {
               },
             ]
           : []),
+      // REVALLE (v.51): os termos do Patrimônio (empréstimo e devolução), para o admin e os times liberados.
+      ...(canViewTermos
+        ? [
+            {
+              href: '/termos-equipamento',
+              label: msg`Termos de equipamento`,
+              isActive: startsWithSegment(pathname, '/termos-equipamento'),
+            },
+          ]
+        : []),
       { href: '/inbox', label: msg`Inbox`, isActive: startsWithSegment(pathname, '/inbox'), counter: 'inbox' },
       { href: '/verificar', label: msg`Verify document`, isActive: false },
       { href: '/settings/profile', label: msg`Settings`, isActive: SETTINGS_PATH.test(pathname) },
@@ -114,7 +125,7 @@ const useShellNavLinks = (): ShellNavLink[] => {
     }
 
     return links;
-  }, [canTrackContracts, currentTeam, lastTeamUrl, organisations, pathname, unitTeamUrl, user]);
+  }, [canTrackContracts, canViewTermos, currentTeam, lastTeamUrl, organisations, pathname, unitTeamUrl, user]);
 };
 
 export type ShellNavListProps = {

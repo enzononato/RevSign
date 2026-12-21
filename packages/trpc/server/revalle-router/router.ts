@@ -11,6 +11,7 @@ import { contentRouter } from './content/router';
 import { farolRouter } from './farol/router';
 import { financeRouter } from './finance/router';
 import { invoiceRouter } from './invoice/router';
+import { patrimonioTermosRouter } from './patrimonio-termos/router';
 import { peopleRouter } from './people/router';
 import { recipientAccountNameRoute } from './recipient-account-name';
 import { recipientLinkStatusRoute } from './recipient-link-status';
@@ -43,6 +44,7 @@ export const revalleRouter = router({
   unitChoice: unitChoiceRouter,
   farol: farolRouter, // v.30: farol mensal (só admin)
   adminDocuments: adminDocumentsRouter, // v.33: Admin → Documentos (só admin)
+  patrimonioTermos: patrimonioTermosRouter, // v.51: Termos de equipamento (admin e times liberados)
   content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
   textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
 });
