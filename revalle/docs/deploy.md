@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.50`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.50`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.51`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.51`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,18 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (Termos de equipamento, v.51)
+
+**Tem migração** (`20261221120000_revalle_v51_termos_equipamento`), só de acréscimo: a tabela
+`RevallePatrimonioViewerTeam` (os times que veem a página). Ela roda sozinha na subida. Faça o backup antes, como sempre.
+Sem variável nova.
+
+- Depois de subir, só o administrador vê **Termos de equipamento** no menu. Para liberar a página a um time (ex.:
+  Departamento Pessoal ou TI), abra a página e use **Escolher times** (`patrimonio.md`, seção 13).
+- A conta remetente do Patrimônio se cria em **Admin → Usuários → Criar usuário**, sem CPF, e precisa entrar uma vez
+  (`patrimonio.md`, seção 11).
+- Voltar para a v.50: troque a tag. A tabela nova fica no banco sem uso e a página some do menu.
 
 ## Antes de atualizar (revenda por nota, descrição, aviso de cancelamento e caixa de texto, v.50)
 

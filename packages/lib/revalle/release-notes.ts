@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.51',
+    tag: 'v2.21.1-revalle.51',
+    date: '2026-12-21',
+    title: 'Termos de equipamento numa página própria',
+    changes: [
+      'Nova página "Termos de equipamento" com os termos de empréstimo e de devolução que o Patrimônio manda assinar.',
+      'O administrador escolhe os times que veem a página; quem está num deles, em qualquer unidade, vê os termos de todas as revendas.',
+      'Filtros por tipo e situação, busca por nome, "Ver assinado" para abrir o PDF e "Baixar situação" em planilha.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.50',
     tag: 'v2.21.1-revalle.50',
     date: '2026-12-18',
