@@ -1,7 +1,8 @@
 import { prisma } from '@documenso/prisma';
-import { type Prisma, RecipientRole } from '@prisma/client';
+import { Prisma, RecipientRole } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { escapeLike } from '../../../revalle/insensitive-equals';
 import {
   type PatrimonioTermoKindFilter,
   type PatrimonioTermoRow,
@@ -96,7 +97,38 @@ const toRow = (termo: SelectedTermo, now: Date): PatrimonioTermoRow => {
   };
 };
 
-const buildWhere = (filter: PatrimonioTermosFilter, now: Date): Prisma.RevallePatrimonioTermoWhereInput => {
+// Maiúsculas acentuadas também: tirar o acento antes do `lower` não depende do LC_CTYPE do banco (como na busca das notas).
+const FOLD_FROM = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ';
+const FOLD_TO = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN';
+
+/**
+ * Os termos cujo título, nome ou e-mail de quem assina contém o texto. Sem acento e sem diferença de maiúscula; `%`, `_`
+ * e `\` do texto valem como letras.
+ */
+const findSearchTermoIds = async (query: string): Promise<string[]> => {
+  const fold = (value: Prisma.Sql) => Prisma.sql`lower(translate(${value}, ${FOLD_FROM}, ${FOLD_TO}))`;
+  const pattern = Prisma.sql`'%' || ${fold(Prisma.sql`${escapeLike(query)}::text`)} || '%'`;
+  const like = (column: Prisma.Sql) => Prisma.sql`${fold(column)} LIKE ${pattern} ESCAPE '\\'`;
+
+  const rows = await prisma.$queryRaw<{ envelopeId: string }[]>`
+    SELECT t."envelopeId"
+    FROM "RevallePatrimonioTermo" t
+    JOIN "Envelope" e ON e.id = t."envelopeId"
+    WHERE ${like(Prisma.sql`e.title`)}
+       OR EXISTS (
+         SELECT 1 FROM "Recipient" r
+         WHERE r."envelopeId" = e.id AND r.role = 'SIGNER'
+           AND (${like(Prisma.sql`r.name`)} OR ${like(Prisma.sql`r.email`)})
+       )
+  `;
+
+  return rows.map((row) => row.envelopeId);
+};
+
+const buildWhere = async (
+  filter: PatrimonioTermosFilter,
+  now: Date,
+): Promise<Prisma.RevallePatrimonioTermoWhereInput> => {
   // Rascunho = envio interrompido no meio: nunca aparece.
   const and: Prisma.RevallePatrimonioTermoWhereInput[] = [{ envelope: { status: { not: 'DRAFT' } } }];
 
@@ -111,24 +143,7 @@ const buildWhere = (filter: PatrimonioTermosFilter, now: Date): Prisma.RevallePa
   const query = filter.query?.trim().slice(0, QUERY_MAX_LENGTH);
 
   if (query) {
-    and.push({
-      OR: [
-        { envelope: { title: { contains: query, mode: 'insensitive' } } },
-        {
-          envelope: {
-            recipients: {
-              some: {
-                role: RecipientRole.SIGNER,
-                OR: [
-                  { name: { contains: query, mode: 'insensitive' } },
-                  { email: { contains: query, mode: 'insensitive' } },
-                ],
-              },
-            },
-          },
-        },
-      ],
-    });
+    and.push({ envelopeId: { in: await findSearchTermoIds(query) } });
   }
 
   return { AND: and };
@@ -145,7 +160,7 @@ export const findPatrimonioTermosPage = async ({
 
   const now = new Date();
   const take = Math.min(Math.max(Math.trunc(perPage) || PATRIMONIO_TERMOS_PER_PAGE, 1), MAX_PER_PAGE);
-  const where = buildWhere(filter, now);
+  const where = await buildWhere(filter, now);
 
   const total = await prisma.revallePatrimonioTermo.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / take));
@@ -171,7 +186,7 @@ export const exportPatrimonioTermosCsv = async ({
 
   const now = new Date();
   const termos = await prisma.revallePatrimonioTermo.findMany({
-    where: buildWhere(filter, now),
+    where: await buildWhere(filter, now),
     orderBy: [{ createdAt: 'desc' }, { envelopeId: 'desc' }],
     take: CSV_MAX_ROWS,
     select: rowSelect,

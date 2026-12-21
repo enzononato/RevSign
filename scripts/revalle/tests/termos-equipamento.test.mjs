@@ -163,7 +163,7 @@ before(async () => {
   fx.cancelled = await addTermo({
     key: 'canc',
     kind: 'ENTREGA',
-    name: `Carla Cancelada ${RUN}`,
+    name: `Conceição Cancelada ${RUN}`,
     cpf: MARIA,
     state: 'cancelled',
   });
@@ -267,12 +267,19 @@ sessionTest('o DP vê os termos, filtra e busca; o Financeiro continua sem acess
     [fx.pending.termoId],
   );
 
-  const byName = data(await termos('query', 'find', { query: `carla cancelada ${RUN}` }, fx.dpCookie));
+  // Sem acento e sem maiúscula: "conceicao" acha "Conceição".
+  const byName = data(await termos('query', 'find', { query: `CONCEICAO cancelada ${RUN}` }, fx.dpCookie));
 
   assert.deepEqual(
     byName.rows.map((row) => row.termoId),
     [fx.cancelled.termoId],
   );
+
+  // `_` e `%` valem como letras, não como coringa.
+  const wildcard = data(await termos('query', 'find', { query: `${RUN.slice(0, -1)}_` }, fx.dpCookie));
+
+  assert.equal(wildcard.total, 0);
+  assert.equal(data(await termos('query', 'find', { query: '%' }, fx.dpCookie)).total, 0);
 
   const teams = data(await termos('query', 'viewerTeams', undefined, fx.dpCookie));
 
