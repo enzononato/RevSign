@@ -63,7 +63,7 @@ const Reason = ({ row, className }: { row: PatrimonioTermoRow; className?: strin
 
 const SignedButton = ({ row, className }: { row: PatrimonioTermoRow; className?: string }) =>
   row.status === 'SIGNED' ? (
-    <Button asChild variant="outline" size="sm" className={className}>
+    <Button asChild variant="outline" size="sm" className={cn('whitespace-nowrap', className)}>
       <a href={termoSignedPath(row.termoId)} target="_blank" rel="noopener noreferrer" data-testid="termo-view-signed">
         <ExternalLinkIcon className="mr-2 h-4 w-4" aria-hidden />
         <Trans>Ver assinado</Trans>
@@ -184,7 +184,7 @@ export const PatrimonioTermosList = () => {
             <RefreshCwIcon className={cn('h-3.5 w-3.5', listQuery.isFetching && 'animate-spin')} aria-hidden />
             <Trans>Atualiza sozinha a cada 30 segundos.</Trans>
           </p>
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline" size="sm" className="shrink-0 whitespace-nowrap">
             <a href={csvHref} download data-testid="termos-export-csv">
               <DownloadIcon className="mr-2 h-4 w-4" aria-hidden />
               <Trans>Baixar situação</Trans>
@@ -268,7 +268,7 @@ export const PatrimonioTermosList = () => {
                     <th scope="col" className="w-[14%] px-3 py-3 font-semibold">
                       <Trans>Situação</Trans>
                     </th>
-                    <th scope="col" className="w-[150px] px-3 py-3">
+                    <th scope="col" className="w-[170px] px-3 py-3">
                       <span className="sr-only">
                         <Trans>Ações</Trans>
                       </span>
