@@ -2120,6 +2120,17 @@ model RevalleStandardTeam {
   updatedAt        DateTime                          @updatedAt
   /// v.40: contratos para colaboradores que este time acompanha.
   trackedContracts RevalleCollaboratorContractTeam[]
+  /// v.51: este time vê a página "Termos de equipamento".
+  patrimonioViewer RevallePatrimonioViewerTeam?
+}
+
+/// REVALLE (v.51): um time padrão que vê a página "Termos de equipamento" (os termos do Patrimônio). Quem está num time
+/// com esse nome, em qualquer unidade, vê todos os termos, de todas as revendas. Só o admin escolhe os times.
+model RevallePatrimonioViewerTeam {
+  standardTeamId String              @id
+  standardTeam   RevalleStandardTeam @relation(fields: [standardTeamId], references: [id], onDelete: Cascade)
+  grantedById    Int?
+  createdAt      DateTime            @default(now())
 }
 
 /// REVALLE (v.40): um time padrão que acompanha um contrato para colaboradores. Quem está num time com esse nome, em
