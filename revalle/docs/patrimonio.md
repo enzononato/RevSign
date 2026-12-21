@@ -224,9 +224,13 @@ pessoal, a prova e o certificado trazem o fator "E-mail externo à empresa". Ao 
 
 ## 11. Configuração no EasyPanel (RevSign)
 
-1. **Conta remetente.** Crie no RevSign um usuário para a integração (ex.: `patrimonio@revalle.com.br`, cadastro normal
-   com e-mail confirmado). Os termos ficam no time pessoal dele e é o nome dele que aparece como remetente; o admin vê os
-   termos normalmente. Se a conta for desativada, a integração responde `404 NOT_CONFIGURED`.
+1. **Conta remetente.** Crie no RevSign um usuário para a integração (ex.: `patrimonio@revalle.com.br`) em
+   **Admin → Usuários → Criar usuário**, com o nome que o colaborador vai ver (ex.: "Patrimônio"). Esse caminho não pede
+   CPF (o "Criar conta" da página inicial pede, porque confere a pessoa na base do RH) e a conta já nasce com o e-mail
+   confirmado. Defina a senha pelo link que chega na caixa e **entre uma vez** com a conta: o primeiro login cria o
+   espaço pessoal dela, onde os termos ficam; sem ele a integração responde `404 NOT_CONFIGURED`. A conta não tem CPF
+   vinculado, então a inativação pela folha nunca a desativa. Os termos aparecem na página **Termos de equipamento**
+   (seção 13); se a conta for desativada, a integração responde `404 NOT_CONFIGURED`.
 2. **Variáveis do app** (Environment do serviço do RevSign) e **Deploy**:
 
    | Variável | Valor |
@@ -308,3 +312,27 @@ pessoal, a prova e o certificado trazem o fator "E-mail externo à empresa". Ao 
 6. Recusa: crie `HML-TESTE-3`, abra o link e recuse com um motivo: chega `termo.rejected` com `rejectionReason`.
 7. Erros: sem `-H Authorization` (401), PDF sem o marcador (422 `MARKER_NOT_FOUND`), CPF fora da base
    (422 `COLABORADOR_NOT_FOUND`).
+
+## 13. Página "Termos de equipamento" (v.51)
+
+Os termos da integração (empréstimo = `ENTREGA`, devolução = `DEVOLUCAO`) aparecem numa página própria do RevSign,
+**Termos de equipamento**, no menu lateral logo depois de Contratos.
+
+- **Quem vê:** o administrador do sistema e quem está num **time liberado**. Na página, o bloco **Times que veem esta
+  página** mostra os times; o admin clica em **Escolher times** e marca os times padrão (a lista de Admin → Unidades e
+  times). Vale para **todas as unidades**: quem está no Departamento Pessoal de qualquer unidade vê os termos de **todas as
+  revendas**. Desmarcar tira o acesso na hora. Só o admin escolhe. Como nos Contratos (v.40), o admin ou gerente da
+  organização que não está no time não ganha acesso por isso.
+- **A lista:** os termos mais novos primeiro, 20 por página, com Colaborador (nome e e-mail), Tipo, Título, Enviado em,
+  Situação (Aguardando, Assinado, Recusado, Vencido, Cancelado) e o motivo da recusa ou do cancelamento. Filtros por
+  tipo e por situação e busca por nome, e-mail ou título; os filtros ficam no endereço. Atualiza sozinha a cada 30 s.
+  A situação é a mesma que a API devolve (seção 4). Envio interrompido no meio (rascunho) não aparece.
+- **Ver assinado:** abre o PDF selado numa aba nova, só para termo assinado. Cada abertura fica em **Acessos ao
+  conteúdo** (quem, quando, qual termo) antes de o arquivo sair.
+- **Baixar situação:** planilha (`;`, UTF-8) com os filtros da tela, até 5.000 linhas:
+  `tipo;titulo;colaborador;email;enviado_em;situacao;assinado_em;motivo`.
+- **Nunca há CPF** na tela, na planilha nem nas respostas. Nenhum botão muda o termo: cancelar e reenviar continuam só
+  pelo Patrimônio (seção 7).
+- Rotas: tRPC `revalle.patrimonioTermos.find`, `.viewerTeams`, `.setViewerTeams` (só admin); PDF
+  `/termos-equipamento/<termoId>/assinado`; planilha `/termos-equipamento/situacao.csv?tipo=&situacao=&q=`. Quem não pode
+  recebe 403 (a página volta para o início). Tabela `RevallePatrimonioViewerTeam` (time padrão + quem liberou).
