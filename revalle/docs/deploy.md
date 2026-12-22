@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.52`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.52`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.53`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.53`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,12 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (Confirme seus dados, v.53)
+
+Sem migração e sem variável nova: basta trocar a tag. A tela "Confirme seus dados" passa a abrir sem o menu, o time e o
+nome da conta, e o botão "E-mail mudou de dono?" some das contas que o sistema não deixa marcar (Patrimônio, administrador,
+e-mail de fora). Voltar para a v.52: troque a tag.
 
 ## Antes de atualizar (E-mail mudou de dono, v.52)
 

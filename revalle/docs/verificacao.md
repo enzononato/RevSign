@@ -235,7 +235,9 @@ usar outro e-mail. A conta e o vínculo ainda são da pessoa anterior: sem isso,
 de quem usava o e-mail antes.
 
 1. Entre como administrador e abra **Admin → Pessoas**. Busque a conta pelo e-mail e clique em **Editar**.
-2. Na seção **E-mail mudou de dono?**, clique em **E-mail mudou de dono**, leia o resumo e clique em **Marcar**.
+2. Na seção **E-mail mudou de dono?**, clique em **E-mail mudou de dono**, leia o resumo e clique em **Marcar**. A seção
+   só aparece em contas que podem ser marcadas: some na conta de administrador do sistema, no e-mail isento da
+   verificação, na conta de serviço do Patrimônio e em e-mail de fora da empresa (v.53).
 3. **No RH:** tire o e-mail do cadastro da pessoa anterior e, se for o caso, ponha no da pessoa nova. Enquanto o RH tiver
    esse e-mail na pessoa nova com outro CPF, ou em outra pessoa, a confirmação dá "Este CPF já está vinculado a outro
    e-mail".
@@ -255,7 +257,8 @@ O que acontece ao marcar:
 - A conta aparece em Pessoas com o selo e o filtro **Aguardando confirmar**. O histórico de situação registra quem marcou.
 
 Quando alguém entra na conta, qualquer página leva à tela **Confirme seus dados** (CPF e data de nascimento), com
-"Não é você? Sair". A conferência é a do cadastro (pessoa ativa no RH, data certa, CPF sem vínculo com outro e-mail e sem
+"Não é você? Sair". Desde a v.53 ela abre na moldura da tela de login, sem o menu, o seletor de time e o nome da conta
+(que ainda seria o da pessoa anterior). A conferência é a do cadastro (pessoa ativa no RH, data certa, CPF sem vínculo com outro e-mail e sem
 outro e-mail no RH), com o limite de 10 tentativas por conta a cada 24 horas (`revalle.owner-check`, ajustável em
 `NEXT_PRIVATE_REVALLE_RATE_LIMITS`). Deu certo: o vínculo novo nasce, a conta passa para o nome do RH, a marca sai e a
 pessoa escolhe o time dela na tela "Suas unidades".

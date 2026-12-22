@@ -18,6 +18,18 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.53',
+    tag: 'v2.21.1-revalle.53',
+    date: '2026-12-22',
+    title: 'Confirme seus dados mais limpa',
+    changes: [
+      'A tela "Confirme seus dados" abre sozinha, como a do login: sem o menu, o time e o nome da conta.',
+      'O nome que aparece na conta só muda depois que a pessoa confirma os dados.',
+      'Em Pessoas → Editar, o botão "E-mail mudou de dono?" só aparece nas contas que podem ser marcadas (não na conta do Patrimônio nem na de administrador).',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.52',
     tag: 'v2.21.1-revalle.52',
     date: '2026-12-22',
