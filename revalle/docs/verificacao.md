@@ -37,7 +37,7 @@ As telas, na ordem em que a pessoa vê:
 
 Depois da primeira confirmação ("Sim, sou eu"), o sistema guarda a ligação **e-mail ↔ CPF**. Isso é o vínculo. Nos documentos seguintes a pessoa não vê mais a tela de CPF: só o termo, o documento e o código por e-mail.
 
-Se o e-mail da pessoa já constar na base de colaboradores (coluna `email` da view), o vínculo é feito sozinho, sem pedir CPF.
+Se o e-mail da pessoa já constar na base de colaboradores (coluna `email` da view), o vínculo é feito sozinho, sem pedir CPF. Desde a v.52, só vale o e-mail de quem está **ativo** (desligado, demitido, inativo nunca), e só quando é a única pessoa ativa com aquele e-mail: com duas, o portão pede o CPF. Conta marcada em "E-mail mudou de dono" também nunca é reconhecida pelo e-mail.
 
 ### E-mail de fora da empresa (desde 16/11/2026)
 
@@ -220,13 +220,47 @@ Trocar o e-mail do destinatário também gera um **link novo**: o link enviado a
 
 ## Remover um vínculo
 
-Use quando o vínculo foi feito com a pessoa errada, quando alguém troca de e-mail ou para resolver um "CPF ligado a outro e-mail".
+Use quando o vínculo foi feito com a pessoa errada ou para resolver um "CPF ligado a outro e-mail". Se o e-mail passou para outra pessoa, use "E-mail mudou de dono" (abaixo), que também cuida da conta e dos documentos pendentes.
 
 1. Entre como administrador e abra **Admin → Verificações**.
 2. Em **Vínculos de e-mail**, busque pelo e-mail (campo "Buscar por e-mail"). A lista mostra o e-mail, o nome (quando a base está ligada) e o CPF mascarado.
 3. Clique em **Remover vínculo** e confirme em "Remover este vínculo?".
 
 Efeito: vale só para documentos **novos**. Na próxima vez que esse e-mail receber um documento, a pessoa confirma CPF e data de novo. Quem já foi reconhecido ou confirmou naquele documento (que ainda está em andamento) continua passando nele, mesmo com o vínculo removido: o sistema só consulta o vínculo para quem ainda não passou pela identidade no documento. Se o termo mudar de versão, o termo é pedido de novo, mas a identidade já confirmada continua valendo.
+
+## E-mail mudou de dono (v.52)
+
+Use quando um e-mail da empresa passou para outra pessoa (a anterior saiu ou mudou de função), ou quando a pessoa passou a
+usar outro e-mail. A conta e o vínculo ainda são da pessoa anterior: sem isso, a pessoa nova assinaria com o nome e o CPF
+de quem usava o e-mail antes.
+
+1. Entre como administrador e abra **Admin → Pessoas**. Busque a conta pelo e-mail e clique em **Editar**.
+2. Na seção **E-mail mudou de dono?**, clique em **E-mail mudou de dono**, leia o resumo e clique em **Marcar**.
+3. **No RH:** tire o e-mail do cadastro da pessoa anterior e, se for o caso, ponha no da pessoa nova. Enquanto o RH tiver
+   esse e-mail na pessoa nova com outro CPF, ou em outra pessoa, a confirmação dá "Este CPF já está vinculado a outro
+   e-mail".
+
+O que acontece ao marcar:
+
+- O vínculo e-mail ↔ CPF sai. O CPF anterior não fica guardado, só uma marca (HMAC) para a pessoa anterior não confirmar
+  de novo ("Este e-mail não está mais ligado a você. Fale com o administrador.").
+- Documentos **pendentes** para esse e-mail voltam a pedir CPF e data, mesmo para quem já tinha passado pela identidade
+  neles (o termo aceito fica). Os assinados não mudam.
+- Quem estava logado na conta sai, e o endereço recebe o e-mail **"Confirme seus dados no RevSign"** (com o link de
+  "Esqueci minha senha", para a pessoa nova criar a senha dela).
+- A conta aparece em Pessoas com o selo e o filtro **Aguardando confirmar**. O histórico de situação registra quem marcou.
+
+Quando alguém entra na conta, qualquer página leva à tela **Confirme seus dados** (CPF e data de nascimento), com
+"Não é você? Sair". A conferência é a do cadastro (pessoa ativa no RH, data certa, CPF sem vínculo com outro e-mail e sem
+outro e-mail no RH), com o limite de 10 tentativas por conta a cada 24 horas (`revalle.owner-check`, ajustável em
+`NEXT_PRIVATE_REVALLE_RATE_LIMITS`). Deu certo: o vínculo novo nasce, a conta passa para o nome do RH, a marca sai e a
+pessoa escolhe o time dela na tela "Suas unidades".
+
+O que **não** muda sozinho: perfis (Financeiro, Contabilidade), a permissão de ver conteúdo e os documentos que já estão
+na conta (quem entra vê o que foi mandado para aquele e-mail, inclusive para a pessoa anterior). Tire os perfis no mesmo
+**Editar**. Marcou por engano: **Desfazer**, na mesma seção. A marca sai, mas o vínculo removido não volta (o próximo
+documento pede o CPF). Conta de administrador do sistema, a do Patrimônio e conta de fora da empresa não podem ser
+marcadas.
 
 ## Ligar a base real de colaboradores
 

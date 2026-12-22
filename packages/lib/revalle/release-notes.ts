@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.52',
+    tag: 'v2.21.1-revalle.52',
+    date: '2026-12-22',
+    title: 'E-mail que mudou de dono',
+    changes: [
+      'Em Pessoas → Editar, o administrador marca "E-mail mudou de dono" quando o e-mail passou para outra pessoa.',
+      'Quem entrar na conta marcada confirma CPF e data de nascimento antes de usar o RevSign; a conta passa para o nome dela, como no RH.',
+      'Documentos ainda não assinados para esse e-mail voltam a pedir o CPF; os assinados não mudam.',
+      'O e-mail de quem saiu da empresa, ou de duas pessoas ativas ao mesmo tempo no RH, não identifica mais ninguém sozinho.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.51',
     tag: 'v2.21.1-revalle.51',
     date: '2026-12-21',

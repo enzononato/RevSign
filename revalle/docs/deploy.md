@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.51`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.51`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.52`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.52`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,20 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (E-mail mudou de dono, v.52)
+
+**Tem migração** (`20261222120000_revalle_v52_email_dono`), só de acréscimo: a tabela `RevalleOwnerCheck` (a marca
+"E-mail mudou de dono") e valores novos no histórico de situação da conta. Ela roda sozinha na subida. Faça o backup
+antes, como sempre. Sem variável nova.
+
+- **Muda o reconhecimento pelo e-mail do RH.** Antes, o e-mail que estava no cadastro do RH identificava a pessoa no
+  portão sem pedir CPF, mesmo que ela já tivesse saído. Agora só identifica quem está **ativo**, e só quando é a única
+  pessoa ativa com aquele e-mail. Quem estava sendo reconhecido pelo e-mail de uma pessoa que saiu passa a informar CPF e
+  data de nascimento uma vez (aí nasce o vínculo e as próximas seguem sem pedir). Vínculos que já existem não mudam.
+- Depois de subir, **Pessoas → Editar** tem a seção "E-mail mudou de dono?" (`verificacao.md`, "E-mail mudou de dono").
+- Voltar para a v.51: troque a tag. A tabela nova fica sem uso; uma conta marcada e ainda não confirmada deixa de ser
+  levada à tela "Confirme seus dados" (o vínculo antigo já saiu, então o próximo documento pede o CPF).
 
 ## Antes de atualizar (Termos de equipamento, v.51)
 
