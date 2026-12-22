@@ -12,6 +12,10 @@ acompanham a pessoa" e "Levar os documentos para o time de cada pessoa".
 Na v.28: cada unidade fica ligada ao valor de unidade da base do RH, o código (ex.: "RV-JZ"), no campo **Unidade no
 RH**. Ver "Unidade no RH".
 
+Na v.55: com a base do RH pelo **Sólides** (`verificacao.md`, "Base do RH pelo Sólides"), a unidade vem pelo **nome**
+("Juazeiro", "Senhor do Bonfim", "Pernambuco"...), não pelo código. Depois do deploy, escolha de novo a Unidade no RH de
+cada unidade (tabela em "Unidade no RH").
+
 O que mudou da v.26 para a v.27, em resumo:
 
 - **Não há mais espaço pessoal.** Fica escondido e travado. O que estava nele vai para a unidade da pessoa.
@@ -529,6 +533,20 @@ na página da unidade ("Unidade no RH: …"). Para trocar:
 - Se a base do RH não responder (ou não tiver nenhuma unidade), a tela mostra um campo de texto com um aviso: digite o
   valor exatamente como está na base.
 - Os times que já existem não mudam de nome.
+- **Com o Sólides (v.55)**, a lista traz o nome da unidade no Sólides. Escolha assim:
+
+  | Unidade do RevSign | Unidade no RH (Sólides) |
+  |---|---|
+  | Juazeiro | Juazeiro |
+  | Bonfim | Senhor do Bonfim |
+  | Petrolina | Pernambuco |
+  | Ribeira do Pombal | Ribeira do Pombal |
+  | Paulo Afonso | Paulo Afonso |
+  | Alagoinhas | Alagoinhas |
+  | Serrinha | Serrinha |
+
+  Enquanto a unidade estiver com o código antigo ("RV-JZ"), o RH não acha ninguém nela. Não rode o Organizar pelo RH
+  antes de trocar todas.
 - "Criar as 7 unidades" e "Criar as que faltam" também reconhecem a unidade pelo nome: depois de trocar "Juazeiro"
   para "RV-JZ", não criam outra "Juazeiro". Se você renomear a unidade **e** trocar a Unidade no RH, o botão volta a
   achar que ela falta: não clique.
@@ -558,6 +576,9 @@ unidades", Organizar pelo RH e Usar o do RH), depois de ajustado por uma regra s
   serviços, crédito, cobrança e outras).
 
 A comparação entre setor e time é sem acento e sem maiúsculas.
+
+Com o Sólides (v.55), o setor chega sem o prefixo da unidade ("[JUAZEIRO] - Entrega" → "Entrega"), e dois setores vêm
+com o nome do time padrão: "Entrega" → **Distribuição** e "Marketing e Cultura" → **Cultura e Marketing**.
 
 ### Papéis no time
 
@@ -624,7 +645,9 @@ Toda noite, às **03:00**, o RevSign confere na base do RH quem está desligado 
   RH não é tocado.
 - A conta desativada perde as sessões abertas. Fica um registro com data e origem "folha", sem CPF no log.
 - **Administradores do sistema nunca são desativados pela folha.** Se for o caso, o TI desativa à mão.
-- **Base do RH fora do ar** (ou sem `COLABORADORES_DATABASE_URL`): não faz nada naquela noite.
+- **Base do RH fora do ar** (ou sem `COLABORADORES_DATABASE_URL`; com o Sólides, enquanto a primeira cópia não
+  termina): não faz nada naquela noite. Com o Sólides, vale a cópia da última hora; desligado é quem tem `active` falso
+  ou data de desligamento até hoje.
 - **Documentos que a pessoa enviou e ainda esperam assinatura ficam parados**: quem assina vê que o remetente foi
   desativado, e o Financeiro não manda nova versão das notas dela. Para destravar: **Reativar** a conta (liga "Mantido
   ativo pelo TI"), concluir ou cancelar os documentos, e depois desativar à mão.

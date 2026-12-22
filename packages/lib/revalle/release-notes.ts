@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.55',
+    tag: 'v2.21.1-revalle.55',
+    date: '2026-12-22',
+    title: 'Base do RH pelo Sólides',
+    changes: [
+      'A conferência de CPF e data de nascimento passa a usar o cadastro do Sólides, e não mais a planilha do RH.',
+      'O cadastro do Sólides é atualizado a cada hora; quem foi contratado hoje consegue se identificar poucos minutos depois de tentar.',
+      'Em Pessoas, o administrador vê quando a base do RH foi atualizada e pode clicar em "Atualizar agora".',
+      'Os setores "Entrega" e "Marketing e Cultura" do Sólides sugerem os times Distribuição e Cultura e Marketing.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.54',
     tag: 'v2.21.1-revalle.54',
     date: '2026-12-22',

@@ -148,6 +148,7 @@ lembrete, código e tela do portão). Com a base fora do ar, o nome fica como es
 | CPF nos registros de auditoria do documento | Só mascarado (`***.456.789-**`); o CPF digitado não vai inteiro para a auditoria | auditoria |
 | CPF no certificado anexado ao documento | Só mascarado | PDF final |
 | CPF nos logs do sistema | Não é registrado (nenhuma chamada de log do portão ou do cadastro recebe o CPF; o cadastro recusado registra só o código do motivo) | — |
+| Cadastro do RH (v.55, com o Sólides) | Cópia do Sólides: CPF, nome, cargo, setor, unidade, matrícula, situação e o e-mail **só se for da empresa**. A data de nascimento **não**: só um código (HMAC com a chave do app, de CPF + data), que serve para conferir e não mostra a data. Trocada inteira a cada hora | banco do RevSign |
 | Aceite do termo | Versão, data, IP e navegador | banco do RevSign |
 | Código de 6 dígitos | Não é registrado | — |
 
@@ -274,6 +275,54 @@ na conta (quem entra vê o que foi mandado para aquele e-mail, inclusive para a 
 ficam). Marcou por engano: **Desfazer**, na mesma seção. A marca sai, mas o vínculo removido não volta (o próximo
 documento pede o CPF). Conta de administrador do sistema, a do Patrimônio e conta de fora da empresa não podem ser
 marcadas.
+
+## Base do RH pelo Sólides (v.55)
+
+Desde a v.55, a base do RH pode vir da API do **Sólides Gestão** em vez da planilha no Postgres. Vale quando existe
+`NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN` no serviço `revsign`; sem ela, o RevSign continua lendo `COLABORADORES_DATABASE_URL`
+(seção seguinte). O passo a passo do deploy está em `deploy.md`, "Antes de atualizar (base do RH pelo Sólides, v.55)".
+
+### Como funciona
+
+- O RevSign guarda uma **cópia** do cadastro no próprio banco e consulta só ela: o portão, o cadastro, "Confirme seus
+  dados", a unidade e o time sugeridos, os contratos para colaboradores, o Patrimônio e a inativação da noite.
+- **Atualiza a cada hora** (no minuto 17), na subida quando a cópia está vazia, e quando alguém clica em **Atualizar
+  agora** em **Admin → Pessoas**. Lê a lista inteira (todas as páginas) e só então troca tudo de uma vez: ninguém vê uma
+  cópia pela metade.
+- **CPF que não está na cópia** (contratado hoje) pede uma atualização na hora, no máximo uma a cada 10 minutos. A
+  pessoa tenta de novo em 1 ou 2 minutos.
+- **Enquanto a primeira cópia não termina**, o RevSign responde como "base do RH fora do ar" (cadastro e tela de CPF:
+  "Não foi possível conferir seus dados agora").
+- **Desligado:** quem tem `active` falso no Sólides, ou data de desligamento até hoje (fuso da Bahia). Desligamento com
+  data futura (aviso prévio) ainda conta como ativo, e também a ficha com admissão depois do desligamento (recontratado na
+  mesma ficha). Duas fichas com o mesmo CPF (recontratado) viram uma: vale a ativa.
+- **Setor:** sai o prefixo da unidade ("[JUAZEIRO] - Entrega" → "Entrega"). Dois setores têm outro nome nos times
+  padrão e vêm trocados: "Entrega" → **Distribuição** e "Marketing e Cultura" → **Cultura e Marketing**.
+- **Unidade:** o nome da unidade no Sólides (Juazeiro, Senhor do Bonfim, Pernambuco...). A **Unidade no RH** de cada
+  unidade do RevSign precisa ser escolhida de novo na lista (`unidades-e-acesso.md`, "Unidade no RH").
+- **E-mail:** só o da empresa (domínios de `NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS`). O e-mail pessoal do Sólides é
+  ignorado: se ficasse, o cadastro e o portão achariam que o e-mail da empresa é de outra pessoa.
+- **Data de nascimento:** nunca é gravada. A cópia guarda só um código de conferência (ver "Que dados são guardados").
+  Trocar `NEXT_PRIVATE_ENCRYPTION_KEY` invalida os códigos até a próxima atualização (no máximo 1 hora; ou clique em
+  **Atualizar agora**).
+- O Sólides não tem telefone: o campo fica vazio.
+
+### Travas
+
+Qualquer erro deixa a cópia anterior como está. O quadro "Base do RH: Sólides", em **Admin → Pessoas**, mostra o último
+erro; o log do app mostra só o código (nunca CPF, nome ou o token).
+
+| Código | O que houve | O que fazer |
+|---|---|---|
+| `SOLIDES_TOKEN_REJECTED` | O Sólides recusou o token (401/403) | Gere outro token no Sólides e troque a variável |
+| `SOLIDES_NETWORK` | O Sólides não respondeu, demorou (20 s para começar, 60 s por página) ou devolveu erro 429/5xx | Nada: tenta de novo na hora seguinte |
+| `SOLIDES_FORMAT` | Resposta num formato inesperado (ou redirecionamento) | Avise o TI: a API pode ter mudado |
+| `SOLIDES_TOO_MANY_PAGES` | Mais de 200 páginas (20 mil fichas) | Avise o TI |
+| `SOLIDES_EMPTY` | A lista veio vazia | Confira o Sólides; a cópia anterior fica |
+| `SOLIDES_SUSPICIOUS_DROP` | Os ativos caíram mais que 10 pessoas e mais que 20% de uma vez | Confira o Sólides. Se a queda for real, o TI libera no banco com `UPDATE "RevalleHrSyncState" SET "activeCount" = 0;` e clica em **Atualizar agora** (a cópia atual continua valendo até lá). Não apague a linha: sem ela, o RevSign trata a base como fora do ar até a próxima atualização dar certo |
+| `SOLIDES_NO_SECRET` | Falta `NEXT_PRIVATE_ENCRYPTION_KEY` | Configure a variável (o app nem deveria subir sem ela) |
+| `SOLIDES_SAVE_FAILED` | Erro ao gravar a cópia no banco | Veja o log do app e o banco |
+| `SOLIDES_UNEXPECTED` | Outro erro no meio da atualização | Veja o log do app; tenta de novo na hora seguinte |
 
 ## Ligar a base real de colaboradores
 

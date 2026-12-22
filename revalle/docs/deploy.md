@@ -390,7 +390,9 @@ Legenda de "segredo?": **sim** = nunca no repositório, só no EasyPanel e no co
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | E-mail de suporte mostrado nas telas (Suporte, avisos) e nos e-mails | `projetos.ti@revalle.com.br` | não |
 | `NEXT_PRIVATE_REVALLE_ADMIN_EMAIL` | Conta promovida a ADMIN quando o app sobe. Também é o e-mail que se cadastra sem CPF e data de nascimento mesmo sem estar na base (os e-mails que já têm vínculo ou estão na base de colaboradores também se cadastram sem CPF) | `projetos.ti@revalle.com.br` | não |
 | `NEXT_PRIVATE_REVALLE_IDENTITY_CHECK` | Confere CPF e data de nascimento na base de colaboradores no cadastro e na primeira assinatura. `required` (padrão) ou `disabled` (pula a etapa; só homologação sem a base, nunca em produção) | não definir (vale `required`) ou `disabled` enquanto não houver base | não |
-| `COLABORADORES_DATABASE_URL` | Conexão com a base de colaboradores. O RevSign só consulta: a sessão abre em modo leitura e o banco recusa qualquer gravação (ver `verificacao.md`) | `postgres://<usuário>:<senha>@agente_revalle_postgres:5432/agente_revalle` | sim |
+| `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN` | v.55: token da API do Sólides Gestão. Com ele, a base do RH é a cópia do Sólides (atualizada a cada hora) e as variáveis `COLABORADORES_*` ficam sem uso. Vazia: vale a base antiga (`COLABORADORES_DATABASE_URL`) | o token do Sólides | sim |
+| `NEXT_PRIVATE_REVALLE_SOLIDES_URL` | v.55: (Opcional) endereço da API do Sólides. Só para testes | não definir (vale `https://app.solides.com/pt-BR/api/v1`) | não |
+| `COLABORADORES_DATABASE_URL` | Conexão com a base de colaboradores (sem uso com `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN`, v.55). O RevSign só consulta: a sessão abre em modo leitura e o banco recusa qualquer gravação (ver `verificacao.md`) | `postgres://<usuário>:<senha>@agente_revalle_postgres:5432/agente_revalle` | sim |
 | `COLABORADORES_TABLE` | Tabela (ou view) lida. As colunas são descobertas sozinhas pelo nome | `colaboradores-revalle` (padrão: `vw_colaboradores_assinatura`) | sim, na Revalle |
 | `COLABORADORES_SCHEMA` | Schema da tabela | não definir (vale `public`) | não |
 | `COLABORADORES_COLUMNS` | (Opcional) só se a detecção errar: `campo=coluna,campo=coluna`, com os campos `cpf`, `nome`, `data_nascimento`, `cargo`, `setor`, `unidade`, `matricula`, `email`, `telefone`, `situacao` | `data_nascimento=dt_nasc` | não |
@@ -1126,6 +1128,52 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (base do RH pelo Sólides, v.55)
+
+**Tem migração** (`20261222180000_revalle_v55_solides`), só de acréscimo: as tabelas `RevalleHrPerson` (a cópia do
+cadastro do Sólides) e `RevalleHrSyncState` (quando atualizou e quantas pessoas). Ela roda sozinha na subida. Faça o
+backup antes, como sempre.
+
+O que muda: a base do RH deixa de ser a planilha no Postgres (`COLABORADORES_DATABASE_URL`) e passa a ser a API do
+**Sólides Gestão**. O RevSign guarda uma cópia no próprio banco e atualiza a cada hora (detalhes em `verificacao.md`,
+"Base do RH pelo Sólides").
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Variável nova no `revsign`** (aba **Environment**): `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN=<token da API do Sólides>`
+   → **Save**. É segredo: só no EasyPanel e no cofre. O token vem do Sólides Gestão (peça a quem administra o Sólides).
+   `NEXT_PRIVATE_REVALLE_SOLIDES_URL` não precisa: o padrão já é o endereço da API.
+3. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.55` → **Deploy**.
+4. **Primeira cópia.** Na subida, o RevSign lê o Sólides inteiro (cerca de 1 minuto). Até terminar, o cadastro e a tela
+   de CPF respondem "Não foi possível conferir seus dados agora": suba fora do horário de trabalho.
+5. **Conferir:** em **Admin → Pessoas**, o quadro "Base do RH: Sólides" mostra a hora da última atualização e quantas
+   pessoas há (ativas e no total). Se mostrar um erro, veja a tabela de erros em `verificacao.md`. **Atualizar agora**
+   lê o Sólides de novo na hora.
+6. **Escolher de novo a Unidade no RH de cada unidade** (logo depois do passo 5, antes do primeiro "Organizar pelo
+   RH"). O Sólides chama as unidades pelo nome, não pelo código ("RV-JZ"). Em **Admin → Unidades e times**, abra cada
+   unidade, em **Unidade no RH** clique em **Trocar**, escolha na lista e salve:
+
+   | Unidade do RevSign | Unidade no RH (Sólides) |
+   |---|---|
+   | Juazeiro | Juazeiro |
+   | Bonfim | Senhor do Bonfim |
+   | Petrolina | Pernambuco |
+   | Ribeira do Pombal | Ribeira do Pombal |
+   | Paulo Afonso | Paulo Afonso |
+   | Alagoinhas | Alagoinhas |
+   | Serrinha | Serrinha |
+
+   Até trocar, o RH não acha a unidade de ninguém: "Suas unidades" chega vazia, o contrato para colaboradores não acha a
+   revenda e o "Organizar pelo RH" não move ninguém. Não rode o Organizar pelo RH antes.
+7. **E-mail do RH.** No Sólides, a maioria das pessoas tem e-mail pessoal (gmail etc.). A cópia guarda só o e-mail que é
+   de um domínio da empresa (`NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS`); o pessoal é ignorado. Por isso, quem tem só e-mail
+   pessoal no Sólides informa CPF e data de nascimento uma vez, como quem não tinha e-mail na planilha.
+8. **A planilha deixa de ser lida.** Com o token, `COLABORADORES_DATABASE_URL`, `COLABORADORES_TABLE`,
+   `COLABORADORES_SCHEMA` e `COLABORADORES_COLUMNS` ficam sem uso. Deixe-as onde estão até conferir o passo 5 (é a volta
+   rápida); depois podem sair.
+9. **Voltar para a v.54.** Troque a tag. Para continuar na v.55 com a planilha (o Sólides fora do ar por muito tempo),
+   apague a linha `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN` e reinicie: o RevSign volta a ler `COLABORADORES_DATABASE_URL`.
+   Nos dois casos, a Unidade no RH precisa voltar aos códigos ("RV-JZ" etc.).
 
 ## Antes de atualizar (ajustes de tela, v.54)
 
