@@ -23,6 +23,12 @@
 -- | 18| Teste Codigo RH 4           | 43000000429  | 1984-05-27 | (sem e-mail)             | desligado | RV-TS             |
 -- | 19| Teste Empresa Unidade       | 44000000101  | 1992-04-16 | (sem e-mail)             | ativo     | RV-TE             |
 -- | 20| Teste Empresa Codigo        | 44000000284  | 1986-09-23 | (sem e-mail)             | ativo     | RV-AL             |
+-- | 21| Teste Dono Anterior         | 45000000110  | 1983-02-11 | (sem e-mail)             | ativo     | Juazeiro          |
+-- | 22| Teste Dono Novo             | 45000000200  | 1997-08-25 | (sem e-mail)             | ativo     | Petrolina         |
+-- | 23| Teste Dono Desligado        | 45000000382  | 1975-05-04 | dono-desligado@revalle.com.br | desligado | Juazeiro     |
+-- | 24| Teste Dono Duplo 1          | 45000000463  | 1991-10-12 | dono-duplo@revalle.com.br | ativo    | Serrinha          |
+-- | 25| Teste Dono Duplo 2          | 45000000544  | 1993-12-01 | dono-duplo@revalle.com.br | ativo    | Serrinha          |
+-- | 26| Teste Dono Unico            | 45000000625  | 1988-06-19 | dono-unico@revalle.com.br | ativo    | Petrolina         |
 --
 -- 7 a 9 são exclusivos do aceite da Fase 4 (scripts/revalle/tests/acceptance-f4.test.mjs); nenhum outro teste os usa.
 -- 10 é a pessoa dos cadastros de teste da Fase 7 (signupColaborador em scripts/revalle/tests/helpers.mjs): todo teste que
@@ -34,6 +40,9 @@
 -- 15 só aparece na conferência do contrato em Word (v.42, collaborator-contract-page.test.mjs: unidade sem revenda).
 -- 19 e 20 são exclusivos dos dados da empresa no contrato em Word (v.42, collaborator-contract-page.test.mjs): o 19 tem
 -- um código que só a unidade de teste ligada a ele leva a uma revenda; o 20, o código de uma revenda ("RV-AL").
+--
+-- 21 a 26 são exclusivos do "E-mail mudou de dono" (v.52, scripts/revalle/tests/email-owner-change.test.mjs): o 23
+-- (desligado) e o par 24/25 (dois ativos com o mesmo e-mail) nunca são reconhecidos pelo e-mail; o 26 é.
 --
 -- Role de leitura: revsign_leitura / revsign_leitura_dev (só desenvolvimento).
 -- Só enxerga a view; a tabela rh_colaboradores é negada.
@@ -131,6 +140,23 @@ FROM (VALUES
 ) AS v (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
 WHERE NOT EXISTS (SELECT 1 FROM rh_colaboradores r WHERE r.cpf_completo = v.cpf_completo);
 -- contrato-empresa:fim
+
+-- email-dono:inicio
+-- Colaboradores FICTÍCIOS do "E-mail mudou de dono" (v.52). Bloco idempotente: numa base já criada, rode só este trecho
+-- (o teste email-owner-change.test.mjs aplica sozinho).
+INSERT INTO rh_colaboradores
+  (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
+SELECT v.*
+FROM (VALUES
+  ('45000000110', 'Teste Dono Anterior',  DATE '1983-02-11', 'Vendedor',   'Comercial',      'Juazeiro',  '90601', NULL::text,                      NULL::text, 'ativo'),
+  ('45000000200', 'Teste Dono Novo',      DATE '1997-08-25', 'Conferente', 'Logística',      'Petrolina', '90602', NULL,                            NULL,       'ativo'),
+  ('45000000382', 'Teste Dono Desligado', DATE '1975-05-04', 'Vendedor',   'Comercial',      'Juazeiro',  '90603', 'dono-desligado@revalle.com.br', NULL,       'desligado'),
+  ('45000000463', 'Teste Dono Duplo 1',   DATE '1991-10-12', 'Auxiliar',   'Administrativo', 'Serrinha',  '90604', 'dono-duplo@revalle.com.br',     NULL,       'ativo'),
+  ('45000000544', 'Teste Dono Duplo 2',   DATE '1993-12-01', 'Auxiliar',   'Administrativo', 'Serrinha',  '90605', 'dono-duplo@revalle.com.br',     NULL,       'ativo'),
+  ('45000000625', 'Teste Dono Unico',     DATE '1988-06-19', 'Vendedor',   'Comercial',      'Petrolina', '90606', 'dono-unico@revalle.com.br',     NULL,       'ativo')
+) AS v (cpf_completo, nome_completo, nascimento, cargo_nome, setor_nome, unidade_nome, matricula_rh, email_corp, celular, status_rh)
+WHERE NOT EXISTS (SELECT 1 FROM rh_colaboradores r WHERE r.cpf_completo = v.cpf_completo);
+-- email-dono:fim
 
 CREATE VIEW vw_colaboradores_assinatura AS
 SELECT

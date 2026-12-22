@@ -1,0 +1,293 @@
+// v.52: "E-mail mudou de dono". Roda contra a stack local.
+//   - reconhecimento pelo e-mail do RH só de quem está ativo, e só quando é o único ativo com o e-mail;
+//   - o admin marca a conta (não admin: 403; admin do sistema e conta de fora: 400): o vínculo sai, os documentos
+//     pendentes voltam a pedir o CPF, as sessões caem, chega o e-mail e o histórico registra;
+//   - a conta marcada só abre "Confirme seus dados"; o dono anterior, data errada e desligado não passam; a pessoa nova
+//     passa, a conta fica no nome dela, o vínculo novo nasce e "Suas unidades" volta;
+//   - "Desfazer" tira a marca.
+//
+// Pessoas FICTÍCIAS 21 a 26 de revalle/colaboradores/dev-seed.sql (bloco email-dono), exclusivas deste teste: o bloco
+// idempotente é aplicado na base de teste do RH antes de começar. Sessões: REVSIGN_USER_* (não admin) e REVSIGN_ADMIN_*.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { after, before, test } from 'node:test';
+
+import { ensureTestAccount, signInAs } from './account-helpers.mjs';
+import { BASE_URL, createEnvelope, db, distribute, mailIdsTo, signIn, trpc, trpcAs, waitNewMail } from './helpers.mjs';
+
+const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+const PREVIOUS = { cpf: '45000000110', birthDate: '11/02/1983', name: 'Teste Dono Anterior' };
+const NEW_OWNER = { cpf: '45000000200', birthDate: '25/08/1997', name: 'Teste Dono Novo' };
+const DISMISSED = { cpf: '45000000382', birthDate: '04/05/1975', email: 'dono-desligado@revalle.com.br' };
+const DOUBLE_EMAIL = 'dono-duplo@revalle.com.br';
+const SINGLE_EMAIL = 'dono-unico@revalle.com.br';
+const CPFS = ['45000000110', '45000000200', '45000000382', '45000000463', '45000000544', '45000000625']
+  .map((cpf) => `'${cpf}'`)
+  .join(',');
+
+const user = { email: process.env.REVSIGN_USER_EMAIL, password: process.env.REVSIGN_USER_PASSWORD };
+const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
+
+const sql = (value) => `'${String(value).replaceAll("'", "''")}'`;
+const idOf = (email) => Number(db(`select id from "User" where email = ${sql(email)}`));
+const eventsOf = (id) =>
+  db(`select action || '|' || source from "RevalleUserStatusEvent" where "userId" = ${id} order by "createdAt", id`)
+    .split('\n')
+    .filter(Boolean);
+
+const baseSql = (query) =>
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'revsign-hml-colaboradores-db-1',
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'colaboradores',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+    ],
+    { encoding: 'utf8', input: query },
+  ).trim();
+
+const json = (res) => res.body?.result?.data?.json;
+const errorOf = (res) => res.body?.error?.json?.data?.appError ?? res.body?.error?.json?.message ?? res.text;
+
+/** Página logada sem seguir o redirecionamento: devolve { status, location }. */
+const page = async (cookie, path) => {
+  const res = await fetch(`${BASE_URL}${path}`, { headers: { Cookie: cookie }, redirect: 'manual' });
+
+  return { status: res.status, location: res.headers.get('location') };
+};
+
+/** Documento pendente para o e-mail; devolve o token do destinatário e o id. */
+const pendingTo = async (email) => {
+  const created = await createEnvelope({ recipients: [{ email, name: 'Teste' }], title: `[TESTE v.52] ${RUN}` });
+
+  assert.equal(created.status, 200, created.text);
+
+  const [recipient] = await distribute(created.id);
+
+  return { token: recipient.token, recipientId: recipient.id };
+};
+
+/** Aceita o termo como a pessoa logada e devolve o estado do portão. */
+const gateAfterTerm = async (token, cookie) => {
+  const res = await trpc('revalle.gate.acceptTerm', { token, termVersion: '1' }, { Cookie: cookie });
+
+  assert.equal(res.status, 200, res.text);
+
+  return json(res)?.status;
+};
+
+const fx = {};
+
+before(async () => {
+  assert.ok(admin.email && admin.password && user.email && user.password, 'defina REVSIGN_ADMIN_* e REVSIGN_USER_*');
+
+  const seed = readFileSync('revalle/colaboradores/dev-seed.sql', 'utf8');
+  const block = seed.match(/-- email-dono:inicio\n([\s\S]*?)-- email-dono:fim/)?.[1];
+
+  assert.ok(block, 'bloco email-dono ausente do dev-seed.sql');
+  baseSql(block);
+
+  db(`delete from "RevalleEmailLink" where cpf in (${CPFS})`);
+  db(`delete from "RateLimit" where action in ('revalle.owner-check', 'auth.login')`);
+
+  fx.email = ensureTestAccount(`dono-${RUN}@revalle.com.br`, PREVIOUS.name);
+  fx.userId = idOf(fx.email);
+  db(
+    `insert into "RevalleEmailLink" (id, email, cpf) values (${sql(`dono-${RUN}`)}, ${sql(fx.email)}, '${PREVIOUS.cpf}')`,
+  );
+
+  fx.adminCookie = await signIn(admin.email, admin.password);
+  fx.userCookie = await signIn(user.email, user.password);
+});
+
+after(() => {
+  db(
+    `delete from "RevalleOwnerCheck" where "userId" in (select id from "User" where email like 'dono-%@revalle.com.br')`,
+  );
+  db(`delete from "RevalleEmailLink" where cpf in (${CPFS})`);
+});
+
+test('RH: e-mail de quem saiu e e-mail de duas pessoas ativas não reconhecem ninguém', async () => {
+  for (const email of [DISMISSED.email, DOUBLE_EMAIL, SINGLE_EMAIL]) {
+    ensureTestAccount(email, 'Conta de Teste');
+  }
+
+  const dismissed = await pendingTo(DISMISSED.email);
+  const double = await pendingTo(DOUBLE_EMAIL);
+  const single = await pendingTo(SINGLE_EMAIL);
+
+  assert.equal(await gateAfterTerm(dismissed.token, await signInAs(DISMISSED.email)), 'IDENTITY_REQUIRED');
+  assert.equal(await gateAfterTerm(double.token, await signInAs(DOUBLE_EMAIL)), 'IDENTITY_REQUIRED');
+  // Controle: o único ativo com o e-mail continua reconhecido.
+  assert.equal(await gateAfterTerm(single.token, await signInAs(SINGLE_EMAIL)), 'PASSED');
+});
+
+test('não admin não marca; admin do sistema e conta de fora não podem ser marcados', async () => {
+  const denied = await trpcAs(fx.userCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: fx.userId });
+
+  assert.equal(denied.status, 403, denied.text);
+
+  const adminFlag = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', {
+    userId: idOf(admin.email.trim().toLowerCase()),
+  });
+
+  assert.equal(adminFlag.status, 400, adminFlag.text);
+  assert.match(adminFlag.text, /administrador do sistema não pode ser marcada/);
+
+  const outside = ensureTestAccount(`dono-${RUN}@exemplo-fora.com`, 'Conta de Fora');
+  const outsideFlag = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: idOf(outside) });
+
+  assert.equal(outsideFlag.status, 400, outsideFlag.text);
+  assert.match(outsideFlag.text, /Só contas de e-mail da empresa/);
+  assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '0');
+});
+
+test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem, e-mail e histórico', async () => {
+  const doc = await pendingTo(fx.email);
+  const ownerCookie = await signInAs(fx.email);
+
+  fx.doc = doc;
+  assert.equal(await gateAfterTerm(doc.token, ownerCookie), 'PASSED');
+  assert.equal(
+    db(`select "identityStatus" from "RevalleRecipientGate" where "recipientId" = ${doc.recipientId}`),
+    'LINKED',
+  );
+
+  const seen = await mailIdsTo(fx.email);
+  const flagged = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: fx.userId });
+
+  assert.equal(flagged.status, 200, flagged.text);
+  assert.equal(json(flagged)?.pending, true);
+
+  assert.equal(db(`select count(*) from "RevalleEmailLink" where email = ${sql(fx.email)}`), '0');
+  assert.equal(
+    db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId} and "previousCpfKey" is not null`),
+    '1',
+  );
+  assert.equal(
+    db(`select "identityStatus" from "RevalleRecipientGate" where "recipientId" = ${doc.recipientId}`),
+    'PENDING',
+  );
+  assert.equal(db(`select count(*) from "Session" where "userId" = ${fx.userId}`), '0');
+  assert.deepEqual(eventsOf(fx.userId), ['OWNER_CHANGE_FLAGGED|ADMIN']);
+
+  const mail = await waitNewMail(fx.email, seen, {
+    matches: (message) => message.Subject === 'Confirme seus dados no RevSign',
+    what: 'e-mail "Confirme seus dados"',
+  });
+
+  assert.ok(mail);
+
+  // Marcar de novo não muda nada.
+  const again = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: fx.userId });
+
+  assert.equal(again.status, 200, again.text);
+  assert.deepEqual(eventsOf(fx.userId), ['OWNER_CHANGE_FLAGGED|ADMIN']);
+
+  // Pessoas: a conta aparece no filtro "Aguardando confirmar".
+  const list = await trpcAs(fx.adminCookie, 'query', 'revalle.people.list', { filter: 'OWNER_CHECK', query: fx.email });
+  const row = json(list)?.rows?.find((person) => person.email === fx.email);
+
+  assert.equal(row?.flags?.ownerCheck, true, list.text);
+});
+
+test('conta marcada: só "Confirme seus dados"; anterior, data errada e desligado não passam', async () => {
+  const cookie = await signInAs(fx.email);
+
+  fx.ownerCookie = cookie;
+
+  for (const path of ['/inbox', '/settings/profile', '/suas-unidades']) {
+    const res = await page(cookie, path);
+
+    assert.equal(res.status, 302, `${path}: ${res.status}`);
+    assert.equal(res.location, '/confirme-seus-dados', path);
+  }
+
+  assert.equal((await page(cookie, '/confirme-seus-dados')).status, 200);
+
+  // O documento pendente pede o CPF (o e-mail não reconhece ninguém enquanto a conta está marcada).
+  assert.equal(await gateAfterTerm(fx.doc.token, cookie), 'IDENTITY_REQUIRED');
+
+  const confirm = (person) =>
+    trpcAs(cookie, 'mutation', 'revalle.ownerCheck.confirm', { cpf: person.cpf, birthDate: person.birthDate });
+
+  const previous = await confirm(PREVIOUS);
+
+  assert.equal(previous.status, 400, previous.text);
+  assert.match(previous.text, /não está mais ligado a você/);
+
+  const wrongDate = await confirm({ ...NEW_OWNER, birthDate: '01/01/2000' });
+
+  assert.equal(wrongDate.status, 400, wrongDate.text);
+  assert.match(wrongDate.text, /não conferem/);
+
+  const dismissed = await confirm(DISMISSED);
+
+  assert.equal(dismissed.status, 400, dismissed.text);
+  assert.match(dismissed.text, /não conferem/);
+
+  assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '1');
+});
+
+test('a pessoa nova confirma: nome do RH, vínculo novo, "Suas unidades" de novo e o documento passa', async () => {
+  const cookie = fx.ownerCookie;
+  const confirmed = await trpcAs(cookie, 'mutation', 'revalle.ownerCheck.confirm', {
+    cpf: '450.000.002-00',
+    birthDate: NEW_OWNER.birthDate,
+  });
+
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(json(confirmed)?.confirmed, true);
+
+  assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '0');
+  assert.equal(db(`select cpf from "RevalleEmailLink" where email = ${sql(fx.email)}`), NEW_OWNER.cpf);
+  assert.equal(db(`select name from "User" where id = ${fx.userId}`), NEW_OWNER.name);
+  assert.equal(
+    db(`select coalesce("standardTeamChosenAt"::text, 'null') from "RevalleUnitChoice" where "userId" = ${fx.userId}`),
+    'null',
+  );
+  assert.deepEqual(eventsOf(fx.userId), ['OWNER_CHANGE_FLAGGED|ADMIN', 'OWNER_CONFIRMED|SELF']);
+
+  const inbox = await page(cookie, '/inbox');
+
+  assert.notEqual(inbox.location, '/confirme-seus-dados');
+
+  // Já confirmado: a tela manda embora.
+  assert.equal((await page(cookie, '/confirme-seus-dados')).status, 302);
+
+  // O documento pendente passa pelo vínculo novo, com o nome do RH da pessoa nova.
+  assert.equal(await gateAfterTerm(fx.doc.token, cookie), 'PASSED');
+  assert.equal(db(`select name from "Recipient" where id = ${fx.doc.recipientId}`), NEW_OWNER.name);
+});
+
+test('Desfazer tira a marca e a conta volta a abrir as páginas', async () => {
+  const email = ensureTestAccount(`dono-desfazer-${RUN}@revalle.com.br`, 'Teste Desfazer');
+  const id = idOf(email);
+
+  assert.equal((await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: id })).status, 200);
+
+  const cookie = await signInAs(email);
+
+  assert.equal((await page(cookie, '/inbox')).location, '/confirme-seus-dados');
+
+  const cancelled = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.cancel', { userId: id });
+
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(json(cancelled)?.pending, false);
+  assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${id}`), '0');
+  assert.deepEqual(eventsOf(id), ['OWNER_CHANGE_FLAGGED|ADMIN', 'OWNER_CHANGE_CANCELLED|ADMIN']);
+
+  const after = await signInAs(email);
+
+  assert.notEqual((await page(after, '/inbox')).location, '/confirme-seus-dados');
+});
