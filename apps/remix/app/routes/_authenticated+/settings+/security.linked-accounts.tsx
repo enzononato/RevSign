@@ -1,4 +1,5 @@
 import { authClient } from '@documenso/auth/client';
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { Button } from '@documenso/ui/primitives/button';
 import type { DataTableColumnDef } from '@documenso/ui/primitives/data-table';
 import { DataTable } from '@documenso/ui/primitives/data-table';
@@ -48,7 +49,9 @@ export default function SettingsSecurityLinkedAccounts() {
         header: t`Linked At`,
         accessorKey: 'createdAt',
         cell: ({ row }) =>
-          row.original.createdAt ? DateTime.fromJSDate(row.original.createdAt).toRelative() : t`Unknown`,
+          row.original.createdAt
+            ? DateTime.fromJSDate(row.original.createdAt).setLocale(REVALLE_DEFAULT_LOCALE).toRelative()
+            : t`Unknown`,
       },
       {
         id: 'actions',

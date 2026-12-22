@@ -380,8 +380,8 @@ export const DocumentEditForm = ({ className, initialDocument, documentRootPath 
           duration: 5000,
         });
 
-        // REVALLE: abre a página do documento com os links de assinatura para copiar (os e-mails saem como antes).
-        await navigate(`${documentRootPath}/${document.envelopeId}?action=view-signing-links`);
+        // REVALLE (v.54): com e-mail, só envia e abre a página do documento (os links ficam no ícone de copiar).
+        await navigate(`${documentRootPath}/${document.envelopeId}`);
       } else if (document.status === DocumentStatus.DRAFT) {
         toast({
           title: _(msg`Links Generated`),

@@ -1,3 +1,4 @@
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -130,7 +131,9 @@ export const TemplatePageViewRecentActivity = ({
                 </Link>
 
                 <time className="flex-none py-0.5 text-muted-foreground text-xs leading-5 dark:text-muted-foreground/70">
-                  {DateTime.fromJSDate(document.createdAt).toRelative({ style: 'short' })}
+                  {DateTime.fromJSDate(document.createdAt)
+                    .setLocale(REVALLE_DEFAULT_LOCALE)
+                    .toRelative({ style: 'short' })}
                 </time>
               </li>
             ))}

@@ -1,6 +1,7 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { ORGANISATION_MEMBER_ROLE_MAP } from '@documenso/lib/constants/organisations-translations';
 import { TEAM_MEMBER_ROLE_MAP } from '@documenso/lib/constants/teams-translations';
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { canExecuteOrganisationAction } from '@documenso/lib/utils/organisations';
 import { canExecuteTeamAction } from '@documenso/lib/utils/teams';
@@ -205,7 +206,12 @@ export default function DashboardPage() {
                             </div>
                           </div>
                           <div className="mt-3 text-muted-foreground text-xs">
-                            <Trans>Joined {DateTime.fromJSDate(team.createdAt).toRelative({ style: 'short' })}</Trans>
+                            <Trans>
+                              Joined{' '}
+                              {DateTime.fromJSDate(team.createdAt)
+                                .setLocale(REVALLE_DEFAULT_LOCALE)
+                                .toRelative({ style: 'short' })}
+                            </Trans>
                           </div>
                         </CardContent>
                       </Card>

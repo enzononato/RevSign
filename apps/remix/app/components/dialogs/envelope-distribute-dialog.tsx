@@ -212,9 +212,11 @@ export const EnvelopeDistributeDialog = ({
 
       let redirectPath = `${documentRootPath}/${envelope.id}`;
 
-      // REVALLE: com e-mail ou só com os links, a página do documento abre a tela dos links de assinatura para copiar
-      // (no upstream, "Nenhum" só destacava os botões de copiar).
-      redirectPath += '?action=view-signing-links';
+      // REVALLE (v.54): só "Só gerar os links" abre a tela dos links para copiar. Com "Enviar por e-mail", só envia; os
+      // links continuam na página do documento (ícone de copiar de cada destinatário).
+      if (meta.distributionMethod === DocumentDistributionMethod.NONE) {
+        redirectPath += '?action=view-signing-links';
+      }
 
       await navigate(redirectPath);
 

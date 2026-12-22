@@ -1,3 +1,4 @@
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -21,7 +22,7 @@ export const LocalTime = ({ date, className }: LocalTimeProps) => {
 
   const dt = useMemo(() => DateTime.fromJSDate(new Date(date)), [date]);
 
-  const relative = dt.toRelative() ?? '';
+  const relative = dt.setLocale(REVALLE_DEFAULT_LOCALE).toRelative() ?? '';
   const local = dt.toFormat('yyyy-MM-dd HH:mm:ss ZZZZ');
   const utc = dt.toUTC().toFormat('yyyy-MM-dd HH:mm:ss') + ' UTC';
   const unix = Math.floor(dt.toSeconds()).toString();

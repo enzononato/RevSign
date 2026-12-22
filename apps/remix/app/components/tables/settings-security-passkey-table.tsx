@@ -1,4 +1,5 @@
 import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { ZUrlSearchParamsSchema } from '@documenso/lib/types/search-params';
 import { trpc } from '@documenso/trpc/react';
 import type { DataTableColumnDef } from '@documenso/ui/primitives/data-table';
@@ -57,14 +58,16 @@ export const SettingsSecurityPasskeyTable = () => {
       {
         header: _(msg`Created`),
         accessorKey: 'createdAt',
-        cell: ({ row }) => DateTime.fromJSDate(row.original.createdAt).toRelative(),
+        cell: ({ row }) => DateTime.fromJSDate(row.original.createdAt).setLocale(REVALLE_DEFAULT_LOCALE).toRelative(),
       },
 
       {
         header: _(msg`Last used`),
         accessorKey: 'updatedAt',
         cell: ({ row }) =>
-          row.original.lastUsedAt ? DateTime.fromJSDate(row.original.lastUsedAt).toRelative() : _(msg`Never`),
+          row.original.lastUsedAt
+            ? DateTime.fromJSDate(row.original.lastUsedAt).setLocale(REVALLE_DEFAULT_LOCALE).toRelative()
+            : _(msg`Never`),
       },
       {
         id: 'actions',

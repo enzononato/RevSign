@@ -3,6 +3,7 @@ import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/org
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { IS_BILLING_ENABLED, NEXT_PUBLIC_WEBAPP_URL, SUPPORT_EMAIL } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { trpc } from '@documenso/trpc/react';
 import { ZCreateTeamRequestSchema } from '@documenso/trpc/server/team-router/create-team.types';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
@@ -47,7 +48,7 @@ type TCreateTeamFormSchema = z.infer<typeof ZCreateTeamFormSchema>;
 export const TeamCreateDialog = ({ trigger, onCreated, ...props }: TeamCreateDialogProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
-  const { refreshSession } = useSession();
+  const { refreshSession, user } = useSession(); // REVALLE: user (isAdmin)
 
   const [searchParams] = useSearchParams();
   const updateSearchParams = useUpdateSearchParams();
@@ -149,6 +150,11 @@ export const TeamCreateDialog = ({ trigger, onCreated, ...props }: TeamCreateDia
   useEffect(() => {
     form.reset();
   }, [open, form]);
+
+  // REVALLE (v.54): só o administrador do sistema (TI) cria equipe; para os demais o botão e o ?action=add-team somem.
+  if (!isAdmin(user)) {
+    return null;
+  }
 
   return (
     <Dialog {...props} open={open} onOpenChange={(value) => !form.formState.isSubmitting && setOpen(value)}>

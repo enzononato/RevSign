@@ -17,6 +17,8 @@ const ASSISTANT = /Can prepare|Pode preparar|Assistant|Assistente/i;
 const SAVE_AS_TEMPLATE = /Save as Template|Salvar como modelo/i;
 // v.27: só o administrador do sistema cria organização.
 const CREATE_ORGANISATION = /Create Organisation|Criar organiza/i;
+// v.54: criar equipe também é só do administrador do sistema (TI).
+const CREATE_TEAM = /Create Team|Criar Equipe|Criar time/i;
 
 const openAs = (viewport) => openWithSession(cookie, viewport);
 
@@ -63,6 +65,13 @@ if (phase === 'admin') {
     await page.getByRole('menuitem').first().waitFor();
     report((await page.getByText(CREATE_ORGANISATION).count()) > 0, 'o menu da conta do ADMIN tem Criar organização');
     await page.keyboard.press('Escape');
+
+    // v.54: o ADMIN continua com o botão "Criar equipe" nos times da organização.
+    await visit(page, `/o/${orgUrl}/settings/teams`);
+    report(
+      (await page.getByRole('button', { name: CREATE_TEAM }).count()) > 0,
+      'os times da organização oferecem Criar equipe ao ADMIN',
+    );
 
     await visit(page, `/t/${teamUrl}/settings/tokens`);
     report(page.url() === `${baseUrl}/t/${teamUrl}/settings/tokens`, `o ADMIN abre /settings/tokens (${page.url()})`);
@@ -123,8 +132,19 @@ await section('menu do computador', async () => {
     (await page.getByText(CREATE_ORGANISATION).count()) === 0,
     'o menu da conta de quem não é ADMIN não tem Criar organização',
   );
+  report((await page.getByText(CREATE_TEAM).count()) === 0, 'o menu da conta de quem não é ADMIN não tem Criar Equipe');
   await shot(page, '02-menu-da-conta');
   await page.keyboard.press('Escape');
+
+  // v.54: nos times da organização, sem o botão "Criar equipe" e sem o diálogo pelo ?action=add-team.
+  await visit(page, `/o/${orgUrl}/settings/teams?action=add-team`);
+  await page.waitForTimeout(1_000);
+  report(
+    (await page.getByRole('button', { name: CREATE_TEAM }).count()) === 0 &&
+      (await page.getByRole('dialog').count()) === 0,
+    'os times da organização não oferecem Criar equipe a quem não é ADMIN',
+  );
+  await visit(page, `/t/${teamUrl}/documents`);
 
   // Busca (Ctrl+K): sem categoria de Modelos, sem "Alterar idioma"; com Documentos (controle positivo).
   await page.keyboard.press('Control+k');

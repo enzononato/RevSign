@@ -1,7 +1,8 @@
 // REVALLE: chamado por `send-simplified.test.mjs` (ver `shared.mjs`). Confere, no navegador, o envio simplificado: o
 // diálogo de envio sem as abas "E-mail"/"Nenhum" e sem "E-mail para resposta", "Assunto" e "Mensagem", com as duas opções
 // ("Enviar por e-mail (recomendado)", a padrão, e "Só gerar os links"); a aba Notificações das configurações do documento
-// sem os três campos; "Só gerar os links" envia e abre a tela dos links; "Enviar por e-mail" envia.
+// sem os três campos; "Só gerar os links" envia e abre a tela dos links; "Enviar por e-mail" envia sem abrir a tela dos
+// links (v.54).
 //
 // Entrada: a URL, o time, a sessão do dono e dois rascunhos salvos com e-mail (`linksId`, `emailId`), cada um com dois
 // signatários. Quem chama confere os e-mails (Mailpit) e o banco depois.
@@ -155,6 +156,15 @@ await section('"Enviar por e-mail": envia', async () => {
   await button.click();
   await page.waitForURL(new RegExp(`/documents/${emailId}(\\?|$)`), { timeout: 30_000 });
   report(true, 'enviado por e-mail');
+  // v.54: com e-mail, a tela "Copiar Links de Assinatura" não abre (os links ficam no ícone de copiar de cada um).
+  report(!page.url().includes('view-signing-links'), 'a URL não pede a tela dos links');
+  await page.getByText('Documento enviado').first().waitFor({ timeout: 10_000 });
+  report(true, 'aviso normal de sucesso ("Documento enviado")');
+  await page.waitForTimeout(1_500);
+  report(
+    (await page.getByRole('dialog').getByText('Copiar Links de Assinatura').count()) === 0,
+    'a tela dos links não abre depois de enviar por e-mail',
+  );
   await context.close();
 });
 

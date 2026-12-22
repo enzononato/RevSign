@@ -50,7 +50,7 @@ export const TermStep = ({ token, termVersion, termText, termNotice, onDone }: T
         {termText}
       </div>
 
-      <p className="text-muted-foreground text-sm">{termNotice}</p>
+      {termNotice ? <p className="text-muted-foreground text-sm">{termNotice}</p> : null}
 
       <Link
         to="/privacidade"

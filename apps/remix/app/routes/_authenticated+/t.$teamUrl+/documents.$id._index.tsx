@@ -4,6 +4,7 @@ import { PDF_VIEWER_ERROR_MESSAGES } from '@documenso/lib/constants/pdf-viewer-i
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
+import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
 import {
@@ -64,6 +65,19 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
     {
       ...DO_NOT_INVALIDATE_QUERY_ON_MUTATION,
       enabled: envelope && envelope.internalVersion === 2 && envelope.status === DocumentStatus.PENDING,
+    },
+  );
+
+  // REVALLE (v.54): a situação da NF no Financeiro (mesma consulta do cartão Nota fiscal, que divide o cache) diz ao
+  // cabeçalho quando todos já assinaram e a nota só espera a aprovação.
+  const { data: invoiceState } = trpc.revalle.invoice.get.useQuery(
+    { envelopeId: envelope?.id ?? '' },
+    {
+      ...DO_NOT_INVALIDATE_QUERY_ON_MUTATION,
+      enabled:
+        envelope !== undefined &&
+        envelope.status === DocumentStatus.PENDING &&
+        (user.id === envelope.userId || isAdmin(user)),
     },
   );
 
@@ -139,9 +153,20 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
                   <Trans>This document is currently a draft and has not been sent</Trans>
                 ))
                 .with(DocumentStatus.PENDING, () => {
+                  // REVALLE (v.54): cópia (CC) não assina e não conta. Com ninguém faltando, o plural do pt-BR caía no
+                  // "Aguardando 1 destinatário" (0 é "one" em português); a NF retida diz que espera o Financeiro (só para
+                  // quem vê o cartão da nota: o dono e o admin).
                   const pendingRecipients = envelope.recipients.filter(
-                    (recipient) => recipient.signingStatus === 'NOT_SIGNED',
+                    (recipient) => recipient.role !== 'CC' && recipient.signingStatus === 'NOT_SIGNED',
                   );
+
+                  if (pendingRecipients.length === 0) {
+                    return invoiceState?.isInvoice === 'YES' && invoiceState.financeStatus === 'PENDING_APPROVAL' ? (
+                      <Trans>Todos assinaram · Aguardando aprovação do Financeiro</Trans>
+                    ) : (
+                      <Trans>Todos assinaram</Trans>
+                    );
+                  }
 
                   return (
                     <Plural

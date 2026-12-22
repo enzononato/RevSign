@@ -44,6 +44,7 @@ import {
   forceInvoiceColumns,
   poppler,
   retryCreateOnStaleSocket,
+  runBrowserScript,
   signIn,
   trpc,
   trpcAs,
@@ -331,6 +332,20 @@ sessionTest(
     assert.equal(workflowJobs(held.id), 0, 'um job de e-mail de fluxo foi disparado');
   },
 );
+
+// v.54: o cabeçalho da página do documento diz que a NF espera o Financeiro, sem ninguém pendente.
+sessionTest('NF retida: o cabeçalho do documento diz "Aguardando aprovação do Financeiro"', async (t) => {
+  assert.ok(held, 'precisa da NF retida do teste anterior');
+  const teamUrl = db(`select t.url from "Team" t join "Envelope" e on e."teamId" = t.id where e.id = '${held.id}'`);
+  const browser = await runBrowserScript({
+    script: 'document-header.browser.mjs',
+    payload: { baseUrl: BASE_URL, teamUrl, ownerCookie: userCookie, envelopeId: held.id },
+    timeout: 120_000,
+  });
+
+  t.diagnostic(browser.stdout);
+  assert.equal(browser.status, 0, `${browser.stdout}\n${browser.stderr}`);
+});
 
 sessionTest(
   'varredura de selagem (como o cron do app dispara): não sela a NF retida e sela uma NF LEGACY no mesmo estado',

@@ -1,3 +1,4 @@
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { generateEmailDomainRecords } from '@documenso/lib/utils/email-domains';
 import { trpc } from '@documenso/trpc/react';
 import {
@@ -115,7 +116,7 @@ export default function AdminEmailDomainDetailPage({ loaderData }: Route.Compone
 
   const pendingDuration =
     emailDomain.status === EmailDomainStatus.PENDING
-      ? DateTime.fromJSDate(new Date(emailDomain.createdAt)).toRelative()
+      ? DateTime.fromJSDate(new Date(emailDomain.createdAt)).setLocale(REVALLE_DEFAULT_LOCALE).toRelative()
       : null;
 
   return (

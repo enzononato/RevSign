@@ -1,3 +1,4 @@
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '@documenso/lib/utils/document-audit-logs';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams'; // REVALLE:
@@ -153,7 +154,9 @@ export const DocumentPageViewRecentActivity = ({ documentId, userId }: DocumentP
                 </p>
 
                 <time className="flex-none py-0.5 text-muted-foreground text-xs leading-5">
-                  {DateTime.fromJSDate(auditLog.createdAt).toRelative({ style: 'short' })}
+                  {DateTime.fromJSDate(auditLog.createdAt)
+                    .setLocale(REVALLE_DEFAULT_LOCALE)
+                    .toRelative({ style: 'short' })}
                 </time>
               </li>
             ))}

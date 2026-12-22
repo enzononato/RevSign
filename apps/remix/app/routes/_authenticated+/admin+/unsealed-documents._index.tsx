@@ -1,4 +1,5 @@
 import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { trpc } from '@documenso/trpc/react';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
@@ -122,7 +123,7 @@ export default function AdminUnsealedDocumentsPage() {
           const signedAt = DateTime.fromJSDate(new Date(row.original.lastSignedAt));
           const stuckMs = Date.now() - signedAt.toMillis();
           const isOld = stuckMs > SIX_HOURS_MS;
-          const label = signedAt.toRelative() ?? '';
+          const label = signedAt.setLocale(REVALLE_DEFAULT_LOCALE).toRelative() ?? '';
 
           return <Badge variant={isOld ? 'destructive' : 'warning'}>{label}</Badge>;
         },

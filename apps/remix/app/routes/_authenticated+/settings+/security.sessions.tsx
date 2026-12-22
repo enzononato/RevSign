@@ -1,6 +1,7 @@
 import { authClient } from '@documenso/auth/client';
 import type { ActiveSession } from '@documenso/auth/server/lib/utils/get-session';
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import { REVALLE_DEFAULT_LOCALE } from '@documenso/lib/revalle/locale'; // REVALLE (v.54): tempo relativo em pt-BR
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import type { DataTableColumnDef } from '@documenso/ui/primitives/data-table';
@@ -76,12 +77,12 @@ export default function SettingsSecuritySessions() {
       {
         header: t`Last Active`,
         accessorKey: 'updatedAt',
-        cell: ({ row }) => DateTime.fromJSDate(row.original.updatedAt).toRelative(),
+        cell: ({ row }) => DateTime.fromJSDate(row.original.updatedAt).setLocale(REVALLE_DEFAULT_LOCALE).toRelative(),
       },
       {
         header: t`Created`,
         accessorKey: 'createdAt',
-        cell: ({ row }) => DateTime.fromJSDate(row.original.createdAt).toRelative(),
+        cell: ({ row }) => DateTime.fromJSDate(row.original.createdAt).setLocale(REVALLE_DEFAULT_LOCALE).toRelative(),
       },
       {
         id: 'actions',

@@ -293,7 +293,8 @@ export const OrgMenuSwitcher = ({ side = 'right', contentClassName }: OrgMenuSwi
                   </div>
                 )}
 
-                {displayedOrg && (
+                {/* REVALLE (v.54): criar equipe também é só do administrador do sistema (TI). */}
+                {displayedOrg && isUserAdmin && (
                   <Button variant="ghost" className="w-full justify-start" asChild>
                     <Link to={`/o/${displayedOrg.url}/settings/teams?action=add-team`}>
                       <Plus className="mr-2 h-4 w-4" />
