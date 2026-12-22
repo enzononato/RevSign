@@ -102,7 +102,7 @@ await section('menu do computador', async () => {
   );
   await shot(page, '01-menu-computador');
 
-  // Menu da conta: Idioma e Suporte saem; Configurações, Conta e Sair ficam. v.27: criar organização só para o ADMIN.
+  // Menu da conta: Idioma e Suporte saem; Unidade e time, Minha conta e Sair ficam. v.27: criar organização só para o ADMIN.
   await page.getByTestId('menu-switcher').click();
   await page.getByRole('menuitem').first().waitFor();
 
@@ -114,9 +114,10 @@ await section('menu do computador', async () => {
   );
   report(!items.some((text) => LANGUAGE.test(text)), 'o menu da conta não tem Idioma');
   report(!items.some((text) => SUPPORT.test(text)), 'o menu da conta não tem Suporte');
+  // v.50: "Configurações" virou "Unidade e time" e "Minha conta".
   report(
-    items.some((text) => /^(Settings|Configura)/i.test(text)),
-    'o menu da conta mantém Configurações',
+    items.some((text) => /^Unidade e time$/i.test(text)) && items.some((text) => /^Minha conta$/i.test(text)),
+    'o menu da conta mantém Unidade e time e Minha conta',
   );
   report(
     (await page.getByText(CREATE_ORGANISATION).count()) === 0,
