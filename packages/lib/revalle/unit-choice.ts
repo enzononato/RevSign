@@ -1,4 +1,4 @@
-import { NO_UNIT_TEAM_PATH, UNIT_CHOICE_PATH } from './personal-space';
+import { NO_UNIT_TEAM_PATH, OWNER_CHECK_PATH, UNIT_CHOICE_PATH } from './personal-space';
 
 // REVALLE (v.27, Task 3): tela "Suas unidades". Só as regras puras (sem banco), usadas pelo servidor, pelo portão do
 // layout logado e pela tela.
@@ -56,6 +56,8 @@ export const isUnitChoiceExemptPath = (pathname: string, { isAdmin }: { isAdmin:
   return (
     startsWithSegment(path, '/inbox') ||
     startsWithSegment(path, UNIT_CHOICE_PATH) ||
+    // v.52: a tela "Confirme seus dados" vem antes (o portão dela leva de volta para lá).
+    startsWithSegment(path, OWNER_CHECK_PATH) ||
     (isAdmin && startsWithSegment(path, '/admin'))
   );
 };

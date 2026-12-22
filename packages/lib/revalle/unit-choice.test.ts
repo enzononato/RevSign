@@ -9,6 +9,11 @@ describe('isUnitChoiceExemptPath', () => {
     }
   });
 
+  it('v.52: deixa aberta a tela "Confirme seus dados" (vem antes)', () => {
+    expect(isUnitChoiceExemptPath('/confirme-seus-dados', { isAdmin: false })).toBe(true);
+    expect(isUnitChoiceExemptPath('/confirme-seus-dados.data', { isAdmin: false })).toBe(true);
+  });
+
   it('bloqueia o resto, inclusive caminhos que só começam parecido', () => {
     for (const path of ['/', '/_root.data', '/settings/profile', '/t/juazeiro/documents.data', '/inboxes', '/admin']) {
       expect(isUnitChoiceExemptPath(path, { isAdmin: false }), path).toBe(false);

@@ -5,6 +5,7 @@ import {
   isInactiveSituacao,
   parseCollaboratorTable,
   parseCollaboratorText,
+  pickActiveByEmail,
 } from './collaborator-rows';
 
 describe('parseCollaboratorText', () => {
@@ -128,5 +129,25 @@ describe('isInactiveSituacao valores exatos', () => {
 
   it.each(['true', 'S', '1'])('%s é ativo', (value) => {
     expect(isInactiveSituacao(value)).toBe(false);
+  });
+});
+
+describe('pickActiveByEmail (v.52)', () => {
+  const row = (cpf: string, situacao: string | null) => ({ cpf, situacao });
+
+  it('quem saiu nunca é reconhecido pelo e-mail', () => {
+    expect(pickActiveByEmail([row('1', 'desligado')])).toBeNull();
+    expect(pickActiveByEmail([row('1', 'Demitido')])).toBeNull();
+  });
+
+  it('o e-mail que passou para outra pessoa reconhece só quem está ativo', () => {
+    expect(pickActiveByEmail([row('1', 'desligado'), row('2', 'ativo')])?.cpf).toBe('2');
+    expect(pickActiveByEmail([row('2', 'afastado'), row('1', 'inativo')])?.cpf).toBe('2');
+    expect(pickActiveByEmail([row('3', null)])?.cpf).toBe('3');
+  });
+
+  it('duas pessoas ativas com o mesmo e-mail: nenhuma (o portão pede o CPF)', () => {
+    expect(pickActiveByEmail([row('1', 'ativo'), row('2', 'ativo')])).toBeNull();
+    expect(pickActiveByEmail([])).toBeNull();
   });
 });

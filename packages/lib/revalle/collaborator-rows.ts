@@ -213,3 +213,13 @@ export const isInactiveSituacao = (situacao: string | null | undefined): boolean
 
   return INACTIVE_MARKERS.some((marker) => folded.includes(marker));
 };
+
+/**
+ * REVALLE (v.52): quem o e-mail identifica no RH. Quem saiu nunca é reconhecido pelo e-mail (o e-mail pode ter passado a
+ * outra pessoa) e, se duas pessoas ativas têm o mesmo e-mail, nenhuma: o portão pede o CPF em vez de escolher uma.
+ */
+export const pickActiveByEmail = <T extends { situacao: string | null }>(rows: T[]): T | null => {
+  const active = rows.filter((row) => !isInactiveSituacao(row.situacao));
+
+  return active.length === 1 ? active[0] : null;
+};

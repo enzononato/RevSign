@@ -80,6 +80,7 @@ model User {
   revalleVisibility       RevalleUserVisibility? // REVALLE: back-relation (v.26, ver só o que enviou ou recebeu)
   revalleUnitScopes       RevalleUnitScope[] // REVALLE: back-relation (v.26, unidades do Financeiro e da Contabilidade)
   revalleKeepActive       RevalleUserKeepActive? // REVALLE: back-relation (v.26, mantido ativo pelo TI)
+  revalleOwnerCheck       RevalleOwnerCheck? // REVALLE: back-relation (v.52, e-mail mudou de dono)
   revalleUnitChoice       RevalleUnitChoice? // REVALLE: back-relation (escolha de unidade do colaborador)
   revalleContentGrant     RevalleContentGrant? // REVALLE: back-relation (v.33, ver o conteúdo de todos os documentos)
 
@@ -2048,11 +2049,15 @@ enum RevalleUserStatusAction {
   KEPT_ACTIVE_ON
   KEPT_ACTIVE_OFF
   TOTP_RESET
+  OWNER_CHANGE_FLAGGED
+  OWNER_CHANGE_CANCELLED
+  OWNER_CONFIRMED
 }
 
 enum RevalleUserStatusSource {
   HR_SYNC
   ADMIN
+  SELF
 }
 
 /// REVALLE (v.26): histórico de situação do usuário (inativação pela folha, reativação, "mantido ativo", zerar autenticador).
@@ -2066,6 +2071,17 @@ model RevalleUserStatusEvent {
   createdAt DateTime                @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// REVALLE (v.52): o admin marcou que o e-mail da conta mudou de dono. Enquanto a linha existir, a conta só abre a tela
+/// "Confirme seus dados" (CPF e data de nascimento). `previousCpfKey`: HMAC do CPF do vínculo removido (nunca o CPF), para
+/// que a pessoa anterior não confirme de novo.
+model RevalleOwnerCheck {
+  userId         Int      @id
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  previousCpfKey String?
+  flaggedById    Int
+  createdAt      DateTime @default(now())
 }
 
 /// REVALLE (v.26): o TI mantém a conta ativa mesmo que a folha a marque como inativa (a rotina noturna pula).

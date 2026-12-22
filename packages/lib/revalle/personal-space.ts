@@ -13,6 +13,9 @@ export const PERSONAL_SPACE_LOCKED_MESSAGE = 'O espaço pessoal foi desativado. 
 /** Tela "Suas unidades": para onde vai a conta da empresa que ainda não escolheu as unidades. */
 export const UNIT_CHOICE_PATH = '/suas-unidades';
 
+/** REVALLE (v.52): a tela "Confirme seus dados" (conta marcada em "E-mail mudou de dono"). */
+export const OWNER_CHECK_PATH = '/confirme-seus-dados';
+
 /** Criar organização é só do administrador do sistema (texto da recusa). */
 export const REVALLE_ORGANISATION_CREATE_ADMIN_ONLY_MESSAGE =
   'Só o administrador do sistema cria organizações. Para um novo time ou unidade, fale com o TI.';

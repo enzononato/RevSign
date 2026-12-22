@@ -6,6 +6,7 @@ import {
   parseColumnOverrides,
   pickColaboradorColumns,
 } from '../../../revalle/colaboradores-source';
+import { pickActiveByEmail } from '../../../revalle/collaborator-rows';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { env } from '../../../utils/env';
 import { type Colaborador, mapColaboradorRow } from './map-row';
@@ -129,13 +130,14 @@ const createRepository = (connectionString: string): ColaboradoresRepository => 
       return rows.map(mapColaboradorRow);
     },
 
+    // v.52: só quem está ativo e é o único ativo com o e-mail (`pickActiveByEmail`).
     findByEmail: async (email) => {
       const rows = await queryRows(
-        `SELECT ${COLUMNS} FROM ${await getSource()} AS c WHERE lower(trim(email)) = $1 LIMIT 1`,
+        `SELECT ${COLUMNS} FROM ${await getSource()} AS c WHERE lower(trim(email)) = $1 LIMIT 20`,
         [email.trim().toLowerCase()],
       );
 
-      return rows[0] ? mapColaboradorRow(rows[0]) : null;
+      return pickActiveByEmail(rows.map(mapColaboradorRow));
     },
 
     searchByName: async (query, limit = DEFAULT_SEARCH_LIMIT) => {

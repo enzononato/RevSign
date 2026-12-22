@@ -12,6 +12,7 @@ import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
+import { isOwnerCheckPendingForEmail } from '../owner-check/state';
 import { applyRevalleHrName, applyRevalleHrNameByCpf } from '../recipients/apply-hr-name';
 import { getRevalleIdentityPolicy } from './identity-policy';
 import { isSupersededPendingVersion } from './superseded-version';
@@ -221,7 +222,9 @@ export const getRevalleGateState = async (
   }
 
   try {
-    const byEmail = isAlwaysCpf ? null : await repository.findByEmail(email);
+    // v.52: conta marcada em "E-mail mudou de dono" nunca é reconhecida pelo e-mail do RH (pede o CPF).
+    const byEmail =
+      isAlwaysCpf || (await isOwnerCheckPendingForEmail(email)) ? null : await repository.findByEmail(email);
 
     if (byEmail) {
       await markLinked(recipient, byEmail.cpf, requestMetadata, byEmail.nome);
