@@ -1,0 +1,36 @@
+# RevSign — complemento SÓ PARA TESTES (v.55): a base do RH vem de um Sólides FALSO (scripts/revalle/tests/fake-solides.mjs),
+# com pessoas fictícias, no lugar da API de verdade. Com ele, o app usa a cópia do Sólides e deixa de ler a base antiga
+# (COLABORADORES_DATABASE_URL): as outras suítes, que usam as pessoas de revalle/colaboradores/dev-seed.sql, NÃO rodam
+# nesta stack. Rode só scripts/revalle/tests/solides.test.mjs e volte sem este arquivo.
+# Nunca use em homologação nem em produção, e nunca ponha o token real aqui.
+#
+# Uso (por cima do compose.hml.yml e do compose.test.yml):
+#   docker compose -f revalle/deploy/compose.hml.yml -f revalle/deploy/compose.test.yml \
+#     -f revalle/deploy/compose.solides-test.yml --env-file ../local-hml/hml.env up -d
+# Ver CHANGES.md, checklist "Base do RH pelo Sólides".
+
+services:
+  fake-solides:
+    image: node:24-alpine
+    command: ['node', '/fake/fake-solides.mjs']
+    environment:
+      FAKE_SOLIDES_PORT: 8798
+      FAKE_SOLIDES_TOKEN: fake-solides-token
+    volumes:
+      - ../../scripts/revalle/tests/fake-solides.mjs:/fake/fake-solides.mjs:ro
+    ports:
+      # Os testes programam a lista (/__program) e leem as chamadas (/__calls) por aqui.
+      - '127.0.0.1:8798:8798'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8798/__health']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  documenso:
+    depends_on:
+      fake-solides:
+        condition: service_healthy
+    environment:
+      NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN: fake-solides-token
+      NEXT_PRIVATE_REVALLE_SOLIDES_URL: http://fake-solides:8798/pt-BR/api/v1
