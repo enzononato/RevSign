@@ -86,6 +86,31 @@ const gateAfterTerm = async (token, cookie) => {
   return json(res)?.status;
 };
 
+/** O dono da caixa de e-mail cria a senha pelo link do "Esqueci minha senha" e entra. */
+const resetPasswordFromMailbox = async (email, password) => {
+  const seen = await mailIdsTo(email);
+  const origin = new URL(BASE_URL).origin;
+  const post = (route, body) =>
+    fetch(`${BASE_URL}/api/auth/email-password/${route}`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.52' },
+      body: JSON.stringify(body),
+    });
+
+  assert.equal((await post('forgot-password', { email })).status, 200);
+
+  const pattern = /\/reset-password\/([A-Za-z0-9_-]+)/;
+  const tokenOf = (mail) => mail.HTML?.match(pattern)?.[1] ?? mail.Text?.match(pattern)?.[1];
+  const token = tokenOf(
+    await waitNewMail(email, seen, { what: 'e-mail de redefinição de senha', matches: (mail) => !!tokenOf(mail) }),
+  );
+
+  assert.ok(token, 'e-mail sem o link de redefinição');
+  assert.equal((await post('reset-password', { token, password })).status, 200);
+
+  return await signInAs(email, password);
+};
+
 const fx = {};
 
 before(async () => {
@@ -98,7 +123,7 @@ before(async () => {
   baseSql(block);
 
   db(`delete from "RevalleEmailLink" where cpf in (${CPFS})`);
-  db(`delete from "RateLimit" where action in ('revalle.owner-check', 'auth.login')`);
+  db(`delete from "RateLimit" where action = 'revalle.owner-check'`);
 
   fx.email = ensureTestAccount(`dono-${RUN}@revalle.com.br`, PREVIOUS.name);
   fx.userId = idOf(fx.email);
@@ -157,6 +182,10 @@ test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem,
   const ownerCookie = await signInAs(fx.email);
 
   fx.doc = doc;
+  fx.doc2 = await pendingTo(fx.email);
+  db(
+    `insert into "ApiToken" (name, token, "userId", "teamId") values ('teste v.52', ${sql(`v52-${RUN}`)}, ${fx.userId}, (select min(id) from "Team"))`,
+  );
   assert.equal(await gateAfterTerm(doc.token, ownerCookie), 'PASSED');
   assert.equal(
     db(`select "identityStatus" from "RevalleRecipientGate" where "recipientId" = ${doc.recipientId}`),
@@ -170,10 +199,11 @@ test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem,
   assert.equal(json(flagged)?.pending, true);
 
   assert.equal(db(`select count(*) from "RevalleEmailLink" where email = ${sql(fx.email)}`), '0');
-  assert.equal(
-    db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId} and "previousCpfKey" is not null`),
-    '1',
-  );
+  assert.equal(db(`select cardinality("previousCpfKeys") from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '1');
+  // Só quem tem a caixa de e-mail entra de novo: senha e tokens de API deixam de valer.
+  assert.equal(db(`select coalesce(password, 'null') from "User" where id = ${fx.userId}`), 'null');
+  assert.equal(db(`select count(*) from "ApiToken" where "userId" = ${fx.userId}`), '0');
+  await assert.rejects(signInAs(fx.email), /login de .* falhou/);
   assert.equal(
     db(`select "identityStatus" from "RevalleRecipientGate" where "recipientId" = ${doc.recipientId}`),
     'PENDING',
@@ -188,11 +218,12 @@ test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem,
 
   assert.ok(mail);
 
-  // Marcar de novo não muda nada.
+  // Marcar de novo não repete o histórico nem a chave.
   const again = await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: fx.userId });
 
   assert.equal(again.status, 200, again.text);
   assert.deepEqual(eventsOf(fx.userId), ['OWNER_CHANGE_FLAGGED|ADMIN']);
+  assert.equal(db(`select cardinality("previousCpfKeys") from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '1');
 
   // Pessoas: a conta aparece no filtro "Aguardando confirmar".
   const list = await trpcAs(fx.adminCookie, 'query', 'revalle.people.list', { filter: 'OWNER_CHECK', query: fx.email });
@@ -202,7 +233,9 @@ test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem,
 });
 
 test('conta marcada: só "Confirme seus dados"; anterior, data errada e desligado não passam', async () => {
-  const cookie = await signInAs(fx.email);
+  fx.password = `Dono-Novo-${RUN}-9`;
+
+  const cookie = await resetPasswordFromMailbox(fx.email, fx.password);
 
   fx.ownerCookie = cookie;
 
@@ -236,6 +269,22 @@ test('conta marcada: só "Confirme seus dados"; anterior, data errada e desligad
   assert.equal(dismissed.status, 400, dismissed.text);
   assert.match(dismissed.text, /não conferem/);
 
+  // Num documento, o CPF de quem usava o e-mail bloqueia o link (o admin é avisado).
+  assert.equal(await gateAfterTerm(fx.doc2.token, cookie), 'IDENTITY_REQUIRED');
+
+  const verified = await trpc(
+    'revalle.gate.verifyIdentity',
+    { token: fx.doc2.token, cpf: PREVIOUS.cpf, birthDate: PREVIOUS.birthDate },
+    { Cookie: cookie },
+  );
+
+  assert.equal(json(verified)?.status, 'IDENTITY_CONFIRM', verified.text);
+
+  const locked = await trpc('revalle.gate.confirmIdentity', { token: fx.doc2.token, isMe: true }, { Cookie: cookie });
+
+  assert.equal(json(locked)?.status, 'LOCKED', locked.text);
+  assert.equal(db(`select count(*) from "RevalleEmailLink" where email = ${sql(fx.email)}`), '0');
+
   assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '1');
 });
 
@@ -261,6 +310,8 @@ test('a pessoa nova confirma: nome do RH, vínculo novo, "Suas unidades" de novo
   const inbox = await page(cookie, '/inbox');
 
   assert.notEqual(inbox.location, '/confirme-seus-dados');
+  // A pessoa nova escolhe o time dela.
+  assert.equal((await page(cookie, '/settings/profile')).location, '/suas-unidades');
 
   // Já confirmado: a tela manda embora.
   assert.equal((await page(cookie, '/confirme-seus-dados')).status, 302);

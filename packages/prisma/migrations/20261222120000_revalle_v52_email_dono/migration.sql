@@ -11,7 +11,7 @@ ALTER TYPE "RevalleUserStatusSource" ADD VALUE 'SELF';
 -- CreateTable
 CREATE TABLE "RevalleOwnerCheck" (
     "userId" INTEGER NOT NULL,
-    "previousCpfKey" TEXT,
+    "previousCpfKeys" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "flaggedById" INTEGER NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

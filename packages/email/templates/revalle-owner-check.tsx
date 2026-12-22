@@ -46,7 +46,7 @@ export const RevalleOwnerCheckTemplate = ({
               </Text>
 
               <Text className="my-1 text-left text-base text-muted-foreground">
-                <Trans>Ainda não tem a senha desta conta? Use "Esqueci minha senha" e crie uma nova.</Trans>
+                <Trans>A senha anterior desta conta não vale mais. Use "Esqueci minha senha" e crie a sua.</Trans>
               </Text>
 
               <Section className="mt-6 mb-4 text-left">

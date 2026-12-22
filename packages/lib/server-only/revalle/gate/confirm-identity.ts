@@ -7,6 +7,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { getColaboradoresRepository } from '../colaboradores/repository';
+import { isPreviousOwnerCpf } from '../owner-check/state';
 import { applyRevalleHrName, applyRevalleHrNameByCpf } from '../recipients/apply-hr-name';
 import { ensureRevalleGate, getRevalleGateState, logRevalleBaseUnavailable } from './get-gate-state';
 import { getRevalleIdentityPolicy } from './identity-policy';
@@ -47,6 +48,13 @@ export const confirmRevalleIdentity = async ({
 
   const cpf = gate.pendingCpf;
   const email = normalizeEmail(recipient.email);
+
+  // v.52: conta marcada em "E-mail mudou de dono": quem usava o e-mail antes não confirma (o admin é avisado).
+  if (await isPreviousOwnerCpf(email, cpf)) {
+    await lockRevalleGate({ recipientId, reason: 'CPF_CONFLICT', conflictCpf: cpf, requestMetadata });
+
+    return { status: 'LOCKED' };
+  }
 
   // E-mail de fora da empresa e termo do Patrimônio: confirma sem criar o vínculo e-mail ↔ CPF (o e-mail nunca vira
   // credencial para outros documentos) e sem comparar com o e-mail da base. O CPF fica na linha do portão, para a prova.

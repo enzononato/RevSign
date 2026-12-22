@@ -144,12 +144,15 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
                   </Trans>
                 </li>
                 <li>
-                  <Trans>Quem está logado nesta conta sai, e o endereço recebe um e-mail pedindo para entrar.</Trans>
+                  <Trans>
+                    A senha, o autenticador e os tokens de API desta conta deixam de valer, e quem está logado sai. O
+                    endereço recebe um e-mail: quem tem a caixa cria uma senha nova em "Esqueci minha senha".
+                  </Trans>
                 </li>
                 <li>
                   <Trans>
-                    Perfis (Financeiro, Contabilidade) e permissões continuam. Tire aqui o que a pessoa nova não deve
-                    ter.
+                    Continuam na conta: os documentos já mandados para este e-mail (quem entrar vê), os perfis
+                    (Financeiro, Contabilidade) e as permissões. Tire aqui o que a pessoa nova não deve ter.
                   </Trans>
                 </li>
               </ul>

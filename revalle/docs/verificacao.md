@@ -243,11 +243,15 @@ de quem usava o e-mail antes.
 O que acontece ao marcar:
 
 - O vínculo e-mail ↔ CPF sai. O CPF anterior não fica guardado, só uma marca (HMAC) para a pessoa anterior não confirmar
-  de novo ("Este e-mail não está mais ligado a você. Fale com o administrador.").
+  de novo, nem na tela ("Este e-mail não está mais ligado a você. Fale com o administrador.") nem num documento (o link
+  bloqueia por "CPF ligado a outro e-mail" e o admin é avisado).
+- A senha, o autenticador (2FA), as chaves de acesso e os tokens de API da conta deixam de valer. Só quem tem a caixa de
+  e-mail entra de novo, criando a senha em "Esqueci minha senha": a pessoa anterior que ainda sabe a senha fica de fora.
 - Documentos **pendentes** para esse e-mail voltam a pedir CPF e data, mesmo para quem já tinha passado pela identidade
   neles (o termo aceito fica). Os assinados não mudam.
 - Quem estava logado na conta sai, e o endereço recebe o e-mail **"Confirme seus dados no RevSign"** (com o link de
   "Esqueci minha senha", para a pessoa nova criar a senha dela).
+- Marcar de novo (a conta ainda aguardando) refaz tudo isso; serve, por exemplo, se o e-mail de aviso se perdeu.
 - A conta aparece em Pessoas com o selo e o filtro **Aguardando confirmar**. O histórico de situação registra quem marcou.
 
 Quando alguém entra na conta, qualquer página leva à tela **Confirme seus dados** (CPF e data de nascimento), com
@@ -258,7 +262,8 @@ pessoa escolhe o time dela na tela "Suas unidades".
 
 O que **não** muda sozinho: perfis (Financeiro, Contabilidade), a permissão de ver conteúdo e os documentos que já estão
 na conta (quem entra vê o que foi mandado para aquele e-mail, inclusive para a pessoa anterior). Tire os perfis no mesmo
-**Editar**. Marcou por engano: **Desfazer**, na mesma seção. A marca sai, mas o vínculo removido não volta (o próximo
+**Editar**. Os times mudam quando a pessoa escolhe o dela em "Suas unidades" (ela sai dos outros times; as unidades
+ficam). Marcou por engano: **Desfazer**, na mesma seção. A marca sai, mas o vínculo removido não volta (o próximo
 documento pede o CPF). Conta de administrador do sistema, a do Patrimônio e conta de fora da empresa não podem ser
 marcadas.
 

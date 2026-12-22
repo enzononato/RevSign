@@ -2074,14 +2074,14 @@ model RevalleUserStatusEvent {
 }
 
 /// REVALLE (v.52): o admin marcou que o e-mail da conta mudou de dono. Enquanto a linha existir, a conta só abre a tela
-/// "Confirme seus dados" (CPF e data de nascimento). `previousCpfKey`: HMAC do CPF do vínculo removido (nunca o CPF), para
-/// que a pessoa anterior não confirme de novo.
+/// "Confirme seus dados" (CPF e data de nascimento). `previousCpfKeys`: HMAC (nunca o CPF) de quem usava o e-mail (o
+/// vínculo removido e as pessoas do RH com esse e-mail), recusados na confirmação e no portão.
 model RevalleOwnerCheck {
-  userId         Int      @id
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  previousCpfKey String?
-  flaggedById    Int
-  createdAt      DateTime @default(now())
+  userId          Int      @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  previousCpfKeys String[] @default([])
+  flaggedById     Int
+  createdAt       DateTime @default(now())
 }
 
 /// REVALLE (v.26): o TI mantém a conta ativa mesmo que a folha a marque como inativa (a rotina noturna pula).

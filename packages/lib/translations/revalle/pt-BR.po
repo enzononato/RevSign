@@ -8533,9 +8533,6 @@ msgstr "Aguardando confirmar os dados"
 msgid "Aguardando confirmar os dados (marcado em {flaggedDay})"
 msgstr "Aguardando confirmar os dados (marcado em {flaggedDay})"
 
-msgid "Ainda não tem a senha desta conta? Use \"Esqueci minha senha\" e crie uma nova."
-msgstr "Ainda não tem a senha desta conta? Use \"Esqueci minha senha\" e crie uma nova."
-
 msgid "Confirme seus dados"
 msgstr "Confirme seus dados"
 
@@ -8596,17 +8593,20 @@ msgstr "O administrador do RevSign avisou que este e-mail passou para outra pess
 msgid "O e-mail deixa de estar ligado ao CPF da pessoa anterior."
 msgstr "O e-mail deixa de estar ligado ao CPF da pessoa anterior."
 
-msgid "Perfis (Financeiro, Contabilidade) e permissões continuam. Tire aqui o que a pessoa nova não deve ter."
-msgstr "Perfis (Financeiro, Contabilidade) e permissões continuam. Tire aqui o que a pessoa nova não deve ter."
-
 msgid "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. A conta passa para o nome dela, como está no RH, e ela escolhe o time dela na tela \"Suas unidades\"."
 msgstr "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. A conta passa para o nome dela, como está no RH, e ela escolhe o time dela na tela \"Suas unidades\"."
 
 msgid "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. Desfazer não traz de volta o vínculo antigo: o próximo documento pede o CPF."
 msgstr "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. Desfazer não traz de volta o vínculo antigo: o próximo documento pede o CPF."
 
-msgid "Quem está logado nesta conta sai, e o endereço recebe um e-mail pedindo para entrar."
-msgstr "Quem está logado nesta conta sai, e o endereço recebe um e-mail pedindo para entrar."
-
 msgid "Use quando este e-mail passou para outra pessoa, ou quando a pessoa passou a usar outro e-mail."
 msgstr "Use quando este e-mail passou para outra pessoa, ou quando a pessoa passou a usar outro e-mail."
+
+msgid "A senha anterior desta conta não vale mais. Use \"Esqueci minha senha\" e crie a sua."
+msgstr "A senha anterior desta conta não vale mais. Use \"Esqueci minha senha\" e crie a sua."
+
+msgid "A senha, o autenticador e os tokens de API desta conta deixam de valer, e quem está logado sai. O endereço recebe um e-mail: quem tem a caixa cria uma senha nova em \"Esqueci minha senha\"."
+msgstr "A senha, o autenticador e os tokens de API desta conta deixam de valer, e quem está logado sai. O endereço recebe um e-mail: quem tem a caixa cria uma senha nova em \"Esqueci minha senha\"."
+
+msgid "Continuam na conta: os documentos já mandados para este e-mail (quem entrar vê), os perfis (Financeiro, Contabilidade) e as permissões. Tire aqui o que a pessoa nova não deve ter."
+msgstr "Continuam na conta: os documentos já mandados para este e-mail (quem entrar vê), os perfis (Financeiro, Contabilidade) e as permissões. Tire aqui o que a pessoa nova não deve ter."

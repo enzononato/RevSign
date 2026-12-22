@@ -1,7 +1,4 @@
 import { prisma } from '@documenso/prisma';
-import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex } from '@noble/hashes/utils';
 import {
   DocumentStatus,
   Prisma,
@@ -12,13 +9,13 @@ import {
 } from '@prisma/client';
 
 import { getAllowedSignupDomains } from '../../../constants/auth';
-import { DOCUMENSO_ENCRYPTION_KEY } from '../../../constants/crypto';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { parseBirthDateInput } from '../../../revalle/birth-date';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
-import { isValidCpf, normalizeCpf } from '../../../revalle/cpf';
+import { isValidCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { OWNER_CHECK_ERRORS, OWNER_FLAG_ERRORS } from '../../../revalle/owner-check';
 import { logger } from '../../../utils/logger';
 import { createRateLimit } from '../../rate-limit/rate-limit';
@@ -29,21 +26,13 @@ import { isRevalleIdentityCheckDisabled, logRevalleBaseUnavailable } from '../ga
 import { signupIdentityExemptEmail } from '../signup/identity';
 import { isPatrimonioServiceEmail } from '../unit-choice/gate';
 import { notifyOwnerCheck } from './notify';
+import { ownerCpfKey } from './state';
 
 /**
  * REVALLE (v.52): "E-mail mudou de dono". O admin marca a conta; enquanto a marca existir, a conta só abre a tela
  * "Confirme seus dados", e quem entrar confirma CPF e data de nascimento (conferidos no RH). Nada de CPF, data ou e-mail
  * nos logs: só o `userId`.
  */
-
-/** HMAC do CPF com a chave do app: guarda quem era o dono sem guardar o CPF. */
-export const ownerCpfKey = (cpf: string): string => {
-  if (!DOCUMENSO_ENCRYPTION_KEY) {
-    throw new Error('Missing DOCUMENSO_ENCRYPTION_KEY');
-  }
-
-  return bytesToHex(hmac(sha256, DOCUMENSO_ENCRYPTION_KEY, `revalle-owner-cpf|v1|${normalizeCpf(cpf)}`));
-};
 
 /** A conta precisa confirmar os dados? Verificação de identidade desligada ou banco fora do ar: não prende ninguém. */
 export const mustConfirmOwner = async (userId: number): Promise<boolean> => {
@@ -66,10 +55,14 @@ const flagError = (error: (typeof OWNER_FLAG_ERRORS)[keyof typeof OWNER_FLAG_ERR
 export type OwnerCheckView = { pending: boolean; flaggedAt: Date | null };
 
 /**
- * O admin marca a conta. Numa transação: o vínculo e-mail ↔ CPF sai (o CPF anterior fica só como HMAC na marca), os
- * documentos ainda pendentes para esse e-mail voltam a pedir a identidade (quem já assinou não muda) e o histórico
- * registra quem marcou. Depois, as sessões abertas da conta caem e sai o e-mail pedindo para entrar e confirmar.
- * Marcar de novo não muda nada (devolve a marca que já existe).
+ * O admin marca a conta. Numa transação:
+ * - o vínculo e-mail ↔ CPF sai; o CPF dele fica só como HMAC na marca, recusado na confirmação e no portão;
+ * - a senha, o autenticador, as chaves de acesso e os tokens de API da conta deixam de valer: só quem tem a caixa de
+ *   e-mail entra de novo ("Esqueci minha senha"), e não a pessoa anterior que ainda sabe a senha;
+ * - os documentos ainda pendentes para esse e-mail voltam a pedir a identidade (quem já assinou não muda).
+ * Depois, as sessões caem e sai o e-mail de aviso. Marcar de novo refaz tudo sem repetir o histórico. Um vínculo nascido
+ * depois da marca é de quem tem a conta agora (o portão exige a sessão dela): sai, mas não vira chave recusada.
+ * As pessoas do RH com o e-mail não viram chave: o RH pode já ter posto o e-mail na pessoa nova.
  */
 export const flagOwnerChange = async ({
   userId,
@@ -82,10 +75,7 @@ export const flagOwnerChange = async ({
     throw flagError(OWNER_FLAG_ERRORS.IDENTITY_OFF);
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, email: true, roles: true, revalleOwnerCheck: { select: { createdAt: true } } },
-  });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, roles: true } });
 
   if (!user) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Conta não encontrada.', statusCode: 404 });
@@ -105,42 +95,65 @@ export const flagOwnerChange = async ({
     throw flagError(OWNER_FLAG_ERRORS.SERVICE);
   }
 
-  if (user.revalleOwnerCheck) {
-    return { pending: true, flaggedAt: user.revalleOwnerCheck.createdAt };
-  }
+  const flagOnce = () =>
+    prisma.$transaction(async (tx) => {
+      const link = await tx.revalleEmailLink.findUnique({ where: { email } });
 
-  const flagged = await prisma.$transaction(async (tx) => {
-    const link = await tx.revalleEmailLink.findUnique({ where: { email } });
+      if (link) {
+        await tx.revalleEmailLink.deleteMany({ where: { id: link.id } });
+      }
 
-    if (link) {
-      await tx.revalleEmailLink.delete({ where: { id: link.id } });
+      const existing = await tx.revalleOwnerCheck.findUnique({ where: { userId } });
+      const check =
+        existing ??
+        (await tx.revalleOwnerCheck.create({
+          data: { userId, flaggedById: actorId, previousCpfKeys: link ? [ownerCpfKey(link.cpf)] : [] },
+        }));
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { password: null, twoFactorEnabled: false, twoFactorSecret: null, twoFactorBackupCodes: null },
+      });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.passkey.deleteMany({ where: { userId } });
+      await tx.apiToken.deleteMany({ where: { userId } });
+
+      // O termo aceito fica. Linha antiga, de antes de o portão gravar o e-mail, é achada pelo e-mail do destinatário.
+      const reset = await tx.revalleRecipientGate.updateMany({
+        where: {
+          OR: [{ email }, { email: null, recipient: { email: insensitiveEquals(email) } }],
+          identityStatus: { in: ['LINKED', 'CONFIRMED', 'VERIFIED'] },
+          recipient: { signingStatus: SigningStatus.NOT_SIGNED, envelope: { status: DocumentStatus.PENDING } },
+        },
+        data: { identityStatus: 'PENDING', cpf: null, pendingCpf: null, identityConfirmedAt: null },
+      });
+
+      if (!existing) {
+        await tx.revalleUserStatusEvent.create({
+          data: {
+            userId,
+            action: RevalleUserStatusAction.OWNER_CHANGE_FLAGGED,
+            source: RevalleUserStatusSource.ADMIN,
+            actorId,
+          },
+        });
+      }
+
+      return { check, resetCount: reset.count, hadLink: !!link };
+    });
+
+  let flagged: Awaited<ReturnType<typeof flagOnce>>;
+
+  try {
+    flagged = await flagOnce();
+  } catch (error) {
+    // Dois cliques ao mesmo tempo: a outra transação criou a marca; esta refaz em cima dela.
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
+      throw error;
     }
 
-    const check = await tx.revalleOwnerCheck.create({
-      data: { userId, flaggedById: actorId, previousCpfKey: link ? ownerCpfKey(link.cpf) : null },
-    });
-
-    // Documentos em andamento: quem passou pela identidade pelo vínculo ou pelo CPF volta a confirmar. O termo aceito fica.
-    const reset = await tx.revalleRecipientGate.updateMany({
-      where: {
-        email,
-        identityStatus: { in: ['LINKED', 'CONFIRMED', 'VERIFIED'] },
-        recipient: { signingStatus: SigningStatus.NOT_SIGNED, envelope: { status: DocumentStatus.PENDING } },
-      },
-      data: { identityStatus: 'PENDING', cpf: null, pendingCpf: null, identityConfirmedAt: null },
-    });
-
-    await tx.revalleUserStatusEvent.create({
-      data: {
-        userId,
-        action: RevalleUserStatusAction.OWNER_CHANGE_FLAGGED,
-        source: RevalleUserStatusSource.ADMIN,
-        actorId,
-      },
-    });
-
-    return { check, resetCount: reset.count, hadLink: !!link };
-  });
+    flagged = await flagOnce();
+  }
 
   logger.info({
     msg: '[RevSign] e-mail marcado como de outro dono',
@@ -149,7 +162,6 @@ export const flagOwnerChange = async ({
     pendingDocumentsReset: flagged.resetCount,
   });
 
-  // Quem estava logado (talvez a pessoa anterior) sai.
   await prisma.session.deleteMany({ where: { userId } }).catch((error: unknown) => {
     logger.error({ msg: '[RevSign] sessões não encerradas na troca de dono', userId, code: revalleErrorCode(error) });
   });
@@ -217,7 +229,7 @@ export const confirmOwnerIdentity = async ({
 }): Promise<{ confirmed: boolean }> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, revalleOwnerCheck: { select: { previousCpfKey: true } } },
+    select: { id: true, email: true, revalleOwnerCheck: { select: { previousCpfKeys: true } } },
   });
 
   if (!user?.revalleOwnerCheck) {
@@ -259,7 +271,7 @@ export const confirmOwnerIdentity = async ({
     throw checkError(OWNER_CHECK_ERRORS.INVALID);
   }
 
-  if (user.revalleOwnerCheck.previousCpfKey && user.revalleOwnerCheck.previousCpfKey === ownerCpfKey(colaborador.cpf)) {
+  if (user.revalleOwnerCheck.previousCpfKeys.includes(ownerCpfKey(colaborador.cpf))) {
     throw checkError(OWNER_CHECK_ERRORS.PREVIOUS_OWNER);
   }
 
