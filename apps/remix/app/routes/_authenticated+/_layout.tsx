@@ -23,6 +23,7 @@ import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import { OrganisationBillingBanner } from '~/components/general/organisations/organisation-billing-banner';
 import { OrganisationQuotaBanner } from '~/components/general/organisations/organisation-quota-banner';
 import { VerifyEmailBanner } from '~/components/general/verify-email-banner';
+import { OwnerCheckLayout } from '~/components/revalle/owner-check/owner-check-layout'; // REVALLE: v.53
 import { AppShell } from '~/components/revalle/shell/app-shell'; // REVALLE:
 import { isEditorRoute } from '~/components/revalle/shell/shell-routes'; // REVALLE:
 import { authenticatedMiddleware } from '~/middleware/authenticated';
@@ -128,6 +129,16 @@ export default function Layout({ loaderData, params, matches }: Route.ComponentP
   // REVALLE (v.52): conta marcada em "E-mail mudou de dono": só a tela "Confirme seus dados".
   if (mustConfirmOwnerData && !isOwnerCheckExemptPath(pathname)) {
     return <Navigate to={OWNER_CHECK_PATH} replace />;
+  }
+
+  // REVALLE (v.53): a tela "Confirme seus dados" sai sem o AppShell (menu, seletor de time e nome da conta seriam os do
+  // dono anterior). Sem a marca, o loader da própria página manda para a página inicial.
+  if (isOwnerCheckExemptPath(pathname)) {
+    return (
+      <OwnerCheckLayout>
+        <Outlet />
+      </OwnerCheckLayout>
+    );
   }
 
   // REVALLE (v.27): sem as unidades confirmadas, só a Caixa de entrada, a própria tela e (admin) o /admin.

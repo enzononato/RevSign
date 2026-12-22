@@ -20,7 +20,7 @@ import { formatPeopleDay } from './use-people-error';
 
 /**
  * REVALLE (v.52): "E-mail mudou de dono", em Pessoas → Editar. Vale na hora, sem esperar o Salvar. Só em contas da
- * empresa que não são de administrador do sistema (o servidor confere de novo).
+ * empresa que podem ser marcadas (`ownerCheck.canFlag`, a mesma regra do servidor, que confere de novo).
  */
 export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
   const { t } = useLingui();
@@ -31,7 +31,9 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
   const { mutateAsync: flag, isPending: isFlagging } = trpc.revalle.ownerCheck.flag.useMutation();
   const { mutateAsync: cancel, isPending: isCancelling } = trpc.revalle.ownerCheck.cancel.useMutation();
 
-  if (!person.isCompany || person.isSystemAdmin) {
+  // v.53: a regra é a do servidor (`ownerFlagBlock`): fora conta de fora, admin, e-mail isento e conta do Patrimônio.
+  // Se já está marcada, o "Desfazer" continua aparecendo.
+  if (!person.ownerCheck.canFlag && !person.ownerCheck.pending) {
     return null;
   }
 

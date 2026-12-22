@@ -66,7 +66,7 @@ const ZPersonSchema = z.object({
   /** v.30: notas que enviou paradas em outra unidade que não a principal. */
   sentInvoicesOutsidePrimary: z.number(),
   /** v.52: "E-mail mudou de dono". */
-  ownerCheck: z.object({ pending: z.boolean(), flaggedAt: z.date().nullable() }),
+  ownerCheck: z.object({ pending: z.boolean(), flaggedAt: z.date().nullable(), canFlag: z.boolean() }),
   flags: z.object({
     noStandardTeam: z.boolean(),
     noUnit: z.boolean(),

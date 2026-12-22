@@ -174,6 +174,17 @@ test('não admin não marca; admin do sistema e conta de fora não podem ser mar
 
   assert.equal(outsideFlag.status, 400, outsideFlag.text);
   assert.match(outsideFlag.text, /Só contas de e-mail da empresa/);
+
+  // v.53: Pessoas esconde o botão de quem o servidor recusa (canFlag), e mostra para a conta comum da empresa.
+  const canFlagOf = async (email) => {
+    const list = await trpcAs(fx.adminCookie, 'query', 'revalle.people.list', { query: email });
+
+    return json(list)?.rows?.find((person) => person.email === email)?.ownerCheck?.canFlag;
+  };
+
+  assert.equal(await canFlagOf(fx.email), true);
+  assert.equal(await canFlagOf(admin.email.trim().toLowerCase()), false);
+  assert.equal(await canFlagOf(outside), false);
   assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${fx.userId}`), '0');
 });
 
@@ -230,6 +241,8 @@ test('marcar: vínculo sai, documento pendente volta a pedir CPF, sessões caem,
   const row = json(list)?.rows?.find((person) => person.email === fx.email);
 
   assert.equal(row?.flags?.ownerCheck, true, list.text);
+  // v.53: marcada, o "Desfazer" continua; o botão vale pela mesma regra do servidor.
+  assert.equal(row?.ownerCheck?.canFlag, true, list.text);
 });
 
 test('conta marcada: só "Confirme seus dados"; anterior, data errada e desligado não passam', async () => {
@@ -247,6 +260,13 @@ test('conta marcada: só "Confirme seus dados"; anterior, data errada e desligad
   }
 
   assert.equal((await page(cookie, '/confirme-seus-dados')).status, 200);
+
+  // v.53: a tela sai na moldura das telas de acesso, sem o menu da conta, o seletor de time e a barra lateral.
+  const html = await (await fetch(`${BASE_URL}/confirme-seus-dados`, { headers: { Cookie: cookie } })).text();
+
+  assert.match(html, /data-testid="owner-check-layout"/);
+  assert.doesNotMatch(html, /data-testid="menu-switcher"/);
+  assert.doesNotMatch(html, /data-testid="app-sidebar"/);
 
   // O documento pendente pede o CPF (o e-mail não reconhece ninguém enquanto a conta está marcada).
   assert.equal(await gateAfterTerm(fx.doc.token, cookie), 'IDENTITY_REQUIRED');

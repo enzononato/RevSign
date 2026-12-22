@@ -4,13 +4,10 @@ import {
   Prisma,
   RevalleUserStatusAction,
   RevalleUserStatusSource,
-  Role,
   SigningStatus,
 } from '@prisma/client';
 
-import { getAllowedSignupDomains } from '../../../constants/auth';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
-import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { parseBirthDateInput } from '../../../revalle/birth-date';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
 import { isValidCpf } from '../../../revalle/cpf';
@@ -23,8 +20,7 @@ import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { isRevalleIdentityCheckDisabled, logRevalleBaseUnavailable } from '../gate/get-gate-state';
-import { signupIdentityExemptEmail } from '../signup/identity';
-import { isPatrimonioServiceEmail } from '../unit-choice/gate';
+import { ownerFlagBlock } from './eligibility';
 import { notifyOwnerCheck } from './notify';
 import { ownerCpfKey } from './state';
 
@@ -82,17 +78,10 @@ export const flagOwnerChange = async ({
   }
 
   const email = normalizeEmail(user.email);
+  const block = ownerFlagBlock({ email, roles: user.roles });
 
-  if (!isRevalleCompanyEmail(email, getAllowedSignupDomains())) {
-    throw flagError(OWNER_FLAG_ERRORS.NOT_COMPANY);
-  }
-
-  if (user.roles.includes(Role.ADMIN) || email === signupIdentityExemptEmail()) {
-    throw flagError(OWNER_FLAG_ERRORS.ADMIN);
-  }
-
-  if (isPatrimonioServiceEmail(email)) {
-    throw flagError(OWNER_FLAG_ERRORS.SERVICE);
+  if (block) {
+    throw flagError(block);
   }
 
   const flagOnce = () =>

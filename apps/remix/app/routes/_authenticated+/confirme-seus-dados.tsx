@@ -32,22 +32,21 @@ export async function loader({ request }: Route.LoaderArgs) {
   return null;
 }
 
+// REVALLE (v.53): a moldura (painel azul, cartão, sem o menu da conta) vem do layout logado, `OwnerCheckLayout`.
 export default function ConfirmeSeusDadosPage() {
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-10 md:px-8">
-      <div className="mb-6">
-        <h1 className="font-black font-display text-[30px] leading-[1.05] tracking-[-0.03em] md:text-[36px]">
-          <Trans>Confirme seus dados</Trans>
-        </h1>
-        <p className="mt-3 text-[15px] text-muted-foreground">
-          <Trans>
-            O administrador avisou que este e-mail passou para outra pessoa. Para continuar, informe o seu CPF e a sua
-            data de nascimento. A conta passa a ficar no seu nome, como está no RH.
-          </Trans>
-        </p>
-      </div>
+    <div>
+      <h1 className="text-[30px] leading-tight">
+        <Trans>Confirme seus dados</Trans>
+      </h1>
+      <p className="mt-2 text-muted-foreground text-sm">
+        <Trans>
+          O administrador avisou que este e-mail passou para outra pessoa. Para continuar, informe o seu CPF e a sua
+          data de nascimento. A conta passa a ficar no seu nome, como está no RH.
+        </Trans>
+      </p>
 
-      <div className="rounded-card bg-card p-5 shadow-card md:p-6">
+      <div className="mt-6">
         <OwnerCheckForm />
       </div>
     </div>

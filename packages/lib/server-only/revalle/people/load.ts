@@ -6,6 +6,7 @@ import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-con
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
+import { ownerFlagBlock } from '../owner-check/eligibility';
 import { defaultUnitOrder } from '../units/names';
 import { loadStandardTeamList, type StandardTeamList } from '../units/standard-team-names';
 import { loadPeopleHr, type PersonHr } from './hr';
@@ -171,7 +172,7 @@ export type PersonView = {
   /** v.30: notas que enviou paradas em outra unidade que não a principal gravada (0 para o admin do sistema). */
   sentInvoicesOutsidePrimary: number;
   /** v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados. */
-  ownerCheck: { pending: boolean; flaggedAt: Date | null };
+  ownerCheck: { pending: boolean; flaggedAt: Date | null; canFlag: boolean };
   flags: PersonFlags;
 };
 
@@ -339,7 +340,12 @@ const buildPerson = ({
     attempts: attemptsView,
     sentInvoicesOutsidePrimary,
     // v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados.
-    ownerCheck: { pending: record.revalleOwnerCheck !== null, flaggedAt: record.revalleOwnerCheck?.createdAt ?? null },
+    // v.53: canFlag segue a mesma regra do servidor (o botão some na conta do Patrimônio, de admin etc.).
+    ownerCheck: {
+      pending: record.revalleOwnerCheck !== null,
+      flaggedAt: record.revalleOwnerCheck?.createdAt ?? null,
+      canFlag: ownerFlagBlock({ email: record.email, roles: record.roles }) === null,
+    },
     flags,
   };
 };
