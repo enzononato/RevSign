@@ -97,7 +97,7 @@ const resetPasswordFromMailbox = async (email, password) => {
       body: JSON.stringify(body),
     });
 
-  assert.equal((await post('forgot-password', { email })).status, 200);
+  assert.ok((await post('forgot-password', { email })).ok);
 
   const pattern = /\/reset-password\/([A-Za-z0-9_-]+)/;
   const tokenOf = (mail) => mail.HTML?.match(pattern)?.[1] ?? mail.Text?.match(pattern)?.[1];
@@ -106,7 +106,7 @@ const resetPasswordFromMailbox = async (email, password) => {
   );
 
   assert.ok(token, 'e-mail sem o link de redefinição');
-  assert.equal((await post('reset-password', { token, password })).status, 200);
+  assert.ok((await post('reset-password', { token, password })).ok);
 
   return await signInAs(email, password);
 };
@@ -327,7 +327,7 @@ test('Desfazer tira a marca e a conta volta a abrir as páginas', async () => {
 
   assert.equal((await trpcAs(fx.adminCookie, 'mutation', 'revalle.ownerCheck.flag', { userId: id })).status, 200);
 
-  const cookie = await signInAs(email);
+  const cookie = await resetPasswordFromMailbox(email, `Desfazer-${RUN}-7`);
 
   assert.equal((await page(cookie, '/inbox')).location, '/confirme-seus-dados');
 
@@ -338,7 +338,7 @@ test('Desfazer tira a marca e a conta volta a abrir as páginas', async () => {
   assert.equal(db(`select count(*) from "RevalleOwnerCheck" where "userId" = ${id}`), '0');
   assert.deepEqual(eventsOf(id), ['OWNER_CHANGE_FLAGGED|ADMIN', 'OWNER_CHANGE_CANCELLED|ADMIN']);
 
-  const after = await signInAs(email);
+  const after = await signInAs(email, `Desfazer-${RUN}-7`);
 
   assert.notEqual((await page(after, '/inbox')).location, '/confirme-seus-dados');
 });
