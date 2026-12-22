@@ -15,6 +15,7 @@ export const PEOPLE_FILTERS = [
   'SELF',
   'REVIEW_ROLE',
   'PROFILES',
+  'OWNER_CHECK',
 ] as const;
 
 export type PeopleFilter = (typeof PEOPLE_FILTERS)[number];
@@ -66,6 +67,8 @@ export type PersonFacts = {
    * do sistema fica com 0 (as notas dele nunca são levadas).
    */
   sentInvoicesOutsidePrimary?: number;
+  /** v.52: o admin marcou "E-mail mudou de dono" e a pessoa ainda não confirmou os dados. */
+  ownerCheckPending?: boolean;
 };
 
 export type PersonFlags = {
@@ -84,6 +87,8 @@ export type PersonFlags = {
   self: boolean;
   reviewRole: boolean;
   profiles: boolean;
+  /** v.52: aguardando confirmar os dados ("E-mail mudou de dono"). */
+  ownerCheck: boolean;
 };
 
 /** Ordem das unidades: a do time de menor id primeiro; as sem time no fim, pelo id da organização. */
@@ -203,6 +208,7 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
     self,
     reviewRole,
     profiles: facts.hasProfile,
+    ownerCheck: facts.ownerCheckPending === true,
   };
 };
 
@@ -222,6 +228,8 @@ export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): b
       return flags.reviewRole;
     case 'PROFILES':
       return flags.profiles;
+    case 'OWNER_CHECK':
+      return flags.ownerCheck;
     default:
       return true;
   }

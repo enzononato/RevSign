@@ -3,8 +3,10 @@ import { useChildRouteFlags } from '@documenso/lib/client-only/hooks/use-child-r
 import { OrganisationProvider } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALLE:
+import { isOwnerCheckExemptPath, OWNER_CHECK_PATH } from '@documenso/lib/revalle/owner-check'; // REVALLE:
 import { isUnitChoiceExemptPath, UNIT_CHOICE_PATH } from '@documenso/lib/revalle/unit-choice'; // REVALLE:
 import { canTrackCollaboratorContracts } from '@documenso/lib/server-only/revalle/collaborator-contract/tracking-access'; // REVALLE:
+import { mustConfirmOwner } from '@documenso/lib/server-only/revalle/owner-check/owner-check'; // REVALLE:
 import { canViewPatrimonioTermos } from '@documenso/lib/server-only/revalle/patrimonio/viewer-access'; // REVALLE:
 import { mustConfirmUnitChoice } from '@documenso/lib/server-only/revalle/unit-choice/gate'; // REVALLE:
 import { findRevalleUnitTeams, getPrimaryUnitTeamUrl } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
@@ -24,6 +26,7 @@ import { VerifyEmailBanner } from '~/components/general/verify-email-banner';
 import { AppShell } from '~/components/revalle/shell/app-shell'; // REVALLE:
 import { isEditorRoute } from '~/components/revalle/shell/shell-routes'; // REVALLE:
 import { authenticatedMiddleware } from '~/middleware/authenticated';
+import { ownerCheckMiddleware } from '~/middleware/owner-check'; // REVALLE:
 import { unitChoiceMiddleware } from '~/middleware/unit-choice'; // REVALLE:
 import { TeamProvider } from '~/providers/team';
 
@@ -37,7 +40,8 @@ import type { Route } from './+types/_layout';
 export const shouldRevalidate = () => false;
 
 // REVALLE (v.27): depois do login, a tela "Suas unidades" para quem ainda não confirmou (ver unit-choice.ts).
-export const middleware = [authenticatedMiddleware, unitChoiceMiddleware];
+// REVALLE (v.52): antes, a tela "Confirme seus dados" para a conta marcada em "E-mail mudou de dono".
+export const middleware = [authenticatedMiddleware, ownerCheckMiddleware, unitChoiceMiddleware];
 
 export async function loader({ request }: Route.LoaderArgs) {
   const banner = await getSiteSettings().then((settings) =>
@@ -55,6 +59,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   // REVALLE (v.27): o portão da tela "Suas unidades" também no navegador. O middleware só roda quando há pedido ao
   // servidor; ao abrir uma página sem loader (ex.: Notas fiscais), a navegação não pede nada. Lido uma vez por carga
   // inteira (salvar a tela recarrega a página).
+  // REVALLE (v.52): a tela "Confirme seus dados" também no navegador (mesmo motivo do portão de "Suas unidades").
+  const mustConfirmOwnerData = sessionUser ? await mustConfirmOwner(sessionUser.id) : false;
+
   const unitChoiceGate = {
     mustChoose: sessionUser ? await mustConfirmUnitChoice({ userId: sessionUser.id, email: sessionUser.email }) : false,
     isAdmin: sessionUser ? isAdmin(sessionUser) : false,
@@ -76,13 +83,14 @@ export async function loader({ request }: Route.LoaderArgs) {
     unitTeamUrl: primaryUnitTeamUrl ?? unitTeams[0]?.url ?? null, // REVALLE:
     unitTeamIds: unitTeams.map((team) => team.id), // REVALLE:
     unitChoiceGate, // REVALLE:
+    mustConfirmOwnerData, // REVALLE: v.52
     canTrackContracts, // REVALLE:
     canViewTermos, // REVALLE:
   };
 }
 
 export default function Layout({ loaderData, params, matches }: Route.ComponentProps) {
-  const { banner, unitChoiceGate } = loaderData; // REVALLE: unitChoiceGate
+  const { banner, unitChoiceGate, mustConfirmOwnerData } = loaderData; // REVALLE: unitChoiceGate, mustConfirmOwnerData
 
   const { user, organisations } = useSession();
 
@@ -116,6 +124,11 @@ export default function Layout({ loaderData, params, matches }: Route.ComponentP
 
   // Hide the header for editor routes.
   const hideHeader = isEditorRoute(matches); // REVALLE: the editor also hides the sidebar shell
+
+  // REVALLE (v.52): conta marcada em "E-mail mudou de dono": só a tela "Confirme seus dados".
+  if (mustConfirmOwnerData && !isOwnerCheckExemptPath(pathname)) {
+    return <Navigate to={OWNER_CHECK_PATH} replace />;
+  }
 
   // REVALLE (v.27): sem as unidades confirmadas, só a Caixa de entrada, a própria tela e (admin) o /admin.
   if (unitChoiceGate.mustChoose && !isUnitChoiceExemptPath(pathname, { isAdmin: unitChoiceGate.isAdmin })) {

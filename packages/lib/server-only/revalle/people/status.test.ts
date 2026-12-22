@@ -213,6 +213,9 @@ describe('people status', () => {
     expect(matchesPeopleFilter(flags, 'REVIEW_ROLE')).toBe(false);
     expect(matchesPeopleFilter(flags, 'PROFILES')).toBe(false);
     expect(matchesPeopleFilter(personFlags(facts({ hasProfile: true })), 'PROFILES')).toBe(true);
+    // v.52: "E-mail mudou de dono", aguardando confirmar os dados.
+    expect(matchesPeopleFilter(flags, 'OWNER_CHECK')).toBe(false);
+    expect(matchesPeopleFilter(personFlags(facts({ ownerCheckPending: true })), 'OWNER_CHECK')).toBe(true);
 
     expect(matchesPeopleQuery({ name: 'Késsia Araújo', email: 'k@revalle.com.br' }, 'kessia')).toBe(true);
     expect(matchesPeopleQuery({ name: null, email: 'carla@revalle.com.br' }, 'CARLA@')).toBe(true);

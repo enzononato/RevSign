@@ -48,6 +48,7 @@ const FILTER_SLUGS: Record<TPeopleFilter, string> = {
   SELF: 'escolhido-pela-pessoa',
   REVIEW_ROLE: 'revisar-papel',
   PROFILES: 'perfis',
+  OWNER_CHECK: 'aguardando-confirmar',
 };
 
 const filterFromSlug = (slug: string | null): TPeopleFilter =>
@@ -56,7 +57,14 @@ const filterFromSlug = (slug: string | null): TPeopleFilter =>
 const ALL_UNITS = '__todas__';
 
 // Filtros que pedem ação do TI: a contagem fica em destaque.
-const WARNING_FILTERS = new Set<TPeopleFilter>(['NO_STANDARD_TEAM', 'NO_UNIT', 'NO_TEAM', 'HR_DIFF', 'REVIEW_ROLE']);
+const WARNING_FILTERS = new Set<TPeopleFilter>([
+  'NO_STANDARD_TEAM',
+  'NO_UNIT',
+  'NO_TEAM',
+  'HR_DIFF',
+  'REVIEW_ROLE',
+  'OWNER_CHECK',
+]);
 
 // REVALLE (v.32): a marca da pessoa que conta em cada filtro (para acertar as contagens sem ler a lista de novo).
 const FILTER_FLAGS: Partial<Record<TPeopleFilter, keyof TPerson['flags']>> = {
@@ -67,6 +75,7 @@ const FILTER_FLAGS: Partial<Record<TPeopleFilter, keyof TPerson['flags']>> = {
   SELF: 'self',
   REVIEW_ROLE: 'reviewRole',
   PROFILES: 'profiles',
+  OWNER_CHECK: 'ownerCheck',
 };
 
 // A lista para colocar muita gente de uma vez: mais linhas por página.
@@ -273,6 +282,16 @@ export default function AdminPessoasPage() {
         </Trans>
       ),
     },
+    {
+      value: 'OWNER_CHECK',
+      label: <Trans>Aguardando confirmar</Trans>,
+      hint: (
+        <Trans>
+          Contas marcadas em "E-mail mudou de dono": quem entrar confirma CPF e data de nascimento antes de usar o
+          RevSign. Marque ou desfaça em "Editar".
+        </Trans>
+      ),
+    },
   ];
 
   const activeFilter = filters.find((item) => item.value === filter);
@@ -317,6 +336,7 @@ export default function AdminPessoasPage() {
     SELF: <Trans>Ninguém escolheu as próprias unidades ainda.</Trans>,
     REVIEW_ROLE: <Trans>Nenhum papel para revisar.</Trans>,
     PROFILES: <Trans>Ninguém com o perfil Financeiro ou Contabilidade.</Trans>,
+    OWNER_CHECK: <Trans>Nenhuma conta aguardando confirmar os dados.</Trans>,
   };
 
   return (

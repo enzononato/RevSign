@@ -122,6 +122,7 @@ const personSelect = {
   revalleAccountingMember: { select: { userId: true } },
   revalleUnitScopes: { select: { organisationId: true } },
   revalleVisibility: { select: { ownOnly: true } },
+  revalleOwnerCheck: { select: { createdAt: true } }, // v.52
 } satisfies Prisma.UserSelect;
 
 type PersonRecord = Prisma.UserGetPayload<{ select: typeof personSelect }>;
@@ -169,6 +170,8 @@ export type PersonView = {
   attempts: { organisationId: string; setor: string; createdAt: Date; resolved: boolean }[];
   /** v.30: notas que enviou paradas em outra unidade que não a principal gravada (0 para o admin do sistema). */
   sentInvoicesOutsidePrimary: number;
+  /** v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados. */
+  ownerCheck: { pending: boolean; flaggedAt: Date | null };
   flags: PersonFlags;
 };
 
@@ -291,6 +294,7 @@ const buildPerson = ({
     ownOnly: record.revalleVisibility?.ownOnly ?? false,
     v27At,
     sentInvoicesOutsidePrimary,
+    ownerCheckPending: record.revalleOwnerCheck !== null,
   };
 
   const primary = effectivePrimaryUnit(facts);
@@ -334,6 +338,8 @@ const buildPerson = ({
     hasCpfLink,
     attempts: attemptsView,
     sentInvoicesOutsidePrimary,
+    // v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados.
+    ownerCheck: { pending: record.revalleOwnerCheck !== null, flaggedAt: record.revalleOwnerCheck?.createdAt ?? null },
     flags,
   };
 };

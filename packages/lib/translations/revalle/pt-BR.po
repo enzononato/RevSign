@@ -8522,3 +8522,91 @@ msgstr "Todas as situações"
 
 msgid "Todos os tipos"
 msgstr "Todos os tipos"
+
+# REVALLE (v.52): E-mail mudou de dono
+msgid "Aguardando confirmar"
+msgstr "Aguardando confirmar"
+
+msgid "Aguardando confirmar os dados"
+msgstr "Aguardando confirmar os dados"
+
+msgid "Aguardando confirmar os dados (marcado em {flaggedDay})"
+msgstr "Aguardando confirmar os dados (marcado em {flaggedDay})"
+
+msgid "Ainda não tem a senha desta conta? Use \"Esqueci minha senha\" e crie uma nova."
+msgstr "Ainda não tem a senha desta conta? Use \"Esqueci minha senha\" e crie uma nova."
+
+msgid "Confirme seus dados"
+msgstr "Confirme seus dados"
+
+msgid "Confirme seus dados no RevSign"
+msgstr "Confirme seus dados no RevSign"
+
+msgid "Conta marcada. Quem entrar vai confirmar CPF e data de nascimento."
+msgstr "Conta marcada. Quem entrar vai confirmar CPF e data de nascimento."
+
+msgid "Contas marcadas em \"E-mail mudou de dono\": quem entrar confirma CPF e data de nascimento antes de usar o RevSign. Marque ou desfaça em \"Editar\"."
+msgstr "Contas marcadas em \"E-mail mudou de dono\": quem entrar confirma CPF e data de nascimento antes de usar o RevSign. Marque ou desfaça em \"Editar\"."
+
+msgid "Documentos ainda não assinados para este e-mail voltam a pedir o CPF. Os já assinados não mudam."
+msgstr "Documentos ainda não assinados para este e-mail voltam a pedir o CPF. Os já assinados não mudam."
+
+msgid "E-mail mudou de dono"
+msgstr "E-mail mudou de dono"
+
+msgid "E-mail mudou de dono?"
+msgstr "E-mail mudou de dono?"
+
+msgid "Entrar no RevSign"
+msgstr "Entrar no RevSign"
+
+msgid "Enviamos um e-mail para {0}."
+msgstr "Enviamos um e-mail para {0}."
+
+msgid "Esqueci minha senha: {forgotPasswordUrl}"
+msgstr "Esqueci minha senha: {forgotPasswordUrl}"
+
+msgid "Este e-mail ainda não está ligado a nenhum CPF."
+msgstr "Este e-mail ainda não está ligado a nenhum CPF."
+
+msgid "Marca desfeita."
+msgstr "Marca desfeita."
+
+msgid "Marcar"
+msgstr "Marcar"
+
+msgid "Marcar que {0} mudou de dono?"
+msgstr "Marcar que {0} mudou de dono?"
+
+msgid "Não é você? Sair"
+msgstr "Não é você? Sair"
+
+msgid "Não foi possível confirmar agora. Tente de novo."
+msgstr "Não foi possível confirmar agora. Tente de novo."
+
+msgid "Nenhuma conta aguardando confirmar os dados."
+msgstr "Nenhuma conta aguardando confirmar os dados."
+
+msgid "O administrador avisou que este e-mail passou para outra pessoa. Para continuar, informe o seu CPF e a sua data de nascimento. A conta passa a ficar no seu nome, como está no RH."
+msgstr "O administrador avisou que este e-mail passou para outra pessoa. Para continuar, informe o seu CPF e a sua data de nascimento. A conta passa a ficar no seu nome, como está no RH."
+
+msgid "O administrador do RevSign avisou que este e-mail passou para outra pessoa. Na próxima vez que entrar, informe o seu CPF e a sua data de nascimento. A conta passa a ficar no seu nome, como está no RH."
+msgstr "O administrador do RevSign avisou que este e-mail passou para outra pessoa. Na próxima vez que entrar, informe o seu CPF e a sua data de nascimento. A conta passa a ficar no seu nome, como está no RH."
+
+msgid "O e-mail deixa de estar ligado ao CPF da pessoa anterior."
+msgstr "O e-mail deixa de estar ligado ao CPF da pessoa anterior."
+
+msgid "Perfis (Financeiro, Contabilidade) e permissões continuam. Tire aqui o que a pessoa nova não deve ter."
+msgstr "Perfis (Financeiro, Contabilidade) e permissões continuam. Tire aqui o que a pessoa nova não deve ter."
+
+msgid "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. A conta passa para o nome dela, como está no RH, e ela escolhe o time dela na tela \"Suas unidades\"."
+msgstr "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. A conta passa para o nome dela, como está no RH, e ela escolhe o time dela na tela \"Suas unidades\"."
+
+msgid "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. Desfazer não traz de volta o vínculo antigo: o próximo documento pede o CPF."
+msgstr "Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. Desfazer não traz de volta o vínculo antigo: o próximo documento pede o CPF."
+
+msgid "Quem está logado nesta conta sai, e o endereço recebe um e-mail pedindo para entrar."
+msgstr "Quem está logado nesta conta sai, e o endereço recebe um e-mail pedindo para entrar."
+
+msgid "Use quando este e-mail passou para outra pessoa, ou quando a pessoa passou a usar outro e-mail."
+msgstr "Use quando este e-mail passou para outra pessoa, ou quando a pessoa passou a usar outro e-mail."

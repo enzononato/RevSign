@@ -65,6 +65,8 @@ const ZPersonSchema = z.object({
   ),
   /** v.30: notas que enviou paradas em outra unidade que não a principal. */
   sentInvoicesOutsidePrimary: z.number(),
+  /** v.52: "E-mail mudou de dono". */
+  ownerCheck: z.object({ pending: z.boolean(), flaggedAt: z.date().nullable() }),
   flags: z.object({
     noStandardTeam: z.boolean(),
     noUnit: z.boolean(),
@@ -75,6 +77,7 @@ const ZPersonSchema = z.object({
     self: z.boolean(),
     reviewRole: z.boolean(),
     profiles: z.boolean(),
+    ownerCheck: z.boolean(),
   }),
 });
 
@@ -97,6 +100,7 @@ export const ZPeopleListResponseSchema = z.object({
     SELF: z.number(),
     REVIEW_ROLE: z.number(),
     PROFILES: z.number(),
+    OWNER_CHECK: z.number(),
   }),
   hrAvailable: z.boolean(),
   standardTeams: ZStandardTeamListSchema,

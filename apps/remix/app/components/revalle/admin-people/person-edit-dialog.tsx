@@ -22,6 +22,7 @@ import { AlertTriangleIcon, CheckIcon, InfoIcon, WandSparklesIcon } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 
 import { PersonContentPermission } from './person-content-permission'; // REVALLE: v.33
+import { PersonOwnerCheck } from './person-owner-check'; // REVALLE: v.52
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
 import { SentInvoicesQuestion } from './sent-invoices-question';
 import { formatPeopleDay, usePeopleErrorToast } from './use-people-error';
@@ -632,6 +633,9 @@ export const PersonEditDialog = ({
 
               {/* REVALLE (v.33): só para um dono da permissão, em contas de administrador do sistema */}
               <PersonContentPermission userId={person.userId} isSystemAdmin={person.isSystemAdmin} />
+
+              {/* REVALLE (v.52): "E-mail mudou de dono" (vale na hora) */}
+              <PersonOwnerCheck person={person} />
 
               {hasProfile && units.length > 0 && (
                 <div className="rounded-lg border p-3">
