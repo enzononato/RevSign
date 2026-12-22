@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 
 /**
  * REVALLE (v.52): o e-mail é de uma conta marcada em "E-mail mudou de dono"? O portão não reconhece esse e-mail pelo
@@ -8,5 +9,5 @@ import { normalizeEmail } from '../../../revalle/email-domain';
  */
 export const isOwnerCheckPendingForEmail = async (email: string): Promise<boolean> =>
   (await prisma.revalleOwnerCheck.count({
-    where: { user: { email: { equals: normalizeEmail(email), mode: 'insensitive' } } },
+    where: { user: { email: insensitiveEquals(normalizeEmail(email)) } },
   })) > 0;
