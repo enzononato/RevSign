@@ -84,7 +84,7 @@ Cada pessoa ocupa um bloco com três colunas. Em ordem, para cada uma:
 | Motivo | `Eu sou um signatário deste documento`; para o próprio remetente, `Eu sou o proprietário deste documento` | Papel |
 | CPF | CPF mascarado (`***.456.789-**`), ou `não verificado` | Portão de identidade |
 | Matrícula, Cargo, Setor, Unidade, Situação | Dados do RH **no momento da assinatura**. Se o RH mudar depois, o certificado não muda. `—` quando a base não tinha o dado | Base de colaboradores, congelada |
-| Verificação | Cada forma de confirmação usada, com data e hora (ver abaixo) | Portão e código por e-mail |
+| Verificação | Cada forma de confirmação usada, com data e hora (ver abaixo) | Portão e código por e-mail (ou app autenticador) |
 | Termo aceito | Versão do termo de assinatura eletrônica e quando foi aceito, ex.: `Versão 1 em 29/10/2026 14:30` | Portão |
 | Ordem de assinatura | Só em documento com ordem definida: a posição da pessoa, ex.: `2º de 3`. Pessoas de um mesmo grupo (podem assinar em qualquer ordem entre si) têm a mesma posição | Ordem do documento |
 | Localização aproximada (IP) | Cidade/UF e país estimados pelo endereço IP, ex.: `Juazeiro/BA, Brasil`. A consulta é feita numa base dentro do próprio servidor; o IP não é enviado a ninguém. `não identificada` quando não dá para saber (rede interna, IP de teste) | Base DB-IP offline |
@@ -102,6 +102,7 @@ As formas de **Verificação**:
 |---|---|
 | Link por e-mail | Abriu o link pessoal que chegou no e-mail dele |
 | Código por e-mail | Digitou o código de 6 dígitos enviado ao e-mail dele para concluir |
+| Assinatura confirmada pelo app autenticador | Concluiu com o código do app autenticador da própria conta, no lugar do código por e-mail (desde a v.26, ver `unidades-e-acesso.md`, "Autenticador na assinatura") |
 | Confirmação de colaborador | Digitou CPF e data de nascimento, que conferiram com a base, e confirmou "Sim, sou eu". No e-mail da empresa, só na primeira assinatura desse e-mail; no e-mail de fora da empresa (e no termo do Patrimônio), em toda assinatura |
 | Vínculo de colaborador já confirmado | O e-mail já tinha sido ligado ao CPF numa assinatura anterior (ou pela base de RH), então não precisou digitar de novo |
 | E-mail externo à empresa | O documento foi assinado por um e-mail de fora dos domínios da empresa (pessoal, por exemplo). Aparece sem horário, depois dos outros fatores. Quem assina assim sempre confirma CPF e data de nascimento (desde 16/11/2026) |

@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.54',
+    tag: 'v2.21.1-revalle.54',
+    date: '2026-12-22',
+    title: 'Ajustes de tela',
+    changes: [
+      'Com "Enviar por e-mail", o envio só manda os e-mails; a tela dos links abre apenas em "Só gerar os links" (os links continuam no ícone de copiar de cada destinatário).',
+      'Quando todos já assinaram e a nota espera o Financeiro, o documento mostra "Todos assinaram · Aguardando aprovação do Financeiro".',
+      '"Criar equipe" aparece só para o administrador do sistema (TI).',
+      'Tempos como "há 9 min" em português e sem o aviso de versão provisória no termo de assinatura.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.53',
     tag: 'v2.21.1-revalle.53',
     date: '2026-12-22',

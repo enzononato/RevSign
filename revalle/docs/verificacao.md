@@ -29,7 +29,12 @@ As telas, na ordem em que a pessoa vê:
      por nota, a conta e o centro que a página mostrou. Com uma nota só, o quadro é o de sempre, em qualquer documento.
 4. **Assinar**: botão de concluir.
 5. **Código por e-mail**: botão "Enviar código para meu e-mail", depois o código de 6 dígitos que chega na caixa de entrada.
-   - Só esse código conclui a assinatura: nenhum outro meio (autenticador de conta, login) substitui o código enviado ao e-mail do destinatário.
+   - **App autenticador** (desde a v.26): quem está logado na **própria conta** (a do e-mail que recebeu o documento) e
+     ligou o autenticador (2FA) vê "Digite o código do seu app autenticador" **no lugar** do código por e-mail. O botão
+     **Prefiro receber o código por e-mail** volta ao código por e-mail. Detalhes em `unidades-e-acesso.md`,
+     "Autenticador na assinatura".
+   - Fora isso, só o código por e-mail conclui a assinatura: login, senha ou o autenticador de outra conta (ou sem
+     login) não valem.
    - O código vale por 5 minutos. Cada código errado ou vencido conta como tentativa: no **5º erro** o link é bloqueado (ver abaixo). Acertar o código zera a contagem.
 6. **Concluído**: o documento é selado.
 
@@ -377,9 +382,11 @@ Além disso, cada link aceita no máximo **5 tentativas** de CPF e data e no má
 
 ## Termo e política
 
-Os dois são **versões provisórias** e precisam ser **validados pelo jurídico antes da produção**. Isso está marcado na própria tela ("Versão provisória — a validar pelo jurídico.").
+Desde a v.54 a tela do termo ("Antes de assinar") e a página `/privacidade` não mostram mais o aviso "Versão provisória —
+a validar pelo jurídico." (pedido da Revalle). O texto do termo não mudou, então a versão continua `1`.
 
-- **Termo de assinatura eletrônica**: arquivo `packages/lib/revalle/term.ts`. Versão atual: `1`. O aviso de provisório está em `REVALLE_TERM_NOTICE`.
+- **Termo de assinatura eletrônica**: arquivo `packages/lib/revalle/term.ts`. Versão atual: `1`. `REVALLE_TERM_NOTICE`
+  é um aviso curto opcional abaixo do termo; vazio, nada aparece.
 - **Política de privacidade**: página pública `/privacidade` (arquivo `apps/remix/app/routes/_share+/privacidade.tsx`). Tem campos "[a preencher pela Revalle]" (razão social, CNPJ, endereço e prazo de retenção) que o jurídico precisa completar.
 
 ### Como publicar uma nova versão do termo

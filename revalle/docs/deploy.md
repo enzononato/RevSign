@@ -6,8 +6,8 @@ Endereço de homologação: `assinatura-hml.revalle.com.br`. A produção (`assi
 
 Versões da imagem usadas neste guia:
 
-- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.53`
-- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.53`
+- App: `ghcr.io/enzononato/revsign:v2.21.1-revalle.54`
+- Backup: `ghcr.io/enzononato/revsign-backup:v2.21.1-revalle.54`
 
 ## O que você precisa ter antes
 
@@ -1126,6 +1126,13 @@ representante (antes mostrava o administrador).
 9. **Voltar à imagem anterior (v.36).** Basta a tag: a tabela e a coluna novas ficam no banco e são ignoradas. Um contrato
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
+
+## Antes de atualizar (ajustes de tela, v.54)
+
+Sem migração e sem variável nova: basta trocar a tag. Com "Enviar por e-mail", o envio não abre mais a janela **Copiar
+links de assinatura** (só "Só gerar os links" abre; os links seguem no ícone de copiar de cada destinatário na página do
+documento). "Criar equipe" fica só para o administrador do sistema. O termo de assinatura sai sem o aviso "Versão
+provisória" (o texto e a versão `1` não mudam: ninguém aceita de novo). Voltar para a v.53: troque a tag.
 
 ## Antes de atualizar (Confirme seus dados, v.53)
 

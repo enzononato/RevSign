@@ -155,6 +155,9 @@ botão sumiu para os outros, e o servidor recusa com:
 
 > Só o administrador do sistema cria organizações. Para um novo time ou unidade, fale com o TI.
 
+**Criar equipe** também é só do administrador do sistema (v.54): o botão some do menu da conta, da troca de time nas
+configurações e da página de times da organização para os demais. Numa unidade, o servidor já recusava desde a v.32.
+
 ## Quem vê o quê
 
 O papel vem do papel da pessoa no time.
