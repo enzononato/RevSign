@@ -42,6 +42,7 @@ import {
   downloadItem,
   fetchIdempotent,
   forceInvoiceColumns,
+  hasPlaywrightImage,
   poppler,
   retryCreateOnStaleSocket,
   runBrowserScript,
@@ -335,6 +336,12 @@ sessionTest(
 
 // v.54: o cabeçalho da página do documento diz que a NF espera o Financeiro, sem ninguém pendente.
 sessionTest('NF retida: o cabeçalho do documento diz "Aguardando aprovação do Financeiro"', async (t) => {
+  if (!hasPlaywrightImage()) {
+    t.skip('imagem do Playwright ausente no Docker');
+
+    return;
+  }
+
   assert.ok(held, 'precisa da NF retida do teste anterior');
   const teamUrl = db(`select t.url from "Team" t join "Envelope" e on e."teamId" = t.id where e.id = '${held.id}'`);
   const browser = await runBrowserScript({
