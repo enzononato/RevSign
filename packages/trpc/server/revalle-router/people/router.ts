@@ -1,5 +1,6 @@
 import { router } from '../../trpc';
 import { bringDocumentsRouter } from './bring-documents';
+import { hrSyncRouter } from './hr-sync';
 import { organizeByHrRouter } from './organize-by-hr';
 import { getPersonRoute, listPeopleRoute, savePersonRoute, setPersonTeamRoute, useHrRoute } from './people';
 import { repairSweepRouter } from './repair-sweep';
@@ -16,4 +17,5 @@ export const peopleRouter = router({
   setTeam: setPersonTeamRoute, // v.32: o time direto na linha
   useHr: useHrRoute,
   sentInvoices: sentInvoicesRoute, // v.30: "Levar também as notas" no Editar
+  hrSync: hrSyncRouter, // v.55: cópia do Sólides (estado e "Atualizar agora")
 });

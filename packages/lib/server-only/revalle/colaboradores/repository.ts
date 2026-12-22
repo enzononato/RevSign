@@ -9,7 +9,9 @@ import {
 import { pickActiveByEmail } from '../../../revalle/collaborator-rows';
 import { normalizeCpf } from '../../../revalle/cpf';
 import { env } from '../../../utils/env';
+import { isSolidesConfigured } from '../solides/sync';
 import { type Colaborador, mapColaboradorRow } from './map-row';
+import { createSolidesRepository } from './solides-repository';
 
 export type { Colaborador };
 
@@ -178,7 +180,19 @@ const createRepository = (connectionString: string): ColaboradoresRepository => 
   };
 };
 
+let solidesRepository: ColaboradoresRepository | null = null;
+
+/**
+ * REVALLE (v.55): com `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN`, a base do RH é a cópia local do Sólides e
+ * `COLABORADORES_DATABASE_URL` deixa de ser lida. Sem o token, a base antiga (Postgres) como antes, só na transição.
+ */
 export const getColaboradoresRepository = (): ColaboradoresRepository | null => {
+  if (isSolidesConfigured()) {
+    solidesRepository ??= createSolidesRepository();
+
+    return solidesRepository;
+  }
+
   const url = env('COLABORADORES_DATABASE_URL');
 
   if (!url) {

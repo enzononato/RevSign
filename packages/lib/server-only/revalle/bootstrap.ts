@@ -6,6 +6,7 @@ import { getContentOwnersProblem } from './content/permission';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
 import { backfillInvoiceFileUnits } from './invoice/invoice-unit';
+import { hasSolidesCopy, isSolidesConfigured, syncSolides } from './solides/sync';
 
 const toFlagsRecord = (flags: unknown): Record<string, unknown> => {
   if (typeof flags === 'object' && flags !== null && !Array.isArray(flags)) {
@@ -148,6 +149,20 @@ export const runRevalleBootstrap = async () => {
   } catch (err) {
     console.error(
       '[RevSign] bootstrap: falha ao achar a unidade das notas',
+      err instanceof Error ? err.name : 'unknown',
+    );
+  }
+
+  // v.55: base do RH no Sólides. Sem cópia local ainda (primeira subida com o token), sincroniza em segundo plano, sem
+  // segurar a subida; até terminar, o portão e o cadastro respondem como base fora do ar. Depois, o job de hora em hora.
+  try {
+    if (isSolidesConfigured() && !(await hasSolidesCopy())) {
+      console.log('[RevSign] bootstrap: Sólides sem cópia local; primeira sincronização em segundo plano');
+      void syncSolides().catch(() => console.error('[RevSign] bootstrap: primeira sincronização do Sólides falhou'));
+    }
+  } catch (err) {
+    console.error(
+      '[RevSign] bootstrap: falha ao conferir a cópia do Sólides',
       err instanceof Error ? err.name : 'unknown',
     );
   }

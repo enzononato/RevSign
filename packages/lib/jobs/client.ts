@@ -37,6 +37,7 @@ import { REVALLE_COLLABORATOR_CONTRACT_BUILD_JOB_DEFINITION } from './definition
 import { REVALLE_COLLABORATOR_SEND_SWEEP_JOB_DEFINITION } from './definitions/internal/revalle-collaborator-send-sweep'; // REVALLE: contrato para colaboradores (v.21)
 import { REVALLE_FAROL_MONTHLY_JOB_DEFINITION } from './definitions/internal/revalle-farol-monthly'; // REVALLE: farol mensal (v.30)
 import { REVALLE_HR_INACTIVATION_SWEEP_JOB_DEFINITION } from './definitions/internal/revalle-hr-inactivation-sweep'; // REVALLE: inativação pela folha (v.26)
+import { REVALLE_HR_SOLIDES_SYNC_JOB_DEFINITION } from './definitions/internal/revalle-hr-solides-sync'; // REVALLE: cópia do Sólides (v.55)
 import { REVALLE_INVOICE_CHECK_JOB_DEFINITION } from './definitions/internal/revalle-invoice-check'; // REVALLE: conferência da nota fiscal (v.29)
 import { REVALLE_INVOICE_SUGGEST_JOB_DEFINITION } from './definitions/internal/revalle-invoice-suggest'; // REVALLE: sugestão de conta da nota fiscal
 import { REVALLE_PATRIMONIO_WEBHOOK_JOB_DEFINITION } from './definitions/internal/revalle-patrimonio-webhook'; // REVALLE: avisos ao Patrimônio
@@ -104,6 +105,7 @@ export const jobsClient = new JobClient([
   REVALLE_HR_INACTIVATION_SWEEP_JOB_DEFINITION, // REVALLE: inativação pela folha (v.26), toda noite às 03:00
   REVALLE_INVOICE_CHECK_JOB_DEFINITION, // REVALLE: conferência da nota fiscal (v.29)
   REVALLE_FAROL_MONTHLY_JOB_DEFINITION, // REVALLE: farol mensal (v.30), dia 1 às 06:00
+  REVALLE_HR_SOLIDES_SYNC_JOB_DEFINITION, // REVALLE: cópia do Sólides (v.55), de hora em hora
 ] as const);
 
 export const jobs = jobsClient;

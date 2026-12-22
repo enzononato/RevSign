@@ -1785,6 +1785,42 @@ model RevalleSignupIdentity {
   createdAt DateTime @default(now())
 }
 
+/// REVALLE (v.55): cópia local do cadastro de colaboradores do Sólides (a base do RH). A sincronização lê a lista inteira
+/// da API e troca tudo de uma vez; o portão, o cadastro e o resto consultam só esta tabela. Guarda apenas o que o RevSign
+/// usa: a data de nascimento NÃO fica aqui, só `birthDateKey`, o HMAC-SHA256 de CPF + data com a chave do app (dá para
+/// conferir a data digitada, não para ler a data). `nameKey` é o nome sem acento e em minúsculas, para a busca.
+model RevalleHrPerson {
+  cpf          String   @id
+  solidesId    Int?
+  name         String
+  nameKey      String
+  birthDateKey String?
+  position     String?
+  sector       String?
+  unit         String?
+  registration String?
+  email        String?
+  status       String
+  syncedAt     DateTime @default(now())
+
+  @@index([email])
+  @@index([nameKey])
+}
+
+/// REVALLE (v.55): estado da sincronização com o Sólides (uma linha só, id 1). `runningSince` é a trava contra duas
+/// sincronizações ao mesmo tempo; `lastAttemptAt` limita a atualização pedida quando um CPF não é achado.
+model RevalleHrSyncState {
+  id            Int       @id @default(1)
+  lastSuccessAt DateTime?
+  lastAttemptAt DateTime?
+  runningSince  DateTime?
+  lastErrorCode String?
+  lastErrorAt   DateTime?
+  peopleCount   Int       @default(0)
+  activeCount   Int       @default(0)
+  skippedCount  Int       @default(0)
+}
+
 /// REVALLE: termo de responsabilidade de equipamento criado pela integração com o Patrimônio. A linha marca o envelope
 /// como termo: só ele aceita signatário fora dos domínios da empresa e tem regras próprias no portão (o CPF digitado
 /// tem de ser `signerCpf`, sem vínculo e-mail ↔ CPF). `signerCpf` fica completo, como no vínculo.

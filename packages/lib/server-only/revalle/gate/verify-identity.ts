@@ -5,6 +5,7 @@ import { normalizeEmail } from '../../../revalle/email-domain';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { colaboradorBirthDateMatches } from '../colaboradores/birth-date-key';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { getRevalleGateState, logRevalleBaseUnavailable, previewOf } from './get-gate-state';
@@ -39,7 +40,7 @@ const lookup = async (cpf: string, birthDate: string, expectedCpf: string | null
   try {
     const colaborador = await repository.findByCpf(cpf);
 
-    return colaborador && colaborador.dataNascimento === isoDate
+    return colaborador && colaboradorBirthDateMatches(colaborador, isoDate)
       ? { kind: 'FOUND', colaborador }
       : { kind: 'NOT_FOUND' };
   } catch (error) {

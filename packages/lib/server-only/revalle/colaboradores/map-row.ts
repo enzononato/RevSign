@@ -11,6 +11,11 @@ export type Colaborador = {
   email: string | null;
   telefone: string | null;
   situacao: string | null;
+  /**
+   * REVALLE (v.55): só na cópia do Sólides, que não guarda a data: `dataNascimento` vem vazia e a data digitada é
+   * conferida por esta chave (`colaboradorBirthDateMatches`). Ausente na base antiga.
+   */
+  birthDateKey?: string | null;
 };
 
 const toNullableString = (value: unknown): string | null => {

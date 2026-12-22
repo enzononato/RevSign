@@ -16,6 +16,7 @@ import { insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { OWNER_CHECK_ERRORS, OWNER_FLAG_ERRORS } from '../../../revalle/owner-check';
 import { logger } from '../../../utils/logger';
 import { createRateLimit } from '../../rate-limit/rate-limit';
+import { colaboradorBirthDateMatches } from '../colaboradores/birth-date-key';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
@@ -256,7 +257,11 @@ export const confirmOwnerIdentity = async ({
     throw checkError(OWNER_CHECK_ERRORS.UNAVAILABLE);
   }
 
-  if (!colaborador || colaborador.dataNascimento !== isoBirthDate || isInactiveSituacao(colaborador.situacao)) {
+  if (
+    !colaborador ||
+    !colaboradorBirthDateMatches(colaborador, isoBirthDate) ||
+    isInactiveSituacao(colaborador.situacao)
+  ) {
     throw checkError(OWNER_CHECK_ERRORS.INVALID);
   }
 

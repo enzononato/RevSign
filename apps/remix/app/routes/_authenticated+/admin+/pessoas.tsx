@@ -22,6 +22,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { BringDocumentsButton } from '~/components/revalle/admin-people/bring-documents-button';
+import { HrSyncPanel } from '~/components/revalle/admin-people/hr-sync-panel';
 import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-by-hr-button';
 import { PersonEditDialog } from '~/components/revalle/admin-people/person-edit-dialog';
 import { PEOPLE_GRID, PersonRow, personDisplayName } from '~/components/revalle/admin-people/person-row';
@@ -364,6 +365,9 @@ export default function AdminPessoasPage() {
           <BringDocumentsButton className="w-fit" />
         </div>
       </div>
+
+      {/* REVALLE (v.55): a base do RH no Sólides (quando foi atualizada e "Atualizar agora") */}
+      <HrSyncPanel />
 
       <ProfileAlerts counts={data?.alerts} />
 

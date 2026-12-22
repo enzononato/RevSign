@@ -8610,3 +8610,61 @@ msgstr "A senha, o autenticador e os tokens de API desta conta deixam de valer, 
 
 msgid "Continuam na conta: os documentos já mandados para este e-mail (quem entrar vê), os perfis (Financeiro, Contabilidade) e as permissões. Tire aqui o que a pessoa nova não deve ter."
 msgstr "Continuam na conta: os documentos já mandados para este e-mail (quem entrar vê), os perfis (Financeiro, Contabilidade) e as permissões. Tire aqui o que a pessoa nova não deve ter."
+
+# REVALLE (v.55): base do RH no Sólides (página Pessoas)
+msgid "Base do RH: a base antiga (COLABORADORES_DATABASE_URL). Para ler do Sólides, preencha NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN."
+msgstr "Base do RH: a base antiga (COLABORADORES_DATABASE_URL). Para ler do Sólides, preencha NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN."
+
+msgid "o Sólides recusou o token"
+msgstr "o Sólides recusou o token"
+
+msgid "o Sólides não respondeu a tempo"
+msgstr "o Sólides não respondeu a tempo"
+
+msgid "o Sólides respondeu num formato inesperado"
+msgstr "o Sólides respondeu num formato inesperado"
+
+msgid "a lista do Sólides não terminou"
+msgstr "a lista do Sólides não terminou"
+
+msgid "o Sólides devolveu a lista vazia"
+msgstr "o Sólides devolveu a lista vazia"
+
+msgid "a lista nova tiraria muitas pessoas ativas de uma vez"
+msgstr "a lista nova tiraria muitas pessoas ativas de uma vez"
+
+msgid "falta a chave de criptografia do app"
+msgstr "falta a chave de criptografia do app"
+
+msgid "não foi possível gravar a cópia"
+msgstr "não foi possível gravar a cópia"
+
+msgid "Já há uma atualização em andamento."
+msgstr "Já há uma atualização em andamento."
+
+msgid "Não foi possível começar a atualização. Tente de novo."
+msgstr "Não foi possível começar a atualização. Tente de novo."
+
+msgid "Base do RH: Sólides"
+msgstr "Base do RH: Sólides"
+
+msgid "Atualizada em {lastSuccess}: {activeCount} pessoas ativas, {peopleCount} no total."
+msgstr "Atualizada em {lastSuccess}: {activeCount} pessoas ativas, {peopleCount} no total."
+
+msgid "Ainda sem cópia: até a primeira atualização terminar, o cadastro e a conferência de CPF ficam fora do ar."
+msgstr "Ainda sem cópia: até a primeira atualização terminar, o cadastro e a conferência de CPF ficam fora do ar."
+
+msgid "Última tentativa ({lastError}) não foi aplicada: {errorLabel}. Continua valendo a cópia anterior."
+msgstr "Última tentativa ({lastError}) não foi aplicada: {errorLabel}. Continua valendo a cópia anterior."
+
+msgid "Última tentativa ({lastError}) não foi aplicada: {errorLabel}."
+msgstr "Última tentativa ({lastError}) não foi aplicada: {errorLabel}."
+
+msgid "erro inesperado (veja o log do app)"
+msgstr "erro inesperado (veja o log do app)"
+
+msgid "Atualizando..."
+msgstr "Atualizando..."
+
+msgid "Atualizar agora"
+msgstr "Atualizar agora"

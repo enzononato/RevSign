@@ -8,6 +8,7 @@ import { normalizeEmail } from '../../../revalle/email-domain';
 import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import { createRateLimit } from '../../rate-limit/rate-limit';
+import { colaboradorBirthDateMatches } from '../colaboradores/birth-date-key';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
@@ -155,7 +156,7 @@ export const assertSignupIdentity = async ({
     throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
   }
 
-  if (!colaborador || colaborador.dataNascimento !== isoBirthDate) {
+  if (!colaborador || !colaboradorBirthDateMatches(colaborador, isoBirthDate)) {
     throw fail(SIGNUP_IDENTITY_ERRORS.INVALID);
   }
 
