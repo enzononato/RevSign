@@ -45,6 +45,8 @@ export type UnconfirmedAccount = {
   /** Quantos e-mails de confirmação o servidor de e-mail aceitou. */
   sendCount: number;
   jobStatus: UnconfirmedJobStatus | null;
+  /** O último link não saiu (o servidor de e-mail não aceitou). O job termina COMPLETED mesmo assim. */
+  lastSendFailed: boolean;
   /** No "Reenviar para todos". */
   queued: boolean;
   /** Nova tentativa marcada depois de falha do servidor de e-mail. */
@@ -112,6 +114,7 @@ export const listUnconfirmedAccounts = async (): Promise<{ accounts: Unconfirmed
         lastEmailAt: sent[0]?.createdAt ?? null,
         sendCount: sent.length,
         jobStatus: jobStatuses.get(user.email.toLowerCase()) ?? null,
+        lastSendFailed: isSendFailedToken(user.verificationTokens[0]?.metadata),
         queued: Boolean(queue && !queue.retry),
         retryAt: queue?.retry ? queue.notBefore : null,
         retryAttempts: queue?.retry ? queue.attempts : 0,

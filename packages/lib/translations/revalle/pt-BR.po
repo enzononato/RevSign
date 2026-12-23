@@ -8739,6 +8739,9 @@ msgstr "E-mail na fila de envio"
 msgid "Aceito pelo servidor de e-mail. Não garante que chegou na caixa de entrada."
 msgstr "Aceito pelo servidor de e-mail. Não garante que chegou na caixa de entrada."
 
+msgid "O servidor de e-mail não aceitou"
+msgstr "O servidor de e-mail não aceitou"
+
 msgid "Nenhum e-mail enviado"
 msgstr "Nenhum e-mail enviado"
 

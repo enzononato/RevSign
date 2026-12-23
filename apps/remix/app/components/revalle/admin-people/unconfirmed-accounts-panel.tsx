@@ -69,6 +69,11 @@ export const UnconfirmedAccountsPanel = () => {
       return t`O servidor de e-mail não aceitou. Nova tentativa às ${retryAt} (falha ${attempt})`;
     }
 
+    // O job termina COMPLETED também quando o envio falha (a nova tentativa fica na fila): vale o último link.
+    if (account.lastSendFailed && account.jobStatus !== 'PENDING' && account.jobStatus !== 'PROCESSING') {
+      return t`O servidor de e-mail não aceitou`;
+    }
+
     switch (account.jobStatus) {
       case 'PENDING':
         return t`Esperando para sair`;
@@ -266,7 +271,11 @@ export const UnconfirmedAccountsPanel = () => {
                     <td className="whitespace-nowrap px-3 py-2">{formatWhen(account.lastEmailAt) ?? '—'}</td>
                     <td className="px-3 py-2">
                       <span
-                        className={account.jobStatus === 'FAILED' || account.retryAt ? 'text-destructive' : undefined}
+                        className={
+                          account.jobStatus === 'FAILED' || account.retryAt || account.lastSendFailed
+                            ? 'text-destructive'
+                            : undefined
+                        }
                       >
                         {statusLabel(account)}
                       </span>

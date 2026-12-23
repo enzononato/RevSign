@@ -9,6 +9,7 @@ export const ZUnconfirmedAccountSchema = z.object({
   lastEmailAt: z.date().nullable(),
   sendCount: z.number(),
   jobStatus: z.enum(['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED']).nullable(),
+  lastSendFailed: z.boolean(),
   queued: z.boolean(),
   retryAt: z.date().nullable(),
   retryAttempts: z.number(),
