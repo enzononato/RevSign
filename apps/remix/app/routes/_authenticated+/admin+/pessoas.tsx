@@ -28,6 +28,7 @@ import { PersonEditDialog } from '~/components/revalle/admin-people/person-edit-
 import { PEOPLE_GRID, PersonRow, personDisplayName } from '~/components/revalle/admin-people/person-row';
 import { ProfileAlerts } from '~/components/revalle/admin-people/profile-alerts';
 import { RepairSweepButton } from '~/components/revalle/admin-people/repair-sweep-button';
+import { UnconfirmedAccountsPanel } from '~/components/revalle/admin-people/unconfirmed-accounts-panel';
 import { usePeopleErrorToast } from '~/components/revalle/admin-people/use-people-error';
 import { appMetaTags } from '~/utils/meta';
 
@@ -50,6 +51,9 @@ const FILTER_SLUGS: Record<TPeopleFilter, string> = {
   REVIEW_ROLE: 'revisar-papel',
   PROFILES: 'perfis',
   OWNER_CHECK: 'aguardando-confirmar',
+  UNCONFIRMED: 'sem-confirmar',
+  CONFIRMATION_FAILED: 'confirmacao-falhou',
+  CONFIRMED_NO_UNIT: 'confirmado-sem-unidade',
 };
 
 const filterFromSlug = (slug: string | null): TPeopleFilter =>
@@ -65,6 +69,8 @@ const WARNING_FILTERS = new Set<TPeopleFilter>([
   'HR_DIFF',
   'REVIEW_ROLE',
   'OWNER_CHECK',
+  'CONFIRMATION_FAILED',
+  'CONFIRMED_NO_UNIT',
 ]);
 
 // REVALLE (v.32): a marca da pessoa que conta em cada filtro (para acertar as contagens sem ler a lista de novo).
@@ -77,6 +83,9 @@ const FILTER_FLAGS: Partial<Record<TPeopleFilter, keyof TPerson['flags']>> = {
   REVIEW_ROLE: 'reviewRole',
   PROFILES: 'profiles',
   OWNER_CHECK: 'ownerCheck',
+  UNCONFIRMED: 'unconfirmed',
+  CONFIRMATION_FAILED: 'confirmationFailed',
+  CONFIRMED_NO_UNIT: 'confirmedNoUnit',
 };
 
 // A lista para colocar muita gente de uma vez: mais linhas por página.
@@ -293,6 +302,38 @@ export default function AdminPessoasPage() {
         </Trans>
       ),
     },
+    // REVALLE (v.56): etapas do cadastro.
+    {
+      value: 'UNCONFIRMED',
+      label: <Trans>Sem confirmar</Trans>,
+      hint: (
+        <Trans>
+          Criaram a conta e ainda não abriram o link do e-mail de confirmação (vale 24 horas). "Enviado" quer dizer que
+          o servidor de e-mail do RevSign aceitou, não que chegou na caixa de entrada: peça para olhar o Spam. Use
+          "Reenviar" na linha ou "Reenviar para todos" acima.
+        </Trans>
+      ),
+    },
+    {
+      value: 'CONFIRMATION_FAILED',
+      label: <Trans>Confirmação falhou</Trans>,
+      hint: (
+        <Trans>
+          O servidor de e-mail não aceitou o último e-mail de confirmação. O RevSign tenta de novo sozinho, com espera
+          cada vez maior, por quase 5 horas; "Reenviar" tenta agora.
+        </Trans>
+      ),
+    },
+    {
+      value: 'CONFIRMED_NO_UNIT',
+      label: <Trans>Confirmado, sem unidade ou time</Trans>,
+      hint: (
+        <Trans>
+          Confirmaram o e-mail, mas ainda não estão numa unidade e num time (a tela "Suas unidades" aparece quando
+          entrarem). Ponha no time em "Editar" ou na própria linha.
+        </Trans>
+      ),
+    },
   ];
 
   const activeFilter = filters.find((item) => item.value === filter);
@@ -338,6 +379,9 @@ export default function AdminPessoasPage() {
     REVIEW_ROLE: <Trans>Nenhum papel para revisar.</Trans>,
     PROFILES: <Trans>Ninguém com o perfil Financeiro ou Contabilidade.</Trans>,
     OWNER_CHECK: <Trans>Nenhuma conta aguardando confirmar os dados.</Trans>,
+    UNCONFIRMED: <Trans>Todas as contas já confirmaram o e-mail.</Trans>,
+    CONFIRMATION_FAILED: <Trans>Nenhum e-mail de confirmação com falha.</Trans>,
+    CONFIRMED_NO_UNIT: <Trans>Todo mundo que confirmou o e-mail já está numa unidade e num time.</Trans>,
   };
 
   return (
@@ -368,6 +412,9 @@ export default function AdminPessoasPage() {
 
       {/* REVALLE (v.55): a base do RH no Sólides (quando foi atualizada e "Atualizar agora") */}
       <HrSyncPanel />
+
+      {/* REVALLE (v.56): contas sem confirmar o e-mail ("Reenviar" e "Reenviar para todos") */}
+      <UnconfirmedAccountsPanel />
 
       <ProfileAlerts counts={data?.alerts} />
 

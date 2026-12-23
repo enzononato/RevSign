@@ -126,14 +126,16 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
           </div>
 
           <div>
+            {/* REVALLE (v.56): link vencido (24 horas) ou trocado por um mais novo (cadastro recomeçado, e-mail
+                reenviado). */}
             <h2 className="text-[30px] leading-tight">
-              <Trans>Your token has expired!</Trans>
+              <Trans>Este link não vale mais</Trans>
             </h2>
 
             <p className="mt-4 text-muted-foreground">
               <Trans>
-                It seems that the provided token has expired. We've just sent you another token, please check your email
-                and try again.
+                O link venceu ou foi trocado por um mais novo. Use o link do e-mail de confirmação mais recente (confira
+                também o Spam). Se não encontrar, entre com seu e-mail e senha para pedir outro.
               </Trans>
             </p>
 

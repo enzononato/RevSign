@@ -3,6 +3,7 @@ import { AuthenticationErrorCode } from '@documenso/auth/server/lib/errors/error
 import { formatPath } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { rememberSigningReturnTo, sanitizeSigningReturnTo } from '@documenso/lib/revalle/account-required/return-to'; // REVALLE:
+import { rememberUnverifiedEmail } from '@documenso/lib/revalle/unverified-email'; // REVALLE: v.56
 import { env } from '@documenso/lib/utils/env';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
@@ -250,6 +251,9 @@ export const SignInForm = ({
 
           return;
         }
+
+        // REVALLE (v.56): a página de confirmação abre com o e-mail preenchido no "Reenviar".
+        rememberUnverifiedEmail(email);
 
         // REVALLE: conta obrigatória: a volta para o documento sobrevive à confirmação do e-mail.
         const revalleSigningReturnTo = sanitizeSigningReturnTo(returnTo);

@@ -1,5 +1,5 @@
 import { formatPath, NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import { AppError } from '@documenso/lib/errors/app-error';
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { ClientResponse, InferRequestType } from 'hono/client';
 import { hc } from 'hono/client';
 import superjson from 'superjson';
@@ -206,6 +206,13 @@ export class AuthClient {
       const response = await this.client['email-password']['resend-verify-email'].$post({
         json: data,
       });
+
+      // REVALLE (v.56): o limite de pedidos (429) vira um erro que a página reconhece.
+      const status: number = response.status;
+
+      if (status === 429) {
+        throw new AppError(AppErrorCode.TOO_MANY_REQUESTS, { statusCode: 429 });
+      }
 
       if (!response.ok) {
         const error = await response.json();

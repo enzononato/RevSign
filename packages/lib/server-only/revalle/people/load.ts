@@ -1,12 +1,15 @@
 import { prisma } from '@documenso/prisma';
 import { OrganisationGroupType, Prisma, Role, type TeamMemberRole } from '@prisma/client';
 import { getAllowedSignupDomains } from '../../../constants/auth';
+import { USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER } from '../../../constants/email';
 import { isRevalleCompanyEmail } from '../../../revalle/account-required/rule';
 import { isCollaboratorContractTeamUrl } from '../../../revalle/collaborator-contract-team';
 import { insensitiveEquals } from '../../../revalle/insensitive-equals';
+import { type SignupEmailState, signupEmailState } from '../../../revalle/signup-confirmation';
 import { env } from '../../../utils/env';
 import { getHighestOrganisationRoleInGroup } from '../../../utils/organisations';
 import { ownerFlagBlock } from '../owner-check/eligibility';
+import { latestConfirmationJobStatuses, sendFailureOfToken } from '../signup/unconfirmed-accounts';
 import { defaultUnitOrder } from '../units/names';
 import { loadStandardTeamList, type StandardTeamList } from '../units/standard-team-names';
 import { loadPeopleHr, type PersonHr } from './hr';
@@ -124,6 +127,15 @@ const personSelect = {
   revalleUnitScopes: { select: { organisationId: true } },
   revalleVisibility: { select: { ownOnly: true } },
   revalleOwnerCheck: { select: { createdAt: true } }, // v.52
+  // v.56: etapas do cadastro (e-mail confirmado, os e-mails de confirmação e a fila).
+  createdAt: true,
+  emailVerified: true,
+  revalleResendQueue: { select: { retry: true, notBefore: true } },
+  verificationTokens: {
+    where: { identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true, metadata: true },
+  },
 } satisfies Prisma.UserSelect;
 
 type PersonRecord = Prisma.UserGetPayload<{ select: typeof personSelect }>;
@@ -173,7 +185,55 @@ export type PersonView = {
   sentInvoicesOutsidePrimary: number;
   /** v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados. */
   ownerCheck: { pending: boolean; flaggedAt: Date | null; canFlag: boolean };
+  /** v.56: a etapa do cadastro. `email` só existe enquanto a conta não confirmou. */
+  signup: PersonSignupView;
   flags: PersonFlags;
+};
+
+export type PersonSignupView = {
+  createdAt: Date;
+  confirmedAt: Date | null;
+  email: SignupEmailState | null;
+  /** O último e-mail de confirmação que o servidor de e-mail aceitou. */
+  lastSentAt: Date | null;
+  /** A última falha (o servidor de e-mail não aceitou) e o código (ETIMEDOUT...). */
+  failedAt: Date | null;
+  failureCode: string | null;
+  /** A próxima tentativa automática depois da falha. */
+  retryAt: Date | null;
+};
+
+const buildSignupView = (record: PersonRecord, jobStatus: string | undefined): PersonSignupView => {
+  if (record.emailVerified) {
+    return {
+      createdAt: record.createdAt,
+      confirmedAt: record.emailVerified,
+      email: null,
+      lastSentAt: null,
+      failedAt: null,
+      failureCode: null,
+      retryAt: null,
+    };
+  }
+
+  const sent = record.verificationTokens.find((token) => !sendFailureOfToken(token.metadata));
+  const failedToken = record.verificationTokens.find((token) => sendFailureOfToken(token.metadata));
+  const queue = record.revalleResendQueue;
+
+  return {
+    createdAt: record.createdAt,
+    confirmedAt: null,
+    email: signupEmailState({
+      lastSentAt: sent?.createdAt ?? null,
+      lastFailedAt: failedToken?.createdAt ?? null,
+      jobRunning: jobStatus === 'PENDING' || jobStatus === 'PROCESSING',
+      queuedForResend: queue !== null && !queue.retry,
+    }),
+    lastSentAt: sent?.createdAt ?? null,
+    failedAt: failedToken?.createdAt ?? null,
+    failureCode: failedToken ? (sendFailureOfToken(failedToken.metadata)?.code ?? null) : null,
+    retryAt: queue?.retry ? queue.notBefore : null,
+  };
 };
 
 export type PeopleSnapshot = {
@@ -193,7 +253,10 @@ const buildPerson = ({
   v27At,
   sentInvoicesByUnit,
   standardNames,
+  confirmationJobStatus,
 }: {
+  /** v.56: o estado do último job de confirmação (só de quem não confirmou). */
+  confirmationJobStatus?: string;
   record: PersonRecord;
   units: PeopleUnit[];
   domains: string[];
@@ -296,7 +359,12 @@ const buildPerson = ({
     v27At,
     sentInvoicesOutsidePrimary,
     ownerCheckPending: record.revalleOwnerCheck !== null,
+    emailConfirmed: record.emailVerified !== null,
   };
+
+  const signup = buildSignupView(record, confirmationJobStatus);
+
+  facts.confirmationEmailFailed = signup.email === 'FAILED';
 
   const primary = effectivePrimaryUnit(facts);
   const flags = personFlags(facts);
@@ -346,6 +414,7 @@ const buildPerson = ({
       flaggedAt: record.revalleOwnerCheck?.createdAt ?? null,
       canFlag: ownerFlagBlock({ email: record.email, roles: record.roles }) === null,
     },
+    signup,
     flags,
   };
 };
@@ -423,8 +492,14 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
     attemptsByUser.set(attempt.userId, list);
   }
 
+  // v.56: o estado do último job de confirmação de quem ainda não confirmou (uma consulta só).
+  const confirmationJobs = await latestConfirmationJobStatuses(
+    records.filter((record) => !record.emailVerified).map((record) => record.email),
+  );
+
   const people = records.map((record) =>
     buildPerson({
+      confirmationJobStatus: confirmationJobs.get(record.email.toLowerCase()),
       record,
       units,
       domains,

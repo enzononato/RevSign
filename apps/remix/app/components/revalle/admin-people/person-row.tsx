@@ -8,6 +8,7 @@ import { AlertTriangleIcon, PencilIcon, WandSparklesIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 
 import { PersonQuickTeam } from './person-quick-team';
+import { PersonSignupStage } from './person-signup-stage';
 import { formatPeopleDay } from './use-people-error';
 
 export type UnitName = { organisationId: string; name: string };
@@ -336,6 +337,8 @@ export const PersonRow = ({
           <div className="mt-2">
             <PersonChips person={person} />
           </div>
+          {/* REVALLE (v.56): a etapa do cadastro (e-mail de confirmação, unidade e time, CPF) */}
+          <PersonSignupStage person={person} />
         </div>
         <Button
           type="button"

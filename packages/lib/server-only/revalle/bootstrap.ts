@@ -6,6 +6,7 @@ import { getContentOwnersProblem } from './content/permission';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
 import { backfillInvoiceFileUnits } from './invoice/invoice-unit';
+import { installEmailSendCounter } from './smtp-budget';
 import { hasSolidesCopy, isSolidesConfigured, syncSolides } from './solides/sync';
 
 const toFlagsRecord = (flags: unknown): Record<string, unknown> => {
@@ -79,6 +80,9 @@ const promoteMainAdmin = async (email: string): Promise<PromoteResult> => {
 };
 
 export const runRevalleBootstrap = async () => {
+  // v.56: conta os e-mails que saem (para o limite NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR). Não muda o envio.
+  installEmailSendCounter();
+
   try {
     const result = await applyFreePlanDefaults();
 

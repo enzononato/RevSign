@@ -32,7 +32,7 @@ export const TemplateConfirmationEmail = ({ confirmationLink, assetBaseUrl }: Te
           </Button>
           <Text className="mt-8 text-left text-muted-foreground text-sm italic">
             <Trans>
-              You can also copy and paste this link into your browser: {confirmationLink} (link expires in 1 hour)
+              You can also copy and paste this link into your browser: {confirmationLink} (link expires in 24 hours)
             </Trans>
           </Text>
         </Section>

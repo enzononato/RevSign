@@ -51,9 +51,29 @@ export default function UnverifiedAccount({ loaderData }: Route.ComponentProps) 
             </p>
           )}
 
-          <p className="mt-4 text-muted-foreground">
-            <Trans>If you don't find the confirmation link in your inbox, you can request a new one below.</Trans>
-          </p>
+          {/* REVALLE (v.56): o que fazer quando o e-mail não chega */}
+          <div className="mt-4 rounded-lg border bg-muted/40 p-4 text-muted-foreground text-sm">
+            <p className="font-medium text-foreground">
+              <Trans>Não chegou?</Trans>
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>
+                <Trans>Confira as pastas Spam, Lixo eletrônico e Promoções. O e-mail pode levar alguns minutos.</Trans>
+              </li>
+              <li>
+                <Trans>O link de confirmação vale 24 horas. Use sempre o do e-mail mais recente.</Trans>
+              </li>
+              <li>
+                <Trans>Peça um e-mail novo abaixo. Dá para pedir outro a cada 2 minutos.</Trans>
+              </li>
+              <li>
+                <Trans>
+                  Digitou algo errado no cadastro? Cadastre-se de novo com o mesmo e-mail: o cadastro recomeça e um
+                  e-mail novo é enviado.
+                </Trans>
+              </li>
+            </ul>
+          </div>
 
           <SendConfirmationEmailForm />
         </div>

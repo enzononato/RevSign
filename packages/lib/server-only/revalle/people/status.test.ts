@@ -204,6 +204,35 @@ describe('people status', () => {
     expect(missing({ standardTeamNames: null, units: [juazeiro([compras(1)])] })).toBe(false);
   });
 
+  it('v.56: etapas do cadastro (sem confirmar, confirmação falhou, confirmado sem unidade ou time)', () => {
+    const pending = personFlags(facts({ emailConfirmed: false }));
+
+    expect(matchesPeopleFilter(pending, 'UNCONFIRMED')).toBe(true);
+    expect(matchesPeopleFilter(pending, 'CONFIRMATION_FAILED')).toBe(false);
+    // Sem confirmar não entra em "confirmado sem unidade", mesmo sem unidade.
+    expect(matchesPeopleFilter(pending, 'CONFIRMED_NO_UNIT')).toBe(false);
+
+    const failed = personFlags(facts({ emailConfirmed: false, confirmationEmailFailed: true }));
+
+    expect(matchesPeopleFilter(failed, 'CONFIRMATION_FAILED')).toBe(true);
+    // Conta desativada sai das etapas do cadastro.
+    expect(matchesPeopleFilter(personFlags(facts({ emailConfirmed: false, disabled: true })), 'UNCONFIRMED')).toBe(
+      false,
+    );
+
+    expect(matchesPeopleFilter(personFlags(facts({ emailConfirmed: true })), 'CONFIRMED_NO_UNIT')).toBe(true);
+    expect(
+      matchesPeopleFilter(
+        personFlags(facts({ emailConfirmed: true, units: [juazeiro([compras(1)])] })),
+        'CONFIRMED_NO_UNIT',
+      ),
+    ).toBe(false);
+    // Conta de fora (só assina) não precisa de unidade.
+    expect(
+      matchesPeopleFilter(personFlags(facts({ emailConfirmed: true, isCompany: false })), 'CONFIRMED_NO_UNIT'),
+    ).toBe(false);
+  });
+
   it('filtros e busca', () => {
     const flags = personFlags(facts({ choice: choice({ confirmedAt: BEFORE }) }));
 

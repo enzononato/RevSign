@@ -8,6 +8,7 @@ const SEND_CONFIRMATION_EMAIL_JOB_DEFINITION_ID = 'send.signup.confirmation.emai
 const SEND_CONFIRMATION_EMAIL_JOB_DEFINITION_SCHEMA = z.object({
   email: zEmail(),
   force: z.boolean().optional(),
+  revalleCampaign: z.boolean().optional(), // REVALLE (v.56): veio do "Reenviar para todos" (conta no andamento)
 });
 
 export type TSendConfirmationEmailJobDefinition = z.infer<typeof SEND_CONFIRMATION_EMAIL_JOB_DEFINITION_SCHEMA>;

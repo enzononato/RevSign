@@ -16,11 +16,18 @@ export type ResolvedRateLimitOverrides = {
 
 // Os limites do upstream contam por IP, e na Revalle cada unidade sai para a internet por um único IP.
 // Os padrões abaixo cabem uma unidade inteira: cadastros (só domínios da empresa, com e-mail confirmado),
-// pedido de código por e-mail (5 por link continua valendo), login, tRPC e envio de arquivos.
+// pedido de código por e-mail (5 por link continua valendo), login, confirmação de conta e troca de senha (v.56), tRPC
+// e envio de arquivos.
 const REVALLE_DEFAULT_OVERRIDES: Record<string, RateLimitOverride> = {
   'auth.signup': { max: 30, window: '1h' },
   'auth.request-2fa-email': { max: 5, globalMax: 200, window: '15m' },
   'auth.login': { max: 10, globalMax: 200, window: '15m' },
+  // v.56: confirmação de conta de uma unidade inteira no mesmo dia (link aberto, novo e-mail pedido, senha esquecida).
+  // Por e-mail o limite fica como o do upstream (ou pouco acima); só o teto por IP sobe.
+  'auth.verify-email': { max: 10, globalMax: 300, window: '15m' },
+  'auth.resend-verify-email': { max: 5, globalMax: 200, window: '1h' },
+  'auth.forgot-password': { max: 3, globalMax: 200, window: '1h' },
+  'auth.reset-password': { max: 5, globalMax: 200, window: '1h' },
   'api.trpc': { max: 3000, window: '1m' },
   'api.file-upload': { max: 300, window: '1m' },
 };

@@ -1,9 +1,10 @@
 import { prisma } from '@documenso/prisma';
 import crypto from 'crypto';
-import { DateTime } from 'luxon';
 
 import { USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER } from '../../constants/email';
-import { ONE_HOUR } from '../../constants/time';
+import { insensitiveEquals } from '../../revalle/insensitive-equals';
+import { isConfirmationResendTooSoon, signupTokenExpiresAt } from '../../revalle/signup-confirmation';
+import { smtpErrorCode } from '../../revalle/smtp-budget';
 import { sendConfirmationEmail } from '../auth/send-confirmation-email';
 import { getMostRecentEmailVerificationToken } from './get-most-recent-email-verification-token';
 
@@ -14,7 +15,8 @@ export const sendConfirmationToken = async ({ email, force = false }: SendConfir
 
   const user = await prisma.user.findFirst({
     where: {
-      email: email,
+      // REVALLE (v.56): sem diferença de maiúsculas (o "Reenviar" da página recebe o e-mail como foi digitado).
+      email: insensitiveEquals(email.trim()),
     },
   });
 
@@ -28,20 +30,18 @@ export const sendConfirmationToken = async ({ email, force = false }: SendConfir
 
   const mostRecentToken = await getMostRecentEmailVerificationToken({ userId: user.id });
 
-  // If we've sent a token in the last 5 minutes, don't send another one
-  if (
-    !force &&
-    mostRecentToken?.createdAt &&
-    DateTime.fromJSDate(mostRecentToken.createdAt).diffNow('minutes').minutes > -5
-  ) {
-    // return;
+  // REVALLE (v.56): um e-mail a cada 2 minutos por conta (antes a trava existia mas estava desligada). Sem erro: quem
+  // pede vê a mesma resposta e o e-mail anterior segue valendo. `force` (o TI no Admin) passa direto.
+  if (!force && isConfirmationResendTooSoon(mostRecentToken?.createdAt)) {
+    return { success: true, skipped: true };
   }
 
   const createdToken = await prisma.verificationToken.create({
     data: {
       identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER,
       token: token,
-      expires: new Date(Date.now() + ONE_HOUR),
+      // REVALLE (v.56): o link vale 24 horas (era 1 hora).
+      expires: signupTokenExpiresAt(new Date()),
       user: {
         connect: {
           id: user.id,
@@ -57,9 +57,23 @@ export const sendConfirmationToken = async ({ email, force = false }: SendConfir
   try {
     await sendConfirmationEmail({ userId: user.id });
 
+    // REVALLE (v.56): saiu: a conta deixa a fila de novas tentativas e a do "Reenviar para todos".
+    await prisma.revalleConfirmationResend.deleteMany({ where: { userId: user.id } }).catch(() => undefined);
+
     return { success: true };
   } catch (err) {
-    console.log(err);
-    throw new Error(`Failed to send the confirmation email`);
+    // REVALLE (v.56): o link que não saiu fica marcado (o Admin não o conta como e-mail enviado). Só o código no log.
+    const code = smtpErrorCode(err);
+
+    await prisma.verificationToken
+      .update({ where: { id: createdToken.id }, data: { metadata: { revalleSendFailed: true, code } } })
+      .catch(() => undefined);
+
+    console.error(`[RevSign] confirmação de conta: envio falhou (${code})`);
+
+    throw new Error(CONFIRMATION_EMAIL_SEND_FAILED);
   }
 };
+
+/** REVALLE (v.56): a mensagem do erro do envio (o servidor de e-mail não aceitou), para o job agendar a nova tentativa. */
+export const CONFIRMATION_EMAIL_SEND_FAILED = 'Failed to send the confirmation email';

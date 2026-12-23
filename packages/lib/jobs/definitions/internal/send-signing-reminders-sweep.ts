@@ -17,7 +17,8 @@ export const SEND_SIGNING_REMINDERS_SWEEP_JOB_DEFINITION = {
   trigger: {
     name: SEND_SIGNING_REMINDERS_SWEEP_JOB_DEFINITION_ID,
     schema: SEND_SIGNING_REMINDERS_SWEEP_JOB_DEFINITION_SCHEMA,
-    cron: '*/15 * * * *', // Every 15 minutes.
+    // REVALLE (v.56): a cada minuto, com poucos lembretes por vez (era a cada 15 minutos, todos de uma vez).
+    cron: '* * * * *',
   },
   handler: async ({ payload, io }) => {
     const handler = await import('./send-signing-reminders-sweep.handler');

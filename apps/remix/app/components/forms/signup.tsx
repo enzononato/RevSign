@@ -11,6 +11,7 @@ import { parseBirthDateInput } from '@documenso/lib/revalle/birth-date';
 import { isValidCpf } from '@documenso/lib/revalle/cpf';
 import { formatBirthDateInput, formatCpfInput } from '@documenso/lib/revalle/input-masks';
 import { isSignupIdentityFormValid } from '@documenso/lib/revalle/signup-identity';
+import { rememberUnverifiedEmail } from '@documenso/lib/revalle/unverified-email'; // REVALLE: v.56
 import { ZNameSchema } from '@documenso/lib/types/name';
 import { env } from '@documenso/lib/utils/env';
 import { zEmail } from '@documenso/lib/utils/zod';
@@ -91,6 +92,10 @@ export const SIGNUP_ERROR_MESSAGES: Record<string, MessageDescriptor> = {
   SIGNUP_IDENTITY_CONFLICT: msg`Este CPF já está vinculado a outro e-mail. Fale com o administrador.`,
   SIGNUP_IDENTITY_UNAVAILABLE: msg`Não foi possível conferir seus dados agora. Tente de novo em alguns minutos.`,
   SIGNUP_IDENTITY_LIMITED: msg`Muitas tentativas com este CPF. Tente de novo amanhã ou fale com o administrador.`,
+  // REVALLE (v.56): cadastro de novo com o e-mail de uma conta que ainda não confirmou o e-mail.
+  SIGNUP_RESTART_IDENTITY_REQUIRED: msg`Este e-mail já tem um cadastro esperando confirmação. Para recomeçar, informe o CPF e a data de nascimento.`,
+  SIGNUP_RESTART_MISMATCH: msg`Este e-mail já tem um cadastro esperando confirmação com outros dados. Fale com o TI.`,
+  SIGNUP_RESTART_BLOCKED: msg`Este e-mail já tem um cadastro esperando confirmação. Entre com o e-mail e a senha para pedir outro e-mail de confirmação, ou fale com o TI.`,
 };
 
 export type TSignUpFormSchema = z.infer<ReturnType<typeof createSignUpFormSchema>>;
@@ -205,6 +210,9 @@ export const SignUpForm = ({
         revalleCpf: identityRequired ? revalleCpf : undefined,
         revalleBirthDate: identityRequired ? revalleBirthDate : undefined,
       });
+
+      // REVALLE (v.56): a página de confirmação abre com o e-mail preenchido no "Reenviar".
+      rememberUnverifiedEmail(email);
 
       // REVALLE: vindo do link de assinatura, a conta só vale depois de confirmar o e-mail: a página de confirmação
       // guarda a volta para o documento (o link de confirmação abre a página que leva de volta a ele).

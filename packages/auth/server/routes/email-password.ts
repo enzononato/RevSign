@@ -25,6 +25,8 @@ import {
   verifyEmailRateLimit,
 } from '@documenso/lib/server-only/rate-limit/rate-limits';
 import { assertSignupIdentity, saveSignupIdentity } from '@documenso/lib/server-only/revalle/signup/identity';
+import { findSignupUserByEmail, restartPendingSignup } from '@documenso/lib/server-only/revalle/signup/restart';
+import { shouldSendConfirmationAgain } from '@documenso/lib/server-only/revalle/signup/unconfirmed-accounts';
 import { getEmailBlocklistDomains } from '@documenso/lib/server-only/site-settings/get-email-blocklist-domains';
 import { createUser } from '@documenso/lib/server-only/user/create-user';
 import { forgotPassword } from '@documenso/lib/server-only/user/forgot-password';
@@ -232,6 +234,29 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
       });
     }
 
+    // REVALLE (v.56): e-mail de uma conta que ainda não confirmou: recomeça o cadastro (confere os dados de novo, troca
+    // nome, senha e assinatura e manda outro e-mail; os links anteriores deixam de valer). Conta confirmada: como antes.
+    const existingUser = await findSignupUserByEmail(email);
+
+    if (existingUser) {
+      await restartPendingSignup({
+        user: existingUser,
+        name,
+        password,
+        signature,
+        cpf: revalleCpf,
+        birthDate: revalleBirthDate,
+      });
+
+      // `force`: o link anterior acabou de vencer, a trava de 2 minutos não vale aqui.
+      await jobsClient.triggerJob({
+        name: 'send.signup.confirmation.email',
+        payload: { email: existingUser.email, force: true },
+      });
+
+      return c.text('OK', 201);
+    }
+
     // REVALLE: só colaborador cria conta (Fase 7). Depois do bloqueio de domínio e antes de criar o usuário.
     const identity = await assertSignupIdentity({ email, cpf: revalleCpf, birthDate: revalleBirthDate });
 
@@ -369,12 +394,16 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
       });
     }
 
-    await jobsClient.triggerJob({
-      name: 'send.signup.confirmation.email',
-      payload: {
-        email,
-      },
-    });
+    // REVALLE (v.56): só conta sem confirmar ganha o job, e no máximo um e-mail a cada 2 minutos. A resposta é sempre a
+    // mesma (não revela se a conta existe); a página explica a espera.
+    if (await shouldSendConfirmationAgain(email)) {
+      await jobsClient.triggerJob({
+        name: 'send.signup.confirmation.email',
+        payload: {
+          email,
+        },
+      });
+    }
 
     return c.text('OK', 201);
   })

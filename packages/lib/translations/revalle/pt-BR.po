@@ -8668,3 +8668,211 @@ msgstr "Atualizando..."
 
 msgid "Atualizar agora"
 msgstr "Atualizar agora"
+
+# REVALLE (v.56): confirmação de conta (recomeçar o cadastro, link de 24 horas, contas sem confirmar, etapa do cadastro)
+msgid "{queued} conta(s) na fila. Os e-mails saem aos poucos, sem passar do limite do servidor de e-mail."
+msgstr "{queued} conta(s) na fila. Os e-mails saem aos poucos, sem passar do limite do servidor de e-mail."
+
+msgid "{retrying} esperando nova tentativa depois de falha do servidor de e-mail."
+msgstr "{retrying} esperando nova tentativa depois de falha do servidor de e-mail."
+
+msgid "Cadastro feito em {createdAt}"
+msgstr "Cadastro feito em {createdAt}"
+
+msgid "Confira as pastas Spam, Lixo eletrônico e Promoções. O e-mail pode levar alguns minutos."
+msgstr "Confira as pastas Spam, Lixo eletrônico e Promoções. O e-mail pode levar alguns minutos."
+
+msgid "Confirmação falhou"
+msgstr "Confirmação falhou"
+
+msgid "Confirmado, sem unidade ou time"
+msgstr "Confirmado, sem unidade ou time"
+
+msgid "Confirmaram o e-mail, mas ainda não estão numa unidade e num time (a tela \"Suas unidades\" aparece quando entrarem). Ponha no time em \"Editar\" ou na própria linha."
+msgstr "Confirmaram o e-mail, mas ainda não estão numa unidade e num time (a tela \"Suas unidades\" aparece quando entrarem). Ponha no time em \"Editar\" ou na própria linha."
+
+msgid "Contas sem confirmar ({total})"
+msgstr "Contas sem confirmar ({total})"
+
+msgid "Contas sem confirmar: {total}"
+msgstr "Contas sem confirmar: {total}"
+
+msgid "CPF vinculado"
+msgstr "CPF vinculado"
+
+msgid "Criada em"
+msgstr "Criada em"
+
+msgid "Criaram a conta e ainda não abriram o link do e-mail de confirmação (vale 24 horas). \"Enviado\" quer dizer que o servidor de e-mail do RevSign aceitou, não que chegou na caixa de entrada: peça para olhar o Spam. Use \"Reenviar\" na linha ou \"Reenviar para todos\" acima."
+msgstr "Criaram a conta e ainda não abriram o link do e-mail de confirmação (vale 24 horas). \"Enviado\" quer dizer que o servidor de e-mail do RevSign aceitou, não que chegou na caixa de entrada: peça para olhar o Spam. Use \"Reenviar\" na linha ou \"Reenviar para todos\" acima."
+
+msgid "Criaram a conta e ainda não abriram o link do e-mail de confirmação. \"Enviado\" é o servidor de e-mail aceitar, não garante a caixa de entrada."
+msgstr "Criaram a conta e ainda não abriram o link do e-mail de confirmação. \"Enviado\" é o servidor de e-mail aceitar, não garante a caixa de entrada."
+
+msgid "Digitou algo errado no cadastro? Cadastre-se de novo com o mesmo e-mail: o cadastro recomeça e um e-mail novo é enviado."
+msgstr "Digitou algo errado no cadastro? Cadastre-se de novo com o mesmo e-mail: o cadastro recomeça e um e-mail novo é enviado."
+
+msgid "E-mail ainda não confirmado"
+msgstr "E-mail ainda não confirmado"
+
+msgid "E-mail confirmado"
+msgstr "E-mail confirmado"
+
+msgid "E-mail de confirmação na fila de envio."
+msgstr "E-mail de confirmação na fila de envio."
+
+msgid "E-mail de confirmação reenviado para {0}."
+msgstr "E-mail de confirmação reenviado para {0}."
+
+msgid "E-mail de confirmação: enviado em {sentAt} (aceito pelo servidor de e-mail; não garante que chegou na caixa de entrada)."
+msgstr "E-mail de confirmação: enviado em {sentAt} (aceito pelo servidor de e-mail; não garante que chegou na caixa de entrada)."
+
+msgid "E-mail de confirmação: falhou em {failedAt} ({reason})."
+msgstr "E-mail de confirmação: falhou em {failedAt} ({reason})."
+
+msgid "E-mail de confirmação: falhou em {failedAt} ({reason}). Nova tentativa automática às {retryAt}."
+msgstr "E-mail de confirmação: falhou em {failedAt} ({reason}). Nova tentativa automática às {retryAt}."
+
+msgid "E-mail de confirmação: na fila de envio."
+msgstr "E-mail de confirmação: na fila de envio."
+
+msgid "E-mail de confirmação: nenhum envio registrado."
+msgstr "E-mail de confirmação: nenhum envio registrado."
+
+msgid "E-mails"
+msgstr "E-mails"
+
+msgid "Entregue ao servidor de e-mail"
+msgstr "Entregue ao servidor de e-mail"
+
+msgid "erro no envio ({0})"
+msgstr "erro no envio ({0})"
+
+msgid "Esperando para sair"
+msgstr "Esperando para sair"
+
+msgid "Espere alguns minutos e peça de novo. O último e-mail enviado continua valendo."
+msgstr "Espere alguns minutos e peça de novo. O último e-mail enviado continua valendo."
+
+msgid "Esta conta já foi confirmada ou desativada."
+msgstr "Esta conta já foi confirmada ou desativada."
+
+msgid "Este e-mail já tem um cadastro esperando confirmação com outros dados. Fale com o TI."
+msgstr "Este e-mail já tem um cadastro esperando confirmação com outros dados. Fale com o TI."
+
+msgid "Este e-mail já tem um cadastro esperando confirmação. Entre com o e-mail e a senha para pedir outro e-mail de confirmação, ou fale com o TI."
+msgstr "Este e-mail já tem um cadastro esperando confirmação. Entre com o e-mail e a senha para pedir outro e-mail de confirmação, ou fale com o TI."
+
+msgid "Este e-mail já tem um cadastro esperando confirmação. Para recomeçar, informe o CPF e a data de nascimento."
+msgstr "Este e-mail já tem um cadastro esperando confirmação. Para recomeçar, informe o CPF e a data de nascimento."
+
+msgid "Este link não vale mais"
+msgstr "Este link não vale mais"
+
+msgid "Falhou"
+msgstr "Falhou"
+
+msgid "Mostrando as {0} mais recentes. O \"Reenviar para todos\" vale para todas."
+msgstr "Mostrando as {0} mais recentes. O \"Reenviar para todos\" vale para todas."
+
+msgid "Muitos pedidos seguidos"
+msgstr "Muitos pedidos seguidos"
+
+msgid "Na fila do reenvio"
+msgstr "Na fila do reenvio"
+
+msgid "Não chegou?"
+msgstr "Não chegou?"
+
+msgid "Não foi possível pôr as contas na fila. Tente de novo."
+msgstr "Não foi possível pôr as contas na fila. Tente de novo."
+
+msgid "Não foi possível reenviar. Tente de novo."
+msgstr "Não foi possível reenviar. Tente de novo."
+
+msgid "Nenhum e-mail de confirmação com falha."
+msgstr "Nenhum e-mail de confirmação com falha."
+
+msgid "O link de confirmação vale 24 horas. \"Reenviar\" manda um e-mail novo agora; \"Reenviar para todos\" manda aos poucos ({pace}). Peça também para a pessoa olhar o Spam."
+msgstr "O link de confirmação vale 24 horas. \"Reenviar\" manda um e-mail novo agora; \"Reenviar para todos\" manda aos poucos ({pace}). Peça também para a pessoa olhar o Spam."
+
+msgid "O link de confirmação vale 24 horas. Use sempre o do e-mail mais recente."
+msgstr "O link de confirmação vale 24 horas. Use sempre o do e-mail mais recente."
+
+msgid "O link venceu ou foi trocado por um mais novo. Use o link do e-mail de confirmação mais recente (confira também o Spam). Se não encontrar, entre com seu e-mail e senha para pedir outro."
+msgstr "O link venceu ou foi trocado por um mais novo. Use o link do e-mail de confirmação mais recente (confira também o Spam). Se não encontrar, entre com seu e-mail e senha para pedir outro."
+
+msgid "O servidor de e-mail não aceitou o último e-mail de confirmação. O RevSign tenta de novo sozinho, com espera cada vez maior, por quase 5 horas; \"Reenviar\" tenta agora."
+msgstr "O servidor de e-mail não aceitou o último e-mail de confirmação. O RevSign tenta de novo sozinho, com espera cada vez maior, por quase 5 horas; \"Reenviar\" tenta agora."
+
+msgid "O servidor de e-mail não aceitou. Nova tentativa às {retryAt} (falha {attempt})"
+msgstr "O servidor de e-mail não aceitou. Nova tentativa às {retryAt} (falha {attempt})"
+
+msgid "o servidor de e-mail não respondeu"
+msgstr "o servidor de e-mail não respondeu"
+
+msgid "o servidor de e-mail recusou a mensagem"
+msgstr "o servidor de e-mail recusou a mensagem"
+
+msgid "o servidor de e-mail recusou a senha do RevSign"
+msgstr "o servidor de e-mail recusou a senha do RevSign"
+
+msgid "o servidor de e-mail recusou o endereço"
+msgstr "o servidor de e-mail recusou o endereço"
+
+msgid "Peça um e-mail novo abaixo. Dá para pedir outro a cada 2 minutos."
+msgstr "Peça um e-mail novo abaixo. Dá para pedir outro a cada 2 minutos."
+
+msgid "Pedido recebido"
+msgstr "Pedido recebido"
+
+msgid "Reenviar a confirmação para todos?"
+msgstr "Reenviar a confirmação para todos?"
+
+msgid "Reenviar para todos"
+msgstr "Reenviar para todos"
+
+msgid "Reenviar para todos terminou: {campaignSent} enviado(s), {campaignFailed} falharam, {campaignSkipped} já tinham confirmado."
+msgstr "Reenviar para todos terminou: {campaignSent} enviado(s), {campaignFailed} falharam, {campaignSkipped} já tinham confirmado."
+
+msgid "Reenviar para todos: {campaignSent} enviado(s), {campaignFailed} falharam, {campaignQueued} na fila (cerca de {campaignMinutes} min)."
+msgstr "Reenviar para todos: {campaignSent} enviado(s), {campaignFailed} falharam, {campaignQueued} na fila (cerca de {campaignMinutes} min)."
+
+msgid "Saindo agora"
+msgstr "Saindo agora"
+
+msgid "Se a conta existir e ainda não estiver confirmada, um e-mail novo sai em instantes (confira também o Spam). Dá para pedir outro a cada 2 minutos."
+msgstr "Se a conta existir e ainda não estiver confirmada, um e-mail novo sai em instantes (confira também o Spam). Dá para pedir outro a cada 2 minutos."
+
+msgid "Sem confirmar"
+msgstr "Sem confirmar"
+
+msgid "Sem envio registrado"
+msgstr "Sem envio registrado"
+
+msgid "Servidor de e-mail com falha: {smtpFailures} envio(s) recusado(s) seguidos, o último às {smtpErrorWhen} ({smtpErrorCode}). A confirmação de conta tenta de novo sozinha."
+msgstr "Servidor de e-mail com falha: {smtpFailures} envio(s) recusado(s) seguidos, o último às {smtpErrorWhen} ({smtpErrorCode}). A confirmação de conta tenta de novo sozinha."
+
+msgid "Todas as contas já confirmaram o e-mail."
+msgstr "Todas as contas já confirmaram o e-mail."
+
+msgid "Todo mundo que confirmou o e-mail já está numa unidade e num time."
+msgstr "Todo mundo que confirmou o e-mail já está numa unidade e num time."
+
+msgid "Último e-mail"
+msgstr "Último e-mail"
+
+msgid "um e-mail a cada {planSeconds} s, {planPerHour} por hora"
+msgstr "um e-mail a cada {planSeconds} s, {planPerHour} por hora"
+
+msgid "Um e-mail de confirmação saiu há menos de 2 minutos. Espere um pouco e tente de novo."
+msgstr "Um e-mail de confirmação saiu há menos de 2 minutos. Espere um pouco e tente de novo."
+
+msgid "Vai reenviar {total} e-mail(s), {pace}, em cerca de {planMinutes} min. Quem recebeu um e-mail nos últimos 2 minutos fica de fora. O andamento aparece no painel (enviados, na fila, falharam)."
+msgstr "Vai reenviar {total} e-mail(s), {pace}, em cerca de {planMinutes} min. Quem recebeu um e-mail nos últimos 2 minutos fica de fora. O andamento aparece no painel (enviados, na fila, falharam)."
+
+msgid "Ver contas"
+msgstr "Ver contas"
+
+msgid "You can also copy and paste this link into your browser: {confirmationLink} (link expires in 24 hours)"
+msgstr "Você também pode copiar e colar este link no seu navegador: {confirmationLink} (o link vale 24 horas)"

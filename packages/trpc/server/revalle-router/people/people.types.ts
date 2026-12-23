@@ -67,6 +67,16 @@ const ZPersonSchema = z.object({
   sentInvoicesOutsidePrimary: z.number(),
   /** v.52: "E-mail mudou de dono". */
   ownerCheck: z.object({ pending: z.boolean(), flaggedAt: z.date().nullable(), canFlag: z.boolean() }),
+  /** v.56: a etapa do cadastro (o e-mail de confirmação só enquanto a conta não confirmou). */
+  signup: z.object({
+    createdAt: z.date(),
+    confirmedAt: z.date().nullable(),
+    email: z.enum(['QUEUED', 'SENT', 'FAILED', 'NONE']).nullable(),
+    lastSentAt: z.date().nullable(),
+    failedAt: z.date().nullable(),
+    failureCode: z.string().nullable(),
+    retryAt: z.date().nullable(),
+  }),
   flags: z.object({
     noStandardTeam: z.boolean(),
     noUnit: z.boolean(),
@@ -78,6 +88,9 @@ const ZPersonSchema = z.object({
     reviewRole: z.boolean(),
     profiles: z.boolean(),
     ownerCheck: z.boolean(),
+    unconfirmed: z.boolean(),
+    confirmationFailed: z.boolean(),
+    confirmedNoUnit: z.boolean(),
   }),
 });
 
@@ -101,6 +114,9 @@ export const ZPeopleListResponseSchema = z.object({
     REVIEW_ROLE: z.number(),
     PROFILES: z.number(),
     OWNER_CHECK: z.number(),
+    UNCONFIRMED: z.number(),
+    CONFIRMATION_FAILED: z.number(),
+    CONFIRMED_NO_UNIT: z.number(),
   }),
   hrAvailable: z.boolean(),
   standardTeams: ZStandardTeamListSchema,

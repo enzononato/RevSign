@@ -10,12 +10,14 @@ import {
   revalleBulkSendBatchSize,
   revalleBulkSendGapMs,
 } from '../../../revalle/collaborator-contract';
+import { capBatchByAllowance } from '../../../revalle/smtp-budget';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import { resendDocument } from '../../document/resend-document';
 import { sendDocument } from '../../document/send-document';
 import { revalleErrorCode } from '../error-code';
+import { getBulkEmailAllowance } from '../smtp-budget';
 import { endLeftoverQueueOfEndedContracts } from './end-contract';
 import { recoverRepresentativeOutcomes } from './representative';
 import { deleteOrphanWordModels } from './word-model';
@@ -218,9 +220,13 @@ export const sweepCollaboratorSendQueue = async ({
     }),
   );
 
-  const batchSize = revalleBulkSendBatchSize(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR'), now.getMinutes());
+  // v.56: com NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR, o lote do minuto cabe no que sobra do limite do SMTP na última hora.
+  const batchSize = capBatchByAllowance(
+    revalleBulkSendBatchSize(env('NEXT_PRIVATE_REVALLE_BULK_SEND_PER_HOUR'), now.getMinutes()),
+    await getBulkEmailAllowance(now),
+  );
 
-  // Ritmo abaixo de 60 por hora: neste minuto não sai ninguém (o resto da varredura já rodou).
+  // Ritmo abaixo de 60 por hora ou limite do SMTP gasto: neste minuto não sai ninguém (o resto da varredura já rodou).
   if (batchSize === 0) {
     return result;
   }

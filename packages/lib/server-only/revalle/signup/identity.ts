@@ -47,6 +47,24 @@ const SIGNUP_IDENTITY_ERRORS = {
     message: 'Muitas tentativas com este CPF. Tente de novo amanhã ou fale com o administrador.',
     statusCode: 429,
   },
+  // v.56: cadastro de novo com o e-mail de uma conta que ainda não foi confirmada (recomeçar o cadastro).
+  RESTART_REQUIRED: {
+    code: 'SIGNUP_RESTART_IDENTITY_REQUIRED',
+    message:
+      'Este e-mail já tem um cadastro esperando confirmação. Para recomeçar, informe o CPF e a data de nascimento.',
+    statusCode: 400,
+  },
+  RESTART_MISMATCH: {
+    code: 'SIGNUP_RESTART_MISMATCH',
+    message: 'Este e-mail já tem um cadastro esperando confirmação com outros dados. Fale com o TI.',
+    statusCode: 400,
+  },
+  RESTART_BLOCKED: {
+    code: 'SIGNUP_RESTART_BLOCKED',
+    message:
+      'Este e-mail já tem um cadastro esperando confirmação. Entre com o e-mail e a senha para pedir outro e-mail de confirmação, ou fale com o TI.',
+    statusCode: 400,
+  },
 } as const;
 
 // O limite por IP do cadastro (`auth.signup`, 30 por hora) deixa um atacante com um CPF conhecido testar datas de
@@ -118,11 +136,28 @@ export const assertSignupIdentity = async ({
     throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
   }
 
+  const colaborador = await verifyTypedIdentity(repository, cpf, birthDate, SIGNUP_IDENTITY_ERRORS.REQUIRED);
+
+  await assertCpfFreeForEmail(colaborador, normalizedEmail);
+
+  return { required: true, cpf: colaborador.cpf };
+};
+
+/**
+ * CPF e data digitados conferem com a base (formato, limite por CPF, CPF na base e data). Devolve o colaborador; lança
+ * `missing` sem os dois campos e "dado errado" (uma mensagem só) no resto.
+ */
+const verifyTypedIdentity = async (
+  repository: NonNullable<ReturnType<typeof getColaboradoresRepository>>,
+  cpf: string | null | undefined,
+  birthDate: string | null | undefined,
+  missing: (typeof SIGNUP_IDENTITY_ERRORS)[keyof typeof SIGNUP_IDENTITY_ERRORS],
+): Promise<Colaborador> => {
   const typedCpf = cpf?.trim();
   const typedBirthDate = birthDate?.trim();
 
   if (!typedCpf || !typedBirthDate) {
-    throw fail(SIGNUP_IDENTITY_ERRORS.REQUIRED);
+    throw fail(missing);
   }
 
   const isoBirthDate = parseBirthDateInput(typedBirthDate);
@@ -160,6 +195,11 @@ export const assertSignupIdentity = async ({
     throw fail(SIGNUP_IDENTITY_ERRORS.INVALID);
   }
 
+  return colaborador;
+};
+
+/** O CPF conferido não pode estar com outro e-mail (na base ou num vínculo). */
+const assertCpfFreeForEmail = async (colaborador: Colaborador, normalizedEmail: string) => {
   // A base pode não ter e-mail para a pessoa: só vale como conflito quando existe e é de outro endereço.
   const baseHasOtherEmail = colaborador.email !== null && normalizeEmail(colaborador.email) !== normalizedEmail;
 
@@ -171,6 +211,68 @@ export const assertSignupIdentity = async ({
   if (baseHasOtherEmail || linkedElsewhere) {
     throw fail(SIGNUP_IDENTITY_ERRORS.CONFLICT);
   }
+};
+
+/**
+ * REVALLE (v.56): cadastro de novo com o e-mail de uma conta que ainda não confirmou o e-mail. Só quem prova ser o dono
+ * recomeça (troca nome, senha e assinatura): o dono é o CPF guardado no cadastro anterior, o do vínculo do e-mail ou o
+ * da base do RH com este e-mail. Sem dono conhecido, ou na conta do administrador, não recomeça (a pessoa pede outro
+ * e-mail de confirmação). Com a conferência desligada (homologação), recomeça sem CPF. Devolve o CPF a guardar.
+ * Nunca registra CPF nem data.
+ */
+export const assertSignupRestartIdentity = async ({
+  userId,
+  email,
+  cpf,
+  birthDate,
+}: SignupIdentityInput & { userId: number }): Promise<SignupIdentityCheck> => {
+  if (!isSignupIdentityRequired()) {
+    return { required: false };
+  }
+
+  const normalizedEmail = normalizeEmail(email);
+
+  // A conta do administrador vira ADMIN ao confirmar: nunca troca de senha por aqui.
+  if (normalizedEmail === signupIdentityExemptEmail()) {
+    throw fail(SIGNUP_IDENTITY_ERRORS.RESTART_BLOCKED);
+  }
+
+  const pending = await prisma.revalleSignupIdentity.findUnique({ where: { userId }, select: { cpf: true } });
+  const link = pending ? null : await prisma.revalleEmailLink.findUnique({ where: { email: normalizedEmail } });
+
+  const repository = getColaboradoresRepository();
+
+  if (!repository) {
+    logRevalleBaseUnavailable();
+
+    throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
+  }
+
+  let ownerCpf = pending?.cpf ?? link?.cpf ?? null;
+
+  if (!ownerCpf) {
+    try {
+      ownerCpf = (await repository.findByEmail(normalizedEmail))?.cpf ?? null;
+    } catch (error) {
+      logRevalleBaseUnavailable(error);
+
+      throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
+    }
+  }
+
+  if (!ownerCpf) {
+    throw fail(SIGNUP_IDENTITY_ERRORS.RESTART_BLOCKED);
+  }
+
+  // Primeiro a conferência completa (com o limite por CPF); só depois a comparação com o dono: quem testa CPFs contra
+  // um e-mail esbarra no limite e não descobre nada sem a data de nascimento certa.
+  const colaborador = await verifyTypedIdentity(repository, cpf, birthDate, SIGNUP_IDENTITY_ERRORS.RESTART_REQUIRED);
+
+  if (colaborador.cpf !== ownerCpf) {
+    throw fail(SIGNUP_IDENTITY_ERRORS.RESTART_MISMATCH);
+  }
+
+  await assertCpfFreeForEmail(colaborador, normalizedEmail);
 
   return { required: true, cpf: colaborador.cpf };
 };

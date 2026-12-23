@@ -77,6 +77,7 @@ model User {
   revalleFinanceMember    RevalleFinanceMember? // REVALLE: back-relation (perfil Financeiro)
   revalleAccountingMember RevalleAccountingMember? // REVALLE: back-relation (perfil Contabilidade)
   revalleSignupIdentity   RevalleSignupIdentity? // REVALLE: back-relation (CPF do cadastro, até confirmar o e-mail)
+  revalleResendQueue      RevalleConfirmationResend? // REVALLE: back-relation (v.56, reenvio da confirmação na fila)
   revalleVisibility       RevalleUserVisibility? // REVALLE: back-relation (v.26, ver só o que enviou ou recebeu)
   revalleUnitScopes       RevalleUnitScope[] // REVALLE: back-relation (v.26, unidades do Financeiro e da Contabilidade)
   revalleKeepActive       RevalleUserKeepActive? // REVALLE: back-relation (v.26, mantido ativo pelo TI)
@@ -2280,4 +2281,50 @@ model RevalleContentAccessLog {
 
   @@index([createdAt])
   @@index([actorId, createdAt])
+}
+
+/// REVALLE (v.56): e-mails que saíram pelo SMTP, contados por minuto (só a contagem, sem destinatário nem assunto). Serve
+/// para o limite de NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR: os envios em massa usam só o que sobra da última hora. Linhas com
+/// mais de algumas horas são apagadas.
+model RevalleEmailSendBucket {
+  bucket DateTime @id
+  count  Int      @default(0)
+}
+
+/// REVALLE (v.56): fila do e-mail de confirmação de conta. Uma linha por conta, de dois tipos: o "Reenviar para todos" do
+/// Admin (`retry` falso: sai aos poucos, dentro do limite do SMTP, e a linha é apagada) e a nova tentativa depois de uma
+/// falha do servidor de e-mail (`retry` verdadeiro: volta em `notBefore`, com espera cada vez maior, até dar certo ou
+/// passar de `attempts` tentativas). A conta apagada leva a linha junto.
+model RevalleConfirmationResend {
+  userId      Int      @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestedAt DateTime @default(now())
+  retry       Boolean  @default(false)
+  attempts    Int      @default(0)
+  notBefore   DateTime @default(now())
+
+  @@index([requestedAt])
+  @@index([notBefore])
+}
+
+/// REVALLE (v.56): saúde do servidor de e-mail (uma linha só). Quando o último envio deu certo, quando falhou, o código da
+/// falha (ETIMEDOUT, EAUTH...) e quantas falhas seguidas desde o último envio certo. Sem destinatário nem assunto.
+model RevalleSmtpStatus {
+  id                   Int       @id @default(1)
+  lastSuccessAt        DateTime?
+  lastErrorAt          DateTime?
+  lastErrorCode        String?
+  failuresSinceSuccess Int       @default(0)
+}
+
+/// REVALLE (v.56): o andamento do último "Reenviar para todos" (uma linha só): quantas contas entraram, quantos e-mails o
+/// servidor de e-mail aceitou, quantos falharam (esses voltam como nova tentativa) e quantas contas saíram sem e-mail
+/// (confirmaram ou foram desativadas no meio).
+model RevalleConfirmationCampaign {
+  id        Int      @id @default(1)
+  startedAt DateTime @default(now())
+  total     Int      @default(0)
+  sent      Int      @default(0)
+  failed    Int      @default(0)
+  skipped   Int      @default(0)
 }

@@ -1,3 +1,4 @@
+import { revalleSmtpPoolOptions } from '@documenso/lib/revalle/smtp-budget'; // REVALLE: v.56
 import { env } from '@documenso/lib/utils/env';
 import { ResendTransport } from '@documenso/nodemailer-resend';
 import type { Transporter } from 'nodemailer';
@@ -80,6 +81,7 @@ const getTransport = (): Transporter => {
     }
 
     return createTransport({
+      ...revalleSmtpPoolOptions(env), // REVALLE (v.56): conexões reaproveitadas, sem rajada no SMTP
       host: env('NEXT_PRIVATE_SMTP_HOST'),
       port: Number(env('NEXT_PRIVATE_SMTP_PORT')) || 587,
       secure: env('NEXT_PRIVATE_SMTP_SECURE') === 'true',
@@ -91,6 +93,7 @@ const getTransport = (): Transporter => {
   }
 
   return createTransport({
+    ...revalleSmtpPoolOptions(env), // REVALLE (v.56): conexões reaproveitadas, sem rajada no SMTP
     host: env('NEXT_PRIVATE_SMTP_HOST') ?? '127.0.0.1:2500',
     port: Number(env('NEXT_PRIVATE_SMTP_PORT')) || 587,
     secure: env('NEXT_PRIVATE_SMTP_SECURE') === 'true',
