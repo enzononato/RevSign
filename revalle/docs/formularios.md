@@ -30,6 +30,9 @@ prazo.
 - **Quem responde:** todos os ativos; unidades e setores (responde quem está numa das unidades marcadas **e** num dos
   setores marcados; sem acento e sem diferença de maiúsculas); ou uma lista de CPFs colada (com ou sem pontos; os
   inválidos aparecem antes de salvar).
+- **Nomes de unidade e setor:** cada um aparece uma vez só. A unidade é a do RevSign ligada à "Unidade no RH" (o código
+  "RV-AL" e "Alagoinhas" viram "Alagoinhas"); o setor vem sem a unidade e com o nome dos times padrão ("[JUAZEIRO] -
+  Entrega" e "ENTREGA - JZ" viram "Distribuição"). A conferência, os resultados e a planilha usam os mesmos nomes.
 - **Prazo:** depois dele o link para de aceitar respostas. **Encerrar** e **Reabrir** fazem o mesmo à mão.
 - **Com respostas**, o tipo, o texto do termo e as perguntas não mudam mais (cada resposta guarda o que a pessoa viu).
   Título, apresentação, público e prazo continuam editáveis. Só dá para **apagar** um formulário sem respostas.

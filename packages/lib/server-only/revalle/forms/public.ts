@@ -22,6 +22,7 @@ import { type Colaborador, getColaboradoresRepository } from '../colaboradores/r
 import { revalleErrorCode } from '../error-code';
 import { makeFormProtocol } from './codes';
 import { readFormAudience, readFormKind, readFormQuestions } from './forms';
+import { type FormHrLabels, formHrLabels, loadFormUnitLinks } from './hr-labels';
 import { createFormTermEnvelope } from './sign';
 import { createFormPass, readFormPass } from './token';
 
@@ -138,13 +139,16 @@ export type RevalleFormPersonView = {
   email: string | null;
 };
 
-const personView = (person: Colaborador): RevalleFormPersonView => ({
+const personView = (person: Colaborador, labels: FormHrLabels): RevalleFormPersonView => ({
   name: person.nome,
   position: person.cargo,
-  sector: person.setor,
-  unit: person.unidade,
+  sector: labels.sector,
+  unit: labels.unit,
   email: person.email,
 });
+
+/** Unidade e setor com os nomes dos formulários (os mesmos da escolha do público). */
+const labelsOf = async (person: Colaborador): Promise<FormHrLabels> => formHrLabels(person, await loadFormUnitLinks());
 
 /** A resposta já gravada: protocolo, data e, no termo com assinatura ainda não assinado, o endereço para continuar. */
 const existingResponse = async (formId: string, cpf: string) => {
@@ -219,12 +223,14 @@ export const verifyFormIdentity = async ({
   assertRateLimit(await cpfRateLimit.check({ ip: ip(requestMetadata), identifier: cpfKey(cpf) }));
 
   const person = await findPerson(cpf);
+  const labels = person ? await labelsOf(person) : null;
 
   if (
     !person ||
+    !labels ||
     isInactiveSituacao(person.situacao) ||
     !colaboradorBirthDateMatches(person, isoDate) ||
-    !isInAudience(readFormAudience(form.audience), { cpf, unit: person.unidade, sector: person.setor })
+    !isInAudience(readFormAudience(form.audience), { cpf, ...labels })
   ) {
     throw identityError();
   }
@@ -232,14 +238,14 @@ export const verifyFormIdentity = async ({
   const existing = await existingResponse(form.id, cpf);
 
   if (existing) {
-    return { status: 'ALREADY', person: personView(person), ...existing };
+    return { status: 'ALREADY', person: personView(person, labels), ...existing };
   }
 
   if (!formIsOpen(form)) {
     throw closedError();
   }
 
-  return { status: 'OK', pass: createFormPass({ formId: form.id, cpf }), person: personView(person) };
+  return { status: 'OK', pass: createFormPass({ formId: form.id, cpf }), person: personView(person, labels) };
 };
 
 const ZEmail = z.string().trim().toLowerCase().email().max(254);
@@ -338,10 +344,13 @@ export const submitForm = async ({
   const person = await findPerson(cpf);
 
   // O público pode ter mudado depois da conferência (o criador editou): confere de novo.
+  const labels = person ? await labelsOf(person) : null;
+
   if (
     !person ||
+    !labels ||
     isInactiveSituacao(person.situacao) ||
-    !isInAudience(readFormAudience(form.audience), { cpf, unit: person.unidade, sector: person.setor })
+    !isInAudience(readFormAudience(form.audience), { cpf, ...labels })
   ) {
     throw identityError();
   }
@@ -366,8 +375,8 @@ export const submitForm = async ({
           protocol: makeFormProtocol(),
           name: person.nome,
           position: person.cargo,
-          sector: person.setor,
-          unit: person.unidade,
+          sector: labels.sector,
+          unit: labels.unit,
           answers: questions.length > 0 ? (checked.answers as Prisma.InputJsonValue) : Prisma.JsonNull,
           snapshot,
           snapshotSha256: createHash('sha256').update(snapshot, 'utf8').digest('hex'),
@@ -407,7 +416,7 @@ export const submitForm = async ({
       },
       responseId: response.id,
       protocol: response.protocol,
-      signer: { name: person.nome, cpf, position: person.cargo, sector: person.setor, unit: person.unidade },
+      signer: { name: person.nome, cpf, position: person.cargo, sector: labels.sector, unit: labels.unit },
       email: signEmail,
       requestMetadata,
     });

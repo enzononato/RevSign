@@ -17,6 +17,7 @@ import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { assertCanUseForms, assertFormAccess } from './access';
 import { makeFormCode } from './codes';
+import { formHrLabels, loadFormUnitLinks } from './hr-labels';
 
 // REVALLE (v.57): criar, listar, editar, fechar e apagar formulários (aba Formulários).
 
@@ -229,16 +230,16 @@ export const listActiveHrPeople = async (): Promise<RevalleFormHrPerson[]> => {
   }
 
   try {
-    const people = await repository.listAll();
+    const [people, units] = await Promise.all([repository.listAll(), loadFormUnitLinks()]);
 
+    // Unidade e setor com os nomes dos formulários (a mesma regra da conferência na página pública).
     return people
       .filter((person) => person.cpf.length === 11 && !isInactiveSituacao(person.situacao))
       .map((person) => ({
         cpf: person.cpf,
         name: person.nome,
         position: person.cargo,
-        sector: person.setor,
-        unit: person.unidade,
+        ...formHrLabels(person, units),
       }));
   } catch (error) {
     logger.error({ msg: '[RevSign] Formulários: base do RH indisponível', code: revalleErrorCode(error) });

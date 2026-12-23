@@ -419,7 +419,7 @@ export const FormResults = ({ formId }: { formId: string }) => {
                                 aria-expanded={expanded === row.id}
                                 onClick={() => setExpanded(expanded === row.id ? null : row.id)}
                               >
-                                {expanded === row.id ? <Trans>Fechar</Trans> : <Trans>Ver respostas</Trans>}
+                                {expanded === row.id ? <Trans>Ocultar respostas</Trans> : <Trans>Ver respostas</Trans>}
                               </Button>
                             )
                           )}
