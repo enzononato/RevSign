@@ -9,6 +9,13 @@
 //   - encerrar e reabrir; termo "li e concordo" (lista de CPFs) exige o aceite;
 //   - termo com assinatura: a pessoa segue para /sign já identificada (o portão não pede CPF), assina com o código do
 //     e-mail (da empresa, sem exigir conta) e o criador abre o PDF assinado.
+// v.58 (revisão):
+//   - sem e-mail da empresa no RH, o destinatário é sintético (.invalid): assina sem código, sem lembrete, e baixa o PDF
+//     assinado na própria página; o cadastro recusa esse e-mail. Com e-mail da empresa (João), ele é o destinatário;
+//   - lista de CPFs só do admin; "quem falta" sem CPF;
+//   - o texto mudou depois que a página abriu: o envio é recusado;
+//   - termo recusado libera uma resposta nova;
+//   - limite por CPF: só a recusa conta.
 //
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Sessão do admin: REVSIGN_ADMIN_* (bootstrap-creds.mjs). Nunca
 // imprime CPF, senha nem token.
@@ -20,10 +27,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   assertNoPaidGeminiCalls,
   BASE_URL,
-  completeWithCode,
   createConfirmedAccount,
   db,
   fetchIdempotent,
+  postSignup,
+  SIGNUP_COLABORADOR,
   signIn,
   trpc,
   trpcAs,
@@ -96,6 +104,18 @@ const createForm = async (cookie, definition) => {
 
 const verify = (code, person) => pub('verify', { code, cpf: person.cpf, birthDate: person.birthDate });
 
+// A versão (SHA-256 do texto) que a página recebe ao abrir: o envio a devolve.
+const versionOf = async (code) => {
+  const res = await trpcAs('', 'query', 'revalle.forms.public.get', { code });
+
+  assert.equal(res.status, 200, res.text);
+
+  return data(res).version;
+};
+
+const submit = async (code, input, version) =>
+  pub('submit', { code, ...input, version: version ?? (await versionOf(code)) });
+
 before(async () => {
   if (!admin.email || !admin.password) {
     return;
@@ -113,6 +133,7 @@ before(async () => {
   fx.b = b;
   fx.c = c;
   fx.accounts = [a.id, b.id, c.id];
+  fx.adminForms = [];
   fx.ready = true;
 });
 
@@ -134,6 +155,11 @@ after(() => {
     `delete from "Envelope" where id in (select "envelopeId" from "RevalleFormResponse" r join "RevalleForm" f on f.id = r."formId" where f."createdById" in (${ids}) and r."envelopeId" is not null)`,
   );
   safe(`delete from "RevalleForm" where "createdById" in (${ids})`);
+
+  if (fx.adminForms?.length) {
+    safe(`delete from "RevalleForm" where id in (${fx.adminForms.map((id) => `'${id}'`).join(',')})`);
+  }
+
   safe(`delete from "RevalleFormCreator" where "userId" in (${ids})`);
   safe(`delete from "OrganisationMember" where "userId" in (${ids})`);
   safe(`delete from "RateLimit" where action like 'revalle.form%'`);
@@ -205,12 +231,11 @@ sessionTest('formulário: confere CPF e data, uma resposta por CPF, mesma mensag
   assert.equal(data(ok).status, 'OK');
   assert.equal(data(ok).person.unit, 'Juazeiro');
 
-  const missingRequired = await pub('submit', { code: created.code, pass: data(ok).pass, answers: { turno: 'Manhã' } });
+  const missingRequired = await submit(created.code, { pass: data(ok).pass, answers: { turno: 'Manhã' } });
 
   assert.equal(missingRequired.ok, false, 'pergunta obrigatória sem resposta');
 
-  const badOption = await pub('submit', {
-    code: created.code,
+  const badOption = await submit(created.code, {
     pass: data(ok).pass,
     answers: { nome_chefe: 'Fulano', turno: 'Noite', nota: 8 },
   });
@@ -218,14 +243,14 @@ sessionTest('formulário: confere CPF e data, uma resposta por CPF, mesma mensag
   assert.equal(badOption.ok, false, 'opção que não existe');
 
   const answers = { nome_chefe: 'Fulano de Tal', turno: 'Tarde', nota: 9, extras: ['Vale', 'Plano'] };
-  const sent = await pub('submit', { code: created.code, pass: data(ok).pass, answers });
+  const sent = await submit(created.code, { pass: data(ok).pass, answers });
 
   assert.equal(sent.status, 200, sent.text);
   assert.match(data(sent).protocol, /^F-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
   fx.mariaProtocol = data(sent).protocol;
 
-  const again = await pub('submit', { code: created.code, pass: data(ok).pass, answers });
+  const again = await submit(created.code, { pass: data(ok).pass, answers });
 
   assert.equal(again.ok, false, 'segundo envio do mesmo CPF');
   assert.ok(again.text.includes('já respondeu'), again.text);
@@ -257,6 +282,10 @@ sessionTest('resultados: CPF mascarado, quem falta, planilha; outra criadora nã
   assert.ok(missingNames.includes('João Exemplo Pereira'), 'João (Petrolina) falta');
   assert.ok(!missingNames.includes('Maria Teste da Silva'), 'Maria já respondeu');
   assert.ok(!missingNames.includes('Beatriz Modelo Andrade'), 'Beatriz está fora do público');
+  assert.ok(
+    missing.rows.every((row) => !('cpfMasked' in row) && !('cpf' in row)),
+    '"quem falta" não leva CPF (v.58)',
+  );
 
   const csv = await get(`/formularios/${fx.form.id}/csv`, fx.a.cookie);
 
@@ -299,8 +328,11 @@ sessionTest('encerrar e reabrir; com respostas, as perguntas não mudam', async 
   assert.equal(data(await verify(fx.form.code, MARIA)).status, 'ALREADY', 'quem respondeu ainda vê o protocolo');
 
   assert.equal((await as(fx.a.cookie, 'mutation', 'setClosed', { formId: fx.form.id, closed: false })).status, 200);
-  assert.equal(data(await verify(fx.form.code, JOAO)).status, 'OK');
+  const joao = data(await verify(fx.form.code, JOAO));
 
+  assert.equal(joao.status, 'OK');
+
+  const versionBefore = await versionOf(fx.form.code);
   const form = data(await as(fx.a.cookie, 'query', 'get', { formId: fx.form.id }));
   const base = {
     kind: form.kind,
@@ -316,6 +348,16 @@ sessionTest('encerrar e reabrir; com respostas, as perguntas não mudam', async 
 
   assert.equal(renamed.status, 200, `o título muda com respostas: ${renamed.text}`);
 
+  // A página do João abriu antes da mudança: o envio é recusado (o registro seria de um texto que ele não leu).
+  const stale = await submit(
+    fx.form.code,
+    { pass: joao.pass, answers: { nome_chefe: 'Fulano', turno: 'Manhã', nota: 7 } },
+    versionBefore,
+  );
+
+  assert.equal(stale.status, 409, stale.text);
+  assert.ok(stale.text.includes('mudou'), stale.text);
+
   const changed = await as(fx.a.cookie, 'mutation', 'save', {
     id: form.id,
     definition: { ...base, questions: base.questions.slice(1) },
@@ -325,8 +367,8 @@ sessionTest('encerrar e reabrir; com respostas, as perguntas não mudam', async 
   assert.equal((await as(fx.a.cookie, 'mutation', 'delete', { formId: form.id })).ok, false, 'não apaga com respostas');
 });
 
-sessionTest('termo "li e concordo": lista de CPFs, exige o aceite', async () => {
-  const created = await createForm(fx.a.cookie, {
+sessionTest('termo "li e concordo": lista de CPFs (só o admin), exige o aceite', async () => {
+  const definition = {
     kind: 'TERM_ACCEPT',
     title: `Código de conduta ${RUN}`,
     intro: '',
@@ -334,7 +376,16 @@ sessionTest('termo "li e concordo": lista de CPFs, exige o aceite', async () => 
     questions: [],
     audience: { mode: 'CPFS', cpfs: [JOAO.cpf] },
     closesAt: new Date(Date.now() + 86_400_000).toISOString(),
-  });
+  };
+
+  // v.58 (LGPD): a lista de CPFs, com o "quem falta", diria a quem é cada CPF.
+  const byCreator = await as(fx.a.cookie, 'mutation', 'save', { definition });
+
+  assert.equal(byCreator.status, 403, byCreator.text);
+
+  const created = await createForm(fx.adminCookie, definition);
+
+  fx.adminForms.push(created.id);
 
   const outside = await verify(created.code, MARIA);
 
@@ -344,11 +395,11 @@ sessionTest('termo "li e concordo": lista de CPFs, exige o aceite', async () => 
 
   assert.equal(ok.status, 'OK');
 
-  const notAccepted = await pub('submit', { code: created.code, pass: ok.pass, accepted: false });
+  const notAccepted = await submit(created.code, { pass: ok.pass, accepted: false });
 
   assert.equal(notAccepted.ok, false, 'sem o aceite');
 
-  const sent = await pub('submit', { code: created.code, pass: ok.pass, accepted: true });
+  const sent = await submit(created.code, { pass: ok.pass, accepted: true });
 
   assert.equal(sent.status, 200, sent.text);
   assert.equal(data(sent).signUrl, null);
@@ -361,7 +412,7 @@ sessionTest('termo "li e concordo": lista de CPFs, exige o aceite', async () => 
 });
 
 sessionTest(
-  'termo com assinatura: segue para assinar sem pedir CPF de novo e o criador abre o PDF assinado',
+  'termo com assinatura sem e-mail da empresa: destinatário sintético, assina sem código e baixa o PDF na página',
   async () => {
     const created = await createForm(fx.a.cookie, {
       kind: 'TERM_SIGN',
@@ -373,16 +424,19 @@ sessionTest(
       closesAt: null,
     });
 
-    const email = `forms-assina-${RUN}@revalle.com.br`;
+    fx.signForm = created;
+
     const ok = data(await verify(created.code, FERNANDO));
 
     assert.equal(ok.status, 'OK');
+    assert.ok(!('email' in ok.person), 'a conferência não devolve e-mail');
 
-    const noEmail = await pub('submit', { code: created.code, pass: ok.pass, accepted: true, email: '' });
-
-    assert.equal(noEmail.ok, false, 'o termo com assinatura exige e-mail');
-
-    const sent = await pub('submit', { code: created.code, pass: ok.pass, accepted: true, email });
+    // Um e-mail digitado (página antiga) é ignorado: o destinatário sai do RH.
+    const sent = await submit(created.code, {
+      pass: ok.pass,
+      accepted: true,
+      email: `forms-digitado-${RUN}@revalle.com.br`,
+    });
 
     assert.equal(sent.status, 200, sent.text);
 
@@ -391,11 +445,30 @@ sessionTest(
     assert.match(signUrl ?? '', /^\/sign\/[A-Za-z0-9_-]+$/);
 
     const token = signUrl.split('/').pop();
-    const [recipientId, envelopeId] = db(
-      `select id || '|' || "envelopeId" from "Recipient" where token = '${token}'`,
+    const [recipientId, envelopeId, recipientEmail, reminder, recipientAuth] = db(
+      `select id || '|' || "envelopeId" || '|' || email || '|' || coalesce("nextReminderAt"::text, 'null') || '|' || "authOptions"::text from "Recipient" where token = '${token}'`,
     ).split('|');
 
-    // E-mail da empresa sem conta: a página de assinatura abre (não manda para o login).
+    assert.match(recipientEmail, /^resposta-[a-z0-9]+@formularios\.revsign\.invalid$/);
+    assert.equal(reminder, 'null', 'sem lembrete agendado');
+    assert.ok(!recipientAuth.includes('TWO_FACTOR_AUTH'), recipientAuth);
+    assert.ok(
+      !db(`select "authOptions"::text from "Envelope" where id = '${envelopeId}'`).includes('TWO_FACTOR_AUTH'),
+      'o documento não pede o código por e-mail',
+    );
+
+    // Ninguém cria conta com o endereço sintético.
+    const signup = await postSignup({
+      name: 'Tentativa',
+      email: recipientEmail,
+      password,
+      revalleCpf: SIGNUP_COLABORADOR.cpf,
+      revalleBirthDate: SIGNUP_COLABORADOR.birthDate,
+    });
+
+    assert.equal(signup.ok, false, signup.text);
+    assert.equal(db(`select count(*) from "User" where lower(email) = '${recipientEmail}'`), '0');
+
     const signPage = await get(signUrl);
 
     assert.equal(signPage.status, 200, `a página de assinatura mandou para ${signPage.location}`);
@@ -415,13 +488,33 @@ sessionTest(
     assert.equal(signed.status, 200, signed.text);
 
     const documentId = Number(db(`select "secondaryId" from "Envelope" where id = '${envelopeId}'`).replace(/\D/g, ''));
-    const done = await completeWithCode({ token, documentId, email });
+    const done = await trpc('recipient.completeDocumentWithToken', { token, documentId });
 
-    assert.ok(done.ok, done.text);
+    assert.ok(done.ok, `conclui sem o código por e-mail: ${done.text}`);
     await waitFor(
       () => db(`select status from "Envelope" where id = '${envelopeId}'`) === 'COMPLETED',
       'a selagem do termo',
     );
+
+    // Depois de assinar, a volta para a página do formulário traz o passe de baixar.
+    const redirectUrl = db(
+      `select m."redirectUrl" from "Envelope" e join "DocumentMeta" m on m.id = e."documentMetaId" where e.id = '${envelopeId}'`,
+    );
+    const back = new URL(redirectUrl);
+
+    assert.equal(back.pathname, `/f/${created.code}`);
+    assert.ok(back.searchParams.get('protocolo'));
+
+    const download = await get(`/f/${created.code}/assinado?t=${encodeURIComponent(back.searchParams.get('t'))}`);
+
+    assert.equal(download.status, 200);
+    assert.match(download.type ?? '', /application\/pdf/);
+    assert.match(download.disposition ?? '', /attachment/);
+    assert.equal(download.bytes.subarray(0, 4).toString('latin1'), '%PDF');
+
+    // O passe de responder não baixa, e passe adulterado também não.
+    assert.equal((await get(`/f/${created.code}/assinado?t=${encodeURIComponent(ok.pass)}`)).status, 404);
+    assert.equal((await get(`/f/${created.code}/assinado?t=x.y`)).status, 404);
 
     const results = data(await as(fx.a.cookie, 'query', 'results', { formId: created.id }));
 
@@ -431,20 +524,128 @@ sessionTest(
     const pdf = await get(`/formularios/${created.id}/assinado/${responseId}`, fx.a.cookie);
 
     assert.equal(pdf.status, 200);
-    assert.match(pdf.type ?? '', /application\/pdf/);
     assert.equal(pdf.bytes.subarray(0, 4).toString('latin1'), '%PDF');
     assert.equal((await get(`/formularios/${created.id}/assinado/${responseId}`, fx.b.cookie)).status, 404);
 
+    // Conferindo de novo: já assinado, com o endereço de baixar.
     const already = data(await verify(created.code, FERNANDO));
 
     assert.equal(already.status, 'ALREADY');
     assert.equal(already.signed, true);
     assert.equal(already.signUrl, null);
+    assert.match(already.downloadUrl ?? '', new RegExp(`^/f/${created.code}/assinado\\?t=`));
+    assert.equal((await get(already.downloadUrl)).status, 200);
 
-    // O envelope fica no time oculto dos contratos para colaboradores (fora das listas de documentos).
+    // O envelope fica no time oculto dos contratos para colaboradores (fora das listas de documentos), e o Admin →
+    // Documentos o chama de termo de formulário.
     assert.match(
       db(`select t.url from "Envelope" e join "Team" t on t.id = e."teamId" where e.id = '${envelopeId}'`),
       /^contratos-colab-/,
     );
+
+    const adminDocs = await trpcAs(fx.adminCookie, 'query', 'revalle.adminDocuments.find', {
+      query: envelopeId,
+      situation: 'TODOS',
+    });
+
+    assert.equal(adminDocs.status, 200, adminDocs.text);
+    assert.deepEqual(
+      data(adminDocs).rows.map((row) => row.type),
+      ['FORMULARIO'],
+    );
   },
 );
+
+sessionTest(
+  'termo com assinatura com e-mail da empresa: ele é o destinatário; termo recusado libera nova resposta',
+  async () => {
+    const ok = data(await verify(fx.signForm.code, JOAO));
+
+    assert.equal(ok.status, 'OK');
+
+    const sent = await submit(fx.signForm.code, { pass: ok.pass, accepted: true });
+
+    assert.equal(sent.status, 200, sent.text);
+
+    const token = data(sent).signUrl.split('/').pop();
+    const [envelopeId, recipientEmail] = db(
+      `select "envelopeId" || '|' || email from "Recipient" where token = '${token}'`,
+    ).split('|');
+
+    assert.equal(recipientEmail, 'com.email@revalle.com.br');
+    assert.ok(
+      db(`select "authOptions"::text from "Envelope" where id = '${envelopeId}'`).includes('TWO_FACTOR_AUTH'),
+      'com caixa de e-mail, o código por e-mail continua',
+    );
+
+    const pending = data(await verify(fx.signForm.code, JOAO));
+
+    assert.equal(pending.status, 'ALREADY');
+    assert.ok(pending.signUrl, 'pendente: continua de onde parou');
+
+    // A pessoa recusa o termo: a resposta não prende o CPF.
+    assert.equal((await trpc('revalle.gate.acceptTerm', { token, termVersion: '1' })).status, 200);
+
+    const documentId = Number(db(`select "secondaryId" from "Envelope" where id = '${envelopeId}'`).replace(/\D/g, ''));
+    const rejected = await trpc('recipient.rejectDocumentWithToken', { token, documentId, reason: 'Teste de recusa' });
+
+    assert.ok(rejected.ok, rejected.text);
+    await waitFor(() => db(`select status from "Envelope" where id = '${envelopeId}'`) === 'REJECTED', 'a recusa');
+
+    const again = data(await verify(fx.signForm.code, JOAO));
+
+    assert.equal(again.status, 'OK', 'termo recusado: responde de novo');
+
+    const resent = await submit(fx.signForm.code, { pass: again.pass, accepted: true });
+
+    assert.equal(resent.status, 200, resent.text);
+    assert.notEqual(data(resent).protocol, data(sent).protocol);
+    assert.notEqual(data(resent).signUrl, data(sent).signUrl);
+
+    // O documento recusado continua existindo (histórico); a resposta nova aponta para o novo.
+    db(`delete from "Envelope" where id = '${envelopeId}'`);
+  },
+);
+
+sessionTest('limite por CPF: só a recusa conta, em 24 horas móveis, sem CPF na chave', async () => {
+  db(`delete from "RateLimit" where action like 'revalle.form%'`);
+
+  const created = await createForm(fx.a.cookie, {
+    kind: 'FORM',
+    title: `Limite ${RUN}`,
+    intro: '',
+    questions: [{ id: 'q', label: 'Ok?', type: 'SINGLE', required: true, options: ['Sim', 'Não'] }],
+    audience: { mode: 'ALL' },
+    closesAt: null,
+  });
+
+  for (let index = 0; index < 12; index += 1) {
+    assert.equal(data(await verify(created.code, BEATRIZ)).status, 'OK', `conferência certa ${index + 1}`);
+  }
+
+  for (let index = 0; index < 10; index += 1) {
+    const wrong = await verify(created.code, { ...BEATRIZ, birthDate: '10/09/1988' });
+
+    assert.ok(wrong.text.includes(IDENTITY_ERROR), `recusa ${index + 1}: ${wrong.text}`);
+  }
+
+  const locked = await verify(created.code, BEATRIZ);
+
+  assert.equal(locked.status, 429, locked.text);
+
+  const keys = db(`select distinct key from "RateLimit" where action = 'revalle.form-cpf-fail'`).split('\n');
+
+  assert.equal(keys.length, 1);
+  assert.ok(!keys[0].includes(BEATRIZ.cpf), 'sem CPF na chave');
+  assert.equal(
+    db(`select count(*) from "RateLimit" where action = 'revalle.form-cpf-fail'`),
+    '10',
+    'só as recusas ficam',
+  );
+
+  // A janela é móvel: as recusas de mais de 24 horas saem da conta.
+  db(`update "RateLimit" set bucket = bucket - interval '25 hours' where action = 'revalle.form-cpf-fail'`);
+  assert.equal(data(await verify(created.code, BEATRIZ)).status, 'OK');
+
+  db(`delete from "RateLimit" where action like 'revalle.form%'`);
+});
