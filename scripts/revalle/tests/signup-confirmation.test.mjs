@@ -48,7 +48,7 @@ const tokensOf = (email) =>
     .map((line) => {
       const [token, valid] = line.split('|');
 
-      return { token, valid: valid === 't' };
+      return { token, valid: valid === 'true' };
     });
 
 // O link do e-mail fica 3 minutos mais velho: passa da trava de 2 minutos sem esperar.
@@ -301,7 +301,7 @@ test('servidor de e-mail fora do ar: a confirmação fica para depois, o Admin v
       retryRow = db(`select retry || '|' || attempts from "RevalleConfirmationResend" where "userId" = ${userId}`);
     }
 
-    assert.equal(retryRow, 't|1', 'a falha deveria marcar a nova tentativa');
+    assert.equal(retryRow, 'true|1', 'a falha deveria marcar a nova tentativa');
 
     const status = db(`select "failuresSinceSuccess" > 0 and "lastErrorCode" is not null from "RevalleSmtpStatus"`);
 

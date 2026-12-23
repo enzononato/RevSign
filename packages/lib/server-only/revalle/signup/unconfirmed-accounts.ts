@@ -258,7 +258,8 @@ export const countConfirmationResendQueue = async () => {
  */
 export const scheduleConfirmationRetry = async (email: string, now = new Date()) => {
   const user = await prisma.user.findFirst({
-    where: { email: insensitiveEquals(email.trim()), ...unconfirmedWhere() },
+    // `AND`: o `email` de `unconfirmedWhere` (fora as contas de serviço) não pode sobrescrever o e-mail buscado.
+    where: { AND: [{ email: insensitiveEquals(email.trim()) }, unconfirmedWhere()] },
     select: { id: true, revalleResendQueue: { select: { retry: true, attempts: true } } },
   });
 
@@ -387,7 +388,8 @@ export const sweepConfirmationResendQueue = async (now = new Date()) => {
  */
 export const shouldSendConfirmationAgain = async (email: string, now = new Date()): Promise<boolean> => {
   const user = await prisma.user.findFirst({
-    where: { email: insensitiveEquals(email.trim()), ...unconfirmedWhere() },
+    // `AND`: o `email` de `unconfirmedWhere` (fora as contas de serviço) não pode sobrescrever o e-mail buscado.
+    where: { AND: [{ email: insensitiveEquals(email.trim()) }, unconfirmedWhere()] },
     select: { verificationTokens: lastSentTokenSelect },
   });
 
