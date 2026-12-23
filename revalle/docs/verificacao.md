@@ -324,6 +324,61 @@ erro; o log do app mostra só o código (nunca CPF, nome ou o token).
 | `SOLIDES_SAVE_FAILED` | Erro ao gravar a cópia no banco | Veja o log do app e o banco |
 | `SOLIDES_UNEXPECTED` | Outro erro no meio da atualização | Veja o log do app; tenta de novo na hora seguinte |
 
+## Confirmação de conta e envio de e-mails (v.56)
+
+O passo a passo do deploy está em `deploy.md`, "Antes de atualizar (confirmação de conta, v.56)".
+
+### Cadastro de novo com o mesmo e-mail
+
+- **Conta ainda não confirmada:** o cadastro recomeça. O RevSign confere o CPF e a data de nascimento de novo e eles
+  têm de ser os do dono da conta (o CPF já ligado a ela, ou o do RH para aquele e-mail). Bateu: troca o nome, a senha e
+  a assinatura, os links antigos deixam de valer ("Este link não vale mais") e sai outro e-mail. Nada é duplicado: a
+  conta, a unidade e o time continuam os mesmos.
+- **CPF e data de outra pessoa:** "Este e-mail já tem um cadastro esperando confirmação com outros dados. Fale com o TI."
+  A conta não muda.
+- **Sem como saber quem é o dono** (conta antiga sem CPF ligado e e-mail que não está no RH, ou o e-mail do
+  administrador): o cadastro não recomeça; a pessoa entra com o e-mail e a senha e pede outro e-mail, ou fala com o TI.
+- **Conta já confirmada:** continua "já existe uma conta com este e-mail".
+
+### O e-mail de confirmação
+
+- O link vale **24 horas**. Depois disso, a pessoa entra com o e-mail e a senha e clica em **Reenviar**.
+- **Reenviar** manda no máximo um e-mail a cada **2 minutos** por conta (pedir antes disso não manda outro, e a tela
+  diz que deu certo, para não revelar se a conta existe). O e-mail digitado no cadastro ou no login já vem preenchido.
+- **Falhou no envio** (servidor de e-mail fora do ar): o RevSign tenta de novo sozinho depois de 2, 5, 10, 15 e 20 min
+  e então a cada 30 min, 12 vezes no total (cerca de 4h40). Até 10 novas tentativas por minuto. Deu certo: a conta sai
+  da fila, sem e-mail repetido.
+- **"Enviado" quer dizer que o servidor de e-mail aceitou.** Não garante que chegou na caixa de entrada (spam, caixa
+  cheia, filtro do destinatário).
+
+### Em Admin → Pessoas (só o administrador do sistema)
+
+- **Quadro "Contas sem confirmar"**: aparece quando há conta sem confirmar, fila de reenvio ou falha do servidor de
+  e-mail nas últimas 24 horas. Mostra a última falha com o código (por exemplo `ETIMEDOUT`: o servidor não respondeu;
+  `EAUTH`: usuário ou senha do SMTP recusados) e o andamento do "Reenviar para todos".
+- **Ver contas**: cada conta com quando se cadastrou, quantos e-mails saíram, quando saiu o último, se falhou e quando
+  é a próxima tentativa. **Reenviar** manda na hora (se o último tem mais de 2 minutos).
+- **Reenviar para todos**: antes de confirmar, a tela diz quantos e-mails, o ritmo e o tempo total. Sem
+  `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`, sai **um a cada 60 segundos** (60 por hora). Com o teto, até 5 por minuto, nunca
+  mais do que o teto menos a reserva de 25%. Clicar de novo não duplica: quem já está na fila fica uma vez só.
+- **Etapa do cadastro** em cada pessoa: conta sem confirmar mostra "Cadastro feito", a situação do e-mail (na fila,
+  enviado, falhou) e o botão **Reenviar**; conta confirmada mostra E-mail confirmado → Unidade e time → CPF vinculado.
+- **Filtros**: "Sem confirmar", "Confirmação falhou" (o último envio falhou) e "Confirmado sem unidade" (confirmou mas
+  ainda não escolheu unidade e time).
+
+### Ritmo dos e-mails
+
+- O RevSign usa no máximo **2 conexões** com o servidor de e-mail (`NEXT_PRIVATE_REVALLE_SMTP_MAX_CONNECTIONS`) e desiste
+  de conectar depois de **30 segundos**.
+- **Lembretes de assinatura:** saem **2 por minuto** (`NEXT_PRIVATE_REVALLE_REMINDERS_PER_MINUTE`), do mais antigo para o
+  mais novo. Antes da v.56 saíam até 1000 a cada 15 minutos, e foi essa rajada que derrubou o servidor de e-mail em 22/12.
+- **Teto por hora** (`NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`, opcional): o RevSign conta cada destinatário aceito pelo
+  servidor, minuto a minuto. Lembretes, contratos para colaboradores e "Reenviar para todos" usam só o que sobra do
+  teto na última hora, menos 25% de reserva. O código de acesso, a confirmação de conta e o convite para assinar nunca
+  esperam pelo teto.
+- **Log:** uma linha `[RevSign] SMTP: o servidor de e-mail não aceitou o envio (CÓDIGO)` na primeira falha e a cada 25
+  seguidas, e uma linha quando volta a funcionar. Sem e-mail de pessoa no log.
+
 ## Ligar a base real de colaboradores
 
 Em homologação o RevSign usa uma base fictícia (`revalle/colaboradores/dev-seed.sql`). Para produção, ligue a base real de RH. O RevSign só **lê**, e só uma view chamada `vw_colaboradores_assinatura`; nunca altera a base.
@@ -410,6 +465,10 @@ Os limites do upstream contam por IP, e na Revalle cada unidade inteira sai para
 | `revalle.signup-identity` | 10 conferências de CPF a cada 24 horas, por CPF (não por IP) | Quem sabe um CPF não consegue testar datas de nascimento pelo cadastro. A janela é fixa (zera à meia-noite UTC). Ajuste com `revalle.signup-identity=10/24h` |
 | `auth.request-2fa-email` | 5 pedidos de código em 15 min por destinatário; 200 por IP | O código por e-mail é pedido a cada conclusão. O teto por destinatário evita abuso; o por IP cabe a unidade toda |
 | `auth.login` | 10 tentativas em 15 min por e-mail; 200 por IP | Protege contra adivinhar senha sem travar a unidade |
+| `auth.verify-email` | 10 em 15 min por link; 300 por IP | Abrir o link de confirmação (v.56). A unidade inteira confirma no mesmo dia |
+| `auth.resend-verify-email` | 5 por hora por e-mail; 200 por IP | Pedir outro e-mail de confirmação (v.56). Além disso, sai no máximo um e-mail a cada 2 minutos por conta |
+| `auth.forgot-password` | 3 por hora por e-mail; 200 por IP | Pedir o e-mail de nova senha (v.56) |
+| `auth.reset-password` | 5 por hora por link; 200 por IP | Gravar a nova senha (v.56) |
 | `api.trpc` | 3000 por minuto, por IP | A tela faz muitas chamadas internas |
 | `api.file-upload` | 300 por minuto, por IP | Envio de arquivos |
 | `revalle.gate` (fixo) | 300 por 15 min, por IP | Telas do portão. Não se ajusta por variável |

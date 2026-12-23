@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.56',
+    tag: 'v2.21.1-revalle.56',
+    date: '2026-12-23',
+    title: 'Confirmação de conta',
+    changes: [
+      'Quem não recebeu o e-mail de confirmação pode se cadastrar de novo com o mesmo e-mail: o cadastro recomeça, confere o CPF e a data de nascimento, e sai outro e-mail.',
+      'O link de confirmação vale 24 horas, e dá para pedir outro e-mail a cada 2 minutos.',
+      'Se o servidor de e-mail estiver fora do ar, o e-mail de confirmação tenta de novo sozinho por algumas horas.',
+      'Os lembretes de assinatura saem aos poucos, para não sobrecarregar o servidor de e-mail.',
+      'Em Pessoas, o administrador vê as contas sem confirmar, a etapa do cadastro de cada pessoa e pode reenviar o e-mail.',
+    ],
+    later: ['Forma de pagamento (PIX e boleto) na nota.', 'Relatório da Contabilidade com a forma de pagamento.'],
+  },
+  {
     version: 'v.55',
     tag: 'v2.21.1-revalle.55',
     date: '2026-12-22',

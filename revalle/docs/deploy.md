@@ -1129,6 +1129,59 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (confirmação de conta, v.56)
+
+**Tem migração** (`20261223120000_revalle_v56_confirmacao`), só de acréscimo: as tabelas `RevalleEmailSendBucket`,
+`RevalleConfirmationResend`, `RevalleSmtpStatus` e `RevalleConfirmationCampaign`. Ela roda sozinha na subida. Faça o
+backup antes, como sempre.
+
+O que aconteceu em 22/12: perto das 14h10 (Bahia), centenas de lembretes de assinatura saíram de uma vez. O servidor de
+e-mail (`mail.revalle.com.br`) parou de aceitar conexões das 14h14 às 16h23. Nesse tempo, os e-mails de "Confirmar
+e-mail" de cerca de 40 cadastros falharam: as 3 tentativas de cada um se gastaram em poucos minutos. Quem tentou se
+cadastrar de novo recebia "já existe".
+
+O que muda (detalhes em `verificacao.md`, "Confirmação de conta e envio de e-mails"):
+
+- Quem se cadastra de novo com um e-mail **ainda não confirmado** recomeça o cadastro (o CPF e a data do dono são
+  conferidos de novo) e recebe outro e-mail. O link de confirmação passa a valer **24 horas**.
+- E-mail de confirmação que falha tenta de novo sozinho por cerca de 4h40 (2, 5, 10, 15, 20 e depois a cada 30 min).
+- Os lembretes saem aos poucos: **2 por minuto** (eram até 1000 a cada 15 min).
+- O RevSign usa no máximo 2 conexões com o servidor de e-mail e desiste de conectar depois de 30 s.
+- Em **Admin → Pessoas**: quadro **Contas sem confirmar** com **Reenviar** e **Reenviar para todos**, aviso quando o
+  servidor de e-mail recusa, a etapa do cadastro de cada pessoa e os filtros "Sem confirmar", "Confirmação falhou" e
+  "Confirmado sem unidade".
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Variáveis novas (todas opcionais).** Sem nenhuma, vale o padrão descrito acima. No `revsign`, aba **Environment**:
+
+   | Variável | Padrão | Para que serve |
+   |---|---|---|
+   | `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR` | sem teto | Teto de e-mails por hora do RevSign. Com ele, lembretes, contratos para colaboradores e "Reenviar para todos" usam só o que sobra do teto, guardando 25% para o transacional (código de acesso, confirmação, convite), que nunca espera |
+   | `NEXT_PRIVATE_REVALLE_REMINDERS_PER_MINUTE` | `2` | Lembretes por minuto (mínimo 1). Com o teto por hora, vale o menor dos dois |
+   | `NEXT_PRIVATE_REVALLE_SMTP_MAX_CONNECTIONS` | `2` | Conexões ao mesmo tempo com o servidor de e-mail |
+   | `NEXT_PRIVATE_REVALLE_SMTP_RATE_PER_MINUTE` | sem ritmo | Máximo de e-mails por minuto no envio (todos, inclusive o transacional, que espera na fila) |
+   | `NEXT_PRIVATE_REVALLE_SMTP_POOL` | ligado | `false` volta a abrir uma conexão por e-mail (como até a v.55) |
+
+   **Como escolher o `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`.** No cPanel, veja o limite de envio por hora do domínio
+   (pergunte à hospedagem ou, se tiver acesso ao WHM, veja **Tweak Settings → "Max hourly emails per domain"**). Desconte o que a empresa manda pelas outras contas de `revalle.com.br` no horário de pico e use metade
+   do que sobrar. Exemplo: limite 500/h, a empresa manda cerca de 150/h → sobram 350 → `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR=175`.
+   Sem saber o limite, comece com `150`. Não ponha `NEXT_PRIVATE_REVALLE_SMTP_RATE_PER_MINUTE` se não tiver motivo: ele
+   atrasa também o código de acesso.
+3. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.56` → **Deploy**.
+4. **Reenviar para quem ficou sem o e-mail (TI).** Em **Admin → Pessoas**, no quadro **Contas sem confirmar**, clique
+   em **Ver contas**. A lista mostra cada conta, quando o último e-mail saiu e se falhou. Clique em **Reenviar para
+   todos**: a tela mostra antes quantos e-mails vão sair, o ritmo (sem teto: um a cada 60 s; com teto, até 5 por minuto)
+   e o tempo total. Confirme e acompanhe no quadro (enviados, na fila, falharam). Para uma pessoa só, **Reenviar** na
+   linha dela (ou na etapa do cadastro, na lista de Pessoas).
+5. **Avisar as pessoas.** Quem não confirmou pode também: entrar com o e-mail e a senha e clicar em **Reenviar**, ou se
+   cadastrar de novo com o mesmo e-mail (o cadastro recomeça e pede o CPF e a data). "Enviado" no RevSign quer dizer
+   que o servidor de e-mail aceitou; se não chegou, a pessoa olha o spam e a pasta de lixo eletrônico.
+6. **Conferir:** depois do deploy, o log do `revsign` não deve ter `[RevSign] SMTP: o servidor de e-mail não aceitou o
+   envio`. Se aparecer, o quadro **Contas sem confirmar** mostra o aviso com o código (por exemplo `ETIMEDOUT`: o
+   servidor não respondeu) e quando foi a última falha; as confirmações tentam de novo sozinhas.
+7. **Voltar para a v.55.** Troque a tag. As tabelas novas ficam no banco sem uso; os lembretes voltam a sair até 1000 a
+   cada 15 min. Links de confirmação de antes da troca continuam valendo até vencer.
+
 ## Antes de atualizar (base do RH pelo Sólides, v.55)
 
 **Tem migração** (`20261222180000_revalle_v55_solides`), só de acréscimo: as tabelas `RevalleHrPerson` (a cópia do
