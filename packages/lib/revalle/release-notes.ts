@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.58',
+    tag: 'v2.21.1-revalle.58',
+    date: '2026-12-23',
+    title: 'Formulários mais seguros',
+    changes: [
+      'Termo com assinatura: a página não pede mais e-mail. Quem tem e-mail da empresa no RH recebe o código e a cópia nele; quem não tem assina direto, logo depois de confirmar CPF e data de nascimento.',
+      'Depois de assinar, a pessoa baixa o termo assinado na própria página do formulário.',
+      'Público por lista de CPFs fica só com o administrador, e "Quem falta" mostra nome, cargo, setor e unidade, sem CPF.',
+      'Quem recusou o termo pode responder de novo; e se o texto do formulário mudar com a página aberta, a pessoa é avisada para recarregar.',
+      'Em Admin → Documentos, os termos dos formulários aparecem como "Termo de formulário".',
+    ],
+    later: [
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+      'Forma de pagamento (PIX e boleto) na nota.',
+    ],
+  },
+  {
     version: 'v.57',
     tag: 'v2.21.1-revalle.57',
     date: '2026-12-23',

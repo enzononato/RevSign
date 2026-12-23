@@ -17,7 +17,7 @@ pessoa confirma o CPF e a data de nascimento na base do RH (Sólides), responde 
 |---|---|
 | Formulário | Responde as perguntas. |
 | Termo "li e concordo" | Lê o texto, marca "Li e concordo" (e responde as perguntas, se houver). |
-| Termo com assinatura do RevSign | Lê o texto, marca "Li e concordo", informa o e-mail e segue direto para assinar no RevSign. |
+| Termo com assinatura do RevSign | Lê o texto, marca "Li e concordo" e segue direto para assinar no RevSign. |
 
 Tipos de pergunta: texto curto, texto longo, escolha única, múltipla escolha, nota de 0 a 10 e data. Cada pergunta pode
 ser obrigatória.
@@ -28,14 +28,16 @@ ser obrigatória.
 prazo.
 
 - **Quem responde:** todos os ativos; unidades e setores (responde quem está numa das unidades marcadas **e** num dos
-  setores marcados; sem acento e sem diferença de maiúsculas); ou uma lista de CPFs colada (com ou sem pontos; os
-  inválidos aparecem antes de salvar).
+  setores marcados; sem acento e sem diferença de maiúsculas); ou, **só para o administrador** (v.58), uma lista de CPFs
+  colada (com ou sem pontos; os inválidos aparecem antes de salvar). A lista com o "Quem falta" diria a quem é cada CPF.
 - **Nomes de unidade e setor:** cada um aparece uma vez só. A unidade é a do RevSign ligada à "Unidade no RH" (o código
   "RV-AL" e "Alagoinhas" viram "Alagoinhas"); o setor vem sem a unidade e com o nome dos times padrão ("[JUAZEIRO] -
   Entrega" e "ENTREGA - JZ" viram "Distribuição"). A conferência, os resultados e a planilha usam os mesmos nomes.
 - **Prazo:** depois dele o link para de aceitar respostas. **Encerrar** e **Reabrir** fazem o mesmo à mão.
 - **Com respostas**, o tipo, o texto do termo e as perguntas não mudam mais (cada resposta guarda o que a pessoa viu).
   Título, apresentação, público e prazo continuam editáveis. Só dá para **apagar** um formulário sem respostas.
+- Se o texto (título, apresentação, termo ou perguntas) mudar enquanto alguém está com a página aberta, o envio dessa
+  pessoa é recusado com "O texto deste formulário mudou… Recarregue a página" (o registro é sempre do texto lido).
 
 ## O link
 
@@ -51,8 +53,9 @@ Na página pública:
 3. Ao enviar, recebe o **protocolo** (`F-XXXX-XXXX`). Quem já respondeu e entra de novo vê o protocolo e a data; não
    responde outra vez (uma resposta por CPF, garantida no banco).
 
-A conferência vale 2 horas para enviar. Limites: 10 conferências por CPF a cada 24 horas e 600 pedidos por IP a cada 15
-minutos (uma unidade inteira pode sair pelo mesmo IP).
+A conferência vale 2 horas para enviar. Limites: 10 **recusas** por CPF em 24 horas móveis (conferência certa não conta;
+a tabela de limites guarda um HMAC do CPF com a chave de criptografia do servidor, nunca o CPF) e 600 pedidos por IP a
+cada 15 minutos (uma unidade inteira pode sair pelo mesmo IP).
 
 ## Termo com assinatura
 
@@ -61,13 +64,23 @@ unidade e data) e abre a assinatura **na mesma visita**:
 
 - A pessoa já foi identificada pelo CPF e pela data: o portão da assinatura **não pede o CPF de novo**, só o aceite do
   termo da assinatura eletrônica do RevSign.
-- Para concluir, o RevSign manda o **código de 6 dígitos** para o e-mail que a pessoa informou (como em todo documento) e,
-  no fim, a **cópia assinada** para o mesmo e-mail. Por isso o e-mail é obrigatório nesse tipo.
+- A página **não pede e-mail** (v.58). O destinatário sai do RH:
+  - **com e-mail da empresa no RH:** é ele. O **código de 6 dígitos** e a **cópia assinada** vão para lá, como em todo
+    documento;
+  - **sem e-mail da empresa:** o destinatário é um endereço `resposta-…@formularios.revsign.invalid` (domínio reservado,
+    não recebe e-mail; o cadastro e a criação de conta recusam). O documento sai **sem o código por e-mail** (a pessoa
+    acabou de confirmar CPF e data na mesma visita) e sem lembretes.
+- Depois de assinar, a pessoa volta para a página do formulário com o protocolo e **Baixar o termo assinado** (o link vale
+  2 horas; se a selagem ainda não terminou, a página se atualiza sozinha). Depois disso, é só entrar de novo pelo link e
+  confirmar CPF e data: aparece o botão de baixar.
 - Mesmo com e-mail da empresa, a pessoa não precisa entrar com conta para assinar esse termo.
 - O documento fica no time oculto "Contratos para colaboradores" de quem criou o formulário: não aparece em Documentos.
   Quem criou não recebe e-mail por documento; acompanha pela aba.
 - Se a pessoa fechar a página antes de assinar, ela entra de novo pelo link, confirma CPF e data e aparece **Continuar
   para assinar**.
+- Se ela **recusar** o termo (ou o documento for apagado), a resposta não prende o CPF: com o formulário aberto, ela entra
+  de novo e responde outra vez (a resposta recusada sai dos resultados; o documento recusado continua no histórico).
+- Em **Admin → Documentos**, esses documentos aparecem como **Termo de formulário**.
 
 ## Resultados
 
@@ -75,9 +88,10 @@ unidade e data) e abre a assinatura **na mesma visita**:
   linha. No termo com assinatura, a situação (falta assinar, assinado, recusado, cancelado) e **Ver assinado** (o PDF
   selado; cada abertura fica em "Acessos ao conteúdo").
 - **Filtros:** busca por nome ou protocolo, unidade, setor e cargo.
-- **Quem falta:** quem está no público (ativo no RH hoje) e ainda não respondeu.
+- **Quem falta:** quem está no público (ativo no RH hoje) e ainda não respondeu: nome, cargo, setor e unidade, **sem CPF**
+  (v.58).
 - **Baixar planilha:** CSV com `;`, com os filtros da tela, CPF mascarado, uma coluna por pergunta e, nos termos, o aceite
-  ou a situação da assinatura.
+  ou a situação da assinatura. Célula que começa com `=`, `+`, `-`, `@`, tabulação ou retorno de carro vira texto.
 
 ## O que fica guardado
 

@@ -1129,6 +1129,29 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (Formulários, correções da revisão, v.58)
+
+**Vá direto para a v.58** (não publique a v.57 antes): a v.58 traz a v.57 inteira, com as correções da revisão de
+segurança. A migração é a da v.57 (`20261223200000_revalle_v57_formularios`), só de acréscimo; a v.58 não tem migração
+nova. **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.58` → **Deploy**.
+3. **Dar o perfil** e **conferir**, como nos passos 3 e 4 da v.57 logo abaixo. O público **Lista de CPFs** agora é só do
+   administrador: para o teste, use a sua própria conta de administrador ou o público por unidade.
+
+O que muda em relação à v.57:
+
+- **Termo com assinatura sem e-mail digitado.** O documento vai para o e-mail da empresa que está no RH (código de 6
+  dígitos e cópia assinada nele). Quem não tem e-mail da empresa assina sem código (acabou de confirmar CPF e data de
+  nascimento) e baixa o PDF assinado na própria página do formulário. O destinatário, nesse caso, é um endereço
+  `resposta-…@formularios.revsign.invalid`, que não recebe e-mail e que o cadastro recusa.
+- **Lista de CPFs** só para o administrador; **Quem falta** sem CPF.
+- Limite por CPF conta só as **recusas**, em 24 horas móveis; a chave é um HMAC com a chave de criptografia do servidor.
+- Termo **recusado** ou apagado: a pessoa pode responder de novo.
+- Texto mudou com a página aberta: o envio é recusado e a pessoa recarrega.
+- **Admin → Documentos** mostra os termos dos formulários como **Termo de formulário**.
+
 ## Antes de atualizar (Formulários, v.57)
 
 **Tem migração** (`20261223200000_revalle_v57_formularios`), só de acréscimo: as tabelas `RevalleFormCreator`,
