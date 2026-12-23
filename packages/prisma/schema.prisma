@@ -84,6 +84,7 @@ model User {
   revalleOwnerCheck       RevalleOwnerCheck? // REVALLE: back-relation (v.52, e-mail mudou de dono)
   revalleUnitChoice       RevalleUnitChoice? // REVALLE: back-relation (escolha de unidade do colaborador)
   revalleContentGrant     RevalleContentGrant? // REVALLE: back-relation (v.33, ver o conteúdo de todos os documentos)
+  revalleFormCreator      RevalleFormCreator? // REVALLE: back-relation (v.57, perfil Criador de formulários)
 
   @@index([email])
 }
@@ -2327,4 +2328,62 @@ model RevalleConfirmationCampaign {
   sent      Int      @default(0)
   failed    Int      @default(0)
   skipped   Int      @default(0)
+}
+
+/// REVALLE (v.57): perfil "Criador de formulários", marcado pelo admin em Pessoas → Editar. Quem tem cria formulários e
+/// termos na aba Formulários e vê só os próprios; o admin do sistema vê todos sem precisar do perfil.
+model RevalleFormCreator {
+  userId    Int      @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedById Int?
+  createdAt DateTime @default(now())
+}
+
+/// REVALLE (v.57): um formulário ou termo da aba Formulários. `kind`: FORM (perguntas), TERM_ACCEPT ("li e concordo") ou
+/// TERM_SIGN (documento assinado no RevSign). `code` é o endereço público (`/f/<code>`). `questions` e `audience` são
+/// JSON validados em `revalle/forms/types.ts`. `createdById` sem FK (a conta pode ser apagada; o formulário fica).
+model RevalleForm {
+  id          String                @id @default(cuid())
+  code        String                @unique
+  kind        String
+  title       String
+  intro       String                @default("")
+  termText    String?
+  questions   Json                  @default("[]")
+  audience    Json
+  closesAt    DateTime?
+  closedAt    DateTime?
+  createdById Int
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  responses   RevalleFormResponse[]
+
+  @@index([createdById])
+}
+
+/// REVALLE (v.57): a resposta de uma pessoa (uma por CPF). Nome, cargo, setor e unidade são os do RH na hora. `snapshot` é
+/// o texto e as perguntas que a pessoa viu e `snapshotSha256` o hash dele. No termo com assinatura, `envelopeId` é o
+/// documento que ela assina (sem FK: o envelope apagado não apaga a resposta).
+model RevalleFormResponse {
+  id             String      @id @default(cuid())
+  formId         String
+  form           RevalleForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  cpf            String
+  protocol       String      @unique
+  name           String
+  position       String?
+  sector         String?
+  unit           String?
+  answers        Json?
+  snapshot       String
+  snapshotSha256 String
+  email          String?
+  envelopeId     String?     @unique
+  recipientId    Int?        @unique
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime    @default(now())
+
+  @@unique([formId, cpf])
+  @@index([formId, createdAt])
 }
