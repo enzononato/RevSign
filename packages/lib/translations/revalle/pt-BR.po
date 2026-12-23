@@ -8676,8 +8676,8 @@ msgstr "{queued} conta(s) na fila. Os e-mails saem aos poucos, sem passar do lim
 msgid "{retrying} esperando nova tentativa depois de falha do servidor de e-mail."
 msgstr "{retrying} esperando nova tentativa depois de falha do servidor de e-mail."
 
-msgid "Cadastro feito em {createdAt}"
-msgstr "Cadastro feito em {createdAt}"
+msgid "Cadastro em {createdAt}"
+msgstr "Cadastro em {createdAt}"
 
 msgid "Confira as pastas Spam, Lixo eletrônico e Promoções. O e-mail pode levar alguns minutos."
 msgstr "Confira as pastas Spam, Lixo eletrônico e Promoções. O e-mail pode levar alguns minutos."
@@ -8712,8 +8712,8 @@ msgstr "Criaram a conta e ainda não abriram o link do e-mail de confirmação. 
 msgid "Digitou algo errado no cadastro? Cadastre-se de novo com o mesmo e-mail: o cadastro recomeça e um e-mail novo é enviado."
 msgstr "Digitou algo errado no cadastro? Cadastre-se de novo com o mesmo e-mail: o cadastro recomeça e um e-mail novo é enviado."
 
-msgid "E-mail ainda não confirmado"
-msgstr "E-mail ainda não confirmado"
+msgid "Não confirmou o e-mail"
+msgstr "Não confirmou o e-mail"
 
 msgid "E-mail confirmado"
 msgstr "E-mail confirmado"
@@ -8724,20 +8724,23 @@ msgstr "E-mail de confirmação na fila de envio."
 msgid "E-mail de confirmação reenviado para {0}."
 msgstr "E-mail de confirmação reenviado para {0}."
 
-msgid "E-mail de confirmação: enviado em {sentAt} (aceito pelo servidor de e-mail; não garante que chegou na caixa de entrada)."
-msgstr "E-mail de confirmação: enviado em {sentAt} (aceito pelo servidor de e-mail; não garante que chegou na caixa de entrada)."
+msgid "E-mail enviado em {sentAt}"
+msgstr "E-mail enviado em {sentAt}"
 
-msgid "E-mail de confirmação: falhou em {failedAt} ({reason})."
-msgstr "E-mail de confirmação: falhou em {failedAt} ({reason})."
+msgid "E-mail falhou em {failedAt} ({reason})."
+msgstr "E-mail falhou em {failedAt} ({reason})."
 
-msgid "E-mail de confirmação: falhou em {failedAt} ({reason}). Nova tentativa automática às {retryAt}."
-msgstr "E-mail de confirmação: falhou em {failedAt} ({reason}). Nova tentativa automática às {retryAt}."
+msgid "E-mail falhou em {failedAt} ({reason}). Nova tentativa às {retryAt}."
+msgstr "E-mail falhou em {failedAt} ({reason}). Nova tentativa às {retryAt}."
 
-msgid "E-mail de confirmação: na fila de envio."
-msgstr "E-mail de confirmação: na fila de envio."
+msgid "E-mail na fila de envio"
+msgstr "E-mail na fila de envio"
 
-msgid "E-mail de confirmação: nenhum envio registrado."
-msgstr "E-mail de confirmação: nenhum envio registrado."
+msgid "Aceito pelo servidor de e-mail. Não garante que chegou na caixa de entrada."
+msgstr "Aceito pelo servidor de e-mail. Não garante que chegou na caixa de entrada."
+
+msgid "Nenhum e-mail enviado"
+msgstr "Nenhum e-mail enviado"
 
 msgid "E-mails"
 msgstr "E-mails"

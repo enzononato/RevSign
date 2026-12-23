@@ -116,41 +116,42 @@ export const PersonSignupStage = ({ person }: { person: TPerson }) => {
     <div className="mt-2 flex flex-col gap-1 text-xs" data-testid="person-signup-stage">
       <p className="flex flex-wrap gap-x-3 gap-y-1">
         <Step done>
-          <Trans>Cadastro feito em {createdAt}</Trans>
+          <Trans>Cadastro em {createdAt}</Trans>
         </Step>
         <Step done={false}>
-          <Trans>E-mail ainda não confirmado</Trans>
+          <Trans>Não confirmou o e-mail</Trans>
         </Step>
       </p>
       {signup.email === 'QUEUED' && (
         <p data-testid="person-signup-email" data-state="QUEUED">
-          <Trans>E-mail de confirmação: na fila de envio.</Trans>
+          <Trans>E-mail na fila de envio</Trans>
         </p>
       )}
       {signup.email === 'SENT' && (
-        <p data-testid="person-signup-email" data-state="SENT">
-          <Trans>
-            E-mail de confirmação: enviado em {sentAt} (aceito pelo servidor de e-mail; não garante que chegou na caixa
-            de entrada).
-          </Trans>
+        <p
+          data-testid="person-signup-email"
+          data-state="SENT"
+          title={t`Aceito pelo servidor de e-mail. Não garante que chegou na caixa de entrada.`}
+        >
+          <Trans>E-mail enviado em {sentAt}</Trans>
         </p>
       )}
       {signup.email === 'FAILED' && (
         <p className="text-destructive" data-testid="person-signup-email" data-state="FAILED">
           {signup.retryAt ? (
             <Trans>
-              E-mail de confirmação: falhou em {failedAt} ({reason}). Nova tentativa automática às {retryAt}.
+              E-mail falhou em {failedAt} ({reason}). Nova tentativa às {retryAt}.
             </Trans>
           ) : (
             <Trans>
-              E-mail de confirmação: falhou em {failedAt} ({reason}).
+              E-mail falhou em {failedAt} ({reason}).
             </Trans>
           )}
         </p>
       )}
       {signup.email === 'NONE' && (
         <p className="text-muted-foreground" data-testid="person-signup-email" data-state="NONE">
-          <Trans>E-mail de confirmação: nenhum envio registrado.</Trans>
+          <Trans>Nenhum e-mail enviado</Trans>
         </p>
       )}
       <Button

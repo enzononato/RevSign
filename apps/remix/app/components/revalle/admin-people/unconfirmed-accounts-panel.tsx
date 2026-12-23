@@ -203,7 +203,7 @@ export const UnconfirmedAccountsPanel = () => {
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-4xl" data-testid="unconfirmed-dialog">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl" data-testid="unconfirmed-dialog">
           <DialogHeader>
             <DialogTitle>
               <Trans>Contas sem confirmar ({total})</Trans>
@@ -220,7 +220,11 @@ export const UnconfirmedAccountsPanel = () => {
             <Button
               type="button"
               size="sm"
-              onClick={() => setConfirmAll(true)}
+              onClick={() => {
+                // A lista fecha antes: aberta, ela cobre a confirmação (camada acima) e o botão não responde.
+                setOpen(false);
+                setConfirmAll(true);
+              }}
               disabled={total === 0}
               data-testid="unconfirmed-resend-all"
             >
