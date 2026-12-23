@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildFormSnapshot, formatAnswer, formIsOpen, isInAudience, parseCpfList, validateAnswers } from './rules';
+import {
+  buildFormSnapshot,
+  formatAnswer,
+  formIsOpen,
+  isInAudience,
+  parseCpfList,
+  sameFormJson,
+  validateAnswers,
+} from './rules';
 import type { RevalleFormQuestion } from './types';
 import { ZRevalleFormDefinition } from './types';
 
@@ -162,5 +170,23 @@ describe('buildFormSnapshot e formatAnswer', () => {
     expect(formatAnswer(['Seg', 'Qua'])).toBe('Seg; Qua');
     expect(formatAnswer(0)).toBe('0');
     expect(formatAnswer(undefined)).toBe('');
+  });
+});
+
+describe('sameFormJson', () => {
+  it('ignora a ordem das chaves (o jsonb reordena) e chaves sem valor', () => {
+    const saved = [{ type: 'SINGLE', id: 'q1', options: ['A', 'B'], label: 'Turno', required: true }];
+    const sent = [{ id: 'q1', label: 'Turno', type: 'SINGLE', required: true, options: ['A', 'B'] }];
+
+    expect(sameFormJson(saved, sent)).toBe(true);
+    expect(sameFormJson([{ id: 'q2', label: 'X' }], [{ id: 'q2', label: 'X', options: undefined }])).toBe(true);
+  });
+
+  it('percebe pergunta, opção ou ordem diferente', () => {
+    const base = [{ id: 'q1', label: 'Turno', options: ['A', 'B'] }];
+
+    expect(sameFormJson(base, [{ id: 'q1', label: 'Turno', options: ['B', 'A'] }])).toBe(false);
+    expect(sameFormJson(base, [{ id: 'q1', label: 'Turno?', options: ['A', 'B'] }])).toBe(false);
+    expect(sameFormJson(base, [])).toBe(false);
   });
 });

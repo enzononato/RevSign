@@ -244,8 +244,15 @@ export const verifyFormIdentity = async ({
 
 const ZEmail = z.string().trim().toLowerCase().email().max(254);
 
-const isUniqueViolation = (error: unknown) =>
+const isUniqueViolation = (error: unknown): error is Prisma.PrismaClientKnownRequestError =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+
+/** Os campos da restrição única que falhou (`meta.target` do Prisma). */
+const uniqueTarget = (error: Prisma.PrismaClientKnownRequestError): string => {
+  const target = error.meta?.target;
+
+  return Array.isArray(target) ? target.join(',') : String(target ?? '');
+};
 
 const alreadyAnswered = () =>
   new AppError(AppErrorCode.ALREADY_EXISTS, {
@@ -330,7 +337,12 @@ export const submitForm = async ({
   // Os dados do RH na hora do envio (o passe garante que a conferência foi feita há menos de 2 horas).
   const person = await findPerson(cpf);
 
-  if (!person || isInactiveSituacao(person.situacao)) {
+  // O público pode ter mudado depois da conferência (o criador editou): confere de novo.
+  if (
+    !person ||
+    isInactiveSituacao(person.situacao) ||
+    !isInAudience(readFormAudience(form.audience), { cpf, unit: person.unidade, sector: person.setor })
+  ) {
     throw identityError();
   }
 
@@ -342,33 +354,42 @@ export const submitForm = async ({
     questions,
   });
 
-  let response: { id: string; protocol: string };
+  let response: { id: string; protocol: string } | null = null;
 
-  try {
-    response = await prisma.revalleFormResponse.create({
-      data: {
-        formId: form.id,
-        cpf,
-        protocol: makeFormProtocol(),
-        name: person.nome,
-        position: person.cargo,
-        sector: person.setor,
-        unit: person.unidade,
-        answers: questions.length > 0 ? (checked.answers as Prisma.InputJsonValue) : Prisma.JsonNull,
-        snapshot,
-        snapshotSha256: createHash('sha256').update(snapshot, 'utf8').digest('hex'),
-        email: signEmail,
-        ipAddress: requestMetadata.ipAddress ?? null,
-        userAgent: requestMetadata.userAgent?.slice(0, 500) ?? null,
-      },
-      select: { id: true, protocol: true },
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw alreadyAnswered();
+  // O protocolo é sorteado: numa colisão (rara), sorteia de novo; a colisão de CPF é "já respondeu".
+  for (let attempt = 0; attempt < 3 && !response; attempt += 1) {
+    try {
+      response = await prisma.revalleFormResponse.create({
+        data: {
+          formId: form.id,
+          cpf,
+          protocol: makeFormProtocol(),
+          name: person.nome,
+          position: person.cargo,
+          sector: person.setor,
+          unit: person.unidade,
+          answers: questions.length > 0 ? (checked.answers as Prisma.InputJsonValue) : Prisma.JsonNull,
+          snapshot,
+          snapshotSha256: createHash('sha256').update(snapshot, 'utf8').digest('hex'),
+          email: signEmail,
+          ipAddress: requestMetadata.ipAddress ?? null,
+          userAgent: requestMetadata.userAgent?.slice(0, 500) ?? null,
+        },
+        select: { id: true, protocol: true },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) {
+        throw error;
+      }
+
+      if (!uniqueTarget(error).includes('protocol')) {
+        throw alreadyAnswered();
+      }
     }
+  }
 
-    throw error;
+  if (!response) {
+    throw new AppError(AppErrorCode.UNKNOWN_ERROR, { message: 'Protocolo não gerado.', statusCode: 500 });
   }
 
   if (kind !== 'TERM_SIGN' || !signEmail) {

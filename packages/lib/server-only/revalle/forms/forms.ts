@@ -3,7 +3,7 @@ import { Prisma, type RevalleForm } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
-import { foldFormValue } from '../../../revalle/forms/rules';
+import { foldFormValue, sameFormJson } from '../../../revalle/forms/rules';
 import {
   type RevalleFormAudience,
   type RevalleFormDefinition,
@@ -115,24 +115,7 @@ export const getForm = async ({ userId, formId }: { userId: number; formId: stri
 const invalid = (message: string) =>
   new AppError(AppErrorCode.INVALID_BODY, { message, userMessage: message, statusCode: 400 });
 
-/** JSON sem depender da ordem das chaves (o jsonb do Postgres reordena) nem de chaves com `undefined`. */
-const canonicalJson = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalJson).join(',')}]`;
-  }
-
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`;
-  }
-
-  return JSON.stringify(value ?? null);
-};
-
-const sameJson = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
+const sameJson = sameFormJson;
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

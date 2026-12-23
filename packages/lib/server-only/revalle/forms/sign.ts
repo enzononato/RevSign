@@ -209,9 +209,12 @@ export const renderFormTermPdf = async ({
 };
 
 /** Apaga o documento que não chegou a ser enviado (a criação falhou no meio). */
+/** Apaga o documento que não chegou à pessoa (rascunho ou enviado sem ninguém ter recebido o endereço de assinar). */
 const discardEnvelope = async (envelopeId: string) => {
   try {
-    await prisma.envelope.deleteMany({ where: { id: envelopeId, status: DocumentStatus.DRAFT } });
+    await prisma.envelope.deleteMany({
+      where: { id: envelopeId, status: { in: [DocumentStatus.DRAFT, DocumentStatus.PENDING] } },
+    });
   } catch (error) {
     logger.error({
       msg: '[RevSign] Formulários: rascunho do termo não apagado',
@@ -312,38 +315,46 @@ export const createFormTermEnvelope = async ({
     throw error;
   }
 
-  const recipient = await prisma.recipient.findFirstOrThrow({
-    where: { envelopeId: envelope.id, role: RecipientRole.SIGNER },
-    select: { id: true, token: true, name: true, email: true },
-  });
+  // Daqui para a frente, uma falha apaga o documento: o endereço de assinar ainda não saiu para ninguém e a resposta é
+  // apagada por quem chamou (a pessoa tenta de novo).
+  try {
+    const recipient = await prisma.recipient.findFirstOrThrow({
+      where: { envelopeId: envelope.id, role: RecipientRole.SIGNER },
+      select: { id: true, token: true, name: true, email: true },
+    });
 
-  // A marca do formulário (portão e regra de conta) antes do portão existir.
-  await prisma.revalleFormResponse.update({
-    where: { id: responseId },
-    data: { envelopeId: envelope.id, recipientId: recipient.id },
-  });
+    // A marca do formulário (portão e regra de conta) antes do portão existir.
+    await prisma.revalleFormResponse.update({
+      where: { id: responseId },
+      data: { envelopeId: envelope.id, recipientId: recipient.id },
+    });
 
-  await prisma.revalleRecipientGate.create({
-    data: {
-      recipientId: recipient.id,
-      email: normalizeEmail(email),
-      identityStatus: 'CONFIRMED',
-      cpf: signer.cpf,
-      identityConfirmedAt: createdAt,
-    },
-  });
+    await prisma.revalleRecipientGate.create({
+      data: {
+        recipientId: recipient.id,
+        email: normalizeEmail(email),
+        identityStatus: 'CONFIRMED',
+        cpf: signer.cpf,
+        identityConfirmedAt: createdAt,
+      },
+    });
 
-  await prisma.documentAuditLog.create({
-    data: createDocumentAuditLogData({
-      type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_IDENTITY_CONFIRMED,
-      envelopeId: envelope.id,
-      data: { cpfMasked: maskCpf(signer.cpf) },
-      user: { name: recipient.name, email: recipient.email },
-      requestMetadata,
-    }),
-  });
+    await prisma.documentAuditLog.create({
+      data: createDocumentAuditLogData({
+        type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_IDENTITY_CONFIRMED,
+        envelopeId: envelope.id,
+        data: { cpfMasked: maskCpf(signer.cpf) },
+        user: { name: recipient.name, email: recipient.email },
+        requestMetadata,
+      }),
+    });
 
-  return { envelopeId: envelope.id, recipientId: recipient.id, signUrl: `/sign/${recipient.token}` };
+    return { envelopeId: envelope.id, recipientId: recipient.id, signUrl: `/sign/${recipient.token}` };
+  } catch (error) {
+    await discardEnvelope(envelope.id);
+
+    throw error;
+  }
 };
 
 /** O CPF da resposta quando o destinatário assina um termo de formulário; null nos outros documentos. */
