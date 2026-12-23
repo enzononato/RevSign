@@ -221,11 +221,11 @@ const isStaleTermResponse = (kind: RevalleFormKind, { response, recipient }: Exi
   );
 };
 
-const signedDownloadUrl = (form: { id: string; code: string }, cpf: string) =>
-  `/f/${form.code}/assinado?t=${encodeURIComponent(createFormDownloadPass({ formId: form.id, cpf }))}`;
+const signedDownloadUrl = (form: { id: string; code: string }, responseId: string) =>
+  `/f/${form.code}/assinado?t=${encodeURIComponent(createFormDownloadPass({ formId: form.id, responseId }))}`;
 
 /** Protocolo, data e, no termo com assinatura, o endereço para continuar (pendente) ou para baixar (assinado). */
-const existingView = (form: { id: string; code: string }, cpf: string, { response, recipient }: ExistingResponse) => {
+const existingView = (form: { id: string; code: string }, { response, recipient }: ExistingResponse) => {
   const signed = recipient?.signingStatus === SigningStatus.SIGNED;
   const pending =
     !!recipient &&
@@ -239,7 +239,7 @@ const existingView = (form: { id: string; code: string }, cpf: string, { respons
     respondedAt: response.createdAt,
     signUrl: pending ? `/sign/${recipient.token}` : null,
     signed,
-    downloadUrl: signed ? signedDownloadUrl(form, cpf) : null,
+    downloadUrl: signed ? signedDownloadUrl(form, response.id) : null,
   };
 };
 
@@ -307,7 +307,7 @@ export const verifyFormIdentity = async ({
         where: { id: existing.response.id, recipientId: existing.response.recipientId },
       });
     } else if (existing) {
-      return { status: 'ALREADY', person: personView(person, labels), ...existingView(form, cpf, existing) };
+      return { status: 'ALREADY', person: personView(person, labels), ...existingView(form, existing) };
     }
 
     if (!formIsOpen(form)) {
@@ -496,7 +496,7 @@ export const submitForm = async ({
       protocol: response.protocol,
       signer: { name: person.nome, cpf, position: person.cargo, sector: labels.sector, unit: labels.unit },
       hrEmail: signEmail,
-      downloadPass: createFormDownloadPass({ formId: form.id, cpf }),
+      downloadPass: createFormDownloadPass({ formId: form.id, responseId: response.id }),
       requestMetadata,
     });
 
@@ -532,14 +532,14 @@ export const openSignedTermByPass = async ({
   pass: string;
 }): Promise<RevalleFormSignedFile> => {
   const form = await loadByCode(code);
-  const cpf = readFormDownloadPass({ pass, formId: form.id });
+  const responseId = readFormDownloadPass({ pass, formId: form.id });
 
-  if (!cpf) {
+  if (!responseId) {
     return { status: 'NOT_FOUND' };
   }
 
-  const response = await prisma.revalleFormResponse.findUnique({
-    where: { formId_cpf: { formId: form.id, cpf } },
+  const response = await prisma.revalleFormResponse.findFirst({
+    where: { id: responseId, formId: form.id },
     select: { name: true, protocol: true, envelopeId: true },
   });
 

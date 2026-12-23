@@ -505,7 +505,12 @@ sessionTest(
     assert.equal(back.pathname, `/f/${created.code}`);
     assert.ok(back.searchParams.get('protocolo'));
 
-    const download = await get(`/f/${created.code}/assinado?t=${encodeURIComponent(back.searchParams.get('t'))}`);
+    // O passe vai no endereço (histórico, logs): leva o id da resposta, nunca o CPF.
+    const downloadPass = back.searchParams.get('t');
+
+    assert.ok(!Buffer.from(downloadPass.split('.')[0], 'base64url').toString('utf8').includes(FERNANDO.cpf));
+
+    const download = await get(`/f/${created.code}/assinado?t=${encodeURIComponent(downloadPass)}`);
 
     assert.equal(download.status, 200);
     assert.match(download.type ?? '', /application\/pdf/);
