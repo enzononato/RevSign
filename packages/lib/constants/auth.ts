@@ -1,5 +1,6 @@
 import MailChecker from 'mailchecker';
 
+import { isFormSignerSyntheticEmail } from '../revalle/forms/signer-email';
 import { env } from '../utils/env';
 import { NEXT_PUBLIC_WEBAPP_URL } from './app';
 
@@ -102,6 +103,11 @@ export const getAllowedSignupDomains = (): string[] => {
  * Returns true if no domain restriction is configured.
  */
 export const isEmailDomainAllowedForSignup = (email: string): boolean => {
+  // REVALLE (v.58): o domínio reservado dos termos dos formulários nunca vira conta.
+  if (isFormSignerSyntheticEmail(email)) {
+    return false;
+  }
+
   const allowedDomains = getAllowedSignupDomains();
 
   if (allowedDomains.length === 0) {

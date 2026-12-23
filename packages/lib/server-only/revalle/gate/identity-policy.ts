@@ -2,7 +2,7 @@ import type { RevalleIdentityPolicy } from '../../../revalle/identity-policy';
 import { resolveRevalleIdentityPolicy } from '../../../revalle/identity-policy';
 import { isRevalleExternalEmail } from '../assert-recipient-domains';
 import { findCollaboratorContractRecipientCpf, isCollaboratorContractRecipient } from '../collaborator-contract/marker';
-import { findFormSignerCpf } from '../forms/sign';
+import { findFormSignerCpf } from '../forms/signer';
 import { findPatrimonioSignerCpf } from '../patrimonio/gate';
 
 export type { RevalleIdentityPolicy };

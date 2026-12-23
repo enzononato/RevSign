@@ -145,6 +145,10 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
   const [closesAt, setClosesAt] = useState(toLocalInput(initial?.closesAt));
   const [error, setError] = useState<string | null>(null);
 
+  // v.58 (LGPD): a lista de CPFs é só do admin (a que um admin já pôs continua visível para quem edita).
+  const { data: me } = trpc.revalle.forms.me.useQuery(undefined, { refetchOnWindowFocus: false });
+  const canUseCpfList = me?.isAdmin === true || initial?.audience.mode === 'CPFS';
+
   const { data: options, isError: optionsError } = trpc.revalle.forms.options.useQuery(undefined, {
     refetchOnWindowFocus: false,
     retry: false,
@@ -440,28 +444,30 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
             público consegue responder, uma vez por CPF.
           </Trans>
         </p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className={cn('grid gap-2', canUseCpfList ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
           {(
             [
               ['ALL', t`Todos os ativos`],
               ['FILTER', t`Unidades e setores`],
               ['CPFS', t`Lista de CPFs`],
             ] as const
-          ).map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={audienceMode === mode}
-              onClick={() => setAudienceMode(mode)}
-              className={cn(
-                'rounded-lg border p-3 text-left font-semibold text-sm transition',
-                audienceMode === mode ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : 'hover:bg-muted',
-              )}
-              data-testid={`form-audience-${mode}`}
-            >
-              {label}
-            </button>
-          ))}
+          )
+            .filter(([mode]) => mode !== 'CPFS' || canUseCpfList)
+            .map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={audienceMode === mode}
+                onClick={() => setAudienceMode(mode)}
+                className={cn(
+                  'rounded-lg border p-3 text-left font-semibold text-sm transition',
+                  audienceMode === mode ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : 'hover:bg-muted',
+                )}
+                data-testid={`form-audience-${mode}`}
+              >
+                {label}
+              </button>
+            ))}
         </div>
 
         {audienceMode === 'ALL' && options && (

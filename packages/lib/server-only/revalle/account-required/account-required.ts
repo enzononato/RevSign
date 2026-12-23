@@ -12,7 +12,7 @@ import {
 } from '../../../revalle/account-required/rule';
 import { env } from '../../../utils/env';
 import { isCollaboratorContractRecipient } from '../collaborator-contract/marker';
-import { findFormSignerCpf } from '../forms/sign';
+import { findFormSignerCpf } from '../forms/signer';
 
 /**
  * Quem age com o token do destinatário: o usuário da sessão do pedido (null/undefined sem sessão). Todas as ações por

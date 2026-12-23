@@ -41,6 +41,9 @@ export const ZPublicSubmitRequestSchema = z.object({
   pass: z.string().min(1).max(1000),
   answers: z.record(z.string().max(40), z.unknown()).nullish(),
   accepted: z.boolean().optional(),
+  /** v.58: o SHA-256 do texto mostrado (public.get → version). */
+  version: z.string().max(128).nullish(),
+  /** Até a v.57 a página mandava um e-mail digitado; hoje é ignorado (o destinatário sai do RH). */
   email: z.string().max(254).nullish(),
 });
 

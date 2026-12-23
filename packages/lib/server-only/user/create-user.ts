@@ -4,6 +4,7 @@ import type { User } from '@prisma/client';
 
 import { SALT_ROUNDS } from '../../constants/auth';
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { isFormSignerSyntheticEmail } from '../../revalle/forms/signer-email';
 import { createPersonalOrganisation } from '../organisation/create-organisation';
 
 export interface CreateUserOptions {
@@ -14,6 +15,11 @@ export interface CreateUserOptions {
 }
 
 export const createUser = async ({ name, email, password, signature }: CreateUserOptions) => {
+  // REVALLE (v.58): o domínio reservado dos termos dos formulários nunca vira conta.
+  if (isFormSignerSyntheticEmail(email)) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, { message: 'Este e-mail não pode ter conta.' });
+  }
+
   const hashedPassword = await hash(password, SALT_ROUNDS);
 
   const userExists = await prisma.user.findFirst({

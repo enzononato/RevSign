@@ -39,12 +39,21 @@ const contractWhere = {
 } satisfies Prisma.EnvelopeWhereInput;
 
 const patrimonioWhere = { revallePatrimonioTermo: { isNot: null } } satisfies Prisma.EnvelopeWhereInput;
+
+// v.58: termo com assinatura de um formulário (createFormTermEnvelope marca o externalId).
+const FORM_EXTERNAL_ID_PREFIX = 'revalle-form:';
+const formWhere = { externalId: { startsWith: FORM_EXTERNAL_ID_PREFIX } } satisfies Prisma.EnvelopeWhereInput;
+// "NOT" do Prisma deixa de fora o externalId nulo: o "não é formulário" diz o nulo à parte.
+const notFormWhere = {
+  OR: [{ externalId: null }, { NOT: formWhere }],
+} satisfies Prisma.EnvelopeWhereInput;
 const invoiceWhere = { revalleInvoice: { isInvoice: RevalleInvoiceStatus.YES } } satisfies Prisma.EnvelopeWhereInput;
 
-/** Um tipo por documento, na ordem de `documentTypeOf`: Patrimônio, contrato, nota fiscal e o resto. */
+/** Um tipo por documento, na ordem de `documentTypeOf`: Patrimônio, formulário, contrato, nota fiscal e o resto. */
 const typeWhere: Record<AdminDocumentType, Prisma.EnvelopeWhereInput> = {
   PATRIMONIO: patrimonioWhere,
-  CONTRATO: { AND: [contractWhere, { NOT: patrimonioWhere }] },
+  FORMULARIO: { AND: [formWhere, { NOT: patrimonioWhere }] },
+  CONTRATO: { AND: [contractWhere, { NOT: patrimonioWhere }, notFormWhere] },
   NOTA_FISCAL: { AND: [invoiceWhere, { NOT: patrimonioWhere }, { NOT: contractWhere }] },
   APENAS_ASSINAR: { AND: [{ NOT: patrimonioWhere }, { NOT: contractWhere }, { NOT: invoiceWhere }] },
 };
@@ -188,6 +197,7 @@ const rowSelect = {
   title: true,
   status: true,
   deletedAt: true,
+  externalId: true,
   user: { select: { name: true, email: true } },
   team: {
     select: {
@@ -211,6 +221,10 @@ type SelectedEnvelope = Prisma.EnvelopeGetPayload<{ select: typeof rowSelect }>;
 const documentTypeOf = (envelope: SelectedEnvelope): AdminDocumentType => {
   if (envelope.revallePatrimonioTermo) {
     return 'PATRIMONIO';
+  }
+
+  if (envelope.externalId?.startsWith(FORM_EXTERNAL_ID_PREFIX)) {
+    return 'FORMULARIO';
   }
 
   if (envelope.revalleBulkSendQueue || isCollaboratorContractTeamUrl(envelope.team.url)) {

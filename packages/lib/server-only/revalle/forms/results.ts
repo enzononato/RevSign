@@ -4,6 +4,7 @@ import { DocumentStatus, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { maskCpf } from '../../../revalle/cpf';
 import { formatRevalleDateTime } from '../../../revalle/date-format';
+import { formCsvCell } from '../../../revalle/forms/csv';
 import { foldFormValue, formatAnswer, isInAudience } from '../../../revalle/forms/rules';
 import type { RevalleFormQuestion } from '../../../revalle/forms/types';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
@@ -144,9 +145,9 @@ export const getFormResults = async ({
   };
 };
 
+/** v.58 (LGPD): sem CPF (nem mascarado): nome, cargo, setor e unidade bastam para cobrar quem falta. */
 export type RevalleFormMissingRow = {
   name: string;
-  cpfMasked: string;
   position: string | null;
   sector: string | null;
   unit: string | null;
@@ -179,7 +180,6 @@ export const getFormMissing = async ({
     .filter((person) => matchesFilters(person, filters))
     .map((person) => ({
       name: person.name,
-      cpfMasked: maskCpf(person.cpf),
       position: person.position,
       sector: person.sector,
       unit: person.unit,
@@ -195,12 +195,7 @@ const SIGN_STATE_LABELS: Record<RevalleFormSignState, string> = {
   CANCELLED: 'Cancelado',
 };
 
-const csvCell = (value: string) => {
-  // Fórmula no Excel: "=", "+", "-", "@" no começo vira texto.
-  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
-
-  return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-};
+const csvCell = formCsvCell;
 
 /** O CSV das respostas (separador ";", como os outros CSV do RevSign, com BOM para o Excel abrir os acentos). */
 export const buildFormResultsCsv = async ({

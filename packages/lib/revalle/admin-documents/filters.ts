@@ -11,7 +11,7 @@ export const ADMIN_DOCUMENT_EXPORT_LIMIT_MESSAGE = 'Filtre por período para bai
 
 export const ADMIN_DOCUMENT_DATE_ORDER_MESSAGE = 'A data inicial é depois da data final.';
 
-export const ADMIN_DOCUMENT_TYPES = ['NOTA_FISCAL', 'APENAS_ASSINAR', 'CONTRATO', 'PATRIMONIO'] as const;
+export const ADMIN_DOCUMENT_TYPES = ['NOTA_FISCAL', 'APENAS_ASSINAR', 'CONTRATO', 'PATRIMONIO', 'FORMULARIO'] as const;
 
 export type AdminDocumentType = (typeof ADMIN_DOCUMENT_TYPES)[number];
 
@@ -20,6 +20,8 @@ export const ADMIN_DOCUMENT_TYPE_LABELS: Record<AdminDocumentType, string> = {
   APENAS_ASSINAR: 'Apenas assinar',
   CONTRATO: 'Contrato para colaboradores',
   PATRIMONIO: 'Patrimônio',
+  // v.58: o termo com assinatura de um formulário (sai do time interno dos contratos, mas não é contrato).
+  FORMULARIO: 'Termo de formulário',
 };
 
 /** Rascunhos e excluídos ficam fora sem filtro; `TODOS` mostra tudo. */

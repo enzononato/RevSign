@@ -484,15 +484,14 @@ export const FormResults = ({ formId }: { formId: string }) => {
                       </tr>
                     </thead>
                     <tbody>
-                      {missing.data.rows.map((row) => (
+                      {missing.data.rows.map((row, index) => (
                         <tr
-                          key={row.cpfMasked + row.name}
+                          key={`${index}-${row.name}`}
                           className="border-b last:border-0"
                           data-testid="form-missing-row"
                         >
                           <td className="px-4 py-3">
                             <span className="block font-semibold">{row.name}</span>
-                            <span className="block text-muted-foreground text-xs">{row.cpfMasked}</span>
                           </td>
                           <td className="px-4 py-3 text-muted-foreground">{row.position ?? '-'}</td>
                           <td className="px-4 py-3 text-muted-foreground">{row.sector ?? '-'}</td>

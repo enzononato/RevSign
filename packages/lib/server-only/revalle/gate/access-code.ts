@@ -10,6 +10,7 @@ import { validateTwoFactorTokenFromEmail } from '../../2fa/email/validate-2fa-to
 import { verifyTwoFactorAuthenticationToken } from '../../2fa/verify-2fa-token';
 import { createRateLimit } from '../../rate-limit/rate-limit';
 import { assertRateLimit } from '../../rate-limit/rate-limit-middleware';
+import { isFormSignerWithoutMailbox } from '../forms/signer';
 import { lockRevalleGate } from './lock-gate';
 import { REVALLE_MAX_ATTEMPTS } from './types';
 
@@ -22,8 +23,11 @@ const CODE_WINDOW = 10;
 // v.26: o código do app autenticador vale no período de 30 s atual e no anterior (tolera o relógio do celular atrasado).
 const TOTP_WINDOW = 2;
 
-/** Como a pessoa confirmou a conclusão: código por e-mail ou app autenticador da própria conta (v.26). */
-export type RevalleAccessCodeMethod = 'EMAIL' | 'AUTHENTICATOR';
+/**
+ * Como a pessoa confirmou a conclusão: código por e-mail ou app autenticador da própria conta (v.26), ou (v.58) termo de
+ * formulário sem e-mail da empresa, em que a pessoa se identificou por CPF e data de nascimento na página do formulário.
+ */
+export type RevalleAccessCodeMethod = 'EMAIL' | 'AUTHENTICATOR' | 'FORM_IDENTITY';
 
 type AuthenticatorUser = { id: number; name: string | null; email: string };
 
@@ -134,6 +138,12 @@ export const assertRevalleAccessCode = async ({
   const identifier = `revalle-complete:${createHash('sha256').update(recipient.token).digest('hex').slice(0, 32)}`;
 
   assertRateLimit(await revalleCompleteRateLimit.check({ ip: requestMetadata?.ipAddress ?? 'unknown', identifier }));
+
+  // v.58: o destinatário sintético (domínio reservado, sem caixa de e-mail e que nenhuma conta pode ter) só existe nos
+  // termos dos formulários; o código não teria para onde ir.
+  if (await isFormSignerWithoutMailbox(recipient)) {
+    return 'FORM_IDENTITY';
+  }
 
   if (!accessAuthOptions) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {

@@ -8,8 +8,10 @@ import { REVALLE_APP_NAME } from '../../../revalle/brand';
 import { maskCpf } from '../../../revalle/cpf';
 import { formatRevalleDateTime } from '../../../revalle/date-format';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { formSignerSyntheticEmail } from '../../../revalle/forms/signer-email';
 import { formatCpfInput } from '../../../revalle/input-masks';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import { DocumentAuth, ZDocumentAuthOptionsSchema, ZRecipientAuthOptionsSchema } from '../../../types/document-auth';
 import { FIELD_SIGNATURE_META_DEFAULT_VALUES } from '../../../types/field-meta';
 import type { ApiRequestMetadata, RequestMetadata } from '../../../universal/extract-request-metadata';
 import { putPdfFileServerSide } from '../../../universal/upload/put-file.server';
@@ -24,7 +26,11 @@ import { revalleErrorCode } from '../error-code';
 // os dados do RH da pessoa, num documento do criador do formulário (no time interno "Contratos para colaboradores" dele,
 // que fica fora das listas de todo mundo). O convite não sai por e-mail: a pessoa vai direto para a tela de assinar, com
 // a identidade já confirmada pela página do formulário (o portão não pede CPF de novo; o termo de uso da assinatura
-// eletrônica e o código de 6 dígitos no e-mail dela continuam).
+// eletrônica continua).
+// v.58: o destinatário nunca é um e-mail digitado na página. Com e-mail da empresa no RH, é ele (código de 6 dígitos e
+// cópia assinada vão para lá). Sem, é um endereço sintético que não recebe e-mail e que nenhuma conta pode ter: o
+// documento sai sem o código por e-mail (a pessoa acabou de se identificar por CPF e data de nascimento) e a cópia
+// assinada fica para baixar na própria página do formulário.
 
 const PAGE_WIDTH = 595.28; // A4
 const PAGE_HEIGHT = 841.89;
@@ -208,7 +214,6 @@ export const renderFormTermPdf = async ({
   };
 };
 
-/** Apaga o documento que não chegou a ser enviado (a criação falhou no meio). */
 /** Apaga o documento que não chegou à pessoa (rascunho ou enviado sem ninguém ter recebido o endereço de assinar). */
 const discardEnvelope = async (envelopeId: string) => {
   try {
@@ -233,17 +238,23 @@ export const createFormTermEnvelope = async ({
   responseId,
   protocol,
   signer,
-  email,
+  hrEmail,
+  downloadPass,
   requestMetadata,
 }: {
   form: { id: string; code: string; title: string; termText: string; createdById: number };
   responseId: string;
   protocol: string;
   signer: FormTermSigner;
-  email: string;
+  /** E-mail da empresa no RH (já validado), ou null. */
+  hrEmail: string | null;
+  /** Passe de baixar o PDF assinado na página do formulário (vai no endereço de volta depois de assinar). */
+  downloadPass: string;
   requestMetadata: RequestMetadata;
 }): Promise<{ envelopeId: string; recipientId: number; signUrl: string }> => {
   const createdAt = new Date();
+  const synthetic = !hrEmail;
+  const email = hrEmail ?? formSignerSyntheticEmail(responseId);
   const teamId = await ensureCollaboratorContractTeam(form.createdById);
   const pdf = await renderFormTermPdf({ title: form.title, termText: form.termText, protocol, signer, createdAt });
 
@@ -284,14 +295,14 @@ export const createFormTermEnvelope = async ({
     },
     meta: {
       distributionMethod: DocumentDistributionMethod.EMAIL,
-      redirectUrl: `${NEXT_PUBLIC_WEBAPP_URL()}/f/${form.code}?protocolo=${encodeURIComponent(protocol)}`,
-      // Só a cópia assinada para a pessoa; o criador acompanha pela aba Formulários (centenas de termos).
+      redirectUrl: `${NEXT_PUBLIC_WEBAPP_URL()}/f/${form.code}?protocolo=${encodeURIComponent(protocol)}&t=${encodeURIComponent(downloadPass)}`,
+      // Só a cópia assinada para a pessoa (quando há e-mail da empresa); o criador acompanha pela aba Formulários.
       emailSettings: {
         recipientSigningRequest: false,
         recipientRemoved: false,
         recipientSigned: false,
         documentPending: false,
-        documentCompleted: true,
+        documentCompleted: !synthetic,
         documentDeleted: false,
         ownerDocumentCompleted: false,
         ownerRecipientExpired: false,
@@ -322,6 +333,43 @@ export const createFormTermEnvelope = async ({
       where: { envelopeId: envelope.id, role: RecipientRole.SIGNER },
       select: { id: true, token: true, name: true, email: true },
     });
+
+    if (synthetic) {
+      // Sem caixa de e-mail: o envio pôs o código por e-mail no documento e no destinatário; aqui ele sai, e lembrete
+      // nenhum é agendado (iria para um endereço que não existe).
+      const current = await prisma.envelope.findUniqueOrThrow({
+        where: { id: envelope.id },
+        select: { authOptions: true, recipients: { select: { id: true, authOptions: true } } },
+      });
+      const documentAuth = ZDocumentAuthOptionsSchema.parse(current.authOptions);
+
+      await prisma.envelope.update({
+        where: { id: envelope.id },
+        data: {
+          authOptions: {
+            ...documentAuth,
+            globalAccessAuth: documentAuth.globalAccessAuth.filter((auth) => auth !== DocumentAuth.TWO_FACTOR_AUTH),
+          },
+        },
+      });
+
+      for (const row of current.recipients) {
+        const recipientAuth = ZRecipientAuthOptionsSchema.parse(row.authOptions);
+
+        await prisma.recipient.update({
+          where: { id: row.id },
+          data: {
+            nextReminderAt: null,
+            authOptions: {
+              ...recipientAuth,
+              accessAuth: recipientAuth.accessAuth.filter((auth) => auth !== DocumentAuth.TWO_FACTOR_AUTH),
+            },
+          },
+        });
+      }
+    } else {
+      await prisma.recipient.updateMany({ where: { envelopeId: envelope.id }, data: { nextReminderAt: null } });
+    }
 
     // A marca do formulário (portão e regra de conta) antes do portão existir.
     await prisma.revalleFormResponse.update({
@@ -357,9 +405,4 @@ export const createFormTermEnvelope = async ({
   }
 };
 
-/** O CPF da resposta quando o destinatário assina um termo de formulário; null nos outros documentos. */
-export const findFormSignerCpf = async (recipientId: number): Promise<string | null> => {
-  const response = await prisma.revalleFormResponse.findUnique({ where: { recipientId }, select: { cpf: true } });
-
-  return response?.cpf ?? null;
-};
+export { findFormSignerCpf } from './signer';

@@ -118,6 +118,14 @@ const invalid = (message: string) =>
 
 const sameJson = sameFormJson;
 
+// v.58 (LGPD): a lista de CPFs colada, junto do "quem falta", diria a quem é cada CPF. Só o admin usa.
+const cpfsAdminOnly = () =>
+  new AppError(AppErrorCode.FORBIDDEN, {
+    message: 'Público por lista de CPFs: só o administrador.',
+    userMessage: 'O público por lista de CPFs é só do administrador. Escolha todos, unidades ou setores.',
+    statusCode: 403,
+  });
+
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
@@ -146,24 +154,35 @@ export const saveForm = async ({
   };
 
   if (id) {
-    const { form } = await assertFormAccess(userId, id);
-    const responses = await prisma.revalleFormResponse.count({ where: { formId: id } });
+    const { actor, form } = await assertFormAccess(userId, id);
 
-    if (
-      responses > 0 &&
-      (form.kind !== data.kind ||
-        (form.termText ?? null) !== data.termText ||
-        !sameJson(form.questions, data.questions))
-    ) {
-      throw invalid('Este formulário já tem respostas: o tipo, o texto do termo e as perguntas não mudam mais.');
+    // A lista de CPFs que um admin pôs continua; só não muda nas mãos de quem não é admin.
+    if (definition.audience.mode === 'CPFS' && !actor.isAdmin && !sameJson(form.audience, data.audience)) {
+      throw cpfsAdminOnly();
     }
 
-    await prisma.revalleForm.update({ where: { id }, data });
+    const locked =
+      form.kind !== data.kind || (form.termText ?? null) !== data.termText || !sameJson(form.questions, data.questions);
+
+    // Mudança no que fica travado só grava sem nenhuma resposta, na mesma escrita (uma resposta que chega no meio não
+    // fica com um texto diferente do registrado).
+    const { count } = await prisma.revalleForm.updateMany({
+      where: locked ? { id, responses: { none: {} } } : { id },
+      data,
+    });
+
+    if (count === 0) {
+      throw invalid('Este formulário já tem respostas: o tipo, o texto do termo e as perguntas não mudam mais.');
+    }
 
     return { id, code: form.code };
   }
 
-  await assertCanUseForms(userId);
+  const actor = await assertCanUseForms(userId);
+
+  if (definition.audience.mode === 'CPFS' && !actor.isAdmin) {
+    throw cpfsAdminOnly();
+  }
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {

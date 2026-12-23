@@ -16,32 +16,43 @@ const secret = () => {
   return DOCUMENSO_ENCRYPTION_KEY;
 };
 
-const sign = (payload: string) =>
-  createHmac('sha256', secret()).update(`revalle-form|v1|${payload}`).digest('base64url');
+// v.58: o passe de baixar o termo assinado (na página do formulário, depois de assinar) tem outro prefixo: um não vale
+// pelo outro.
+type PassPurpose = 'answer' | 'download';
 
-export const createFormPass = ({ formId, cpf, now = Date.now() }: { formId: string; cpf: string; now?: number }) => {
+const PREFIX: Record<PassPurpose, string> = { answer: 'revalle-form|v1|', download: 'revalle-form-download|v1|' };
+
+const sign = (payload: string, purpose: PassPurpose) =>
+  createHmac('sha256', secret()).update(`${PREFIX[purpose]}${payload}`).digest('base64url');
+
+const createPass = (purpose: PassPurpose, { formId, cpf, now = Date.now() }: PassInput) => {
   const payload = Buffer.from(JSON.stringify({ f: formId, c: cpf, e: now + TTL_MS })).toString('base64url');
 
-  return `${payload}.${sign(payload)}`;
+  return `${payload}.${sign(payload, purpose)}`;
 };
 
+type PassInput = { formId: string; cpf: string; now?: number };
+
+type ReadPassInput = { pass: string; formId: string; now?: number };
+
+export const createFormPass = (input: PassInput) => createPass('answer', input);
+
+/** Passe de baixar o PDF assinado do termo (só aquele formulário e aquele CPF, 2 horas). */
+export const createFormDownloadPass = (input: PassInput) => createPass('download', input);
+
 /** O CPF do passe, se ele é deste formulário, foi assinado por este servidor e não venceu; senão null. */
-export const readFormPass = ({
-  pass,
-  formId,
-  now = Date.now(),
-}: {
-  pass: string;
-  formId: string;
-  now?: number;
-}): string | null => {
+export const readFormPass = (input: ReadPassInput): string | null => readPass('answer', input);
+
+export const readFormDownloadPass = (input: ReadPassInput): string | null => readPass('download', input);
+
+const readPass = (purpose: PassPurpose, { pass, formId, now = Date.now() }: ReadPassInput): string | null => {
   const [payload, signature, ...rest] = pass.split('.');
 
   if (!payload || !signature || rest.length > 0 || pass.length > 1000) {
     return null;
   }
 
-  const expected = Buffer.from(sign(payload));
+  const expected = Buffer.from(sign(payload, purpose));
   const received = Buffer.from(signature);
 
   if (expected.length !== received.length || !timingSafeEqual(expected, received)) {

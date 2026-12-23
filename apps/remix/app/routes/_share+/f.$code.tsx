@@ -1,6 +1,7 @@
 // REVALLE (v.57): a página pública de um formulário (/f/<código>), sem login. A pessoa confirma CPF e data de nascimento
 // (conferidos na base do RH, mesma mensagem para qualquer recusa), responde uma vez e recebe um protocolo. No termo com
-// assinatura, segue direto para assinar no RevSign, já identificada (o portão não pede CPF de novo).
+// assinatura, segue direto para assinar no RevSign, já identificada (o portão não pede CPF de novo); v.58: depois de
+// assinar, baixa o PDF assinado aqui mesmo (sem e-mail digitado: o destinatário é o e-mail da empresa no RH, ou nenhum).
 
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { validateAnswers } from '@documenso/lib/revalle/forms/rules';
@@ -53,7 +54,6 @@ type Person = {
   position: string | null;
   sector: string | null;
   unit: string | null;
-  email: string | null;
 };
 
 type Step =
@@ -66,8 +66,9 @@ type Step =
       respondedAt: Date | string;
       signUrl: string | null;
       signed: boolean;
+      downloadUrl: string | null;
     }
-  | { kind: 'done'; protocol: string };
+  | { kind: 'done'; protocol: string; downloadUrl: string | null };
 
 const PROTOCOL = /^F-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
@@ -210,14 +211,20 @@ export default function PublicFormPage() {
   const form = loaderData.form;
 
   const signedProtocol = searchParams.get('protocolo')?.toUpperCase() ?? '';
+  const downloadPass = searchParams.get('t') ?? '';
   const [step, setStep] = useState<Step>(() =>
-    PROTOCOL.test(signedProtocol) ? { kind: 'done', protocol: signedProtocol } : { kind: 'identify' },
+    PROTOCOL.test(signedProtocol)
+      ? {
+          kind: 'done',
+          protocol: signedProtocol,
+          downloadUrl: form && downloadPass ? `/f/${form.code}/assinado?t=${encodeURIComponent(downloadPass)}` : null,
+        }
+      : { kind: 'identify' },
   );
   const [cpf, setCpf] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [answers, setAnswers] = useState<Record<string, RevalleFormAnswerValue>>({});
   const [accepted, setAccepted] = useState(false);
-  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [redirecting, setRedirecting] = useState(false);
@@ -250,7 +257,6 @@ export default function PublicFormPage() {
       const result = await verify.mutateAsync({ code: form.code, cpf, birthDate });
 
       if (result.status === 'OK') {
-        setEmail(result.person.email ?? '');
         setStep({ kind: 'answer', pass: result.pass, person: result.person });
       } else {
         setStep({ kind: 'already', ...result });
@@ -286,19 +292,13 @@ export default function PublicFormPage() {
       return;
     }
 
-    if (form.kind === 'TERM_SIGN' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Informe um e-mail válido: o código para assinar e a cópia assinada vão para ele.');
-
-      return;
-    }
-
     try {
       const result = await submit.mutateAsync({
         code: form.code,
         pass: step.pass,
         answers: checked.answers,
         accepted: isTerm ? accepted : undefined,
-        email: form.kind === 'TERM_SIGN' ? email.trim() : undefined,
+        version: form.version,
       });
 
       if (result.signUrl) {
@@ -308,7 +308,7 @@ export default function PublicFormPage() {
         return;
       }
 
-      setStep({ kind: 'done', protocol: result.protocol });
+      setStep({ kind: 'done', protocol: result.protocol, downloadUrl: null });
     } catch (err) {
       setError(errorText(err, 'Não foi possível enviar. Tente de novo.'));
     }
@@ -327,8 +327,12 @@ export default function PublicFormPage() {
             <p className="font-bold font-mono text-2xl tracking-wider" data-testid="form-protocol">
               {step.protocol}
             </p>
-            {form.kind === 'TERM_SIGN' && (
-              <p className="text-muted-foreground text-sm">A cópia assinada vai para o seu e-mail.</p>
+            {form.kind === 'TERM_SIGN' && step.downloadUrl && (
+              <Button asChild size="lg" variant="outline">
+                <a href={step.downloadUrl} data-testid="form-download-signed">
+                  Baixar o termo assinado
+                </a>
+              </Button>
             )}
           </div>
         </Card>
@@ -351,7 +355,16 @@ export default function PublicFormPage() {
           ) : (
             form.kind === 'TERM_SIGN' &&
             (step.signed ? (
-              <p className="text-muted-foreground text-sm">O termo já está assinado.</p>
+              <div className="flex flex-col gap-3">
+                <p className="text-muted-foreground text-sm">O termo já está assinado.</p>
+                {step.downloadUrl && (
+                  <Button asChild size="lg" variant="outline">
+                    <a href={step.downloadUrl} data-testid="form-download-signed">
+                      Baixar o termo assinado
+                    </a>
+                  </Button>
+                )}
+              </div>
             ) : (
               <p className="text-muted-foreground text-sm">
                 O termo não está mais aguardando assinatura. Fale com quem mandou o link.
@@ -465,23 +478,6 @@ export default function PublicFormPage() {
                       <span className="font-semibold">Li e concordo com o termo acima.</span>
                     </label>
                   </div>
-                )}
-
-                {form.kind === 'TERM_SIGN' && (
-                  <label className="flex flex-col gap-2 font-semibold text-sm">
-                    Seu e-mail
-                    <Input
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      required
-                      data-testid="form-email"
-                    />
-                    <span className="font-normal text-muted-foreground text-xs">
-                      O código para assinar e a cópia assinada vão para este e-mail.
-                    </span>
-                  </label>
                 )}
 
                 {error && (
