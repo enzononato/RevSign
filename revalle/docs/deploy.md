@@ -1150,6 +1150,8 @@ O que muda (detalhes em `verificacao.md`, "Confirmação de conta e envio de e-m
 - Em **Admin → Pessoas**: quadro **Contas sem confirmar** com **Reenviar** e **Reenviar para todos**, aviso quando o
   servidor de e-mail recusa, a etapa do cadastro de cada pessoa e os filtros "Sem confirmar", "Confirmação falhou" e
   "Confirmado sem unidade".
+- Corrigido: em **Pessoas → Editar**, o botão **E-mail mudou de dono** travava a tela (a confirmação abria atrás da
+  janela). Vale para toda confirmação aberta de dentro de uma janela.
 
 1. **Backup antes** (seção "Backup antes de atualizar").
 2. **Variáveis novas (todas opcionais).** Sem nenhuma, vale o padrão descrito acima. No `revsign`, aba **Environment**:

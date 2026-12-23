@@ -10,9 +10,11 @@ const AlertDialog = AlertDialogPrimitive.Root;
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 
+// REVALLE (v.56): portal, overlay e conteúdo em z-[1001] (era z-50), acima do Dialog (z-[1000]). Aberto dentro de um
+// Dialog, o AlertDialog ficava atrás, invisível e bloqueando os cliques: a tela parecia travada.
 const AlertDialogPortal = ({ children, ...props }: AlertDialogPrimitive.AlertDialogPortalProps) => (
   <AlertDialogPrimitive.Portal {...props}>
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">{children}</div>
+    <div className="fixed inset-0 z-[1001] flex items-end justify-center sm:items-center">{children}</div>
   </AlertDialogPrimitive.Portal>
 );
 
@@ -24,7 +26,7 @@ const AlertDialogOverlay = React.forwardRef<
 >(({ className, children: _children, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
     className={cn(
-      'fade-in fixed inset-0 z-50 animate-in bg-background/80 backdrop-blur-sm transition-opacity',
+      'fade-in fixed inset-0 z-[1001] animate-in bg-background/80 backdrop-blur-sm transition-opacity',
       className,
     )}
     {...props}
@@ -43,7 +45,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fade-in-90 slide-in-from-bottom-10 sm:zoom-in-90 sm:slide-in-from-bottom-0 fixed z-50 grid w-full max-w-lg scale-100 animate-in gap-4 border bg-popover p-6 opacity-100 shadow-xl focus:outline-none sm:rounded-3xl md:w-full',
+        'fade-in-90 slide-in-from-bottom-10 sm:zoom-in-90 sm:slide-in-from-bottom-0 fixed z-[1001] grid w-full max-w-lg scale-100 animate-in gap-4 border bg-popover p-6 opacity-100 shadow-xl focus:outline-none sm:rounded-3xl md:w-full',
         className,
       )}
       {...props}
