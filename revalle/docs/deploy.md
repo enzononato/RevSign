@@ -1129,6 +1129,23 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (Formulários, v.57)
+
+**Tem migração** (`20261223200000_revalle_v57_formularios`), só de acréscimo: as tabelas `RevalleFormCreator`,
+`RevalleForm` e `RevalleFormResponse`. Ela roda sozinha na subida. Faça o backup antes, como sempre.
+
+**Sem variável nova.** A página pública usa a base do RH que já está configurada (Sólides, da v.55).
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.57` → **Deploy**.
+3. **Dar o perfil.** Em **Pessoas → Editar**, ligue **Criador de formulários** para quem vai criar (vale na hora; a pessoa
+   recarrega a página e vê a aba **Formulários**). O administrador do sistema já vê a aba e todos os formulários.
+4. **Conferir.** Crie um formulário de teste para você mesmo (público "Lista de CPFs" com o seu CPF), abra o link numa
+   aba anônima, responda e confira a resposta e a planilha. Apague o formulário de teste depois (só dá para apagar sem
+   respostas; com resposta, use **Encerrar**).
+
+Como funciona: `formularios.md`.
+
 ## Antes de atualizar (confirmação de conta, v.56)
 
 **Tem migração** (`20261223120000_revalle_v56_confirmacao`), só de acréscimo: as tabelas `RevalleEmailSendBucket`,

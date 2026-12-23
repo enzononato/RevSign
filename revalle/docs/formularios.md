@@ -1,0 +1,88 @@
+# Formulários (v.57)
+
+A aba **Formulários** cria formulários e termos que os colaboradores respondem por um link, sem conta no RevSign. A
+pessoa confirma o CPF e a data de nascimento na base do RH (Sólides), responde uma vez e recebe um protocolo.
+
+## Quem usa
+
+- **Administrador do sistema (TI):** vê a aba e **todos** os formulários, com o nome de quem criou.
+- **Criador de formulários:** perfil dado pelo administrador em **Pessoas → Editar** (chave "Criador de formulários", vale
+  na hora). Vê a aba e **só os formulários que criou**, com as respostas deles. O formulário de outra pessoa responde
+  "não encontrado".
+- Quem não tem o perfil não vê a aba; o endereço `/formularios` manda para o início.
+
+## Os três tipos
+
+| Tipo | O que a pessoa faz |
+|---|---|
+| Formulário | Responde as perguntas. |
+| Termo "li e concordo" | Lê o texto, marca "Li e concordo" (e responde as perguntas, se houver). |
+| Termo com assinatura do RevSign | Lê o texto, marca "Li e concordo", informa o e-mail e segue direto para assinar no RevSign. |
+
+Tipos de pergunta: texto curto, texto longo, escolha única, múltipla escolha, nota de 0 a 10 e data. Cada pergunta pode
+ser obrigatória.
+
+## Criar
+
+**Formulários → Novo formulário**: tipo, título, apresentação, texto do termo (nos termos), perguntas, quem responde e
+prazo.
+
+- **Quem responde:** todos os ativos; unidades e setores (responde quem está numa das unidades marcadas **e** num dos
+  setores marcados; sem acento e sem diferença de maiúsculas); ou uma lista de CPFs colada (com ou sem pontos; os
+  inválidos aparecem antes de salvar).
+- **Prazo:** depois dele o link para de aceitar respostas. **Encerrar** e **Reabrir** fazem o mesmo à mão.
+- **Com respostas**, o tipo, o texto do termo e as perguntas não mudam mais (cada resposta guarda o que a pessoa viu).
+  Título, apresentação, público e prazo continuam editáveis. Só dá para **apagar** um formulário sem respostas.
+
+## O link
+
+Na página do formulário: o link `https://<RevSign>/f/<código>`, **Copiar**, **Abrir** e o **QR code** (dá para baixar em
+SVG). O código do link é sorteado (10 letras e números).
+
+Na página pública:
+
+1. A pessoa informa **CPF e data de nascimento**. O RevSign confere na base do RH: tem de estar ativa, com a data certa e
+   no público do formulário. Qualquer recusa (CPF que não existe, data errada, desligada, fora do público) tem a **mesma
+   mensagem**: a página não revela se um CPF existe.
+2. Aparecem o nome, o cargo, o setor e a unidade da pessoa, as perguntas e o termo.
+3. Ao enviar, recebe o **protocolo** (`F-XXXX-XXXX`). Quem já respondeu e entra de novo vê o protocolo e a data; não
+   responde outra vez (uma resposta por CPF, garantida no banco).
+
+A conferência vale 2 horas para enviar. Limites: 10 conferências por CPF a cada 24 horas e 600 pedidos por IP a cada 15
+minutos (uma unidade inteira pode sair pelo mesmo IP).
+
+## Termo com assinatura
+
+Ao enviar, o RevSign gera um PDF com o texto do termo, o protocolo e os dados da pessoa (nome, CPF, cargo, setor,
+unidade e data) e abre a assinatura **na mesma visita**:
+
+- A pessoa já foi identificada pelo CPF e pela data: o portão da assinatura **não pede o CPF de novo**, só o aceite do
+  termo da assinatura eletrônica do RevSign.
+- Para concluir, o RevSign manda o **código de 6 dígitos** para o e-mail que a pessoa informou (como em todo documento) e,
+  no fim, a **cópia assinada** para o mesmo e-mail. Por isso o e-mail é obrigatório nesse tipo.
+- Mesmo com e-mail da empresa, a pessoa não precisa entrar com conta para assinar esse termo.
+- O documento fica no time oculto "Contratos para colaboradores" de quem criou o formulário: não aparece em Documentos.
+  Quem criou não recebe e-mail por documento; acompanha pela aba.
+- Se a pessoa fechar a página antes de assinar, ela entra de novo pelo link, confirma CPF e data e aparece **Continuar
+  para assinar**.
+
+## Resultados
+
+- **Respostas:** pessoa (CPF mascarado e protocolo), cargo, setor, unidade e data; **Ver respostas** abre as respostas da
+  linha. No termo com assinatura, a situação (falta assinar, assinado, recusado, cancelado) e **Ver assinado** (o PDF
+  selado; cada abertura fica em "Acessos ao conteúdo").
+- **Filtros:** busca por nome ou protocolo, unidade, setor e cargo.
+- **Quem falta:** quem está no público (ativo no RH hoje) e ainda não respondeu.
+- **Baixar planilha:** CSV com `;`, com os filtros da tela, CPF mascarado, uma coluna por pergunta e, nos termos, o aceite
+  ou a situação da assinatura.
+
+## O que fica guardado
+
+Cada resposta guarda o CPF, o nome, o cargo, o setor e a unidade do RH na hora, as respostas, o **instantâneo** do que a
+pessoa viu (tipo, título, apresentação, termo e perguntas, em texto) com o **SHA-256** dele, o IP e o navegador. Tabelas:
+`RevalleForm`, `RevalleFormResponse` e `RevalleFormCreator` (migração `20261223200000_revalle_v57_formularios`).
+
+## Ainda não tem
+
+Pesquisa anônima, perguntas condicionais, etapas, anexos, migrar os formulários do sistema antigo e editar perguntas
+depois de haver respostas.

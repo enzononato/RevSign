@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.57',
+    tag: 'v2.21.1-revalle.57',
+    date: '2026-12-23',
+    title: 'Formulários',
+    changes: [
+      'Nova aba Formulários: crie formulários, termos "li e concordo" e termos com assinatura do RevSign, e mande o link ou o QR code para os colaboradores.',
+      'A pessoa responde sem conta: confirma o CPF e a data de nascimento na base do RH, responde uma vez e recebe um protocolo.',
+      'Dá para escolher quem responde (todos os ativos, unidades e setores ou uma lista de CPFs), pôr prazo e encerrar ou reabrir.',
+      'Nos resultados: filtros, "Quem falta", planilha e, no termo com assinatura, o PDF assinado de cada pessoa.',
+      'O administrador dá o perfil "Criador de formulários" em Pessoas; quem cria vê só os próprios formulários.',
+    ],
+    later: [
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+      'Forma de pagamento (PIX e boleto) na nota.',
+    ],
+  },
+  {
     version: 'v.56',
     tag: 'v2.21.1-revalle.56',
     date: '2026-12-23',
