@@ -6,6 +6,7 @@ import { readLastTeamCookie } from '@documenso/lib/revalle/last-team'; // REVALL
 import { isOwnerCheckExemptPath, OWNER_CHECK_PATH } from '@documenso/lib/revalle/owner-check'; // REVALLE:
 import { isUnitChoiceExemptPath, UNIT_CHOICE_PATH } from '@documenso/lib/revalle/unit-choice'; // REVALLE:
 import { canTrackCollaboratorContracts } from '@documenso/lib/server-only/revalle/collaborator-contract/tracking-access'; // REVALLE:
+import { canUseForms } from '@documenso/lib/server-only/revalle/forms/access'; // REVALLE: v.57
 import { mustConfirmOwner } from '@documenso/lib/server-only/revalle/owner-check/owner-check'; // REVALLE:
 import { canViewPatrimonioTermos } from '@documenso/lib/server-only/revalle/patrimonio/viewer-access'; // REVALLE:
 import { mustConfirmUnitChoice } from '@documenso/lib/server-only/revalle/unit-choice/gate'; // REVALLE:
@@ -77,6 +78,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   // REVALLE (v.51): "Termos de equipamento" no menu para o admin e para quem está num time liberado.
   const canViewTermos = sessionUser ? await canViewPatrimonioTermos(sessionUser.id).catch(() => false) : false;
 
+  // REVALLE (v.57): "Formulários" no menu para o admin e para quem tem o perfil "Criador de formulários".
+  const canUseFormsTab = sessionUser ? await canUseForms(sessionUser.id).catch(() => false) : false;
+
   return {
     banner,
     // REVALLE: último time aberto, para o menu sair certo já na renderização do servidor (ver shell-nav).
@@ -87,6 +91,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     mustConfirmOwnerData, // REVALLE: v.52
     canTrackContracts, // REVALLE:
     canViewTermos, // REVALLE:
+    canUseForms: canUseFormsTab, // REVALLE: v.57
   };
 }
 

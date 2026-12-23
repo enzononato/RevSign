@@ -22,6 +22,7 @@ import { AlertTriangleIcon, CheckIcon, InfoIcon, WandSparklesIcon } from 'lucide
 import { useEffect, useMemo, useState } from 'react';
 
 import { PersonContentPermission } from './person-content-permission'; // REVALLE: v.33
+import { PersonFormCreator } from './person-form-creator'; // REVALLE: v.57
 import { PersonOwnerCheck } from './person-owner-check'; // REVALLE: v.52
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
 import { SentInvoicesQuestion } from './sent-invoices-question';
@@ -630,6 +631,13 @@ export const PersonEditDialog = ({
                   <Switch id="person-accounting" checked={isAccounting} onCheckedChange={setIsAccounting} />
                 </label>
               </div>
+
+              {/* REVALLE (v.57): "Criador de formulários" (vale na hora) */}
+              <PersonFormCreator
+                userId={person.userId}
+                isFormCreator={person.isFormCreator}
+                isSystemAdmin={person.isSystemAdmin}
+              />
 
               {/* REVALLE (v.33): só para um dono da permissão, em contas de administrador do sistema */}
               <PersonContentPermission userId={person.userId} isSystemAdmin={person.isSystemAdmin} />
