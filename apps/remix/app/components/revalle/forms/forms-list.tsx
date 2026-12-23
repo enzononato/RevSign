@@ -80,7 +80,7 @@ export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
             <li key={form.id}>
               <Link
                 to={formPath(form.id)}
-                className="flex h-full flex-col gap-2 rounded-card bg-card p-5 shadow-card transition hover:ring-2 hover:ring-brand/30 dark:shadow-[0_0_0_1px_hsl(var(--border))]"
+                className="flex h-full flex-col gap-2 rounded-card bg-card p-5 shadow-card transition hover:ring-2 hover:ring-primary/30 dark:shadow-[0_0_0_1px_hsl(var(--border))]"
                 data-testid="forms-row"
               >
                 <div className="flex items-start justify-between gap-3">

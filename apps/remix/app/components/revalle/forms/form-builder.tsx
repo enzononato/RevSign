@@ -114,7 +114,7 @@ const ValuePicker = ({
           >
             <input
               type="checkbox"
-              className="h-4 w-4 accent-[hsl(var(--brand))]"
+              className="h-4 w-4 accent-[hsl(var(--primary))]"
               checked={selected.includes(value)}
               onChange={() => toggle(value)}
             />
@@ -267,7 +267,7 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
               onClick={() => setKind(value)}
               className={cn(
                 'flex flex-col gap-1 rounded-lg border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50',
-                kind === value ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'hover:bg-muted',
+                kind === value ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : 'hover:bg-muted',
               )}
               data-testid={`form-kind-${value}`}
             >
@@ -455,7 +455,7 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
               onClick={() => setAudienceMode(mode)}
               className={cn(
                 'rounded-lg border p-3 text-left font-semibold text-sm transition',
-                audienceMode === mode ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'hover:bg-muted',
+                audienceMode === mode ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : 'hover:bg-muted',
               )}
               data-testid={`form-audience-${mode}`}
             >

@@ -150,7 +150,7 @@ const QuestionInput = ({
               <input
                 type="radio"
                 name={name}
-                className="h-4 w-4 accent-[hsl(var(--brand))]"
+                className="h-4 w-4 accent-[hsl(var(--primary))]"
                 checked={value === option}
                 onChange={() => onChange(option)}
               />
@@ -168,7 +168,7 @@ const QuestionInput = ({
             <label key={option} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 hover:bg-muted">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-[hsl(var(--brand))]"
+                className="h-4 w-4 accent-[hsl(var(--primary))]"
                 checked={selected.includes(option)}
                 onChange={() =>
                   onChange(
@@ -193,7 +193,7 @@ const QuestionInput = ({
               onClick={() => onChange(score)}
               className={cn(
                 'h-10 w-10 rounded-lg border font-semibold transition',
-                value === score ? 'border-brand bg-brand text-white' : 'hover:bg-muted',
+                value === score ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
               )}
             >
               {score}
@@ -457,7 +457,7 @@ export default function PublicFormPage() {
                     <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
                       <input
                         type="checkbox"
-                        className="mt-0.5 h-5 w-5 accent-[hsl(var(--brand))]"
+                        className="mt-0.5 h-5 w-5 accent-[hsl(var(--primary))]"
                         checked={accepted}
                         onChange={(event) => setAccepted(event.target.checked)}
                         data-testid="form-accept"
