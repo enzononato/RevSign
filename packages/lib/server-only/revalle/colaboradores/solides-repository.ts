@@ -118,4 +118,12 @@ export const createSolidesRepository = (): ColaboradoresRepository => ({
       .filter((group) => group.unit?.trim())
       .map((group) => ({ unidade: (group.unit ?? '').trim(), situacao: group.status, pessoas: group._count._all }));
   },
+
+  listAll: async () => {
+    await ensureCopy();
+
+    const rows = await prisma.revalleHrPerson.findMany({ orderBy: { name: 'asc' } });
+
+    return rows.map(hrPersonToColaborador);
+  },
 });

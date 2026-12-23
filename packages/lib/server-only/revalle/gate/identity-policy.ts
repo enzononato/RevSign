@@ -2,6 +2,7 @@ import type { RevalleIdentityPolicy } from '../../../revalle/identity-policy';
 import { resolveRevalleIdentityPolicy } from '../../../revalle/identity-policy';
 import { isRevalleExternalEmail } from '../assert-recipient-domains';
 import { findCollaboratorContractRecipientCpf, isCollaboratorContractRecipient } from '../collaborator-contract/marker';
+import { findFormSignerCpf } from '../forms/sign';
 import { findPatrimonioSignerCpf } from '../patrimonio/gate';
 
 export type { RevalleIdentityPolicy };
@@ -15,5 +16,7 @@ export const getRevalleIdentityPolicy = async (recipient: {
     isExternalEmail: isRevalleExternalEmail(recipient.email),
     termoCpf: await findPatrimonioSignerCpf(recipient.id),
     isCollaboratorContract: await isCollaboratorContractRecipient(recipient.id),
-    collaboratorCpf: await findCollaboratorContractRecipientCpf(recipient.id),
+    // v.57: o termo com assinatura de um formulário fica amarrado ao CPF de quem respondeu, como o contrato.
+    collaboratorCpf:
+      (await findCollaboratorContractRecipientCpf(recipient.id)) ?? (await findFormSignerCpf(recipient.id)),
   });

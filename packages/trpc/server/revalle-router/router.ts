@@ -10,6 +10,7 @@ import { confirmIdentityRoute } from './confirm-identity';
 import { contentRouter } from './content/router';
 import { farolRouter } from './farol/router';
 import { financeRouter } from './finance/router';
+import { formsRouter } from './forms/router';
 import { invoiceRouter } from './invoice/router';
 import { ownerCheckRouter } from './owner-check/router';
 import { patrimonioTermosRouter } from './patrimonio-termos/router';
@@ -49,4 +50,5 @@ export const revalleRouter = router({
   ownerCheck: ownerCheckRouter, // v.52: E-mail mudou de dono
   content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
   textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
+  forms: formsRouter, // v.57: aba Formulários (criador e admin) e a página pública /f/<código>
 });

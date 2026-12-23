@@ -26,6 +26,11 @@ export type ColaboradoresRepository = {
    * "Unidade no RH" da página da unidade. Só leitura, sem dado pessoal.
    */
   countByUnidadeSituacao(): Promise<UnidadeSituacaoCount[]>;
+  /**
+   * REVALLE (v.57): todas as pessoas da base (ativas e não), para o público e o "quem falta" da aba Formulários. Quem
+   * chama filtra as ativas (`isInactiveSituacao`).
+   */
+  listAll(): Promise<Colaborador[]>;
 };
 
 export type UnidadeSituacaoCount = { unidade: string; situacao: string | null; pessoas: number };
@@ -176,6 +181,12 @@ const createRepository = (connectionString: string): ColaboradoresRepository => 
         situacao: row.situacao === null || row.situacao === undefined ? null : String(row.situacao),
         pessoas: Number(row.pessoas),
       }));
+    },
+
+    listAll: async () => {
+      const rows = await queryRows(`SELECT ${COLUMNS} FROM ${await getSource()} AS c ORDER BY nome LIMIT 20000`, []);
+
+      return rows.map(mapColaboradorRow);
     },
   };
 };
