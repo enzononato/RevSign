@@ -4,6 +4,7 @@ import {
   ADMIN_DOCUMENT_SITUATIONS,
   ADMIN_DOCUMENT_TYPE_LABELS,
   ADMIN_DOCUMENT_TYPES,
+  isAdminDocumentUnit,
   type TAdminDocumentFilters,
   ZAdminDocumentFiltersSchema,
 } from '@documenso/lib/revalle/admin-documents/filters';
@@ -40,9 +41,10 @@ export const AdminDocumentFilters = ({
   const { data } = trpc.revalle.adminDocuments.options.useQuery(undefined, { staleTime: 5 * 60_000 });
 
   const units = data?.units ?? [];
-  const unitsForTeams = filters.organisationId
-    ? units.filter((unit) => unit.organisationId === filters.organisationId)
-    : units;
+  // v.60: o `?revenda=` aceita o id ou o url da organização; a caixa mostra a unidade pelo id.
+  const chosenUnit = units.find((unit) => isAdminDocumentUnit(unit, filters.organisationId));
+  const revendaValue = chosenUnit?.organisationId ?? filters.organisationId ?? '';
+  const unitsForTeams = filters.organisationId ? (chosenUnit ? [chosenUnit] : []) : units;
   const teams = [
     ...new Set([...unitsForTeams.flatMap((unit) => unit.teams), ...(filters.team ? [filters.team] : [])]),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -105,13 +107,14 @@ export const AdminDocumentFilters = ({
           </PopoverContent>
         </Popover>
 
+        {/* v.60: "Revenda" (era "Unidade"), como nas Notas fiscais: a unidade do envio. `?revenda=<id ou url>`. */}
         <FilterSelectBox
           id="admin-documents-unit"
-          label={<Trans>Unidade</Trans>}
-          ariaLabel={t`Unidade`}
-          value={filters.organisationId ?? ''}
+          label={<Trans>Revenda</Trans>}
+          ariaLabel={t`Revenda`}
+          value={revendaValue}
           options={[
-            { value: '', label: t`Todas` },
+            { value: '', label: t`Todas as revendas`, short: t`Todas` },
             ...units.map((unit) => ({ value: unit.organisationId, label: unit.name })),
             { value: ADMIN_DOCUMENT_PERSONAL_UNIT, label: t`Espaço pessoal` },
           ]}

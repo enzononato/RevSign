@@ -35,7 +35,10 @@ export const ZAdminDocumentsFindResponseSchema = z.object({
 });
 
 export const ZAdminDocumentsOptionsResponseSchema = z.object({
-  units: z.array(z.object({ organisationId: z.string(), name: z.string(), teams: z.array(z.string()) })),
+  units: z.array(
+    // v.60: `url` para o filtro "Revenda" (`?revenda=` aceita o id ou o url da organização).
+    z.object({ organisationId: z.string(), name: z.string(), url: z.string(), teams: z.array(z.string()) }),
+  ),
 });
 
 export type TAdminDocumentsFindResponse = z.infer<typeof ZAdminDocumentsFindResponseSchema>;

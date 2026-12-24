@@ -8397,6 +8397,9 @@ msgstr "Nota de outra unidade: quem aprova é o Financeiro de lá."
 msgid "Revenda"
 msgstr "Revenda"
 
+msgid "Todas as revendas"
+msgstr "Todas as revendas"
+
 msgid "Revenda: {0}"
 msgstr "Revenda: {0}"
 

@@ -1,6 +1,7 @@
 import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { AppError } from '@documenso/lib/errors/app-error';
+import { findUnitSwitchChoices } from '@documenso/lib/revalle/unit-switch';
 import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
@@ -68,19 +69,16 @@ export const InvoiceSendKindChoice = ({
   // v.39: a nota é da unidade; o time é só onde a pessoa está nela. O menu lista as unidades, uma vez cada, e a nota vai
   // para o time da pessoa naquela unidade: o atual, na unidade atual; nas outras, o time de mesmo nome (o time padrão
   // tem o mesmo nome em todas as unidades) ou, sem ele, o primeiro.
-  const unitChoices = useMemo(() => {
-    const unitTeamIds = new Set(layoutData?.unitTeamIds ?? []);
-
-    return organisations.flatMap((organisation) => {
-      const teams = organisation.teams.filter((team) => unitTeamIds.has(team.id));
-      const team =
-        teams.find((candidate) => candidate.id === currentTeam?.id) ??
-        teams.find((candidate) => candidate.name === currentTeam?.name) ??
-        teams[0];
-
-      return team ? [{ teamId: team.id, organisationId: organisation.id, label: organisation.name }] : [];
-    });
-  }, [organisations, layoutData?.unitTeamIds, currentTeam?.id, currentTeam?.name]);
+  // v.60: a mesma escolha do seletor "Revenda" da página Documentos (`findUnitSwitchChoices`).
+  const unitChoices = useMemo(
+    () =>
+      findUnitSwitchChoices({
+        organisations,
+        unitTeamIds: layoutData?.unitTeamIds ?? [],
+        currentTeam,
+      }),
+    [organisations, layoutData?.unitTeamIds, currentTeam],
+  );
 
   const { mutate: moveDraftUnit, isPending: isMoving } = trpc.revalle.invoice.moveDraftUnit.useMutation({
     onSuccess: ({ teamUrl }) => {
