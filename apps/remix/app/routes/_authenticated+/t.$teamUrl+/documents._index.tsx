@@ -24,6 +24,7 @@ import { EnvelopesBulkMoveDialog } from '~/components/dialogs/envelopes-bulk-mov
 import { DocumentSearch } from '~/components/general/document/document-search';
 import { EnvelopeDropZoneWrapper } from '~/components/general/envelope/envelope-drop-zone-wrapper';
 import { FolderGrid, FolderGridActions } from '~/components/general/folder/folder-grid';
+import { DocumentsUnitSwitch } from '~/components/revalle/documents/documents-unit-switch'; // REVALLE (v.60):
 import { DocumentsTable } from '~/components/tables/documents-table';
 import { DocumentsTableEmptyState } from '~/components/tables/documents-table-empty-state';
 import { DocumentsTablePeriodFilter } from '~/components/tables/documents-table-period-filter';
@@ -189,6 +190,9 @@ export default function DocumentsPage() {
             <p className="mt-2 min-h-[1.5em] text-muted-foreground" data-testid="documents-status-line">
               {data && <DocumentsStatusLine stats={stats} />}
             </p>
+
+            {/* REVALLE (v.60): "Revenda" para quem está em 2 ou mais unidades: abre o time da pessoa na outra unidade. */}
+            <DocumentsUnitSwitch />
           </div>
 
           <FolderGridActions type={FolderType.DOCUMENT} parentId={folderId ?? null} />

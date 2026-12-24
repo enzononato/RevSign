@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adminDocumentFiltersError,
   adminDocumentFiltersToParams,
+  isAdminDocumentUnit,
   parseAdminDocumentCode,
   parseAdminDocumentParams,
   readAdminDocumentParams,
@@ -40,6 +41,22 @@ describe('filtros na URL', () => {
 
     expect(readAdminDocumentParams(params)).toEqual({ type: 'NOTA_FISCAL' });
     expect(parseAdminDocumentParams(params).success).toBe(false);
+  });
+
+  it('v.60: a revenda vai para `?revenda=` e o `?unidade=` antigo ainda é lido', () => {
+    expect(adminDocumentFiltersToParams({ organisationId: 'org_1' }).toString()).toBe('revenda=org_1');
+    expect(readAdminDocumentParams(new URLSearchParams('revenda=juazeiro')).organisationId).toBe('juazeiro');
+    expect(readAdminDocumentParams(new URLSearchParams('unidade=org_1')).organisationId).toBe('org_1');
+    expect(readAdminDocumentParams(new URLSearchParams('unidade=org_1&revenda=org_2')).organisationId).toBe('org_2');
+  });
+
+  it('v.60: a unidade da revenda pelo id ou pelo url', () => {
+    const unit = { organisationId: 'org_1', url: 'juazeiro' };
+
+    expect(isAdminDocumentUnit(unit, 'org_1')).toBe(true);
+    expect(isAdminDocumentUnit(unit, 'juazeiro')).toBe(true);
+    expect(isAdminDocumentUnit(unit, 'petrolina')).toBe(false);
+    expect(isAdminDocumentUnit(unit, undefined)).toBe(false);
   });
 
   it('datas trocadas', () => {

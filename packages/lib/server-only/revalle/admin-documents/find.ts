@@ -23,6 +23,7 @@ import {
 import { insensitiveContains, insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { invoiceDayRange } from '../../../revalle/invoice/invoice-filters';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import { defaultUnitOrder } from '../units/names';
 
 /**
  * REVALLE (v.33): Admin → Documentos, a lista de todos os documentos para todo admin do sistema: situação, quem enviou e
@@ -110,7 +111,8 @@ const situationWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInp
   }
 };
 
-const buildWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput | null => {
+/** Exportado para os testes (v.60). `null`: nada pode combinar (código que não existe). */
+export const buildAdminDocumentsWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput | null => {
   const conditions: Prisma.EnvelopeWhereInput[] = [situationWhere(filters)];
 
   if (filters.query) {
@@ -130,7 +132,10 @@ const buildWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput |
   if (filters.organisationId === ADMIN_DOCUMENT_PERSONAL_UNIT) {
     conditions.push({ team: { organisation: { type: OrganisationType.PERSONAL, revalleUnit: { is: null } } } });
   } else if (filters.organisationId) {
-    conditions.push({ team: { organisationId: filters.organisationId } });
+    // v.60: "Revenda" pelo id ou pelo `url` da organização (os dois são únicos). A lista, a contagem e a planilha.
+    conditions.push({
+      team: { organisation: { OR: [{ id: filters.organisationId }, { url: filters.organisationId }] } },
+    });
   }
 
   if (filters.team) {
@@ -253,7 +258,7 @@ const toRow = (envelope: SelectedEnvelope, date: Date): AdminDocumentRow => {
 };
 
 const findRows = async (filters: TAdminDocumentFilters, page: { skip: number; take: number }) => {
-  const where = buildWhere(filters);
+  const where = buildAdminDocumentsWhere(filters);
 
   if (!where) {
     return { rows: [], count: 0 };
@@ -301,10 +306,17 @@ export const exportAdminDocumentsCsv = async (filters: TAdminDocumentFilters): P
   return buildAdminDocumentsCsv((await findRows(filters, { skip: 0, take: ADMIN_DOCUMENT_EXPORT_LIMIT })).rows);
 };
 
-/** As unidades e os nomes de time dos filtros (um nome por linha, o mesmo time em várias unidades aparece uma vez). */
+/**
+ * As unidades e os nomes de time dos filtros (um nome por linha, o mesmo time em várias unidades aparece uma vez). v.60:
+ * com o `url` (o filtro "Revenda" aceita os dois) e na ordem das 7 unidades, como o filtro das Notas fiscais.
+ */
 export const getAdminDocumentFilterOptions = async () => {
   const units = await prisma.revalleUnit.findMany({
-    select: { organisationId: true, organisation: { select: { name: true, teams: { select: { name: true } } } } },
+    select: {
+      organisationId: true,
+      hrUnitName: true,
+      organisation: { select: { name: true, url: true, teams: { select: { name: true } } } },
+    },
   });
 
   return {
@@ -312,10 +324,13 @@ export const getAdminDocumentFilterOptions = async () => {
       .map((unit) => ({
         organisationId: unit.organisationId,
         name: unit.organisation.name,
+        url: unit.organisation.url,
+        hrUnitName: unit.hrUnitName,
         teams: [...new Set(unit.organisation.teams.map((team) => team.name))].sort((a, b) =>
           a.localeCompare(b, 'pt-BR'),
         ),
       }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      .sort((a, b) => defaultUnitOrder(a) - defaultUnitOrder(b) || a.name.localeCompare(b.name, 'pt-BR'))
+      .map(({ hrUnitName: _hrUnitName, ...unit }) => unit),
   };
 };

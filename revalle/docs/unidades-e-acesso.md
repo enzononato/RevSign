@@ -245,6 +245,10 @@ A tela já vem marcada, nesta ordem:
 
 - O menu **Documentos**, a busca e a tela depois do login abrem no último time de unidade que a pessoa usou. Sem ele,
   abrem no time do setor na unidade principal (ou no primeiro time da unidade principal). Nunca no espaço pessoal.
+- Na página **Documentos**, quem está em 2 ou mais unidades vê **Revenda** no topo, com a unidade atual marcada (v.60).
+  Escolher outra abre o time da pessoa naquela unidade (o de mesmo nome; sem ele, o primeiro), com a busca, a situação e
+  o período de antes. Não junta as listas das unidades nem muda quem vê o quê: Membro continua vendo só o seu, Gerente o
+  time. O último time aberto passa a ser o novo.
 - Quem não tem time de unidade não vê **Documentos** no menu. Vai para "Suas unidades" ou para a **Caixa de entrada**.
 - No envio de **nota fiscal**, uma linha em destaque mostra a unidade:
 

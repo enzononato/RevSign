@@ -58,7 +58,11 @@ export const ZAdminDocumentFiltersSchema = z.object({
   query: z.string().trim().min(1).max(200).optional(),
   from: ZDaySchema.optional(),
   to: ZDaySchema.optional(),
-  organisationId: z.string().min(1).max(64).optional(),
+  /**
+   * v.60: "Revenda": o id ou o `url` da organização da unidade (ou `pessoal`, o espaço pessoal). Vale o time do envio. O
+   * nome da chave é o de antes (v.33), para quem já chama a rota.
+   */
+  organisationId: z.string().trim().min(1).max(64).optional(),
   /** Pelo nome: os times padrão são os mesmos em todas as unidades. */
   team: z.string().trim().min(1).max(100).optional(),
   situation: z.enum(ADMIN_DOCUMENT_SITUATIONS).optional(),
@@ -71,27 +75,37 @@ export const ADMIN_DOCUMENT_FILTER_PARAMS: Record<keyof TAdminDocumentFilters, s
   query: 'busca',
   from: 'de',
   to: 'ate',
-  organisationId: 'unidade',
+  organisationId: 'revenda', // v.60: era `unidade` (ainda lido, ver LEGACY_PARAMS)
   team: 'time',
   situation: 'situacao',
   type: 'tipo',
 };
 
-/** O parâmetro da busca antiga, ainda usado pela busca geral do painel (`?term=user:12`). */
-const LEGACY_QUERY_PARAM = 'term';
+/**
+ * Os parâmetros antigos, ainda lidos quando o novo não vem: a busca geral do painel (`?term=user:12`) e o filtro de
+ * unidade de antes da v.60 (`?unidade=<id>`, links salvos).
+ */
+const LEGACY_PARAMS: Partial<Record<keyof TAdminDocumentFilters, string>> = {
+  query: 'term',
+  organisationId: 'unidade',
+};
 
 const FILTER_KEYS = Object.keys(ADMIN_DOCUMENT_FILTER_PARAMS) as (keyof TAdminDocumentFilters)[];
 
 const readParams = (params: URLSearchParams) =>
   Object.fromEntries(
     FILTER_KEYS.map((key) => {
+      const legacy = LEGACY_PARAMS[key];
       const raw =
-        params.get(ADMIN_DOCUMENT_FILTER_PARAMS[key])?.trim() ||
-        (key === 'query' ? params.get(LEGACY_QUERY_PARAM)?.trim() : undefined);
+        params.get(ADMIN_DOCUMENT_FILTER_PARAMS[key])?.trim() || (legacy ? params.get(legacy)?.trim() : undefined);
 
       return [key, raw || undefined];
     }),
   );
+
+/** v.60: a unidade do filtro "Revenda", pelo id ou pelo `url` da organização. */
+export const isAdminDocumentUnit = (unit: { organisationId: string; url: string }, value: string | undefined) =>
+  value !== undefined && (unit.organisationId === value || unit.url === value);
 
 /** Filtros da URL. Um valor inválido torna o resultado inválido (a planilha responde 400). */
 export const parseAdminDocumentParams = (params: URLSearchParams) =>
