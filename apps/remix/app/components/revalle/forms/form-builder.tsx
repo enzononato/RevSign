@@ -1,3 +1,4 @@
+import { type FormPreviewData, toFormPreviewData } from '@documenso/lib/revalle/forms/preview';
 import { parseCpfList } from '@documenso/lib/revalle/forms/rules';
 import {
   REVALLE_FORM_KIND_LABELS,
@@ -18,12 +19,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@documenso/ui/primitives/switch';
 import { Textarea } from '@documenso/ui/primitives/textarea';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { errorMessage, formatCount, PageCard } from '~/components/revalle/collaborator-contract-page/contract-ui';
 
+import { FormPreviewDialog } from './form-preview-dialog';
 import { FORMS_PATH, formPath } from './forms-ui';
 
 // REVALLE (v.57): o construtor de formulários (criar e editar). Com respostas, o tipo, o texto do termo e as perguntas
@@ -192,6 +194,34 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
     return { mode: 'ALL' };
   };
 
+  // O que a pessoa vê (o mesmo para salvar e para a pré-visualização).
+  const buildContent = () => ({
+    kind,
+    title,
+    intro,
+    termText: kind === 'FORM' ? null : termText,
+    questions:
+      kind === 'TERM_SIGN'
+        ? []
+        : questions.map(({ optionsText, ...question }) => ({
+            ...question,
+            options: needsOptions(question.type)
+              ? optionsText
+                  .split('\n')
+                  .map((option) => option.trim())
+                  .filter(Boolean)
+              : undefined,
+          })),
+  });
+
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewForm, setPreviewForm] = useState<FormPreviewData | null>(null);
+
+  const openPreview = () => {
+    setPreviewForm(toFormPreviewData(buildContent()));
+    setPreviewOpen(true);
+  };
+
   const onSave = async () => {
     setError(null);
 
@@ -202,22 +232,7 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
     }
 
     const definition = {
-      kind,
-      title,
-      intro,
-      termText: kind === 'FORM' ? null : termText,
-      questions:
-        kind === 'TERM_SIGN'
-          ? []
-          : questions.map(({ optionsText, ...question }) => ({
-              ...question,
-              options: needsOptions(question.type)
-                ? optionsText
-                    .split('\n')
-                    .map((option) => option.trim())
-                    .filter(Boolean)
-                : undefined,
-            })),
+      ...buildContent(),
       audience: buildAudience(),
       closesAt: closesAt ? new Date(closesAt) : null,
     };
@@ -559,10 +574,16 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
             <Trans>Cancelar</Trans>
           </Link>
         </Button>
+        <Button variant="outline" onClick={openPreview} data-testid="form-preview">
+          <EyeIcon className="mr-2 h-4 w-4" />
+          <Trans>Pré-visualizar</Trans>
+        </Button>
         <Button onClick={() => void onSave()} loading={isSaving} data-testid="form-save">
           {initial ? <Trans>Salvar alterações</Trans> : <Trans>Criar formulário</Trans>}
         </Button>
       </div>
+
+      {previewForm && <FormPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} form={previewForm} />}
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { toFormPreviewData } from '@documenso/lib/revalle/forms/preview';
 import type { RevalleFormFilters, RevalleFormSignState } from '@documenso/lib/server-only/revalle/forms/results';
 import { trpc } from '@documenso/trpc/react';
 import {
@@ -16,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@documenso/ui/primitives/tabs';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { CopyIcon, DownloadIcon, ExternalLinkIcon, PencilIcon, SearchIcon, Trash2Icon } from 'lucide-react';
+import { CopyIcon, DownloadIcon, ExternalLinkIcon, EyeIcon, PencilIcon, SearchIcon, Trash2Icon } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { renderSVG } from 'uqr';
@@ -30,6 +31,7 @@ import {
 } from '~/components/revalle/collaborator-contract-page/contract-ui';
 import { InvoiceStatePill, type InvoiceTone } from '~/components/revalle/invoice/invoice-ui';
 
+import { FormPreviewDialog } from './form-preview-dialog';
 import {
   FORMS_PATH,
   FormStatePill,
@@ -186,6 +188,7 @@ export const FormResults = ({ formId }: { formId: string }) => {
   const search = useDebounced(searchInput);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const filters: RevalleFormFilters = { unit, sector, position, search: search.trim() || null };
 
@@ -294,6 +297,10 @@ export const FormResults = ({ formId }: { formId: string }) => {
               <PencilIcon className="mr-2 h-4 w-4" />
               <Trans>Editar</Trans>
             </Link>
+          </Button>
+          <Button variant="outline" onClick={() => setPreviewOpen(true)} data-testid="form-preview">
+            <EyeIcon className="mr-2 h-4 w-4" />
+            <Trans>Pré-visualizar</Trans>
           </Button>
           <Button variant="outline" onClick={() => void toggleClosed()} loading={isClosing} data-testid="form-toggle">
             {form.closedAt === null ? <Trans>Encerrar</Trans> : <Trans>Reabrir</Trans>}
@@ -534,6 +541,22 @@ export const FormResults = ({ formId }: { formId: string }) => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {previewOpen && (
+        <FormPreviewDialog
+          open={previewOpen}
+          onOpenChange={setPreviewOpen}
+          form={
+            toFormPreviewData(form) ?? {
+              kind: 'FORM',
+              title: form.title,
+              intro: form.intro,
+              termText: null,
+              questions: [],
+            }
+          }
+        />
+      )}
     </div>
   );
 };
