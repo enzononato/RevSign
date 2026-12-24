@@ -385,8 +385,8 @@ testStep('1. o admin marca quem é do Financeiro e da Contabilidade', async () =
 
   assert.equal(finance.status, 200, finance.text);
   assert.equal(accounting.status, 200, accounting.text);
-  assert.deepEqual(await pendingCounts(fx.sender.cookie), { finance: null });
-  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
+  assert.deepEqual(await pendingCounts(fx.sender.cookie), { finance: null, toLaunch: null });
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null, toLaunch: null });
   assert.equal(data(await trpcAs(fx.finance.cookie, 'query', 'revalle.finance.me')).isFinance, true);
   assert.equal(data(await trpcAs(fx.accountant.cookie, 'query', 'revalle.accounting.me')).isMember, true);
   assert.equal(data(await trpcAs(fx.accountant.cookie, 'query', 'revalle.finance.me')).isFinance, false);
@@ -462,7 +462,7 @@ testStep('2. o remetente recebe a sugestão, só envia com a conta e o centro, e
   });
 
   assert.equal((await pendingCounts(fx.finance.cookie)).finance, fx.before.finance + 1);
-  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null, toLaunch: null });
   assert.ok(await isInQueue(fx.finance.cookie, id, { finance: 'pendentes' }), 'fora da fila do Financeiro');
   assert.ok(await isInQueue(fx.accountant.cookie, id, {}), 'a Contabilidade não vê a nota na lista');
 });

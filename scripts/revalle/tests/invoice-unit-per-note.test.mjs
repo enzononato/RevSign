@@ -429,7 +429,11 @@ sessionTest('filtro "Revenda": opções por perfil, unidade de fora ignorada, pl
   const mine = lines.filter((line) => line.startsWith(`${fx.envelopeId};`));
 
   assert.equal(mine.length, 1, 'a planilha filtrada tem só a nota de Alagoinhas do envio');
-  assert.ok(mine[0].endsWith(`;${fx.units.AL.name};`), mine[0]);
+  // v.61: depois de `revenda` e `descricao` (vazia) vêm as 6 colunas da forma de pagamento e do lançamento.
+  const cells = mine[0].split(';');
+
+  assert.deepEqual(cells.slice(-8, -6), [fx.units.AL.name, ''], mine[0]);
+  assert.equal(cells.at(-6), 'PIX', mine[0]);
 });
 
 sessionTest(

@@ -198,7 +198,7 @@ sessionTest('lista, fila e contador: só as notas das unidades A e B', async () 
   assert.deepEqual([...queue].sort(), [invoices.A, invoices.B].sort());
 
   // As unidades são novas: só as duas notas delas esperam.
-  assert.deepEqual(await pendingCounts(scoped.cookie), { finance: 2 });
+  assert.deepEqual(await pendingCounts(scoped.cookie), { finance: 2, toLaunch: 0 }); // v.61: `toLaunch` também pelo escopo
 });
 
 sessionTest('nota de outra unidade: ações, cartões e página dão 404; a da unidade aprova', async () => {
@@ -257,7 +257,7 @@ sessionTest('sem nenhuma unidade: nada, contador zero e 404 ao aprovar', async (
     assert.ok(!all.has(id), `nota ${id} apareceu para quem não tem unidade`);
   }
 
-  assert.deepEqual(await pendingCounts(unscoped.cookie), { finance: 0 });
+  assert.deepEqual(await pendingCounts(unscoped.cookie), { finance: 0, toLaunch: 0 });
 
   const res = await trpcAs(unscoped.cookie, 'mutation', 'revalle.finance.approve', {
     envelopeId: invoices.B,

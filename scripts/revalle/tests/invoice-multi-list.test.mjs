@@ -503,8 +503,8 @@ sessionTest('contadores sobem por nota', async () => {
 
   assert.equal(typeof before.finance, 'number');
   // v.41: só o Financeiro tem contador; a Contabilidade e o dono recebem `null`.
-  assert.deepEqual(await pendingCounts(userCookie), { finance: null });
-  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
+  assert.deepEqual(await pendingCounts(userCookie), { finance: null, toLaunch: null });
+  assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null, toLaunch: null });
 
   await newSentThree('contador');
 

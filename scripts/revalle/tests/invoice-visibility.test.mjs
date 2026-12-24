@@ -412,31 +412,34 @@ after(() => {
   }
 });
 
-sessionTest('pendingCounts: 401 sem sessão; só `finance`, nulo para quem não é do Financeiro', async () => {
-  const anonymous = await trpcAs('', 'query', 'revalle.invoice.pendingCounts');
+sessionTest(
+  'pendingCounts: 401 sem sessão; só `finance` e `toLaunch` (v.61), nulos para quem não é do Financeiro',
+  async () => {
+    const anonymous = await trpcAs('', 'query', 'revalle.invoice.pendingCounts');
 
-  assert.equal(anonymous.status, 401, anonymous.text);
+    assert.equal(anonymous.status, 401, anonymous.text);
 
-  // v.41: a Contabilidade só consulta e não tem contador.
-  for (const cookie of [userCookie, outsider.cookie, accountant.cookie]) {
-    assert.deepEqual(await pendingCounts(cookie), { finance: null });
-  }
+    // v.41: a Contabilidade só consulta e não tem contador.
+    for (const cookie of [userCookie, outsider.cookie, accountant.cookie]) {
+      assert.deepEqual(await pendingCounts(cookie), { finance: null, toLaunch: null });
+    }
 
-  for (const cookie of [financeOnly.cookie, both.cookie, adminCookie]) {
-    const counts = await pendingCounts(cookie);
+    for (const cookie of [financeOnly.cookie, both.cookie, adminCookie]) {
+      const counts = await pendingCounts(cookie);
 
-    assert.deepEqual(Object.keys(counts), ['finance']);
-    assert.ok(Number.isInteger(counts.finance), JSON.stringify(counts));
-  }
-});
+      assert.deepEqual(Object.keys(counts), ['finance', 'toLaunch']);
+      assert.ok(Number.isInteger(counts.finance) && Number.isInteger(counts.toLaunch), JSON.stringify(counts));
+    }
+  },
+);
 
 sessionTest('pendingCounts: sobe ao enviar e desce ao aprovar; o número do menu é o da fila', async () => {
   const base = (await pendingCounts(financeOnly.cookie)).finance;
   const doc = await newInvoice('contagem');
 
   assert.equal((await pendingCounts(financeOnly.cookie)).finance, base + 1);
-  assert.deepEqual(await pendingCounts(both.cookie), { finance: base + 1 });
-  assert.deepEqual(await pendingCounts(accountant.cookie), { finance: null });
+  assert.equal((await pendingCounts(both.cookie)).finance, base + 1);
+  assert.deepEqual(await pendingCounts(accountant.cookie), { finance: null, toLaunch: null });
 
   // O número do menu é o da fila da página (mesma consulta).
   assert.equal((await find(financeOnly.cookie, { finance: 'pendentes' })).count, base + 1);
@@ -451,7 +454,7 @@ sessionTest('pendingCounts: sobe ao enviar e desce ao aprovar; o número do menu
 
   assert.equal(approved.status, 200, approved.text);
   assert.equal((await pendingCounts(financeOnly.cookie)).finance, base);
-  assert.deepEqual(await pendingCounts(both.cookie), { finance: base });
+  assert.equal((await pendingCounts(both.cookie)).finance, base);
 });
 
 sessionTest(

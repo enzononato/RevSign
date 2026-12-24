@@ -720,7 +720,7 @@ sessionTest(
   async () => {
     const doc = await newSentInvoice('consulta');
 
-    assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null });
+    assert.deepEqual(await pendingCounts(fx.accountant.cookie), { finance: null, toLaunch: null });
 
     for (const title of ['nf-a.pdf', 'nf-b.pdf']) {
       for (const res of [

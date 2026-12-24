@@ -4,7 +4,7 @@
 // Contabilidade). Confere:
 //   - perfis: a Contabilidade, o dono e um terceiro recebem 403 em `finance.correct`, `finance.approve`,
 //     `finance.resendVersion` e `invoice.recheck`; sem sessão, 401; a Contabilidade lista, baixa o CSV e abre a nota
-//     (200); `pendingCounts` só tem `finance`;
+//     (200); `pendingCounts` só tem `finance` (v.61: e `toLaunch`);
 //   - motivo curto, nada mudou, mesmo centro, centro fora da lista e NF sem conta com só o centro = 400; nada muda;
 //   - só o centro: antiga `SUPERSEDED` (`COST_CENTER`), link antigo bloqueado, v2 "(v2)" `APPROVED` por quem corrigiu,
 //     com a mesma conta e o centro novo, sem a validação da Contabilidade; convite e aviso com o motivo para todos; a
@@ -633,12 +633,14 @@ sessionTest(
       const counts = await trpcAs(cookie, 'query', 'revalle.invoice.pendingCounts');
 
       assert.equal(counts.status, 200, counts.text);
-      assert.deepEqual(data(counts), { finance });
+      // v.61: `toLaunch` ("A lançar") também é só do Financeiro.
+      assert.deepEqual(data(counts), { finance, toLaunch: null });
     }
 
     const financeCounts = data(await trpcAs(adminCookie, 'query', 'revalle.invoice.pendingCounts'));
 
-    assert.deepEqual(Object.keys(financeCounts), ['finance']);
+    assert.deepEqual(Object.keys(financeCounts), ['finance', 'toLaunch']);
+    assert.ok(Number.isInteger(financeCounts.toLaunch), JSON.stringify(financeCounts));
     assert.ok(Number.isInteger(financeCounts.finance) && financeCounts.finance >= 1, JSON.stringify(financeCounts));
   },
 );
