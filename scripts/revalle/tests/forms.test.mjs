@@ -16,6 +16,12 @@
 //   - o texto mudou depois que a página abriu: o envio é recusado;
 //   - termo recusado libera uma resposta nova;
 //   - limite por CPF: só a recusa conta.
+// v.60 (código no e-mail pessoal, opção A):
+//   - "sim, é meu": o código vai ao e-mail do Sólides (mascarado na tela); sem o código, nem protocolo nem passe de
+//     responder; código errado conta tentativa; reenviar só depois de 60 s; aviso "você aceitou" depois;
+//   - "não é meu": o código vai ao e-mail digitado, a resposta fica marcada INFORMED e o e-mail do Sólides recebe o
+//     aviso; o e-mail digitado aparece na lista do admin (e só para o admin);
+//   - sem e-mail no Sólides: digita o e-mail; termo com assinatura com destinatário da v.58, aviso depois de assinar.
 //
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Sessão do admin: REVSIGN_ADMIN_* (bootstrap-creds.mjs). Nunca
 // imprime CPF, senha nem token.
@@ -29,12 +35,15 @@ import {
   BASE_URL,
   createConfirmedAccount,
   db,
+  emailCodeOf,
   fetchIdempotent,
+  mailIdsTo,
   postSignup,
   SIGNUP_COLABORADOR,
   signIn,
   trpc,
   trpcAs,
+  waitNewMail,
 } from './helpers.mjs';
 
 assertNoPaidGeminiCalls();
@@ -376,6 +385,7 @@ sessionTest('termo "li e concordo": lista de CPFs (só o admin), exige o aceite'
     questions: [],
     audience: { mode: 'CPFS', cpfs: [JOAO.cpf] },
     closesAt: new Date(Date.now() + 86_400_000).toISOString(),
+    emailCode: false, // v.60: o código tem o teste dele
   };
 
   // v.58 (LGPD): a lista de CPFs, com o "quem falta", diria a quem é cada CPF.
@@ -422,6 +432,7 @@ sessionTest(
       questions: [],
       audience: { mode: 'ALL' },
       closesAt: null,
+      emailCode: false, // v.60: o código tem o teste dele
     });
 
     fx.signForm = created;
@@ -654,3 +665,251 @@ sessionTest('limite por CPF: só a recusa conta, em 24 horas móveis, sem CPF na
 
   db(`delete from "RateLimit" where action like 'revalle.form%'`);
 });
+
+// v.60: o e-mail do Sólides de cada CPF (a sincronização enche; na base de teste, direto no banco).
+const setSolidesEmail = (person, email) => {
+  const cpf = person.cpf.replace(/\D/g, '');
+
+  db(`delete from "RevalleHrPersonalEmail" where cpf = '${cpf}'`);
+
+  if (email) {
+    db(`insert into "RevalleHrPersonalEmail" (cpf, email) values ('${cpf}', '${email}')`);
+  }
+};
+
+const termDefinition = (kind, title, extra = {}) => ({
+  kind,
+  title: `${title} ${RUN}`,
+  intro: '',
+  termText: 'Declaro que recebi as orientações de segurança.',
+  questions: [],
+  audience: { mode: 'ALL' },
+  closesAt: null,
+  ...extra,
+});
+
+/** Pede o código e o lê do e-mail que chegou a `to`. */
+const sendAndReadCode = async (code, pass, choice, to) => {
+  const seen = await mailIdsTo(to);
+  const sent = await pub('sendCode', { code, pass, choice });
+
+  assert.equal(sent.status, 200, sent.text);
+
+  const mail = await waitNewMail(to, seen, { matches: (item) => !!emailCodeOf(item), what: 'o código' });
+
+  return { sent: data(sent), otp: emailCodeOf(mail) };
+};
+
+sessionTest('código no e-mail: "sim, é meu" vai ao e-mail do Sólides e libera a resposta', async () => {
+  db(`delete from "RateLimit" where action like 'revalle.form%'`);
+
+  const personal = `forms-maria-${RUN}@pessoal.test`;
+
+  setSolidesEmail(MARIA, personal);
+
+  // Termo novo: o código vem ligado.
+  const created = await createForm(fx.a.cookie, termDefinition('TERM_ACCEPT', 'Orientações de segurança'));
+
+  assert.equal(data(await as(fx.a.cookie, 'query', 'get', { formId: created.id })).emailCode, true);
+
+  const step = data(await verify(created.code, MARIA));
+
+  assert.equal(step.status, 'EMAIL');
+  assert.equal(step.maskedEmail, `fo****@pessoal.test`);
+  assert.ok(!JSON.stringify(step).includes(personal), 'o e-mail inteiro não vai para o navegador');
+
+  // O passe do código não responde.
+  const early = await submit(created.code, { pass: step.pass, accepted: true });
+
+  assert.equal(early.status, 401, early.text);
+
+  const { sent, otp } = await sendAndReadCode(created.code, step.pass, { target: 'SOLIDES' }, personal);
+
+  assert.equal(sent.sentTo, 'fo****@pessoal.test');
+  assert.match(otp ?? '', /^\d{6}$/);
+
+  const tooSoon = await pub('sendCode', { code: created.code, pass: step.pass, choice: { target: 'SOLIDES' } });
+
+  assert.equal(tooSoon.status, 429, 'reenviar só depois de 60 s');
+
+  const wrong = await pub('confirmCode', {
+    code: created.code,
+    pass: step.pass,
+    otp: otp === '000000' ? '111111' : '000000',
+  });
+
+  assert.equal(wrong.ok, false);
+  assert.ok(wrong.text.includes('Restam 4 tentativas'), wrong.text);
+
+  const confirmed = await pub('confirmCode', { code: created.code, pass: step.pass, otp });
+
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(data(confirmed).status, 'OK');
+
+  const seen = await mailIdsTo(personal);
+  const answered = await submit(created.code, { pass: data(confirmed).pass, accepted: true });
+
+  assert.equal(answered.status, 200, answered.text);
+  assert.equal(
+    db(
+      `select "codeEmail" || '|' || "codeEmailSource" from "RevalleFormResponse" where protocol = '${data(answered).protocol}'`,
+    ),
+    `${personal}|SOLIDES`,
+  );
+
+  await waitNewMail(personal, seen, {
+    matches: (mail) => mail.Subject?.startsWith('Você aceitou o termo'),
+    what: 'o aviso "você aceitou"',
+  });
+
+  // De novo: o protocolo também só sai depois do código.
+  assert.equal(data(await verify(created.code, MARIA)).status, 'EMAIL');
+
+  const results = data(await as(fx.a.cookie, 'query', 'results', { formId: created.id }));
+
+  assert.deepEqual(results.rows[0].codeEmail, { masked: 'fo****@pessoal.test', informed: false });
+
+  // Formulário comum: o código vem desligado.
+  const plain = await createForm(fx.a.cookie, {
+    kind: 'FORM',
+    title: `Sem código ${RUN}`,
+    intro: '',
+    questions: [{ id: 'q', label: 'Ok?', type: 'SINGLE', required: true, options: ['Sim', 'Não'] }],
+    audience: { mode: 'ALL' },
+    closesAt: null,
+  });
+
+  assert.equal(data(await verify(plain.code, MARIA)).status, 'OK');
+});
+
+sessionTest('código no e-mail: "não é meu" marca o e-mail informado, avisa o do Sólides e entra na lista', async () => {
+  db(`delete from "RateLimit" where action like 'revalle.form%'`);
+
+  const old = `forms-joao-${RUN}@pessoal.test`;
+  const typed = `forms-joao-novo-${RUN}@outro.test`;
+
+  setSolidesEmail(JOAO, old);
+
+  const created = await createForm(fx.a.cookie, termDefinition('TERM_ACCEPT', 'Uso do celular'));
+  const step = data(await verify(created.code, JOAO));
+
+  assert.equal(step.status, 'EMAIL');
+
+  const bad = await pub('sendCode', { code: created.code, pass: step.pass, choice: { target: 'OTHER', email: 'x' } });
+
+  assert.equal(bad.ok, false, 'e-mail inválido');
+
+  const oldSeen = await mailIdsTo(old);
+  const { otp } = await sendAndReadCode(created.code, step.pass, { target: 'OTHER', email: typed }, typed);
+  const confirmed = await pub('confirmCode', { code: created.code, pass: step.pass, otp });
+
+  assert.equal(data(confirmed).status, 'OK', confirmed.text);
+
+  const alert = await waitNewMail(old, oldSeen, {
+    matches: (mail) => mail.Subject === 'Informaram um novo e-mail no seu CPF',
+    what: 'o aviso ao e-mail do Sólides',
+  });
+
+  assert.ok(alert.Text.includes('fo****@outro.test'), 'o aviso mostra o e-mail novo mascarado');
+  assert.ok(!alert.Text.includes(typed));
+
+  const answered = await submit(created.code, { pass: data(confirmed).pass, accepted: true });
+
+  assert.equal(answered.status, 200, answered.text);
+  assert.equal(
+    db(`select "codeEmailSource" from "RevalleFormResponse" where protocol = '${data(answered).protocol}'`),
+    'INFORMED',
+  );
+
+  const results = data(await as(fx.a.cookie, 'query', 'results', { formId: created.id }));
+
+  assert.equal(results.rows[0].codeEmail.informed, true);
+
+  // A lista do admin: com o e-mail do Sólides e o informado; só o admin abre.
+  const list = await trpcAs(fx.adminCookie, 'query', 'revalle.people.informedEmails', { search: typed });
+
+  assert.equal(list.status, 200, list.text);
+  assert.deepEqual(
+    data(list).rows.map((row) => [row.solidesEmail, row.email, row.confirmed, row.formTitle]),
+    [[old, typed, true, `Uso do celular ${RUN}`]],
+  );
+  assert.ok(!JSON.stringify(data(list)).includes(JOAO.cpf), 'CPF mascarado');
+  assert.equal((await trpcAs(fx.a.cookie, 'query', 'revalle.people.informedEmails', {})).status, 403);
+});
+
+sessionTest(
+  'código no e-mail: sem e-mail no Sólides, digita o e-mail; termo com assinatura avisa depois de assinar',
+  async () => {
+    db(`delete from "RateLimit" where action like 'revalle.form%'`);
+
+    const typed = `forms-fernando-${RUN}@pessoal.test`;
+
+    setSolidesEmail(FERNANDO, null);
+
+    const created = await createForm(fx.a.cookie, termDefinition('TERM_SIGN', 'Recebimento de EPI'));
+    const step = data(await verify(created.code, FERNANDO));
+
+    assert.equal(step.status, 'EMAIL');
+    assert.equal(step.maskedEmail, null);
+
+    const noSolides = await pub('sendCode', { code: created.code, pass: step.pass, choice: { target: 'SOLIDES' } });
+
+    assert.equal(noSolides.ok, false, 'sem e-mail no Sólides, "é meu" não serve');
+
+    const { otp } = await sendAndReadCode(created.code, step.pass, { target: 'OTHER', email: typed }, typed);
+    const confirmed = data(await pub('confirmCode', { code: created.code, pass: step.pass, otp }));
+
+    assert.equal(confirmed.status, 'OK');
+
+    const sent = await submit(created.code, { pass: confirmed.pass, accepted: true });
+
+    assert.equal(sent.status, 200, sent.text);
+
+    // O destinatário continua o da v.58 (sintético, sem e-mail da empresa): o e-mail pessoal só recebe código e avisos.
+    const token = data(sent).signUrl.split('/').pop();
+    const [recipientId, envelopeId, recipientEmail] = db(
+      `select id || '|' || "envelopeId" || '|' || email from "Recipient" where token = '${token}'`,
+    ).split('|');
+
+    assert.match(recipientEmail, /@formularios\.revsign\.invalid$/);
+    assert.equal(
+      db(`select "codeEmailSource" from "RevalleFormResponse" where "envelopeId" = '${envelopeId}'`),
+      'INFORMED',
+    );
+
+    assert.equal((await trpc('revalle.gate.acceptTerm', { token, termVersion: '1' })).status, 200);
+
+    const fieldId = Number(db(`select id from "Field" where "recipientId" = ${recipientId} and type = 'SIGNATURE'`));
+
+    assert.equal(
+      (
+        await trpc('envelope.field.sign', {
+          token,
+          fieldId,
+          fieldValue: { type: 'SIGNATURE', value: 'Fernando Ensaio Barbosa' },
+        })
+      ).status,
+      200,
+    );
+
+    const seen = await mailIdsTo(typed);
+    const documentId = Number(db(`select "secondaryId" from "Envelope" where id = '${envelopeId}'`).replace(/\D/g, ''));
+    const done = await trpc('recipient.completeDocumentWithToken', { token, documentId });
+
+    assert.ok(done.ok, done.text);
+
+    const notice = await waitNewMail(typed, seen, {
+      matches: (mail) => mail.Subject?.startsWith('Você assinou o termo'),
+      what: 'o aviso "você assinou"',
+      timeoutMs: 120_000,
+    });
+
+    assert.ok(notice.Text.includes('Não foi você? Avise o RH'), notice.Text);
+    assert.equal(
+      db(
+        `select count(*) from "RevalleFormResponse" where "envelopeId" = '${envelopeId}' and "signedNoticeAt" is not null`,
+      ),
+      '1',
+    );
+  },
+);
