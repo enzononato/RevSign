@@ -1129,6 +1129,36 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (times que acompanham os formulários e aviso a quem falta, v.63)
+
+**Vá direto para a v.63** (ela traz a v.62 e as anteriores; se a produção ainda está antes da v.62, siga também os passos
+da v.62 e das anteriores logo abaixo, mas faça um deploy só, com a tag `.63`). **Migração nova, só de acréscimo**
+(`20261224230000_revalle_v63_formulario_times`: as tabelas `RevalleFormTeam`, `RevalleFormLinkRun` e
+`RevalleFormLinkNotice`; roda sozinha na subida). **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.63` → **Deploy**.
+3. **O que muda para quem usa:**
+   - no construtor e na página do formulário, **Times que acompanham** (só o dono e o admin escolhem). Quem está num
+     desses times vê a aba **Formulários** mesmo sem o perfil de criador, só para ler, com as respostas e o "Quem falta"
+     **das revendas onde está nesse time**;
+   - no "Quem falta", **Reenviar o link** (uma pessoa, na hora) e **Avisar quem falta** (todos, aos poucos: 1 por minuto
+     sem `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`, até 5 por minuto com ele). O link vai ao e-mail pessoal do Sólides; cada
+     pessoa recebe no máximo um por dia em cada formulário. Dono, admin e quem acompanha (só para as revendas dele);
+   - o e-mail mascarado da confirmação mostra mais letras (`enz*******10@gmail.com`);
+   - "fale com o RH" virou "fale com o DP" na página dos formulários e nos avisos por e-mail.
+4. **Conferir:** num formulário, marque um time em **Times que acompanham** e abra a aba com uma pessoa desse time (só
+   ler, só a revenda dela). No "Quem falta", **Reenviar o link** para alguém com e-mail no Sólides e veja o "Avisado em".
+5. **Voltar para a v.62:** a tag basta (a v.62 ignora as tabelas novas; os times e os avisos ficam guardados). Para tirar
+   também as tabelas (só se for ficar na v.62), com o app parado:
+
+   ```sql
+   DROP TABLE IF EXISTS "RevalleFormLinkNotice";
+   DROP TABLE IF EXISTS "RevalleFormLinkRun";
+   DROP TABLE IF EXISTS "RevalleFormTeam";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261224230000_revalle_v63_formulario_times';
+   ```
+
 ## Antes de atualizar (revisão da forma de pagamento das notas, v.62)
 
 **Vá direto para a v.62** (ela traz a v.61 e as anteriores; se a produção ainda está antes da v.61, siga também os passos

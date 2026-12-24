@@ -1,4 +1,4 @@
-# Formulários (v.57)
+# Formulários (v.57, times que acompanham e aviso a quem falta na v.63)
 
 A aba **Formulários** cria formulários e termos que os colaboradores respondem por um link, sem conta no RevSign. A
 pessoa confirma o CPF e a data de nascimento na base do RH (Sólides), responde uma vez e recebe um protocolo.
@@ -9,7 +9,9 @@ pessoa confirma o CPF e a data de nascimento na base do RH (Sólides), responde 
 - **Criador de formulários:** perfil dado pelo administrador em **Pessoas → Editar** (chave "Criador de formulários", vale
   na hora). Vê a aba e **só os formulários que criou**, com as respostas deles. O formulário de outra pessoa responde
   "não encontrado".
-- Quem não tem o perfil não vê a aba; o endereço `/formularios` manda para o início.
+- **Time que acompanha** (v.63): quem está num time escolhido em **Times que acompanham** vê a aba e esse formulário,
+  só para ler (ver abaixo), mesmo sem o perfil.
+- Quem não tem o perfil nem acompanha formulário algum não vê a aba; o endereço `/formularios` manda para o início.
 
 ## Os três tipos
 
@@ -58,7 +60,7 @@ a empresa é que prova).
 - **Onde liga:** no construtor, **Confirmação por e-mail**. Vem ligado nos termos novos ("li e concordo" e com
   assinatura) e desligado no formulário comum. Os termos de antes da v.60 ficam desligados até alguém ligar em
   **Editar** (dá para mudar com respostas; vale para as próximas).
-- **Na página:** depois do CPF e da data, aparece o e-mail do Sólides **mascarado** (`jo****@gmail.com`) e a pergunta
+- **Na página:** depois do CPF e da data, aparece o e-mail do Sólides **mascarado** e a pergunta
   "Este e-mail é seu?". **Sim, é meu** manda o código para ele. **Não é meu e-mail** pede o e-mail da pessoa e manda o
   código para o digitado. Sem e-mail no Sólides, a página já pede o e-mail. O código vale 10 minutos, 5 tentativas;
   reenviar só depois de 60 segundos; no máximo 6 códigos por hora por CPF. Antes do código, nem o protocolo nem o
@@ -75,6 +77,49 @@ a empresa é que prova).
   navegador. `RevalleHrPerson.email` continua só com o e-mail da empresa. O destinatário do documento continua o da v.58
   (e-mail da empresa ou o sintético): o e-mail pessoal só recebe o código e os avisos.
 - **Para depois:** escrever o e-mail novo no Sólides (hoje o RevSign só lê).
+
+- **A máscara (v.63):** o domínio inteiro e, do nome, as 3 primeiras e as 2 últimas letras (nome com 7 ou mais:
+  `enz*******10@gmail.com`), as 2 primeiras e a última (4 a 6: `ma**a@gmail.com`) ou só a primeira (até 3: `a**@gmail.com`),
+  com um `*` por letra escondida, no máximo 8. Vale para a pergunta "Este e-mail é seu?", o "código enviado para", os
+  resultados, a planilha e o aviso ao e-mail antigo. A lista do admin (**E-mails pessoais informados**) continua inteira.
+- **Quem procurar (v.63):** a página e os avisos dizem "fale com o DP" / "avise o DP" (antes, o RH). "Base do RH" e
+  "cadastro do RH" continuam: são a origem dos dados.
+
+## Times que acompanham (v.63)
+
+No construtor (criar e editar) e na página do formulário, **Times que acompanham** lista os 14 times padrão (os mesmos em
+todas as revendas). Só o dono do formulário e o admin escolhem; desmarcar tira o acesso na hora.
+
+- **Quem acompanha:** quem está num desses times numa revenda (como membro do time; ser admin ou gerente da organização
+  da unidade não conta), com qualquer papel no time.
+- **O que vê (só ler):** o formulário na aba **Formulários** (marcado "Seu time acompanha"), as respostas, o **Quem
+  falta**, a planilha, **Ver assinado** (cada abertura fica em "Acessos ao conteúdo", marcada "time que acompanha"), o
+  link, o QR code e a pré-visualização. Pode também **Reenviar o link** e **Avisar quem falta** (abaixo).
+- **Só as revendas dele (opção B):** vê as respostas e o "Quem falta" das pessoas cuja unidade no RH é uma das revendas
+  onde ele está naquele time (DP de Juazeiro e de Serrinha vê Juazeiro e Serrinha). Pessoa sem unidade ligada fica fora
+  para o time. O dono e o admin veem tudo. Para passar a "todas as revendas" (opção A), basta trocar
+  `FORM_TRACKING_SCOPE` em `packages/lib/revalle/forms/tracking.ts`.
+- **O que não pode:** editar, encerrar/reabrir, apagar e mudar os times (o servidor responde 403). A lista de CPFs do
+  público não vai para quem acompanha. Quem não está em nenhum time do formulário recebe "não encontrado".
+
+## Reenviar o link e Avisar quem falta (v.63)
+
+No **Quem falta**, cada linha mostra o e-mail pessoal do Sólides **mascarado** e o botão **Reenviar o link**; em cima,
+**Avisar quem falta**. O e-mail leva o link do formulário (nunca o código), o título, o prazo (se houver) e "Se não foi
+você quem pediu, ignore este e-mail". Usam o dono, o admin e quem acompanha (só para as pessoas das revendas dele;
+pessoa de outra revenda responde "não encontrada").
+
+- **Sem e-mail no Sólides:** o botão fica desligado ("sem e-mail no Sólides") e o lote pula a pessoa, contando quantas
+  ficaram de fora.
+- **Limites:** cada pessoa recebe o link de um formulário **no máximo uma vez em 24 horas**, venha de quem vier; vale
+  também o limite por endereço da v.61 (5 por hora e 10 por dia no mesmo e-mail, somando códigos e links); **um lote por
+  vez** em cada formulário (para todos que mandam).
+- **Em lote:** antes de confirmar, a tela diz "Vai avisar N pessoas, um a cada X s, em cerca de Y min" e quem fica de
+  fora (sem e-mail, ou avisado nas últimas 24 horas). Os e-mails saem aos poucos, na varredura de cada minuto do
+  "Reenviar para todos" da v.56: 1 por minuto sem `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`; com ele, até 5 por minuto, só com
+  o que sobra do teto. A tela mostra o andamento. Quem responde enquanto espera, ou se o formulário fecha, sai da fila sem
+  e-mail. Os filtros da tela valem para o lote.
+- **Registro:** cada envio guarda quem pediu e quando (`RevalleFormLinkNotice`); a linha mostra **Avisado em dd/mm**.
 
 ## O link
 
@@ -134,7 +179,9 @@ unidade e data) e abre a assinatura **na mesma visita**:
 
 Cada resposta guarda o CPF, o nome, o cargo, o setor e a unidade do RH na hora, as respostas, o **instantâneo** do que a
 pessoa viu (tipo, título, apresentação, termo e perguntas, em texto) com o **SHA-256** dele, o IP e o navegador. Tabelas:
-`RevalleForm`, `RevalleFormResponse` e `RevalleFormCreator` (migração `20261223200000_revalle_v57_formularios`).
+`RevalleForm`, `RevalleFormResponse` e `RevalleFormCreator` (migração `20261223200000_revalle_v57_formularios`); v.63:
+`RevalleFormTeam` (times que acompanham), `RevalleFormLinkNotice` e `RevalleFormLinkRun` (o link a quem falta; migração
+`20261224230000_revalle_v63_formulario_times`).
 
 ## Ainda não tem
 
