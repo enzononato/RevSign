@@ -3,6 +3,7 @@ import { Prisma, type RevalleForm } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
+import { defaultFormEmailCode } from '../../../revalle/forms/email-code';
 import { foldFormValue, sameFormJson } from '../../../revalle/forms/rules';
 import {
   type RevalleFormAudience,
@@ -32,6 +33,7 @@ export type RevalleFormView = {
   audience: RevalleFormAudience;
   closesAt: Date | null;
   closedAt: Date | null;
+  emailCode: boolean;
   createdById: number;
   createdByName: string | null;
   createdAt: Date;
@@ -69,6 +71,7 @@ const toView = (
   audience: readFormAudience(form.audience),
   closesAt: form.closesAt,
   closedAt: form.closedAt,
+  emailCode: form.emailCode,
   createdById: form.createdById,
   createdAt: form.createdAt,
   updatedAt: form.updatedAt,
@@ -151,6 +154,8 @@ export const saveForm = async ({
     questions: (definition.kind === 'TERM_SIGN' ? [] : definition.questions) as Prisma.InputJsonValue,
     audience: definition.audience as Prisma.InputJsonValue,
     closesAt: definition.closesAt ?? null,
+    // O código não entra no que fica travado: ligar ou desligar vale para as próximas respostas.
+    ...(definition.emailCode === undefined ? {} : { emailCode: definition.emailCode }),
   };
 
   if (id) {
@@ -187,7 +192,12 @@ export const saveForm = async ({
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const created = await prisma.revalleForm.create({
-        data: { ...data, code: makeFormCode(), createdById: userId },
+        data: {
+          emailCode: defaultFormEmailCode(definition.kind),
+          ...data,
+          code: makeFormCode(),
+          createdById: userId,
+        },
         select: { id: true, code: true },
       });
 

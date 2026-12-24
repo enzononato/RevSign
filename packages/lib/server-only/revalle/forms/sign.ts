@@ -8,6 +8,7 @@ import { REVALLE_APP_NAME } from '../../../revalle/brand';
 import { maskCpf } from '../../../revalle/cpf';
 import { formatRevalleDateTime } from '../../../revalle/date-format';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { FORM_EMAIL_SOURCE_LABELS, type FormEmailSource } from '../../../revalle/forms/email-code';
 import { formSignerSyntheticEmail } from '../../../revalle/forms/signer-email';
 import { formatCpfInput } from '../../../revalle/input-masks';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -102,6 +103,9 @@ export type FormTermSigner = {
   unit: string | null;
 };
 
+/** v.60: o e-mail que recebeu o código (mascarado) e de onde ele veio, impressos no termo. */
+export type FormTermCodeEvidence = { maskedEmail: string; source: FormEmailSource };
+
 export type FormTermPdf = {
   bytes: Uint8Array;
   /** Onde fica o campo de assinatura (página a partir de 1; posição e tamanho em % da página, como `Field`). */
@@ -115,12 +119,14 @@ export const renderFormTermPdf = async ({
   protocol,
   signer,
   createdAt,
+  codeEvidence = null,
 }: {
   title: string;
   termText: string;
   protocol: string;
   signer: FormTermSigner;
   createdAt: Date;
+  codeEvidence?: FormTermCodeEvidence | null;
 }): Promise<FormTermPdf> => {
   const pdf = await PDFDocument.create({ updateMetadata: false });
 
@@ -179,6 +185,11 @@ export const renderFormTermPdf = async ({
     ...(signer.sector ? [`Setor: ${signer.sector}`] : []),
     ...(signer.unit ? [`Unidade: ${signer.unit}`] : []),
     `Data: ${formatRevalleDateTime(createdAt)}`,
+    ...(codeEvidence
+      ? [
+          `Confirmação: código de 6 dígitos enviado a ${codeEvidence.maskedEmail} (${FORM_EMAIL_SOURCE_LABELS[codeEvidence.source]})`,
+        ]
+      : []),
   ];
 
   for (const line of details) {
@@ -239,6 +250,7 @@ export const createFormTermEnvelope = async ({
   protocol,
   signer,
   hrEmail,
+  codeEvidence = null,
   downloadPass,
   requestMetadata,
 }: {
@@ -248,6 +260,8 @@ export const createFormTermEnvelope = async ({
   signer: FormTermSigner;
   /** E-mail da empresa no RH (já validado), ou null. */
   hrEmail: string | null;
+  /** v.60: o código conferido no e-mail pessoal (vai impresso no termo). */
+  codeEvidence?: FormTermCodeEvidence | null;
   /** Passe de baixar o PDF assinado na página do formulário (vai no endereço de volta depois de assinar). */
   downloadPass: string;
   requestMetadata: RequestMetadata;
@@ -256,7 +270,14 @@ export const createFormTermEnvelope = async ({
   const synthetic = !hrEmail;
   const email = hrEmail ?? formSignerSyntheticEmail(responseId);
   const teamId = await ensureCollaboratorContractTeam(form.createdById);
-  const pdf = await renderFormTermPdf({ title: form.title, termText: form.termText, protocol, signer, createdAt });
+  const pdf = await renderFormTermPdf({
+    title: form.title,
+    termText: form.termText,
+    protocol,
+    signer,
+    createdAt,
+    codeEvidence,
+  });
 
   const { documentData } = await putPdfFileServerSide({
     name: `${form.title}.pdf`,

@@ -25,6 +25,7 @@ import { legacy_insertFieldInPDF } from '../../../server-only/pdf/legacy-insert-
 import { onCollaboratorContractRepresentativeSealed } from '../../../server-only/revalle/collaborator-contract/representative'; // REVALLE:
 import { recordFinalHash } from '../../../server-only/revalle/document-hashes'; // REVALLE:
 import { holdSealForFinance, lockSupersededInvoiceForSealing } from '../../../server-only/revalle/finance/seal-hold'; // REVALLE:
+import { onFormTermSealed } from '../../../server-only/revalle/forms/email-code'; // REVALLE: v.60
 import {
   drawRevalleInvoiceAnnotation,
   loadRevalleInvoiceAnnotations,
@@ -413,6 +414,9 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
   // REVALLE: v.22, documento do representante de um contrato para colaboradores: concluído agenda os documentos dos
   // colaboradores; recusado marca o contrato. Nunca lança.
   await onCollaboratorContractRepresentativeSealed({ envelopeId, isRejected });
+
+  // REVALLE: v.60, termo com assinatura de formulário concluído: o aviso "você assinou" (uma vez). Nunca lança.
+  await onFormTermSealed({ envelopeId, isRejected });
 
   const updatedEnvelope = await prisma.envelope.findFirstOrThrow({
     where: {

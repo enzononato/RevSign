@@ -9,8 +9,8 @@ import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Input } from '@documenso/ui/primitives/input';
 import { Textarea } from '@documenso/ui/primitives/textarea';
-import { CheckCircle2Icon, TriangleAlertIcon } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { CheckCircle2Icon, MailIcon, TriangleAlertIcon } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
 
 import { BrandBand } from '~/components/general/background';
 import { RevsignWordmark } from '~/components/revalle/shell/revsign-wordmark';
@@ -33,6 +33,21 @@ export type Step =
       signUrl: string | null;
       signed: boolean;
       downloadUrl: string | null;
+    }
+  /**
+   * v.60: o código no e-mail pessoal. `ask`: "é o seu e-mail?"; `type`: digitar o e-mail; `code`: digitar o código.
+   * `resendAt`: quando dá para pedir outro (ms).
+   */
+  | {
+      kind: 'email';
+      pass: string;
+      person: Person;
+      maskedEmail: string | null;
+      mode: 'ask' | 'type' | 'code';
+      sentTo: string | null;
+      /** A última escolha (o "Reenviar" repete ela). */
+      choice: PublicFormEmailChoice | null;
+      resendAt: number;
     }
   | { kind: 'done'; protocol: string; downloadUrl: string | null }
   /** Só na pré-visualização: o lugar da tela de assinar do termo com assinatura. */
@@ -190,14 +205,26 @@ export type PublicFormData = {
   questions: RevalleFormQuestion[];
   isOpen: boolean;
   version: string;
+  emailCode: boolean;
 };
 
-export type PublicFormVerifyResult =
+export type PublicFormIdentityResult =
   | { status: 'OK'; pass: string; person: Person }
   | (Omit<Extract<Step, { kind: 'already' }>, 'kind'> & { status: 'ALREADY' });
 
+export type PublicFormVerifyResult =
+  | PublicFormIdentityResult
+  | { status: 'EMAIL'; pass: string; person: Person; maskedEmail: string | null };
+
+export type PublicFormEmailChoice = { target: 'SOLIDES' } | { target: 'OTHER'; email: string };
+
 export type PublicFormApi = {
   verify: (input: { cpf: string; birthDate: string }) => Promise<PublicFormVerifyResult>;
+  sendCode: (input: {
+    pass: string;
+    choice: PublicFormEmailChoice;
+  }) => Promise<{ sentTo: string; resendInSeconds: number }>;
+  confirmCode: (input: { pass: string; otp: string }) => Promise<PublicFormIdentityResult>;
   submit: (input: {
     pass: string;
     answers: Record<string, RevalleFormAnswerValue>;
@@ -217,6 +244,7 @@ export const PublicFormFlow = ({
   preview = false,
   identityHint,
   onFillSample,
+  codeHint,
 }: {
   form: PublicFormData;
   api: PublicFormApi;
@@ -225,6 +253,8 @@ export const PublicFormFlow = ({
   /** Pré-visualização: o texto de ajuda da conferência e o botão "Usar dados de exemplo". */
   identityHint?: string;
   onFillSample?: () => { cpf: string; birthDate: string };
+  /** Pré-visualização: a ajuda do passo do código. */
+  codeHint?: string;
 }) => {
   const [step, setStep] = useState<Step>(initialStep);
   const [cpf, setCpf] = useState('');
@@ -236,8 +266,79 @@ export const PublicFormFlow = ({
   const [redirecting, setRedirecting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [typedEmail, setTypedEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const isTerm = form.kind !== 'FORM';
+  const waitingCode = step.kind === 'email' && step.mode === 'code';
+
+  // O relógio do "Reenviar em N s".
+  useEffect(() => {
+    if (!waitingCode) {
+      return;
+    }
+
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+
+    return () => clearInterval(timer);
+  }, [waitingCode]);
+
+  const goIdentity = (result: PublicFormIdentityResult) => {
+    if (result.status === 'OK') {
+      setStep({ kind: 'answer', pass: result.pass, person: result.person });
+    } else {
+      setStep({ kind: 'already', ...result });
+    }
+  };
+
+  const onSendCode = async (choice: PublicFormEmailChoice) => {
+    if (step.kind !== 'email') {
+      return;
+    }
+
+    setError(null);
+    setSending(true);
+
+    try {
+      const sent = await api.sendCode({ pass: step.pass, choice });
+
+      setOtp('');
+      setStep({
+        ...step,
+        mode: 'code',
+        sentTo: sent.sentTo,
+        choice,
+        resendAt: Date.now() + sent.resendInSeconds * 1000,
+      });
+      setNow(Date.now());
+    } catch (err) {
+      setError(errorText(err, 'Não foi possível enviar o código. Tente de novo.'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const onConfirmCode = async (event: FormEvent) => {
+    event.preventDefault();
+
+    if (step.kind !== 'email') {
+      return;
+    }
+
+    setError(null);
+    setConfirming(true);
+
+    try {
+      goIdentity(await api.confirmCode({ pass: step.pass, otp }));
+    } catch (err) {
+      setError(errorText(err, 'Não foi possível conferir o código. Tente de novo.'));
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   const onVerify = async (event: FormEvent) => {
     event.preventDefault();
@@ -248,10 +349,19 @@ export const PublicFormFlow = ({
     try {
       const result = await api.verify({ cpf, birthDate });
 
-      if (result.status === 'OK') {
-        setStep({ kind: 'answer', pass: result.pass, person: result.person });
+      if (result.status === 'EMAIL') {
+        setStep({
+          kind: 'email',
+          pass: result.pass,
+          person: result.person,
+          maskedEmail: result.maskedEmail,
+          mode: result.maskedEmail ? 'ask' : 'type',
+          sentTo: null,
+          choice: null,
+          resendAt: 0,
+        });
       } else {
-        setStep({ kind: 'already', ...result });
+        goIdentity(result);
       }
     } catch (err) {
       setError(errorText(err, 'Não foi possível confirmar seus dados. Tente de novo.'));
@@ -364,6 +474,8 @@ export const PublicFormFlow = ({
                 variant="ghost"
                 onClick={() => {
                   setStep({ kind: 'identify' });
+                  setTypedEmail('');
+                  setOtp('');
                   setAnswers({});
                   setAccepted(false);
                   setError(null);
@@ -502,6 +614,27 @@ export const PublicFormFlow = ({
             </Card>
           )}
 
+          {step.kind === 'email' && (
+            <EmailCodeCard
+              step={step}
+              typedEmail={typedEmail}
+              onTypedEmail={setTypedEmail}
+              otp={otp}
+              onOtp={setOtp}
+              resendIn={Math.max(0, Math.ceil((step.resendAt - now) / 1000))}
+              sending={sending}
+              confirming={confirming}
+              error={error}
+              hint={codeHint}
+              onMode={(mode) => {
+                setError(null);
+                setStep({ ...step, mode });
+              }}
+              onSend={(choice) => void onSendCode(choice)}
+              onConfirm={(event) => void onConfirmCode(event)}
+            />
+          )}
+
           {step.kind === 'answer' && (
             <Card testId="form-answer">
               <form className="flex flex-col gap-5" onSubmit={(event) => void onSubmit(event)}>
@@ -560,6 +693,179 @@ export const PublicFormFlow = ({
         </>
       )}
     </Shell>
+  );
+};
+
+type EmailStep = Extract<Step, { kind: 'email' }>;
+
+/** v.60: "é o seu e-mail?", digitar o e-mail e digitar o código. */
+const EmailCodeCard = ({
+  step,
+  typedEmail,
+  onTypedEmail,
+  otp,
+  onOtp,
+  resendIn,
+  sending,
+  confirming,
+  error,
+  hint,
+  onMode,
+  onSend,
+  onConfirm,
+}: {
+  step: EmailStep;
+  typedEmail: string;
+  onTypedEmail: (value: string) => void;
+  otp: string;
+  onOtp: (value: string) => void;
+  resendIn: number;
+  sending: boolean;
+  confirming: boolean;
+  error: string | null;
+  hint?: string;
+  onMode: (mode: EmailStep['mode']) => void;
+  onSend: (choice: PublicFormEmailChoice) => void;
+  onConfirm: (event: FormEvent) => void;
+}) => {
+  const errorLine = error && (
+    <p className="font-medium text-destructive" role="alert" data-testid="form-error">
+      {error}
+    </p>
+  );
+  const hintLine = hint && (
+    <p className="rounded-lg bg-muted/60 p-3 text-sm" data-testid="form-preview-code-hint">
+      {hint}
+    </p>
+  );
+
+  return (
+    <Card testId="form-email" className="flex flex-col gap-4">
+      <PersonLine person={step.person} />
+
+      {step.mode === 'ask' && (
+        <>
+          <div className="flex flex-col gap-2">
+            <h2 className="font-bold font-display text-lg">Confirme que é você</h2>
+            <p>Vamos mandar um código de 6 números para o seu e-mail pessoal do cadastro do RH:</p>
+            <p
+              className="flex items-center gap-2 break-all rounded-lg border p-3 font-mono font-semibold"
+              data-testid="form-masked-email"
+            >
+              <MailIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+              {step.maskedEmail}
+            </p>
+            <p className="font-semibold">Este e-mail é seu?</p>
+          </div>
+          {errorLine}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              size="lg"
+              className="sm:flex-1"
+              loading={sending}
+              onClick={() => onSend({ target: 'SOLIDES' })}
+              data-testid="form-email-mine"
+            >
+              Sim, é meu
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="sm:flex-1"
+              disabled={sending}
+              onClick={() => onMode('type')}
+              data-testid="form-email-not-mine"
+            >
+              Não é meu e-mail
+            </Button>
+          </div>
+        </>
+      )}
+
+      {step.mode === 'type' && (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSend({ target: 'OTHER', email: typedEmail });
+          }}
+        >
+          <h2 className="font-bold font-display text-lg">Informe o seu e-mail pessoal</h2>
+          <label className="flex flex-col gap-2 font-semibold text-sm">
+            E-mail
+            <Input
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
+              value={typedEmail}
+              onChange={(event) => onTypedEmail(event.target.value)}
+              required
+              data-testid="form-email-input"
+            />
+          </label>
+          <p className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm" data-testid="form-email-warning">
+            {step.maskedEmail
+              ? `Este e-mail fica registrado como informado por você (não confirmado pelo RH), e o e-mail do cadastro (${step.maskedEmail}) recebe um aviso.`
+              : 'Não há e-mail pessoal no seu cadastro do RH. O e-mail que você informar fica registrado como informado por você, para o RH atualizar.'}
+          </p>
+          {errorLine}
+          <Button type="submit" size="lg" loading={sending} data-testid="form-email-send">
+            Enviar o código
+          </Button>
+          {step.maskedEmail && (
+            <Button type="button" variant="ghost" onClick={() => onMode('ask')}>
+              Voltar
+            </Button>
+          )}
+        </form>
+      )}
+
+      {step.mode === 'code' && (
+        <form className="flex flex-col gap-4" onSubmit={onConfirm}>
+          <h2 className="font-bold font-display text-lg">Digite o código</h2>
+          <p>
+            Enviamos um código de 6 números para <strong className="break-all font-mono">{step.sentTo}</strong>. Ele
+            vale por 10 minutos. Confira também o spam.
+          </p>
+          {hintLine}
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            maxLength={7}
+            className="h-14 text-center font-mono text-2xl tracking-[0.4em] sm:w-56"
+            value={otp}
+            onChange={(event) => onOtp(event.target.value.replace(/[^\d ]/g, ''))}
+            required
+            aria-label="Código de 6 números"
+            data-testid="form-email-code-input"
+          />
+          {errorLine}
+          <Button type="submit" size="lg" loading={confirming} data-testid="form-email-confirm">
+            Confirmar
+          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={resendIn > 0 || sending || !step.choice}
+              onClick={() => step.choice && onSend(step.choice)}
+              data-testid="form-email-resend"
+            >
+              {resendIn > 0 ? `Reenviar em ${resendIn} s` : 'Reenviar o código'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => onMode('type')} data-testid="form-email-other">
+              Usar outro e-mail
+            </Button>
+          </div>
+        </form>
+      )}
+
+      <p className="text-muted-foreground text-xs">
+        Responder no lugar de outra pessoa não é permitido: o e-mail, a data e o endereço de acesso ficam registrados.
+      </p>
+    </Card>
   );
 };
 

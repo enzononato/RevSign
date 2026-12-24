@@ -31,8 +31,15 @@ export const FORM_PREVIEW_PROTOCOL = 'F-EXEM-PLO0';
 export const FORM_PREVIEW_IDENTITY_HINT =
   'Na pré-visualização, qualquer CPF válido e data no formato dd/mm/aaaa passam. Nada é conferido no RH.';
 
+/** v.60: o e-mail do Sólides de mentira e a ajuda do passo do código. */
+export const FORM_PREVIEW_MASKED_EMAIL = 'ex****@gmail.com';
+
+export const FORM_PREVIEW_CODE_HINT = 'Na pré-visualização nenhum e-mail sai: qualquer código de 6 números passa.';
+
 export type FormPreviewData = {
   kind: RevalleFormKind;
+  /** v.60: o passo do código no e-mail pessoal. */
+  emailCode: boolean;
   title: string;
   intro: string;
   termText: string | null;
@@ -89,6 +96,7 @@ export const toFormPreviewData = (value: unknown): FormPreviewData | null => {
 
   return {
     kind,
+    emailCode: raw.emailCode === true,
     title: text(raw.title, 200).trim() || 'Formulário sem título',
     intro: text(raw.intro, 5000),
     termText: kind === 'FORM' ? null : text(raw.termText, 50_000) || null,

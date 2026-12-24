@@ -9,6 +9,7 @@ import { parseBirthDateInput } from '../../../revalle/birth-date';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
 import { isValidCpf, normalizeCpf } from '../../../revalle/cpf';
 import { isEmailDomainAllowed } from '../../../revalle/email-domain';
+import { type FormEmailChoice, type FormEmailSource, maskFormEmail } from '../../../revalle/forms/email-code';
 import { buildFormSnapshot, formIsOpen, isInAudience, validateAnswers } from '../../../revalle/forms/rules';
 import {
   REVALLE_FORM_IDENTITY_ERROR,
@@ -25,10 +26,25 @@ import { type Colaborador, getColaboradoresRepository } from '../colaboradores/r
 import { revalleErrorCode } from '../error-code';
 import { reserveFormCpfAttempt } from './attempts';
 import { makeFormProtocol } from './codes';
+import {
+  confirmFormEmailCode,
+  type FormEmailCodeSent,
+  findConfirmedFormEmail,
+  getSolidesPersonalEmail,
+  notifyFormResponse,
+  sendFormEmailCode,
+} from './email-code';
 import { readFormAudience, readFormKind, readFormQuestions } from './forms';
 import { type FormHrLabels, formHrLabels, loadFormUnitLinks } from './hr-labels';
 import { createFormTermEnvelope } from './sign';
-import { createFormDownloadPass, createFormPass, readFormDownloadPass, readFormPass } from './token';
+import {
+  createFormDownloadPass,
+  createFormIdentityPass,
+  createFormPass,
+  readFormAnswerPass,
+  readFormDownloadPass,
+  readFormIdentityPass,
+} from './token';
 
 // REVALLE (v.57): a página pública `/f/<código>` (sem login). Conferência de CPF + data de nascimento na base do RH, com
 // mensagem única para qualquer recusa; o envio só com o passe da conferência; uma resposta por CPF.
@@ -98,6 +114,8 @@ export type RevallePublicForm = {
   closesAt: Date | null;
   /** SHA-256 do texto mostrado (v.58): o envio o devolve e é recusado se o formulário mudou no meio. */
   version: string;
+  /** v.60: depois do CPF e da data, o código no e-mail pessoal. */
+  emailCode: boolean;
 };
 
 type StoredForm = Awaited<ReturnType<typeof loadByCode>>;
@@ -132,6 +150,7 @@ export const getPublicForm = async (code: string): Promise<RevallePublicForm> =>
     isOpen: formIsOpen(form),
     closesAt: form.closesAt,
     version: sha256,
+    emailCode: form.emailCode,
   };
 };
 
@@ -253,7 +272,44 @@ export type RevalleFormVerifyResult =
       signUrl: string | null;
       signed: boolean;
       downloadUrl: string | null;
-    };
+    }
+  /** v.60: falta o código no e-mail. `pass` só serve para pedir e conferir o código. */
+  | { status: 'EMAIL'; pass: string; person: RevalleFormPersonView; maskedEmail: string | null };
+
+type IdentityOutcome = Exclude<RevalleFormVerifyResult, { status: 'EMAIL' }>;
+
+/**
+ * Depois da identidade conferida: a resposta presa sai (com o formulário aberto), a existente vira ALREADY, e o resto
+ * ganha o passe de responder (formulário encerrado: recusa).
+ */
+const outcomeFor = async ({
+  form,
+  cpf,
+  person,
+  existing,
+  checkId,
+}: {
+  form: StoredForm;
+  cpf: string;
+  person: RevalleFormPersonView;
+  existing: ExistingResponse | null;
+  checkId?: string;
+}): Promise<IdentityOutcome> => {
+  // A resposta presa só sai com o formulário aberto (encerrado, ela fica no histórico e a pessoa vê o protocolo).
+  if (existing && formIsOpen(form) && isStaleTermResponse(readFormKind(form.kind), existing)) {
+    await prisma.revalleFormResponse.deleteMany({
+      where: { id: existing.response.id, recipientId: existing.response.recipientId },
+    });
+  } else if (existing) {
+    return { status: 'ALREADY', person, ...existingView(form, existing) };
+  }
+
+  if (!formIsOpen(form)) {
+    throw closedError();
+  }
+
+  return { status: 'OK', pass: createFormPass({ formId: form.id, cpf, checkId }), person };
+};
 
 /**
  * Confere CPF e data de nascimento: pessoa ativa no RH, data certa e no público do formulário. Qualquer recusa tem a
@@ -301,25 +357,94 @@ export const verifyFormIdentity = async ({
       throw identityError();
     }
 
-    // A resposta presa só sai com o formulário aberto (encerrado, ela fica no histórico e a pessoa vê o protocolo).
-    if (existing && formIsOpen(form) && isStaleTermResponse(readFormKind(form.kind), existing)) {
-      await prisma.revalleFormResponse.deleteMany({
-        where: { id: existing.response.id, recipientId: existing.response.recipientId },
-      });
-    } else if (existing) {
-      return { status: 'ALREADY', person: personView(person, labels), ...existingView(form, existing) };
+    const view = personView(person, labels);
+
+    if (!form.emailCode) {
+      return await outcomeFor({ form, cpf, person: view, existing });
     }
 
-    if (!formIsOpen(form)) {
+    // v.60: com o código, nem o protocolo nem o endereço de assinar saem antes dele. Encerrado e sem resposta: a recusa
+    // de sempre, sem mandar código.
+    if (!existing && !formIsOpen(form)) {
       throw closedError();
     }
 
-    return { status: 'OK', pass: createFormPass({ formId: form.id, cpf }), person: personView(person, labels) };
+    return {
+      status: 'EMAIL',
+      pass: createFormIdentityPass({ formId: form.id, cpf }),
+      person: view,
+      maskedEmail: maskFormEmail(await getSolidesPersonalEmail(cpf)),
+    };
   } finally {
     if (!refused) {
       await releaseAttempt();
     }
   }
+};
+
+const passExpired = () =>
+  new AppError(AppErrorCode.UNAUTHORIZED, {
+    message: 'Passe inválido ou vencido.',
+    userMessage: 'Sua conferência venceu. Informe o CPF e a data de nascimento de novo.',
+    statusCode: 401,
+  });
+
+/** v.60: o formulário com código e a pessoa do passe entre a conferência e o código, ainda ativa e no público. */
+const loadIdentityStep = async (code: string, pass: string) => {
+  const form = await loadByCode(code);
+  const cpf = readFormIdentityPass({ pass, formId: form.id });
+
+  if (!cpf || !form.emailCode) {
+    throw passExpired();
+  }
+
+  const [person, units] = await Promise.all([findPerson(cpf), loadFormUnitLinks()]);
+  const labels = person ? formHrLabels(person, units) : null;
+
+  if (
+    !person ||
+    !labels ||
+    isInactiveSituacao(person.situacao) ||
+    !isInAudience(readFormAudience(form.audience), { cpf, ...labels })
+  ) {
+    throw identityError();
+  }
+
+  return { form, cpf, person, labels };
+};
+
+/** v.60: manda o código para o e-mail do Sólides ("é meu") ou para o digitado ("não é meu"). */
+export const sendFormCode = async ({
+  code,
+  pass,
+  choice,
+  requestMetadata,
+}: {
+  code: string;
+  pass: string;
+  choice: FormEmailChoice;
+  requestMetadata: RequestMetadata;
+}): Promise<FormEmailCodeSent> => {
+  const { form, cpf, person } = await loadIdentityStep(code, pass);
+
+  return await sendFormEmailCode({ form, cpf, personName: person.nome, choice, requestMetadata });
+};
+
+/** v.60: confere o código e segue como a conferência sem código (passe de responder ou "já respondeu"). */
+export const confirmFormCode = async ({
+  code,
+  pass,
+  otp,
+}: {
+  code: string;
+  pass: string;
+  otp: string;
+}): Promise<IdentityOutcome> => {
+  const { form, cpf, person, labels } = await loadIdentityStep(code, pass);
+  const checkId = await confirmFormEmailCode({ form, cpf, code: otp });
+  const existing = await loadExistingResponse(form.id, cpf);
+
+  return await outcomeFor({ form, cpf, person: personView(person, labels), existing, checkId });
 };
 
 /** Para o caminho de quem não está no RH fazer o mesmo trabalho que o de quem está. */
@@ -379,14 +504,22 @@ export const submitForm = async ({
   requestMetadata: RequestMetadata;
 }): Promise<RevalleFormSubmitResult> => {
   const form = await loadByCode(code);
-  const cpf = readFormPass({ pass, formId: form.id });
+  const read = readFormAnswerPass({ pass, formId: form.id });
 
-  if (!cpf) {
-    throw new AppError(AppErrorCode.UNAUTHORIZED, {
-      message: 'Passe inválido ou vencido.',
-      userMessage: 'Sua conferência venceu. Informe o CPF e a data de nascimento de novo.',
-      statusCode: 401,
-    });
+  if (!read) {
+    throw passExpired();
+  }
+
+  const { cpf } = read;
+
+  // v.60: com o código ligado, o passe precisa trazer o e-mail conferido (o código foi ligado no meio: confere de novo).
+  const emailCheck =
+    form.emailCode && read.checkId
+      ? await findConfirmedFormEmail({ formId: form.id, cpf, checkId: read.checkId })
+      : null;
+
+  if (form.emailCode && !emailCheck) {
+    throw passExpired();
   }
 
   if (!formIsOpen(form)) {
@@ -449,6 +582,9 @@ export const submitForm = async ({
           snapshot,
           snapshotSha256: sha256,
           email: signEmail,
+          emailCheckId: emailCheck?.id ?? null,
+          codeEmail: emailCheck?.email ?? null,
+          codeEmailSource: emailCheck?.source ?? null,
           ipAddress: requestMetadata.ipAddress ?? null,
           userAgent: requestMetadata.userAgent?.slice(0, 500) ?? null,
         },
@@ -480,6 +616,9 @@ export const submitForm = async ({
   }
 
   if (kind !== 'TERM_SIGN') {
+    // v.60: o aviso "você respondeu" (o do termo com assinatura sai quando o documento é selado).
+    void notifyFormResponse(response.id);
+
     return { protocol: response.protocol, signUrl: null };
   }
 
@@ -496,6 +635,9 @@ export const submitForm = async ({
       protocol: response.protocol,
       signer: { name: person.nome, cpf, position: person.cargo, sector: labels.sector, unit: labels.unit },
       hrEmail: signEmail,
+      codeEvidence: emailCheck
+        ? { maskedEmail: maskFormEmail(emailCheck.email) ?? '', source: emailCheck.source as FormEmailSource }
+        : null,
       downloadPass: createFormDownloadPass({ formId: form.id, responseId: response.id }),
       requestMetadata,
     });

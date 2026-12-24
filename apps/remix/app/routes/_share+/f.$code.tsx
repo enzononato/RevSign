@@ -47,6 +47,8 @@ export default function PublicFormPage() {
 
   const verify = trpc.revalle.forms.public.verify.useMutation();
   const submit = trpc.revalle.forms.public.submit.useMutation();
+  const sendCode = trpc.revalle.forms.public.sendCode.useMutation();
+  const confirmCode = trpc.revalle.forms.public.confirmCode.useMutation();
 
   if (!form) {
     return (
@@ -80,6 +82,8 @@ export default function PublicFormPage() {
       }
       api={{
         verify: async ({ cpf, birthDate }) => await verify.mutateAsync({ code: form.code, cpf, birthDate }),
+        sendCode: async ({ pass, choice }) => await sendCode.mutateAsync({ code: form.code, pass, choice }),
+        confirmCode: async ({ pass, otp }) => await confirmCode.mutateAsync({ code: form.code, pass, otp }),
         submit: async ({ pass, answers, accepted }) =>
           await submit.mutateAsync({ code: form.code, pass, answers, accepted, version: form.version }),
       }}

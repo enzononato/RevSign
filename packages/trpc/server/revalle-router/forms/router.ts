@@ -9,7 +9,9 @@ import {
 } from '@documenso/lib/server-only/revalle/forms/forms';
 import {
   assertFormIpRateLimit,
+  confirmFormCode,
   getPublicForm,
+  sendFormCode,
   submitForm,
   verifyFormIdentity,
 } from '@documenso/lib/server-only/revalle/forms/public';
@@ -19,7 +21,9 @@ import { authenticatedProcedure, procedure, router } from '../../trpc';
 import {
   ZFormIdRequestSchema,
   ZFormResultsRequestSchema,
+  ZPublicConfirmCodeRequestSchema,
   ZPublicFormRequestSchema,
+  ZPublicSendCodeRequestSchema,
   ZPublicSubmitRequestSchema,
   ZPublicVerifyRequestSchema,
   ZSaveFormRequestSchema,
@@ -96,6 +100,19 @@ export const formsRouter = router({
       await assertFormIpRateLimit(ctx.metadata.requestMetadata);
 
       return await verifyFormIdentity({ ...input, requestMetadata: ctx.metadata.requestMetadata });
+    }),
+
+    // v.60: o código no e-mail pessoal, entre a conferência e as respostas.
+    sendCode: procedure.input(ZPublicSendCodeRequestSchema).mutation(async ({ ctx, input }) => {
+      await assertFormIpRateLimit(ctx.metadata.requestMetadata);
+
+      return await sendFormCode({ ...input, requestMetadata: ctx.metadata.requestMetadata });
+    }),
+
+    confirmCode: procedure.input(ZPublicConfirmCodeRequestSchema).mutation(async ({ ctx, input }) => {
+      await assertFormIpRateLimit(ctx.metadata.requestMetadata);
+
+      return await confirmFormCode(input);
     }),
 
     submit: procedure.input(ZPublicSubmitRequestSchema).mutation(async ({ ctx, input }) => {

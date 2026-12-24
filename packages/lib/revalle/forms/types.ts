@@ -86,6 +86,8 @@ export const ZRevalleFormDefinition = z
     questions: z.array(ZRevalleFormQuestion).max(REVALLE_FORM_LIMITS.questionsMax).default([]),
     audience: ZRevalleFormAudience,
     closesAt: z.coerce.date().nullish(),
+    /** v.60: o código no e-mail pessoal. Sem o campo: padrão do tipo na criação, o que estava na edição. */
+    emailCode: z.boolean().optional(),
   })
   .superRefine((form, ctx) => {
     if (form.kind !== 'FORM' && !form.termText?.trim()) {

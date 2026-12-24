@@ -1,3 +1,4 @@
+import { defaultFormEmailCode } from '@documenso/lib/revalle/forms/email-code';
 import { type FormPreviewData, toFormPreviewData } from '@documenso/lib/revalle/forms/preview';
 import { parseCpfList } from '@documenso/lib/revalle/forms/rules';
 import {
@@ -71,6 +72,7 @@ export type FormBuilderInitial = {
   questions: RevalleFormQuestion[];
   audience: RevalleFormAudience;
   closesAt: Date | string | null;
+  emailCode: boolean;
   responseCount: number;
 };
 
@@ -145,6 +147,9 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
   const [sectors, setSectors] = useState<string[]>(initial?.audience.mode === 'FILTER' ? initial.audience.sectors : []);
   const [cpfText, setCpfText] = useState(initial?.audience.mode === 'CPFS' ? initial.audience.cpfs.join('\n') : '');
   const [closesAt, setClosesAt] = useState(toLocalInput(initial?.closesAt));
+  // v.60: sem escolha no formulário novo, o padrão do tipo (ligado nos termos).
+  const [emailCodeChoice, setEmailCodeChoice] = useState<boolean | null>(initial ? initial.emailCode : null);
+  const emailCode = emailCodeChoice ?? defaultFormEmailCode(kind);
   const [error, setError] = useState<string | null>(null);
 
   // v.58 (LGPD): a lista de CPFs é só do admin (a que um admin já pôs continua visível para quem edita).
@@ -197,6 +202,7 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
   // O que a pessoa vê (o mesmo para salvar e para a pré-visualização).
   const buildContent = () => ({
     kind,
+    emailCode,
     title,
     intro,
     termText: kind === 'FORM' ? null : termText,
@@ -543,6 +549,35 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
             </p>
           </div>
         )}
+      </PageCard>
+
+      {/* REVALLE (v.60): o código no e-mail pessoal (padrão ligado nos termos). */}
+      <PageCard className="flex flex-col gap-2">
+        <SectionTitle>
+          <Trans>Confirmação por e-mail</Trans>
+        </SectionTitle>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 accent-[hsl(var(--primary))]"
+            checked={emailCode}
+            onChange={(event) => setEmailCodeChoice(event.target.checked)}
+            data-testid="form-email-code"
+          />
+          <span className="flex flex-col gap-1">
+            <span className="font-semibold">
+              <Trans>Pedir um código no e-mail pessoal depois do CPF e da data de nascimento</Trans>
+            </span>
+            <span className="text-muted-foreground text-sm">
+              <Trans>
+                A pessoa confirma o e-mail do Sólides (aparece mascarado) ou informa outro, e digita o código de 6
+                dígitos que chega lá. CPF e data de nascimento não são segredo: o código mostra que é ela. Quem informa
+                outro e-mail responde na hora, com a marca "e-mail informado pela pessoa" e um aviso ao e-mail do
+                Sólides. Recomendado nos termos.
+              </Trans>
+            </span>
+          </span>
+        </label>
       </PageCard>
 
       <PageCard className="flex flex-col gap-2">

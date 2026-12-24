@@ -23,6 +23,7 @@ import { Link, useSearchParams } from 'react-router';
 
 import { BringDocumentsButton } from '~/components/revalle/admin-people/bring-documents-button';
 import { HrSyncPanel } from '~/components/revalle/admin-people/hr-sync-panel';
+import { InformedEmailsPanel } from '~/components/revalle/admin-people/informed-emails-panel';
 import { OrganizeByHrButton } from '~/components/revalle/admin-people/organize-by-hr-button';
 import { PersonEditDialog } from '~/components/revalle/admin-people/person-edit-dialog';
 import { PEOPLE_GRID, PersonRow, personDisplayName } from '~/components/revalle/admin-people/person-row';
@@ -415,6 +416,9 @@ export default function AdminPessoasPage() {
 
       {/* REVALLE (v.56): contas sem confirmar o e-mail ("Reenviar" e "Reenviar para todos") */}
       <UnconfirmedAccountsPanel />
+
+      {/* REVALLE (v.60): e-mails pessoais informados na página dos termos (só acompanhamento) */}
+      <InformedEmailsPanel />
 
       <ProfileAlerts counts={data?.alerts} />
 

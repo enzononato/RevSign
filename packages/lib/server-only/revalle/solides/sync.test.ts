@@ -16,11 +16,13 @@ type State = {
 const db: {
   state: State | null;
   people: Record<string, unknown>[];
+  personalEmails: Record<string, unknown>[];
   failCreate: boolean;
   failFindState: boolean;
 } = {
   state: null,
   people: [],
+  personalEmails: [],
   failCreate: false,
   failFindState: false,
 };
@@ -105,15 +107,29 @@ const fakePrisma = {
       db.people.push(...data);
     },
   },
+  // v.60: o e-mail do Sólides como está, só para o código dos termos.
+  revalleHrPersonalEmail: {
+    deleteMany: async () => {
+      db.personalEmails = [];
+    },
+    createMany: async ({ data }: { data: Record<string, unknown>[] }) => {
+      db.personalEmails.push(...data);
+    },
+  },
   // Transação: em falha, desfaz o que mudou dentro dela.
   $transaction: async (fn: (tx: unknown) => Promise<void>) => {
-    const before = { state: db.state ? { ...db.state } : null, people: [...db.people] };
+    const before = {
+      state: db.state ? { ...db.state } : null,
+      people: [...db.people],
+      personalEmails: [...db.personalEmails],
+    };
 
     try {
       await fn(fakePrisma);
     } catch (error) {
       db.state = before.state;
       db.people = before.people;
+      db.personalEmails = before.personalEmails;
       throw error;
     }
   },
@@ -153,6 +169,7 @@ describe('syncSolides', () => {
   beforeEach(() => {
     db.state = null;
     db.people = [];
+    db.personalEmails = [];
     db.failCreate = false;
     db.failFindState = false;
     vi.stubEnv('NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN', 'token-de-teste');
@@ -177,6 +194,12 @@ describe('syncSolides', () => {
     expect(result).toEqual({ status: 'OK', people: 3, active: 3, skipped: 0 });
     expect(db.people).toHaveLength(3);
     expect(db.people.map((row) => row.email)).toEqual(['pessoa0@empresa.test', null, null]);
+    // v.60: o e-mail pessoal fica só na tabela à parte (o código dos termos), nunca na cópia do RH.
+    expect(db.personalEmails.map((row) => [row.cpf, row.email])).toEqual([
+      [CPFS[0], 'pessoa0@empresa.test'],
+      [CPFS[1], 'pessoa1@gmail.com'],
+      [CPFS[2], 'pessoa2@gmail.com'],
+    ]);
     expect(JSON.stringify(db.people)).not.toContain('1991');
     expect(db.state).toMatchObject({ runningSince: null, lastSuccessAt: NOW, peopleCount: 3, activeCount: 3 });
 

@@ -4,8 +4,11 @@
 // CPF e da data, a pessoa é "Nome de exemplo", o protocolo é de exemplo e nenhum documento é criado.
 
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { maskFormEmail, normalizeFormEmailCode } from '@documenso/lib/revalle/forms/email-code';
 import {
+  FORM_PREVIEW_CODE_HINT,
   FORM_PREVIEW_IDENTITY_HINT,
+  FORM_PREVIEW_MASKED_EMAIL,
   FORM_PREVIEW_MESSAGE,
   FORM_PREVIEW_PERSON,
   FORM_PREVIEW_PROTOCOL,
@@ -70,6 +73,7 @@ export default function FormPreviewPage() {
       preview
       form={{ ...form, code: 'pre-visualizar', isOpen: true, version: '' }}
       identityHint={FORM_PREVIEW_IDENTITY_HINT}
+      codeHint={FORM_PREVIEW_CODE_HINT}
       onFillSample={() => ({ ...FORM_PREVIEW_SAMPLE_IDENTITY })}
       api={{
         verify: async ({ cpf, birthDate }) => {
@@ -79,6 +83,37 @@ export default function FormPreviewPage() {
 
           if (problem) {
             throw new AppError(AppErrorCode.INVALID_BODY, { message: problem, userMessage: problem });
+          }
+
+          const person = { ...FORM_PREVIEW_PERSON };
+
+          // v.60: com o código ligado, o passo do e-mail (com um e-mail do Sólides de mentira).
+          return form.emailCode
+            ? { status: 'EMAIL', pass: 'pre-visualizar', person, maskedEmail: FORM_PREVIEW_MASKED_EMAIL }
+            : { status: 'OK', pass: 'pre-visualizar', person };
+        },
+        sendCode: async ({ choice }) => {
+          await pause();
+
+          const sentTo = choice.target === 'SOLIDES' ? FORM_PREVIEW_MASKED_EMAIL : maskFormEmail(choice.email);
+
+          if (!sentTo) {
+            throw new AppError(AppErrorCode.INVALID_BODY, {
+              message: 'Confira o e-mail digitado.',
+              userMessage: 'Confira o e-mail digitado.',
+            });
+          }
+
+          return { sentTo, resendInSeconds: 60 };
+        },
+        confirmCode: async ({ otp }) => {
+          await pause();
+
+          if (!normalizeFormEmailCode(otp)) {
+            throw new AppError(AppErrorCode.INVALID_BODY, {
+              message: 'O código tem 6 números.',
+              userMessage: 'O código tem 6 números.',
+            });
           }
 
           return { status: 'OK', pass: 'pre-visualizar', person: { ...FORM_PREVIEW_PERSON } };

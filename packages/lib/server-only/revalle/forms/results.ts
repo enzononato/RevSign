@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { maskCpf } from '../../../revalle/cpf';
 import { formatRevalleDateTime } from '../../../revalle/date-format';
 import { formCsvCell } from '../../../revalle/forms/csv';
+import { FORM_EMAIL_SOURCE_LABELS, maskFormEmail } from '../../../revalle/forms/email-code';
 import { foldFormValue, formatAnswer, isInAudience } from '../../../revalle/forms/rules';
 import type { RevalleFormQuestion } from '../../../revalle/forms/types';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
@@ -29,6 +30,8 @@ export type RevalleFormResponseRow = {
   createdAt: Date;
   answers: Record<string, string>;
   sign: { state: RevalleFormSignState; signedAt: Date | null } | null;
+  /** v.60: o e-mail que recebeu o código (mascarado) e se foi a pessoa que o informou (não o do Sólides). */
+  codeEmail: { masked: string; informed: boolean } | null;
 };
 
 export type RevalleFormFilters = {
@@ -112,6 +115,9 @@ const loadResponses = async (formId: string, questions: RevalleFormQuestion[]): 
       createdAt: response.createdAt,
       answers: Object.fromEntries(questions.map((question) => [question.id, formatAnswer(raw[question.id])])),
       sign: recipient ? signStateOf(recipient) : null,
+      codeEmail: response.codeEmail
+        ? { masked: maskFormEmail(response.codeEmail) ?? '', informed: response.codeEmailSource === 'INFORMED' }
+        : null,
     };
   });
 };
@@ -211,6 +217,7 @@ export const buildFormResultsCsv = async ({
   const kind = readFormKind(form.kind);
   const questions = kind === 'TERM_SIGN' ? [] : readFormQuestions(form.questions);
   const { rows } = await getFormResults({ userId, formId, filters });
+  const withCode = form.emailCode || rows.some((row) => row.codeEmail);
 
   const header = [
     'Protocolo',
@@ -222,6 +229,7 @@ export const buildFormResultsCsv = async ({
     'Respondido em',
     ...(kind === 'TERM_SIGN' ? ['Assinatura', 'Assinado em'] : []),
     ...(kind === 'TERM_ACCEPT' ? ['Li e concordo'] : []),
+    ...(withCode ? ['Código enviado a', 'Origem do e-mail'] : []),
     ...questions.map((question) => question.label),
   ];
 
@@ -241,6 +249,12 @@ export const buildFormResultsCsv = async ({
           ]
         : []),
       ...(kind === 'TERM_ACCEPT' ? ['Sim'] : []),
+      ...(withCode
+        ? [
+            row.codeEmail?.masked ?? '',
+            row.codeEmail ? FORM_EMAIL_SOURCE_LABELS[row.codeEmail.informed ? 'INFORMED' : 'SOLIDES'] : '',
+          ]
+        : []),
       ...questions.map((question) => row.answers[question.id] ?? ''),
     ]
       .map(csvCell)

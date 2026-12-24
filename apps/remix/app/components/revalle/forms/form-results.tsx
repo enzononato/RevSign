@@ -1,6 +1,7 @@
 import { toFormPreviewData } from '@documenso/lib/revalle/forms/preview';
 import type { RevalleFormFilters, RevalleFormSignState } from '@documenso/lib/server-only/revalle/forms/results';
 import { trpc } from '@documenso/trpc/react';
+import { cn } from '@documenso/ui/lib/utils';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -397,6 +398,19 @@ export const FormResults = ({ formId }: { formId: string }) => {
                           <span className="block text-muted-foreground text-xs">
                             {row.cpfMasked} · {row.protocol}
                           </span>
+                          {row.codeEmail && (
+                            <span
+                              className={cn(
+                                'mt-1 block text-xs',
+                                row.codeEmail.informed ? 'font-medium text-warning-text' : 'text-muted-foreground',
+                              )}
+                              data-testid="form-code-email"
+                            >
+                              {row.codeEmail.informed
+                                ? `Código em ${row.codeEmail.masked} · e-mail informado pela pessoa, não confirmado pelo RH`
+                                : `Código em ${row.codeEmail.masked} (e-mail do Sólides)`}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 align-top text-muted-foreground">
                           {[row.position, row.sector, row.unit].filter(Boolean).join(' · ') || '-'}
@@ -549,6 +563,7 @@ export const FormResults = ({ formId }: { formId: string }) => {
           form={
             toFormPreviewData(form) ?? {
               kind: 'FORM',
+              emailCode: false,
               title: form.title,
               intro: form.intro,
               termText: null,

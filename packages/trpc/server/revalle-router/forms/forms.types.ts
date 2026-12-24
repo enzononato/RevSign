@@ -47,4 +47,20 @@ export const ZPublicSubmitRequestSchema = z.object({
   email: z.string().max(254).nullish(),
 });
 
+/** v.60: pedir o código ("é meu": o e-mail do Sólides; "não é meu": o digitado). */
+export const ZPublicSendCodeRequestSchema = z.object({
+  code: ZCode,
+  pass: z.string().min(1).max(1000),
+  choice: z.discriminatedUnion('target', [
+    z.object({ target: z.literal('SOLIDES') }),
+    z.object({ target: z.literal('OTHER'), email: z.string().max(254) }),
+  ]),
+});
+
+export const ZPublicConfirmCodeRequestSchema = z.object({
+  code: ZCode,
+  pass: z.string().min(1).max(1000),
+  otp: z.string().max(32),
+});
+
 export const ZFormKindSchema = z.enum(REVALLE_FORM_KINDS);

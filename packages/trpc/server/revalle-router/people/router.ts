@@ -1,6 +1,7 @@
 import { router } from '../../trpc';
 import { bringDocumentsRouter } from './bring-documents';
 import { hrSyncRouter } from './hr-sync';
+import { informedEmailsRoute } from './informed-emails';
 import { organizeByHrRouter } from './organize-by-hr';
 import { getPersonRoute, listPeopleRoute, savePersonRoute, setPersonTeamRoute, useHrRoute } from './people';
 import { repairSweepRouter } from './repair-sweep';
@@ -20,4 +21,5 @@ export const peopleRouter = router({
   sentInvoices: sentInvoicesRoute, // v.30: "Levar também as notas" no Editar
   hrSync: hrSyncRouter, // v.55: cópia do Sólides (estado e "Atualizar agora")
   unconfirmed: unconfirmedRouter, // v.56: contas sem confirmar (lista, "Reenviar" e "Reenviar para todos")
+  informedEmails: informedEmailsRoute, // v.60: e-mails pessoais informados na página dos formulários
 });

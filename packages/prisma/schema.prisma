@@ -2353,6 +2353,8 @@ model RevalleForm {
   audience    Json
   closesAt    DateTime?
   closedAt    DateTime?
+  /// v.60: pede o código de 6 dígitos no e-mail pessoal depois do CPF e da data (padrão ligado nos termos novos).
+  emailCode   Boolean               @default(false)
   createdById Int
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
@@ -2365,25 +2367,66 @@ model RevalleForm {
 /// o texto e as perguntas que a pessoa viu e `snapshotSha256` o hash dele. No termo com assinatura, `envelopeId` é o
 /// documento que ela assina (sem FK: o envelope apagado não apaga a resposta).
 model RevalleFormResponse {
-  id             String      @id @default(cuid())
-  formId         String
-  form           RevalleForm @relation(fields: [formId], references: [id], onDelete: Cascade)
-  cpf            String
-  protocol       String      @unique
-  name           String
-  position       String?
-  sector         String?
-  unit           String?
-  answers        Json?
-  snapshot       String
-  snapshotSha256 String
-  email          String?
-  envelopeId     String?     @unique
-  recipientId    Int?        @unique
-  ipAddress      String?
-  userAgent      String?
-  createdAt      DateTime    @default(now())
+  id              String      @id @default(cuid())
+  formId          String
+  form            RevalleForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+  cpf             String
+  protocol        String      @unique
+  name            String
+  position        String?
+  sector          String?
+  unit            String?
+  answers         Json?
+  snapshot        String
+  snapshotSha256  String
+  email           String?
+  envelopeId      String?     @unique
+  recipientId     Int?        @unique
+  ipAddress       String?
+  userAgent       String?
+  /// v.60: o e-mail que recebeu o código (RevalleFormEmailCheck) e de onde ele veio: SOLIDES ou INFORMED (digitado pela
+  /// pessoa, não confirmado pelo RH). `signedNoticeAt`: o aviso "você assinou" já saiu (uma vez só).
+  emailCheckId    String?
+  codeEmail       String?
+  codeEmailSource String?
+  signedNoticeAt  DateTime?
+  createdAt       DateTime    @default(now())
 
   @@unique([formId, cpf])
   @@index([formId, createdAt])
+}
+
+/// REVALLE (v.60): o e-mail do Sólides de cada CPF (quase sempre pessoal), trocado inteiro pela sincronização. Só para o
+/// código dos termos da aba Formulários: nunca para entrar, cadastrar ou reconhecer conta (lição da v.55), e nunca vai
+/// inteiro para o navegador. `RevalleHrPerson.email` continua só com o e-mail da empresa.
+model RevalleHrPersonalEmail {
+  cpf      String   @id
+  email    String
+  syncedAt DateTime @default(now())
+}
+
+/// REVALLE (v.60): cada e-mail para onde a página de um formulário mandou o código (um por formulário, CPF e e-mail).
+/// `source`: SOLIDES (o do Sólides, a pessoa disse "é meu") ou INFORMED (ela digitou outro). Fica depois do uso: é a
+/// lista "E-mails pessoais informados" do admin. Sem FK no formulário (`formTitle` guarda o nome).
+model RevalleFormEmailCheck {
+  id           String    @id @default(cuid())
+  formId       String
+  formTitle    String
+  cpf          String
+  name         String
+  email        String
+  source       String
+  solidesEmail String?
+  codeHash     String?
+  expiresAt    DateTime?
+  attempts     Int       @default(0)
+  sentCount    Int       @default(0)
+  lastSentAt   DateTime?
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([formId, cpf, email])
+  @@index([formId, cpf, lastSentAt])
+  @@index([source, createdAt])
 }

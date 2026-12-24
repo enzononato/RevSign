@@ -132,6 +132,22 @@ const toRow = (person: SolidesPerson, secret: string, allowedDomains: string[], 
   syncedAt: now,
 });
 
+/**
+ * v.60: o e-mail do Sólides como está (quase sempre pessoal), numa tabela à parte: só o código dos termos da aba
+ * Formulários lê. Um por CPF.
+ */
+const toPersonalEmailRows = (people: SolidesPerson[], now: Date) => {
+  const byCpf = new Map<string, string>();
+
+  for (const person of people) {
+    if (person.email && !byCpf.has(person.cpf)) {
+      byCpf.set(person.cpf, person.email);
+    }
+  }
+
+  return [...byCpf].map(([cpf, email]) => ({ cpf, email, syncedAt: now }));
+};
+
 export const syncSolides = async ({
   minIntervalMs,
   fetchImpl,
@@ -199,6 +215,7 @@ const runClaimed = async (
 
   const allowedDomains = getAllowedSignupDomains();
   const rows = people.map((person) => toRow(person, secret, allowedDomains, now));
+  const personalEmails = toPersonalEmailRows(people, now);
 
   try {
     await prisma.$transaction(
@@ -207,6 +224,12 @@ const runClaimed = async (
 
         for (let index = 0; index < rows.length; index += 1000) {
           await tx.revalleHrPerson.createMany({ data: rows.slice(index, index + 1000) });
+        }
+
+        await tx.revalleHrPersonalEmail.deleteMany({});
+
+        for (let index = 0; index < personalEmails.length; index += 1000) {
+          await tx.revalleHrPersonalEmail.createMany({ data: personalEmails.slice(index, index + 1000) });
         }
 
         const { count } = await tx.revalleHrSyncState.updateMany({
