@@ -78,9 +78,10 @@ a empresa é que prova).
   (e-mail da empresa ou o sintético): o e-mail pessoal só recebe o código e os avisos.
 - **Para depois:** escrever o e-mail novo no Sólides (hoje o RevSign só lê).
 
-- **A máscara (v.63):** o domínio inteiro e, do nome, as 3 primeiras e as 2 últimas letras (nome com 7 ou mais:
-  `enz*******10@gmail.com`), as 2 primeiras e a última (4 a 6: `ma**a@gmail.com`) ou só a primeira (até 3: `a**@gmail.com`),
-  com um `*` por letra escondida, no máximo 8. Vale para a pergunta "Este e-mail é seu?", o "código enviado para", os
+- **A máscara (v.63, ajustada na v.64):** o domínio inteiro e, do nome, as 3 primeiras e as 2 últimas letras (nome com 9
+  ou mais: `enz*******10@gmail.com`), as 2 primeiras e a última (7 a 8: `jo****c@x.com`), só as 2 primeiras (4 a 6:
+  `ma***@gmail.com`) ou só a primeira seguida de `**` fixo (até 3: `a**@gmail.com`), com um `*` por letra escondida, no
+  máximo 8, e sempre ao menos 2 escondidas. Vale para a pergunta "Este e-mail é seu?", o "código enviado para", os
   resultados, a planilha e o aviso ao e-mail antigo. A lista do admin (**E-mails pessoais informados**) continua inteira.
 - **Quem procurar (v.63):** a página e os avisos dizem "fale com o DP" / "avise o DP" (antes, o RH). "Base do RH" e
   "cadastro do RH" continuam: são a origem dos dados.
@@ -102,7 +103,7 @@ todas as revendas). Só o dono do formulário e o admin escolhem; desmarcar tira
 - **O que não pode:** editar, encerrar/reabrir, apagar e mudar os times (o servidor responde 403). A lista de CPFs do
   público não vai para quem acompanha. Quem não está em nenhum time do formulário recebe "não encontrado".
 
-## Reenviar o link e Avisar quem falta (v.63)
+## Reenviar o link e Avisar quem falta (v.63, revisão na v.64)
 
 No **Quem falta**, cada linha mostra o e-mail pessoal do Sólides **mascarado** e o botão **Reenviar o link**; em cima,
 **Avisar quem falta**. O e-mail leva o link do formulário (nunca o código), o título, o prazo (se houver) e "Se não foi
@@ -111,14 +112,22 @@ pessoa de outra revenda responde "não encontrada").
 
 - **Sem e-mail no Sólides:** o botão fica desligado ("sem e-mail no Sólides") e o lote pula a pessoa, contando quantas
   ficaram de fora.
-- **Limites:** cada pessoa recebe o link de um formulário **no máximo uma vez em 24 horas**, venha de quem vier; vale
-  também o limite por endereço da v.61 (5 por hora e 10 por dia no mesmo e-mail, somando códigos e links); **um lote por
-  vez** em cada formulário (para todos que mandam).
+- **Limites:** cada pessoa recebe o link de um formulário **no máximo uma vez em 24 horas**, venha de quem vier; o mesmo
+  endereço recebe no máximo **3 links por dia**, somando os formulários (v.64: limite próprio dos links, separado do
+  limite do código da v.61, para um link nunca impedir o código de chegar); **um lote por vez** em cada formulário (para
+  todos que mandam). O **Reenviar o link** de uma pessoa sai na hora, então tem também (v.64) **30 por hora de cada
+  pessoa que manda** e **60 por hora em cada formulário**; com `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR` e o teto da hora já
+  gasto, a tela pede para tentar daqui a pouco.
 - **Em lote:** antes de confirmar, a tela diz "Vai avisar N pessoas, um a cada X s, em cerca de Y min" e quem fica de
   fora (sem e-mail, ou avisado nas últimas 24 horas). Os e-mails saem aos poucos, na varredura de cada minuto do
   "Reenviar para todos" da v.56: 1 por minuto sem `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`; com ele, até 5 por minuto, só com
-  o que sobra do teto. A tela mostra o andamento. Quem responde enquanto espera, ou se o formulário fecha, sai da fila sem
+  o que sobra do teto; sem ele, as duas filas dividem o mesmo 1 por minuto (v.64). A tela mostra o andamento. Antes de
+  cada e-mail (v.64), o RevSign confere de novo se a pessoa ainda falta: ativa no RH, no público, no alcance de quem
+  começou o lote (que ainda precisa ver o formulário) e sem resposta, com o formulário aberto; se não, sai da fila sem
   e-mail. Os filtros da tela valem para o lote.
+- **Andamento para quem acompanha (v.64):** os números (quantos, enviados, na fila, sem e-mail) aparecem só no lote que
+  a própria pessoa começou. O lote de outra pessoa (por exemplo, o do dono, com todas as revendas) aparece só como "Há
+  um aviso em andamento", sem revelar o tamanho do público de fora do alcance dela.
 - **Registro:** cada envio guarda quem pediu e quando (`RevalleFormLinkNotice`); a linha mostra **Avisado em dd/mm**.
 
 ## O link

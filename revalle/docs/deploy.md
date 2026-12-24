@@ -1129,6 +1129,30 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (revisão do aviso a quem falta nos formulários, v.64)
+
+**Vá direto para a v.64** (ela traz a v.63 e as anteriores; se a produção ainda está antes da v.63, siga também os passos
+da v.63 e das anteriores logo abaixo, mas faça um deploy só, com a tag `.64`). **Sem migração nova** (a da v.63 roda na
+subida, se ainda não rodou). **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.64` → **Deploy**.
+3. **O que muda para quem usa:**
+   - a máscara do e-mail mostra menos letras em nomes curtos (9 ou mais: `enz*******10@gmail.com`; 7 a 8: `jo****c@x.com`;
+     4 a 6: `ma***@gmail.com`; até 3: `a**@x.com`);
+   - **Reenviar o link**: até 30 por hora de cada pessoa e 60 por hora em cada formulário; com
+     `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR` e o teto da hora já gasto, a tela pede para tentar daqui a pouco;
+   - quem acompanha vê os números só do "Avisar quem falta" que ele começou; o de outra pessoa aparece como "Há um aviso
+     em andamento";
+   - antes de cada e-mail do lote, o RevSign confere de novo se a pessoa ainda falta (ativa no RH, no público, no alcance
+     de quem começou, sem resposta) e se o formulário segue aberto;
+   - o link tem limite próprio por endereço (3 por dia, somando os formulários), separado do código;
+   - sem `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`, o "Avisar quem falta" e o "Reenviar para todos" das contas sem confirmar
+     dividem o mesmo 1 e-mail por minuto (antes, cada fila mandava o seu).
+4. **Conferir:** no "Quem falta" de um formulário, **Reenviar o link** para alguém com e-mail no Sólides; com uma pessoa
+   de um time que acompanha, abra o mesmo "Quem falta" enquanto um lote do dono anda e veja "Há um aviso em andamento".
+5. **Voltar para a v.63:** só a tag.
+
 ## Antes de atualizar (times que acompanham os formulários e aviso a quem falta, v.63)
 
 **Vá direto para a v.63** (ela traz a v.62 e as anteriores; se a produção ainda está antes da v.62, siga também os passos
@@ -1145,7 +1169,7 @@ da v.62 e das anteriores logo abaixo, mas faça um deploy só, com a tag `.63`).
    - no "Quem falta", **Reenviar o link** (uma pessoa, na hora) e **Avisar quem falta** (todos, aos poucos: 1 por minuto
      sem `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`, até 5 por minuto com ele). O link vai ao e-mail pessoal do Sólides; cada
      pessoa recebe no máximo um por dia em cada formulário. Dono, admin e quem acompanha (só para as revendas dele);
-   - o e-mail mascarado da confirmação mostra mais letras (`enz*******10@gmail.com`);
+   - o e-mail mascarado da confirmação mostra mais letras (`enz*******10@gmail.com`; a v.64 ajusta os nomes curtos);
    - "fale com o RH" virou "fale com o DP" na página dos formulários e nos avisos por e-mail.
 4. **Conferir:** num formulário, marque um time em **Times que acompanham** e abra a aba com uma pessoa desse time (só
    ler, só a revenda dela). No "Quem falta", **Reenviar o link** para alguém com e-mail no Sólides e veja o "Avisado em".
