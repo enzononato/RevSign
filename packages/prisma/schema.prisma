@@ -1645,11 +1645,77 @@ model RevalleInvoiceFile {
   /// por onde o envio saiu (como antes). É por ela que o Financeiro de cada unidade vê e aprova a nota.
   unitOrganisationId        String?
   unitOrganisation          Organisation?                @relation("RevalleInvoiceFileUnit", fields: [unitOrganisationId], references: [id], onDelete: SetNull)
+  /// v.61: os valores que a nota mostra, lidos pela IA. `totalAmountCents` é o "valor da nota" que sai deles (o líquido,
+  /// senão o total, senão o bruto); `payableAmountCents` é o "valor total / a pagar" lido.
+  grossAmountCents          Int?
+  netAmountCents            Int?
+  payableAmountCents        Int?
+  /// v.61: a forma de pagamento dita por quem envia. Nula = nota de antes da v.61 ("não informada").
+  paymentMethod             RevalleInvoicePaymentMethod?
+  /// v.61: com PIX, a chave já normalizada (CPF/CNPJ só números, e-mail minúsculo, telefone +55..., EVP com hífens).
+  pixKey                    String?
+  pixKeyType                RevallePixKeyType?
+  /// v.61: com boleto, o vencimento (o digitado, ou o lido do boleto gravado no envio).
+  paymentDueDate            DateTime?                    @db.Date
+  paymentDueDateFromBoleto  Boolean                      @default(false)
+  /// v.61: "Marcar como lançada" pelo Financeiro (sem FK, como approvedById; o nome fica congelado). Nulo = não lançada.
+  launchedAt                DateTime?
+  launchedById              Int?
+  launchedByName            String?
+  /// v.61: a prova do lançamento, opcional: um texto (até 500 letras) e/ou uma imagem.
+  launchNote                String?
+  launchProofId             String?
+  launchProof               RevalleInvoiceLaunchProof?   @relation(fields: [launchProofId], references: [id], onDelete: SetNull)
+  /// v.61: marcada como lançada pela subida da v.61 (a nota já aprovada antes dela), não por alguém.
+  launchedBeforeV61         Boolean                      @default(false)
 
   @@index([envelopeId])
   @@index([unitOrganisationId])
   @@index([accessKeys], type: Gin)
   @@index([fileSha256])
+  @@index([launchedAt])
+  @@index([paymentMethod, paymentDueDate])
+}
+
+/// REVALLE (v.61): a forma de pagamento da nota.
+enum RevalleInvoicePaymentMethod {
+  BOLETO
+  PIX
+}
+
+/// REVALLE (v.61): o tipo da chave PIX.
+enum RevallePixKeyType {
+  CPF
+  CNPJ
+  EMAIL
+  PHONE
+  EVP
+}
+
+/// REVALLE (v.61): a imagem (PNG/JPG) ou o PDF que prova o lançamento. Uma prova pode valer para várias notas lançadas
+/// juntas (em lote).
+model RevalleInvoiceLaunchProof {
+  id           String               @id @default(cuid())
+  fileName     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  createdById  Int?
+  createdAt    DateTime             @default(now())
+  invoiceFiles RevalleInvoiceFile[]
+}
+
+/// REVALLE (v.61): a marcação, na subida da v.61, das notas já aprovadas como "Lançada (antes da v.61)". Uma linha só
+/// (id 1): existe = já rodou, e nunca roda de novo (nem depois de o admin voltar as notas para "A lançar").
+model RevalleInvoiceLaunchBackfill {
+  id             Int       @id @default(1)
+  ranAt          DateTime  @default(now())
+  cutoff         DateTime
+  markedCount    Int
+  revertedAt     DateTime?
+  revertedById   Int?
+  revertedByName String?
+  revertedCount  Int?
 }
 
 /// REVALLE (v.29): resultado da conferência automática da nota. PENDING = esperando o job (ou a leitura da IA);

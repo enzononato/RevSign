@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
 
 import { REVALLE_TIME_ZONE } from '../date-format';
+import { readStoredBoletoData } from './boleto';
 import { type PixKeyType, parsePixKey } from './pix-key';
 
 /**
@@ -178,3 +179,109 @@ export const linkBoletosToInvoices = (invoices: LinkInvoice[], boletos: LinkBole
 /** O vencimento sugerido de uma nota: o mais cedo dos boletos ligados a ela. */
 export const earliestDueDate = (dueDates: Array<string | null>): string | null =>
   dueDates.filter(isIsoDay).sort()[0] ?? null;
+
+/** As colunas de um arquivo do envio que a forma de pagamento lê (`RevalleInvoiceFile`). */
+export type PaymentFileRow = {
+  id: string;
+  envelopeItemId: string;
+  kind: 'NF' | 'BOLETO' | 'OTHER' | 'UNKNOWN';
+  paymentMethod: InvoicePaymentMethod | null;
+  pixKey: string | null;
+  pixKeyType: PixKeyType | null;
+  paymentDueDate: Date | null;
+  paymentDueDateFromBoleto: boolean;
+  totalAmountCents: number | null;
+  grossAmountCents: number | null;
+  netAmountCents: number | null;
+  payableAmountCents: number | null;
+  boletoData: unknown;
+};
+
+/** A forma de pagamento de uma nota no estado da tela (o diálogo de envio e a página da nota). */
+export type InvoicePaymentState = {
+  method: InvoicePaymentMethod | null;
+  pixKey: string | null;
+  pixKeyType: PixKeyType | null;
+  /** O vencimento gravado (digitado, ou o lido do boleto congelado no envio). */
+  dueDate: string | null;
+  dueDateFromBoleto: boolean;
+  /** O vencimento lido dos boletos ligados à nota (o mais cedo): a tela preenche com ele. */
+  suggestedDueDate: string | null;
+  /** Os boletos (`envelopeItemId`) que pagam esta nota. */
+  boletoItemIds: string[];
+  /** O que ainda impede o envio (`invoicePaymentProblem`), ou nulo. */
+  problem: string | null;
+};
+
+export type InvoicePaymentStates = {
+  /** Por id da linha da NF. */
+  notes: Map<string, InvoicePaymentState>;
+  /** Por id da linha do BOLETO: as notas (`envelopeItemId`) que ele paga. */
+  boletoNotes: Map<string, string[]>;
+};
+
+const linkAmountsOf = (row: PaymentFileRow) => {
+  const legacy = row.grossAmountCents === null && row.netAmountCents === null && row.payableAmountCents === null;
+
+  return legacy
+    ? [row.totalAmountCents]
+    : [row.netAmountCents, row.payableAmountCents, row.grossAmountCents, row.totalAmountCents];
+};
+
+const boletoOf = (value: unknown) => {
+  const data = readStoredBoletoData(value);
+
+  return { amountCents: data?.amountCents ?? null, dueDate: data?.dueDate ?? null };
+};
+
+/**
+ * A forma de pagamento de cada nota do envio e os boletos ligados a ela. O vencimento sugerido é o mais cedo dos boletos
+ * ligados; o problema já considera esse vencimento (a pessoa não precisa digitar o que o boleto já diz).
+ */
+export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentStates => {
+  const nfs = files.filter((file) => file.kind === 'NF');
+  const boletos = files.filter((file) => file.kind === 'BOLETO');
+  const boletoData = new Map(boletos.map((file) => [file.id, boletoOf(file.boletoData)]));
+  const links = linkBoletosToInvoices(
+    nfs.map((file) => ({ id: file.id, method: file.paymentMethod, amounts: linkAmountsOf(file) })),
+    boletos.map((file) => ({ id: file.id, amountCents: boletoData.get(file.id)?.amountCents ?? null })),
+  );
+  const itemIdOf = new Map(files.map((file) => [file.id, file.envelopeItemId]));
+  const boletoNotes = new Map<string, string[]>(boletos.map((file) => [file.id, []]));
+
+  for (const [nfId, boletoIds] of links) {
+    for (const boletoId of boletoIds) {
+      boletoNotes.get(boletoId)?.push(itemIdOf.get(nfId) ?? nfId);
+    }
+  }
+
+  const notes = new Map(
+    nfs.map((file) => {
+      const linked = links.get(file.id) ?? [];
+      const suggestedDueDate = earliestDueDate(linked.map((id) => boletoData.get(id)?.dueDate ?? null));
+      const payment: InvoicePaymentInput = {
+        method: file.paymentMethod,
+        pixKey: file.pixKey,
+        pixKeyType: file.pixKeyType,
+        dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
+      };
+
+      return [
+        file.id,
+        {
+          ...payment,
+          dueDateFromBoleto: file.paymentDueDateFromBoleto,
+          suggestedDueDate,
+          boletoItemIds: linked.map((id) => itemIdOf.get(id) ?? id),
+          problem: invoicePaymentProblem(payment, { hasBoletoFile: boletos.length > 0, suggestedDueDate }),
+        },
+      ] as const;
+    }),
+  );
+
+  return { notes, boletoNotes };
+};
+
+/** "Boleto · vence 10/01/2027", "PIX · CNPJ 12.***", "Não informada": a forma numa linha, para a lista e a planilha. */
+export const paymentMethodLabel = (method: InvoicePaymentMethod | null): string =>
+  method ? INVOICE_PAYMENT_METHOD_LABELS[method] : INVOICE_PAYMENT_NOT_INFORMED_LABEL;

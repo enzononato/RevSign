@@ -8,11 +8,12 @@ import {
   RevalleFinanceStatus,
   RevalleInvoiceCheckStatus,
   RevalleInvoiceFileKind,
+  RevalleInvoicePaymentMethod,
   RevalleInvoiceStatus,
   RevalleReceitaCheckResult,
   RevalleSuggestionStatus,
   type SendStatus,
-  type SigningStatus,
+  SigningStatus,
 } from '@prisma/client';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import {
@@ -48,6 +49,17 @@ import {
   isOverInvoiceExportLimit,
   type TInvoiceFilters,
 } from '../../../revalle/invoice/invoice-filters';
+import { type InvoiceLaunchStage, invoiceLaunchStage, launchStageLabel } from '../../../revalle/invoice/launch';
+import {
+  addDaysToIsoDay,
+  BOLETO_LIST_PAST_DAYS,
+  brasiliaIsoDay,
+  dateToIsoDay,
+  type InvoicePaymentMethod,
+  isoDayToDate,
+  paymentMethodLabel,
+} from '../../../revalle/invoice/payment';
+import { formatPixKey, maskPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAccountingMember } from '../accounting/members';
 import { isFinanceMember } from '../finance/members';
@@ -131,6 +143,26 @@ export type InvoiceListRow = {
   unitName: string | null;
   /** v.50: a "Descrição da nota" de quem enviou (nula sem descrição). */
   description: string | null;
+  /**
+   * v.61: a forma de pagamento (nula = nota de antes da v.61, "não informada"). A chave PIX vai inteira só para o
+   * Financeiro e o admin; para os demais, mascarada. `dueDate` em AAAA-MM-DD.
+   */
+  payment: {
+    method: InvoicePaymentMethod | null;
+    pixKeyType: PixKeyType | null;
+    pixKey: string | null;
+    dueDate: string | null;
+  };
+  /**
+   * v.61: o lançamento no sistema do Financeiro ("A lançar" → "Lançada"), só para o Financeiro, a Contabilidade e o
+   * admin (nulo para os demais, e fora das duas etapas).
+   */
+  launch: {
+    stage: InvoiceLaunchStage;
+    launchedAt: Date | null;
+    launchedByName: string | null;
+    isLegacy: boolean;
+  } | null;
 };
 
 export type FindInvoicesOptions = InvoiceViewer & {
@@ -209,6 +241,47 @@ export const financePendingFileWhere = {
 } satisfies Prisma.RevalleInvoiceFileWhereInput;
 
 /**
+ * v.61: "A lançar": a nota aprovada (ela mesma, num envio que ainda aguarda outras), enviada, viva, sem recusa e ainda
+ * não lançada. A mesma regra de `invoiceLaunchBlocker` (cancelada e substituída ficam fora pela situação do envio). A
+ * fila e o contador do menu leem este filtro.
+ */
+export const toLaunchFileWhere = {
+  ...nfFile,
+  launchedAt: null,
+  envelope: {
+    status: { in: APPROVABLE_STATUSES },
+    deletedAt: null,
+    recipients: { none: { signingStatus: SigningStatus.REJECTED } },
+  },
+  OR: [
+    { envelope: { revalleInvoice: { financeStatus: RevalleFinanceStatus.APPROVED } } },
+    {
+      approvedAt: { not: null },
+      envelope: { revalleInvoice: { financeStatus: RevalleFinanceStatus.PENDING_APPROVAL } },
+    },
+  ],
+} satisfies Prisma.RevalleInvoiceFileWhereInput;
+
+/**
+ * v.61: "Boletos por vencimento": as notas com a forma Boleto de envios enviados e vivos (nem cancelados nem
+ * substituídos), com o vencimento a partir de 30 dias atrás (os mais antigos já foram tratados) ou sem vencimento.
+ */
+const boletoDueFileWhere = (): Prisma.RevalleInvoiceFileWhereInput => ({
+  paymentMethod: RevalleInvoicePaymentMethod.BOLETO,
+  envelope: {
+    status: { in: APPROVABLE_STATUSES },
+    deletedAt: null,
+    revalleInvoice: {
+      financeStatus: { notIn: [RevalleFinanceStatus.CANCELLED, RevalleFinanceStatus.SUPERSEDED] },
+    },
+  },
+  OR: [
+    { paymentDueDate: null },
+    { paymentDueDate: { gte: isoDayToDate(addDaysToIsoDay(brasiliaIsoDay(), -BOLETO_LIST_PAST_DAYS)) } },
+  ],
+});
+
+/**
  * v.29: "Com atenção na conferência": a mesma regra da marca (`invoiceCheckMark`): marcada com problema na Receita, ou a
  * conferência automática com atenção sem a marcação de nota válida.
  */
@@ -238,6 +311,12 @@ const financeFilterWhere = (filter: FinanceFilter | undefined): Prisma.RevalleIn
       return awaitingApprovalFileWhere;
     case 'aprovadas':
       return { OR: [stateIs(RevalleFinanceStatus.APPROVED), approvedNoteOfAwaitingWhere] };
+    case 'a-lancar':
+      return toLaunchFileWhere;
+    case 'lancadas':
+      return { launchedAt: { not: null } };
+    case 'boletos':
+      return boletoDueFileWhere();
     case 'substituidas':
       return stateIs(RevalleFinanceStatus.SUPERSEDED);
     case 'antigas':
@@ -453,6 +532,14 @@ const fileSelect = {
   approvedById: true,
   costCenterCode: true,
   description: true, // v.50
+  // v.61: a forma de pagamento e o lançamento.
+  paymentMethod: true,
+  pixKey: true,
+  pixKeyType: true,
+  paymentDueDate: true,
+  launchedAt: true,
+  launchedByName: true,
+  launchedBeforeV61: true,
   check: { select: { status: true, receitaResult: true } }, // v.29
   // v.50: a unidade achada pelo CNPJ na nota.
   unitOrganisation: { select: { name: true, revalleUnit: { select: { organisationId: true } } } },
@@ -596,8 +683,41 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
       cancelled: envelope.revalleInvoice ? toInvoiceCancelled(envelope.revalleInvoice) : null,
       unitName: effectiveUnitName(file, envelope),
       description: file.description,
+      payment: {
+        method: file.paymentMethod,
+        pixKeyType: file.pixKeyType,
+        pixKey: file.pixKey && file.pixKeyType ? pixKeyFor(viewer, file.pixKeyType, file.pixKey) : null,
+        dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
+      },
+      launch: viewer.isFinance || viewer.isAccounting || viewer.isAdmin ? launchOf(file, envelope) : null,
     };
   });
+};
+
+/** v.61: a chave inteira só para o Financeiro e o admin; para os demais (a Contabilidade e quem enviou), mascarada. */
+const pixKeyFor = (viewer: ResolvedViewer, type: PixKeyType, value: string) =>
+  viewer.isFinance || viewer.isAdmin ? formatPixKey(type, value) : maskPixKey(type, value);
+
+/** v.61: a etapa do lançamento da nota (`invoiceLaunchStage`), a mesma regra do filtro "A lançar". */
+const launchOf = (file: SelectedFile, envelope: SelectedEnvelope): InvoiceListRow['launch'] => {
+  const stage = invoiceLaunchStage({
+    envelopeFinanceStatus: envelope.revalleInvoice?.financeStatus ?? null,
+    approvedAt: file.approvedAt,
+    envelopeStatus: envelope.recipients.some((recipient) => recipient.signingStatus === SigningStatus.REJECTED)
+      ? DocumentStatus.REJECTED
+      : envelope.status,
+    isDeleted: envelope.deletedAt !== null,
+    launchedAt: file.launchedAt,
+  });
+
+  return stage
+    ? {
+        stage,
+        launchedAt: file.launchedAt,
+        launchedByName: file.launchedByName,
+        isLegacy: file.launchedBeforeV61,
+      }
+    : null;
 };
 
 /** v.50: o nome da revenda da nota (a unidade dela, ou a do envio); nulo quando não é unidade (espaço pessoal). */
@@ -605,6 +725,28 @@ const effectiveUnitName = (file: SelectedFile, envelope: SelectedEnvelope): stri
   const organisation = file.unitOrganisation ?? envelope.team.organisation;
 
   return organisation.revalleUnit ? organisation.name : null;
+};
+
+/**
+ * v.61: "Boletos por vencimento" vem do vencimento mais perto ao mais longe (sem vencimento por último); "Lançadas", da
+ * mais recente; o resto, pela data do envio.
+ */
+type InvoiceListOrder = 'SENT' | 'DUE_DATE' | 'LAUNCHED';
+
+const listOrderOf = (filters: TInvoiceFilters): InvoiceListOrder => {
+  if (filters.finance === 'boletos') {
+    return 'DUE_DATE';
+  }
+
+  return filters.finance === 'lancadas' ? 'LAUNCHED' : 'SENT';
+};
+
+const orderPrefix = (order: InvoiceListOrder) => {
+  if (order === 'DUE_DATE') {
+    return Prisma.sql`f."paymentDueDate" ASC NULLS LAST,`;
+  }
+
+  return order === 'LAUNCHED' ? Prisma.sql`f."launchedAt" DESC NULLS LAST,` : Prisma.empty;
 };
 
 /**
@@ -619,6 +761,7 @@ const effectiveUnitName = (file: SelectedFile, envelope: SelectedEnvelope): stri
 const findOrderedFileIds = async (
   where: Prisma.RevalleInvoiceFileWhereInput,
   page?: { skip: number; take: number },
+  order: InvoiceListOrder = 'SENT',
 ): Promise<{ ids: string[]; count: number }> => {
   const matching = (await prisma.revalleInvoiceFile.findMany({ where, select: { id: true } })).map((row) => row.id);
 
@@ -634,6 +777,7 @@ const findOrderedFileIds = async (
     JOIN "EnvelopeItem" i ON i.id = f."envelopeItemId"
     WHERE f.id = ANY(${matching})
     ORDER BY
+      ${orderPrefix(order)}
       COALESCE(
         (SELECT MIN(l."createdAt") FROM "DocumentAuditLog" l WHERE l."envelopeId" = e.id AND l.type = ${SENT}),
         e."createdAt"
@@ -684,10 +828,11 @@ const resolveViewer = async ({ userId, isAdmin }: InvoiceViewer): Promise<Resolv
 /** Fase 9: uma linha por nota; a página e a contagem são de notas. */
 export const findInvoices = async ({ userId, isAdmin, filters, page = 1, perPage = 20 }: FindInvoicesOptions) => {
   const viewer = await resolveViewer({ userId, isAdmin });
-  const { ids, count } = await findOrderedFileIds(await buildInvoiceFileWhere({ ...viewer, filters }), {
-    skip: (page - 1) * perPage,
-    take: perPage,
-  });
+  const { ids, count } = await findOrderedFileIds(
+    await buildInvoiceFileWhere({ ...viewer, filters }),
+    { skip: (page - 1) * perPage, take: perPage },
+    listOrderOf(filters),
+  );
 
   return {
     data: (await findRowsInOrder(ids, viewer)).map(withoutKeys),
@@ -716,38 +861,43 @@ export const exportInvoicesCsv = async ({
 
   const baseUrl = NEXT_PUBLIC_WEBAPP_URL().replace(/\/$/, '');
 
-  const rows: InvoiceExportRow[] = (await findRowsInOrder((await findOrderedFileIds(where)).ids, viewer)).map(
-    (row) => ({
-      id: row.id,
-      title: invoiceRowTitle(row.title, row.position),
-      senderName: row.senderName,
-      sentAt: row.sentAt,
-      completedAt: row.completedAt,
-      status: row.deleted ? INVOICE_DELETED_LABEL : INVOICE_STATUS_LABELS[row.status],
-      choice: row.account?.code ?? null,
-      accountName: row.account?.name ?? null,
-      accountKind: row.accountKind,
-      suggestedCode: row.suggestion?.code ?? null,
-      confidence: row.suggestion?.confidence ?? null,
-      acceptedSuggestion: row.acceptedSuggestion,
-      link: row.link ? `${baseUrl}${row.link}` : '',
-      financeStatus: financeStatusLabel(row.financeStatus, row.status),
-      approvedBy: row.approvedBy,
-      costCenterCode: row.costCenterCode,
-      costCenterName: row.costCenterCode ? costCenterName(row.costCenterCode) : null,
-      supplierName: row.invoiceData?.supplierName ?? null,
-      invoiceNumber: row.invoiceData?.invoiceNumber ?? null,
-      totalAmountCents: row.invoiceData?.totalAmountCents ?? null,
-      accessKeys: row.accessKeys,
-      isPossibleDuplicate: row.isPossibleDuplicate,
-      checkMark: row.checkMark ? INVOICE_CHECK_MARK_LABELS[row.checkMark] : null,
-      cancelledAt: row.cancelled?.at ?? null,
-      cancelledBy: row.cancelled?.byName ?? null,
-      cancelReason: row.cancelled?.reason ?? null,
-      unitName: row.unitName,
-      description: row.description ? invoiceDescriptionOneLine(row.description) : null,
-    }),
-  );
+  const ordered = await findOrderedFileIds(where, undefined, listOrderOf(filters));
+  const rows: InvoiceExportRow[] = (await findRowsInOrder(ordered.ids, viewer)).map((row) => ({
+    id: row.id,
+    title: invoiceRowTitle(row.title, row.position),
+    senderName: row.senderName,
+    sentAt: row.sentAt,
+    completedAt: row.completedAt,
+    status: row.deleted ? INVOICE_DELETED_LABEL : INVOICE_STATUS_LABELS[row.status],
+    choice: row.account?.code ?? null,
+    accountName: row.account?.name ?? null,
+    accountKind: row.accountKind,
+    suggestedCode: row.suggestion?.code ?? null,
+    confidence: row.suggestion?.confidence ?? null,
+    acceptedSuggestion: row.acceptedSuggestion,
+    link: row.link ? `${baseUrl}${row.link}` : '',
+    financeStatus: financeStatusLabel(row.financeStatus, row.status),
+    approvedBy: row.approvedBy,
+    costCenterCode: row.costCenterCode,
+    costCenterName: row.costCenterCode ? costCenterName(row.costCenterCode) : null,
+    supplierName: row.invoiceData?.supplierName ?? null,
+    invoiceNumber: row.invoiceData?.invoiceNumber ?? null,
+    totalAmountCents: row.invoiceData?.totalAmountCents ?? null,
+    accessKeys: row.accessKeys,
+    isPossibleDuplicate: row.isPossibleDuplicate,
+    checkMark: row.checkMark ? INVOICE_CHECK_MARK_LABELS[row.checkMark] : null,
+    cancelledAt: row.cancelled?.at ?? null,
+    cancelledBy: row.cancelled?.byName ?? null,
+    cancelReason: row.cancelled?.reason ?? null,
+    unitName: row.unitName,
+    description: row.description ? invoiceDescriptionOneLine(row.description) : null,
+    paymentMethod: paymentMethodLabel(row.payment.method),
+    pixKey: row.payment.pixKey,
+    dueDate: row.payment.dueDate,
+    launchStatus: row.launch ? launchStageLabel(row.launch.stage, row.launch.isLegacy) : null,
+    launchedAt: row.launch?.launchedAt ?? null,
+    launchedBy: row.launch?.isLegacy ? null : (row.launch?.launchedByName ?? null),
+  }));
 
   return { tooMany: false, csv: buildInvoiceExportCsv(rows) };
 };

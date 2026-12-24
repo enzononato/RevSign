@@ -1,6 +1,8 @@
 import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
 import { INVOICE_CHECK_MARKS } from '@documenso/lib/revalle/invoice/invoice-check';
 import { INVOICE_ROW_STATUSES, ZInvoiceFiltersSchema } from '@documenso/lib/revalle/invoice/invoice-filters';
+import { INVOICE_PAYMENT_METHODS } from '@documenso/lib/revalle/invoice/payment';
+import { PIX_KEY_TYPES } from '@documenso/lib/revalle/invoice/pix-key';
 import { ReadStatus, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
 import { z } from 'zod';
 
@@ -55,6 +57,23 @@ export const ZInvoiceListRowSchema = z.object({
   unitName: z.string().nullable(),
   /** v.50: a "Descrição da nota" de quem enviou (nula sem descrição). */
   description: z.string().nullable(),
+  /** v.61: a forma de pagamento (nula = "não informada"); a chave inteira só para o Financeiro e o admin. */
+  payment: z.object({
+    method: z.enum(INVOICE_PAYMENT_METHODS).nullable(),
+    pixKeyType: z.enum(PIX_KEY_TYPES).nullable(),
+    pixKey: z.string().nullable(),
+    /** AAAA-MM-DD. */
+    dueDate: z.string().nullable(),
+  }),
+  /** v.61: "A lançar" ou "Lançada", só para o Financeiro, a Contabilidade e o admin. */
+  launch: z
+    .object({
+      stage: z.enum(['TO_LAUNCH', 'LAUNCHED']),
+      launchedAt: z.date().nullable(),
+      launchedByName: z.string().nullable(),
+      isLegacy: z.boolean(),
+    })
+    .nullable(),
   /** REVALLE (redesign v3): quem assina, na ordem de assinatura; sem cópia nem visualizador. */
   recipients: z.array(
     z.object({

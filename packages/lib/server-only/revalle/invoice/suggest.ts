@@ -99,12 +99,17 @@ const failure = (reason: InvoiceFailureReason): Prisma.InputJsonValue => ({ fail
  * a chave do texto na linha, a que a IA devolve é a de uma nota citada, ou um erro, e acusaria por engano.
  */
 export const invoiceDataColumns = (suggestion: InvoiceSuggestion, accessKeys: readonly string[]) => {
-  const { supplierName, invoiceNumber, totalAmountCents, accessKey } = normalizeInvoiceData(suggestion);
+  const data = normalizeInvoiceData(suggestion);
+  const { accessKey } = data;
 
   return {
-    supplierName,
-    invoiceNumber,
-    totalAmountCents,
+    supplierName: data.supplierName,
+    invoiceNumber: data.invoiceNumber,
+    totalAmountCents: data.totalAmountCents,
+    // v.61: o bruto, o líquido e o total lidos; `totalAmountCents` é o "valor da nota" que sai deles.
+    grossAmountCents: data.grossAmountCents,
+    netAmountCents: data.netAmountCents,
+    payableAmountCents: data.payableAmountCents,
     accessKeys: accessKey === null || accessKeys.length > 0 ? [...accessKeys] : [accessKey],
   };
 };
@@ -112,7 +117,8 @@ export const invoiceDataColumns = (suggestion: InvoiceSuggestion, accessKeys: re
 /**
  * Sugestão do cache (por SHA-256), só se a conta ainda estiver ativa. Conta desativada = sem cache (nova chamada).
  * Entrada de antes da Fase 8 não tem a chave `supplierName` (a gravada depois tem, mesmo nula): conta como ausente, e a
- * próxima sugestão do arquivo chama a IA uma vez.
+ * próxima sugestão do arquivo chama a IA uma vez. v.61: o mesmo com a chave `netAmount` (o bruto e o líquido): a entrada
+ * de antes só tem o valor total, que pode ser o bruto com imposto.
  */
 const readCachedSuggestion = async (fileSha256: string, activeCodes: Set<string>) => {
   const cached = await prisma.revalleInvoiceSuggestionCache.findUnique({ where: { fileSha256 } });
@@ -121,7 +127,12 @@ const readCachedSuggestion = async (fileSha256: string, activeCodes: Set<string>
     return null;
   }
 
-  if (!cached.suggestion || typeof cached.suggestion !== 'object' || !('supplierName' in cached.suggestion)) {
+  if (
+    !cached.suggestion ||
+    typeof cached.suggestion !== 'object' ||
+    !('supplierName' in cached.suggestion) ||
+    !('netAmount' in cached.suggestion)
+  ) {
     return null;
   }
 
@@ -325,6 +336,9 @@ export const startInvoiceFileRead = async ({
               supplierName: file.supplierName,
               invoiceNumber: file.invoiceNumber,
               totalAmountCents: file.totalAmountCents,
+              grossAmountCents: file.grossAmountCents,
+              netAmountCents: file.netAmountCents,
+              payableAmountCents: file.payableAmountCents,
             }
           : {
               suggestionStatus: RevalleSuggestionStatus.FAILED,

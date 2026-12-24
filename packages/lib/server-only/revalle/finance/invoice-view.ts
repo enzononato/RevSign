@@ -19,7 +19,7 @@ import {
   toInvoiceCancelled,
 } from '../../../revalle/finance/invoice-cancel';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
-import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
+import type { BoletoAmountMatch, BoletoWarning } from '../../../revalle/invoice/boleto-match';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
 import {
   hasCheckedAccessKey,
@@ -31,9 +31,17 @@ import {
   receitaProblemLabel,
   visibleInvoiceCheckItems,
 } from '../../../revalle/invoice/invoice-check';
-import { type InvoiceDataSummary, toInvoiceDataSummary } from '../../../revalle/invoice/invoice-data';
+import {
+  type InvoiceAmounts,
+  type InvoiceDataSummary,
+  invoiceAmountsOf,
+  toInvoiceDataSummary,
+} from '../../../revalle/invoice/invoice-data';
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
+import { type InvoiceLaunchStage, invoiceLaunchStage } from '../../../revalle/invoice/launch';
 import { type InvoiceNoteStatus, invoiceNoteStatus } from '../../../revalle/invoice/note-status';
+import { dateToIsoDay, type InvoicePaymentMethod } from '../../../revalle/invoice/payment';
+import { formatPixKey, maskPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
 import { isAccountingMember } from '../accounting/members';
@@ -52,7 +60,7 @@ import {
   sentAtOf,
 } from '../invoice/duplicates';
 import { type LoadedInvoiceFile, loadInvoiceFiles, refreshLegacyInvoiceFiles } from '../invoice/invoice-files';
-import { invoiceEnvelopeScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
+import { invoiceEnvelopeScopeWhere, invoiceFileScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
 import { isFinanceMember } from './members';
 import { findVisibleSuccessor } from './successor';
 
@@ -301,6 +309,37 @@ export type InvoiceViewDocument = {
   canAct: boolean;
   /** v.50: "Descrição de quem enviou" (nula sem descrição). */
   description: string | null;
+  /** v.61: os valores lidos (bruto, líquido e total); o "valor da nota" de `invoiceData` sai deles. */
+  amounts: InvoiceAmounts;
+  /** v.61: a forma de pagamento; a chave inteira só para o Financeiro e o admin (os demais veem mascarada). */
+  payment: InvoiceViewPayment;
+  /** v.61: o lançamento, só para o Financeiro, a Contabilidade e o admin (nulo para os demais e fora das etapas). */
+  launch: InvoiceViewLaunch | null;
+};
+
+export type InvoiceViewPayment = {
+  /** Nula = nota enviada antes da v.61 ("não informada"). */
+  method: InvoicePaymentMethod | null;
+  pixKeyType: PixKeyType | null;
+  pixKey: string | null;
+  isPixKeyMasked: boolean;
+  /** AAAA-MM-DD. */
+  dueDate: string | null;
+  dueDateFromBoleto: boolean;
+};
+
+export type InvoiceViewLaunch = {
+  stage: InvoiceLaunchStage;
+  launchedAt: Date | null;
+  launchedByName: string | null;
+  note: string | null;
+  /** O caminho da imagem (ou PDF) da prova, nulo sem prova. */
+  proofPath: string | null;
+  proofMimeType: string | null;
+  isLegacy: boolean;
+  /** "Marcar como lançada" / "Desfazer lançamento": o Financeiro das unidades da nota. */
+  canLaunch: boolean;
+  canUndo: boolean;
 };
 
 /**
@@ -336,6 +375,10 @@ export type InvoiceViewBoleto = {
   warnings: Array<BoletoWarning & { message: string }>;
   /** v.50: "Descrição de quem enviou" (nula sem descrição). */
   description: string | null;
+  /** v.61: com qual valor da nota o boleto bateu (nulo se não bateu ou falta valor; o aviso diz). */
+  amountMatch: (BoletoAmountMatch & { message: string }) | null;
+  /** v.61: as notas (`envelopeItemId`) que este boleto paga. */
+  invoiceItemIds: string[];
 };
 
 export type InvoiceViewDuplicate = {
@@ -454,6 +497,7 @@ export const getInvoiceView = async ({
     duplicatesOf: (file) => (noteDuplicates.byFile.get(file.id) ?? []).map(toViewDuplicate),
     showFullCheck,
     units: await loadNoteUnits({ nfs, envelope, userId, viewer }),
+    viewer,
   });
   const boletos = toViewBoletos(files, { showWarnings: canOpenOthers || viewer.isOwner });
 
@@ -583,6 +627,7 @@ const toViewDocuments = async ({
   duplicatesOf,
   showFullCheck,
   units,
+  viewer,
 }: {
   nfs: LoadedInvoiceFile[];
   positions: Map<string, InvoicePosition>;
@@ -592,6 +637,7 @@ const toViewDocuments = async ({
   duplicatesOf: (file: LoadedInvoiceFile) => InvoiceViewDuplicate[];
   showFullCheck: boolean;
   units: Map<string, NoteUnit>;
+  viewer: InvoiceViewer;
 }): Promise<InvoiceViewDocument[]> => {
   const ids = nfs.map((file) => file.id);
   const [checks, history] = await Promise.all([
@@ -610,8 +656,11 @@ const toViewDocuments = async ({
       : [],
   );
 
+  const proofTypes = await loadProofTypes(nfs);
+
   return nfs.map((file) => {
     const financeStatus = fileFinanceStatus(envelopeFinanceStatus, file.approvedAt);
+    const canAct = units.get(file.id)?.canAct ?? false;
     const check = toViewCheck({
       file,
       stored: checks.get(file.id),
@@ -636,10 +685,128 @@ const toViewDocuments = async ({
         checkMark: check.mark,
       }),
       unitName: units.get(file.id)?.unitName ?? null,
-      canAct: units.get(file.id)?.canAct ?? false,
+      canAct,
       description: file.description,
+      amounts: invoiceAmountsOf(file),
+      payment: toViewPayment(file, viewer),
+      launch:
+        viewer.isAdmin || viewer.isFinance || viewer.isAccounting
+          ? toViewLaunch({
+              file,
+              state: { envelopeFinanceStatus, envelopeStatus, isDeleted },
+              canLaunch: viewer.isFinance && canAct,
+              proofMimeType: file.launchProofId ? (proofTypes.get(file.launchProofId) ?? null) : null,
+            })
+          : null,
     };
   });
+};
+
+/** v.61: o tipo de cada prova das notas (sem os bytes: a imagem sai pela rota da prova). */
+const loadProofTypes = async (nfs: LoadedInvoiceFile[]): Promise<Map<string, string>> => {
+  const ids = [...new Set(nfs.flatMap((file) => (file.launchProofId ? [file.launchProofId] : [])))];
+
+  if (ids.length === 0) {
+    return new Map();
+  }
+
+  const rows = await prisma.revalleInvoiceLaunchProof.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, mimeType: true },
+  });
+
+  return new Map(rows.map((row) => [row.id, row.mimeType]));
+};
+
+/** v.61: a chave inteira só para o Financeiro (das unidades da nota) e o admin; para os demais, mascarada. */
+const toViewPayment = (file: LoadedInvoiceFile, viewer: InvoiceViewer): InvoiceViewPayment => {
+  const isFull = viewer.isAdmin || viewer.isFinance;
+  const key = file.pixKey && file.pixKeyType ? file.pixKey : null;
+
+  return {
+    method: file.paymentMethod,
+    pixKeyType: file.pixKeyType,
+    pixKey: key && file.pixKeyType ? (isFull ? formatPixKey : maskPixKey)(file.pixKeyType, key) : null,
+    isPixKeyMasked: key !== null && !isFull,
+    dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
+    dueDateFromBoleto: file.paymentDueDateFromBoleto,
+  };
+};
+
+const toViewLaunch = ({
+  file,
+  state,
+  canLaunch,
+  proofMimeType,
+}: {
+  file: LoadedInvoiceFile;
+  state: { envelopeFinanceStatus: RevalleFinanceStatus | null; envelopeStatus: DocumentStatus; isDeleted: boolean };
+  canLaunch: boolean;
+  proofMimeType: string | null;
+}): InvoiceViewLaunch | null => {
+  const stage = invoiceLaunchStage({ ...state, approvedAt: file.approvedAt, launchedAt: file.launchedAt });
+
+  if (!stage) {
+    return null;
+  }
+
+  return {
+    stage,
+    launchedAt: file.launchedAt,
+    launchedByName: file.launchedByName,
+    note: file.launchNote,
+    proofPath: file.launchProofId ? `/notas-fiscais/${file.envelopeId}/prova/${file.launchProofId}` : null,
+    proofMimeType,
+    isLegacy: file.launchedBeforeV61,
+    canLaunch: canLaunch && stage === 'TO_LAUNCH',
+    canUndo: canLaunch && stage === 'LAUNCHED',
+  };
+};
+
+/**
+ * v.61: a prova de um lançamento, para a rota da imagem: só quem abre a nota como Financeiro, Contabilidade (das unidades
+ * dela) ou admin, e só a prova de uma nota deste envio. Qualquer outro caso: 404.
+ */
+export const getInvoiceLaunchProof = async ({
+  envelopeId,
+  proofId,
+  userId,
+}: {
+  envelopeId: string;
+  proofId: string;
+  userId: number;
+}) => {
+  const envelope = await loadEnvelope(envelopeId);
+  const viewer = envelope ? await resolveViewer(envelope, userId) : null;
+
+  if (!viewer || !(viewer.isAdmin || viewer.isFinance || viewer.isAccounting)) {
+    throw notFound();
+  }
+
+  const note = await prisma.revalleInvoiceFile.findFirst({
+    where: {
+      envelopeId,
+      launchProofId: proofId,
+      kind: RevalleInvoiceFileKind.NF,
+      ...(viewer.isAdmin ? {} : invoiceFileScopeWhere(userId)),
+    },
+    select: { id: true },
+  });
+
+  if (!note) {
+    throw notFound();
+  }
+
+  const proof = await prisma.revalleInvoiceLaunchProof.findUnique({
+    where: { id: proofId },
+    select: { fileName: true, mimeType: true, data: true },
+  });
+
+  if (!proof) {
+    throw notFound();
+  }
+
+  return proof;
 };
 
 const toViewCheck = ({
@@ -712,6 +879,8 @@ const toViewBoletos = (
             data: state.data,
             warnings: showWarnings ? state.warnings : [],
             description: file.description,
+            amountMatch: showWarnings ? state.amountMatch : null,
+            invoiceItemIds: state.invoiceItemIds,
           },
         ]
       : [];

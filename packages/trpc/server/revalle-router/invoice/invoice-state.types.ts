@@ -1,4 +1,6 @@
 import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
+import { INVOICE_PAYMENT_METHODS } from '@documenso/lib/revalle/invoice/payment';
+import { PIX_KEY_TYPES } from '@documenso/lib/revalle/invoice/pix-key';
 import { z } from 'zod';
 
 /** Fase 8: fornecedor, número e valor que a IA leu da NF (podem estar errados; a tela diz que vieram da IA). */
@@ -73,11 +75,44 @@ export const ZBoletoWarningSchema = z.discriminatedUnion('code', [
   z.object({ code: z.literal('OVERDUE'), dueDate: z.string(), message: z.string() }),
 ]);
 
+/** v.61: com qual valor da nota o boleto bateu, com a frase pronta. */
+export const ZBoletoAmountMatchSchema = z.object({
+  kind: z.enum(['NET', 'PAYABLE', 'GROSS', 'DISPLAY']),
+  via: z.enum(['NOTE', 'SUM', 'INSTALLMENTS']),
+  message: z.string(),
+});
+
 /** Fase 9: o boleto no estado (só nos arquivos BOLETO). `status` SKIPPED = não foi para a IA (envio sem nota). */
 export const ZInvoiceBoletoStateSchema = z.object({
   status: ZSuggestionStatusSchema,
   data: ZBoletoDataSchema.nullable(),
   warnings: z.array(ZBoletoWarningSchema),
+  /** v.61: nulo se não bateu com nenhum valor (o aviso diz) ou se falta valor. */
+  amountMatch: ZBoletoAmountMatchSchema.nullable(),
+  /** v.61: as notas (`envelopeItemId`) que este boleto paga. */
+  invoiceItemIds: z.array(z.string()),
+});
+
+/** v.61: os valores que a nota mostra, lidos pela IA (centavos). */
+export const ZInvoiceAmountsSchema = z.object({
+  grossAmountCents: z.number().nullable(),
+  netAmountCents: z.number().nullable(),
+  payableAmountCents: z.number().nullable(),
+});
+
+/** v.61: a forma de pagamento da nota no rascunho (quem envia vê a chave inteira: foi ele quem digitou). */
+export const ZInvoicePaymentStateSchema = z.object({
+  method: z.enum(INVOICE_PAYMENT_METHODS).nullable(),
+  pixKey: z.string().nullable(),
+  pixKeyType: z.enum(PIX_KEY_TYPES).nullable(),
+  /** AAAA-MM-DD. */
+  dueDate: z.string().nullable(),
+  dueDateFromBoleto: z.boolean(),
+  /** O vencimento lido dos boletos ligados à nota (AAAA-MM-DD). */
+  suggestedDueDate: z.string().nullable(),
+  boletoItemIds: z.array(z.string()),
+  /** O que falta para o envio (nulo = pronta). */
+  problem: z.string().nullable(),
 });
 
 /** Fase 9: um arquivo do envio (na ordem dos arquivos), com o tipo e o que é "da nota". */
@@ -107,6 +142,10 @@ export const ZInvoiceDocumentStateSchema = z.object({
   otherUnitName: z.string().nullable(),
   /** v.50: só NF e BOLETO: a "Descrição da nota" de quem enviou (nula sem descrição). */
   description: z.string().nullable(),
+  /** v.61: só NF (nulo nos outros tipos). */
+  amounts: ZInvoiceAmountsSchema.nullable(),
+  /** v.61: só NF (nulo nos outros tipos). */
+  payment: ZInvoicePaymentStateSchema.nullable(),
 });
 
 export const ZInvoiceStateSchema = z.object({

@@ -29,6 +29,7 @@ import {
   resolveInvoiceFile,
   syncInvoiceEnvelopeMirror,
 } from './invoice-files';
+import { assertInvoicePaymentBeforeSend } from './payment';
 
 export const INVOICE_ACCOUNT_REQUIRED_MESSAGE = 'Escolha a conta contábil e o centro de custo.';
 
@@ -80,6 +81,8 @@ const invoiceChoiceRequiredError = (missingTitles: string[] = []) => {
  * trocado, a situação é zerada e a isenção acaba: é um primeiro envio como outro qualquer.
  *
  * E-mail externo (16/11/2026): NF com destinatário de fora da empresa é recusada (`INVOICE_EXTERNAL_RECIPIENT`).
+ *
+ * v.61: o primeiro envio também exige a forma de pagamento de cada nota (`INVOICE_PAYMENT_REQUIRED`).
  */
 export const assertInvoiceChoiceBeforeSend = async (
   envelopeId: string,
@@ -122,6 +125,9 @@ export const assertInvoiceChoiceBeforeSend = async (
   if (nfs.length === 0 || missing.length > 0) {
     throw invoiceChoiceRequiredError(nfs.length > 1 ? missing.map((file) => file.title) : []);
   }
+
+  // v.61: e a forma de pagamento de cada nota (Boleto com o arquivo e o vencimento; PIX com a chave).
+  await assertInvoicePaymentBeforeSend(envelopeId);
 
   return 'APPROVAL';
 };

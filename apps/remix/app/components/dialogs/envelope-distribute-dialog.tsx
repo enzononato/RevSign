@@ -241,8 +241,9 @@ export const EnvelopeDistributeDialog = ({
       toast({
         title: i18n._(errorMessage.title),
         // REVALLE: a recusa da nota fiscal com e-mail de fora nomeia o e-mail (texto do servidor).
+        // REVALLE (v.61): a recusa por falta da forma de pagamento diz o que falta em cada nota.
         description:
-          error.code === 'INVOICE_EXTERNAL_RECIPIENT' && error.message
+          (error.code === 'INVOICE_EXTERNAL_RECIPIENT' || error.code === 'INVOICE_PAYMENT_REQUIRED') && error.message
             ? error.message
             : i18n._(errorMessage.description),
         variant: 'destructive',

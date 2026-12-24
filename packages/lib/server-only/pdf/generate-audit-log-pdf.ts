@@ -75,6 +75,8 @@ const getAuditLogs = async (envelopeId: string) => {
           'REVALLE_MOVED_TO_UNIT',
           'REVALLE_INVOICE_RECEITA_CHECKED', // REVALLE: v.29, "Conferir na Receita"
           'REVALLE_MOVE_REVERTED', // REVALLE: v.30, "Reparar a mudança de 01/12"
+          'REVALLE_INVOICE_LAUNCHED', // REVALLE (v.61): "Marcar como lançada"
+          'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): "Desfazer lançamento"
         ],
       },
     },

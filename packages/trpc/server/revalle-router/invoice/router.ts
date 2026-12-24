@@ -22,6 +22,7 @@ import { setInvoiceCostCenterRoute } from './set-cost-center';
 import { setInvoiceDescriptionRoute } from './set-description';
 import { setInvoiceFileKindRoute } from './set-file-kind';
 import { setInvoiceFlagRoute } from './set-invoice-flag';
+import { setInvoicePaymentRoute } from './set-payment';
 import { invoiceUnitOptionsRoute } from './unit-options';
 
 export const invoiceRouter = router({
@@ -38,6 +39,7 @@ export const invoiceRouter = router({
   setChoice: setInvoiceChoiceRoute,
   setCostCenter: setInvoiceCostCenterRoute,
   setDescription: setInvoiceDescriptionRoute, // v.50: "Descrição da nota" (só no rascunho)
+  setPayment: setInvoicePaymentRoute, // v.61: forma de pagamento da nota (só no rascunho)
   markAsInvoice: markAsInvoiceRoute,
   findAccounts: findInvoiceAccountsRoute,
   find: findInvoicesRoute,

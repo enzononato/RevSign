@@ -3,6 +3,7 @@ import { insensitiveEquals } from '../../revalle/insensitive-equals';
 import { env } from '../../utils/env';
 import { mergeRevalleClaimFlags, REVALLE_CLAIM_LIMITS, revalleEnvelopeItemCount } from './claim-defaults';
 import { getContentOwnersProblem } from './content/permission';
+import { backfillLegacyLaunches } from './finance/launch-backfill';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
 import { backfillInvoiceFileUnits } from './invoice/invoice-unit';
@@ -153,6 +154,21 @@ export const runRevalleBootstrap = async () => {
   } catch (err) {
     console.error(
       '[RevSign] bootstrap: falha ao achar a unidade das notas',
+      err instanceof Error ? err.name : 'unknown',
+    );
+  }
+
+  // v.61: as notas já aprovadas antes da v.61 viram "Lançada (antes da v.61)". Uma vez só (a linha da marcação segura);
+  // só a contagem no log. Falhar aqui não impede a subida: a próxima subida tenta de novo.
+  try {
+    const marked = await backfillLegacyLaunches();
+
+    if (marked !== null) {
+      console.log(`[RevSign] bootstrap: ${marked} nota(s) aprovada(s) antes da v.61 marcada(s) como lançada(s)`);
+    }
+  } catch (err) {
+    console.error(
+      '[RevSign] bootstrap: falha ao marcar as notas antigas como lançadas',
       err instanceof Error ? err.name : 'unknown',
     );
   }

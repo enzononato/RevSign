@@ -87,6 +87,8 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_MOVE_REVERTED', // REVALLE: documento devolvido ao espaço pessoal pelo reparo da mudança de 01/12 (v.30, fora do PDF)
   'REVALLE_INVOICE_CANCELLED', // REVALLE: nota cancelada pelo Financeiro, com o motivo (v.41; nada é apagado)
   'REVALLE_COLLABORATOR_CONTRACT_ENDED', // REVALLE: contrato para colaboradores encerrado pelo admin (v.46; sem e-mail)
+  'REVALLE_INVOICE_LAUNCHED', // REVALLE (v.61): o Financeiro marcou a nota como lançada no sistema dele (fora do PDF)
+  'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): o Financeiro desfez o lançamento (fora do PDF)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1109,6 +1111,25 @@ export const ZDocumentAuditLogEventRevalleCollaboratorContractEndedSchema = z.ob
   }),
 });
 
+// REVALLE (v.61): o Financeiro marcou a nota como lançada no sistema dele, com a prova opcional (o texto e se anexou
+// imagem). Quem lançou fica no `userId`/`name`/`email` do evento.
+export const ZDocumentAuditLogEventRevalleInvoiceLaunchedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCHED),
+  data: z.object({
+    note: z.string().nullable(),
+    hasProof: z.boolean(),
+    document: ZRevalleInvoiceAuditDocumentSchema.optional(),
+  }),
+});
+
+// REVALLE (v.61): o Financeiro desfez o lançamento: a nota volta para "A lançar".
+export const ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCH_UNDONE),
+  data: z.object({
+    document: ZRevalleInvoiceAuditDocumentSchema.optional(),
+  }),
+});
+
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
@@ -1175,6 +1196,8 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleInvoiceReceitaCheckedSchema, // REVALLE: v.29
     ZDocumentAuditLogEventRevalleInvoiceCancelledSchema, // REVALLE: v.41
     ZDocumentAuditLogEventRevalleCollaboratorContractEndedSchema, // REVALLE: v.46
+    ZDocumentAuditLogEventRevalleInvoiceLaunchedSchema, // REVALLE: v.61
+    ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema, // REVALLE: v.61
   ]),
 );
 

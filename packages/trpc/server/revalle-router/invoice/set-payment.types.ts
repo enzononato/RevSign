@@ -1,0 +1,25 @@
+import { DUE_DATE_INVALID_MESSAGE, INVOICE_PAYMENT_METHODS } from '@documenso/lib/revalle/invoice/payment';
+import { PIX_KEY_INPUT_MAX_LENGTH, PIX_KEY_TYPES } from '@documenso/lib/revalle/invoice/pix-key';
+import { z } from 'zod';
+
+import { ZInvoiceEnvelopeRequestSchema, ZInvoiceStateSchema } from './invoice-state.types';
+
+/**
+ * v.61: a forma de pagamento de uma nota do rascunho (`envelopeItemId`) ou, sem ele, só a forma de todas as notas. A
+ * chave PIX é validada (e normalizada) de novo no servidor; aqui só barra o texto muito maior que a maior chave.
+ */
+export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.extend({
+  envelopeItemId: z.string().min(1).optional(),
+  method: z.enum(INVOICE_PAYMENT_METHODS).nullable(),
+  pixKey: z.string().max(PIX_KEY_INPUT_MAX_LENGTH).nullable().optional(),
+  pixKeyType: z.enum(PIX_KEY_TYPES).nullable().optional(),
+  dueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, DUE_DATE_INVALID_MESSAGE)
+    .nullable()
+    .optional(),
+});
+
+export const ZSetInvoicePaymentResponseSchema = ZInvoiceStateSchema;
+
+export type TSetInvoicePaymentRequest = z.infer<typeof ZSetInvoicePaymentRequestSchema>;

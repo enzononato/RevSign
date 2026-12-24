@@ -38,6 +38,16 @@ export type InvoiceExportRow = {
   unitName?: string | null;
   /** v.50: a "Descrição da nota" de quem enviou, numa linha só (`invoiceDescriptionOneLine`); vazia sem descrição. */
   description?: string | null;
+  /** v.61: a forma de pagamento ("Boleto", "PIX" ou "Não informada"). */
+  paymentMethod?: string | null;
+  /** v.61: a chave PIX (inteira para o Financeiro e o admin; mascarada para os demais). */
+  pixKey?: string | null;
+  /** v.61: o vencimento do boleto, AAAA-MM-DD. */
+  dueDate?: string | null;
+  /** v.61: "A lançar", "Lançada", "Lançada (antes da v.61)" ou vazio. */
+  launchStatus?: string | null;
+  launchedAt?: Date | null;
+  launchedBy?: string | null;
 };
 
 const HEADER = [
@@ -77,6 +87,13 @@ const HEADER = [
   'revenda',
   // v.50: a descrição de quem enviou, por último.
   'descricao',
+  // v.61: a forma de pagamento e o lançamento no sistema do Financeiro, por último.
+  'forma_pagamento',
+  'chave_pix',
+  'vencimento',
+  'lancamento',
+  'lancada_em',
+  'lancada_por',
 ];
 
 const BOM = '﻿';
@@ -145,6 +162,12 @@ export const buildInvoiceExportCsv = (rows: InvoiceExportRow[]): string => {
       row.cancelReason ?? '',
       row.unitName ?? '',
       row.description ?? '',
+      row.paymentMethod ?? '',
+      row.pixKey ?? '',
+      row.dueDate ? row.dueDate.split('-').reverse().join('/') : '',
+      row.launchStatus ?? '',
+      formatDate(row.launchedAt ?? null),
+      row.launchedBy ?? '',
     ]
       .map(escapeCsvCell)
       .join(';');

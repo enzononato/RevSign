@@ -624,7 +624,7 @@ const jsonOrDbNull = (value: unknown) => (value === null ? Prisma.DbNull : (valu
 /**
  * A linha de um arquivo copiada para a nova versão: o mesmo arquivo, então o tipo, as chaves de acesso, o que a IA leu, a
  * conta, o centro e a aprovação vão juntos (a validação antiga da Contabilidade não vai: v.41). Uma leitura em andamento
- * não vai (fica SKIPPED, sem dados).
+ * não vai (fica SKIPPED, sem dados). v.61: a forma de pagamento vai; o lançamento fica na versão substituída.
  */
 const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnvelopeId: string) => {
   const isSuggestionPending = old.suggestionStatus === RevalleSuggestionStatus.PENDING;
@@ -643,7 +643,14 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     suggestionAttempts: old.suggestionAttempts,
     ...(isSuggestionPending
       ? NO_INVOICE_DATA_COLUMNS
-      : { supplierName: old.supplierName, invoiceNumber: old.invoiceNumber, totalAmountCents: old.totalAmountCents }),
+      : {
+          supplierName: old.supplierName,
+          invoiceNumber: old.invoiceNumber,
+          totalAmountCents: old.totalAmountCents,
+          grossAmountCents: old.grossAmountCents,
+          netAmountCents: old.netAmountCents,
+          payableAmountCents: old.payableAmountCents,
+        }),
     accessKeys: old.accessKeys,
     boletoData: jsonOrDbNull(old.boletoData),
     choiceCode: old.choiceCode,
@@ -664,6 +671,12 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     unitOrganisationId: old.unitOrganisationId,
     // v.50: a descrição de quem enviou vale para a nota em qualquer versão.
     description: old.description,
+    // v.61: a forma de pagamento e o vencimento seguem; o lançamento não (a nova versão volta para "A lançar").
+    paymentMethod: old.paymentMethod,
+    pixKey: old.pixKey,
+    pixKeyType: old.pixKeyType,
+    paymentDueDate: old.paymentDueDate,
+    paymentDueDateFromBoleto: old.paymentDueDateFromBoleto,
   };
 };
 

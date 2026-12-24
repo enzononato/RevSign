@@ -1,12 +1,16 @@
 import { router } from '../../trpc';
+import { adminLegacyLaunchesRoute } from './admin-legacy-launches';
 import { adminListFinanceUsersRoute } from './admin-list-users';
+import { adminRevertLegacyLaunchesRoute } from './admin-revert-legacy-launches';
 import { adminSetFinanceMemberRoute } from './admin-set-member';
 import { approveFinanceAccountRoute } from './approve';
 import { cancelFinanceInvoiceRoute } from './cancel';
 import { correctFinanceInvoiceRoute } from './correct';
 import { getFinanceCardRoute } from './get';
+import { launchFinanceInvoiceRoute } from './launch';
 import { financeMeRoute } from './me';
 import { resendFinanceVersionRoute } from './resend-version';
+import { undoFinanceLaunchRoute } from './undo-launch';
 
 export const financeRouter = router({
   adminListUsers: adminListFinanceUsersRoute,
@@ -17,4 +21,8 @@ export const financeRouter = router({
   get: getFinanceCardRoute,
   me: financeMeRoute,
   resendVersion: resendFinanceVersionRoute,
+  launch: launchFinanceInvoiceRoute, // v.61: "Marcar como lançada" (uma nota ou o lote)
+  undoLaunch: undoFinanceLaunchRoute, // v.61: "Desfazer lançamento"
+  adminLegacyLaunches: adminLegacyLaunchesRoute, // v.61: as notas de antes da v.61 marcadas como lançadas
+  adminRevertLegacyLaunches: adminRevertLegacyLaunchesRoute, // v.61: "Voltar as notas antigas para A lançar"
 });

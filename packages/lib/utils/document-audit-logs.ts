@@ -908,6 +908,23 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE: (v.61) nota lançada no sistema do Financeiro, e o lançamento desfeito (fica só no histórico da tela).
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCHED }, ({ data }) => {
+      const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' };
+      const text = data.document
+        ? msg`Nota ${index} de ${total} (${title}) marcada como lançada pelo Financeiro`
+        : msg`Nota marcada como lançada pelo Financeiro`;
+
+      return { anonymous: text, you: text, user: text };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCH_UNDONE }, ({ data }) => {
+      const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' };
+      const text = data.document
+        ? msg`Lançamento da nota ${index} de ${total} (${title}) desfeito pelo Financeiro`
+        : msg`Lançamento da nota desfeito pelo Financeiro`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     .exhaustive();
 
   let selectedDescription = description.anonymous;

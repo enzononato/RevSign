@@ -7,9 +7,11 @@ import {
   dueDateTone,
   earliestDueDate,
   invoicePaymentProblem,
+  invoicePaymentStates,
   isIsoDay,
   linkBoletosToInvoices,
   PAYMENT_METHOD_REQUIRED_MESSAGE,
+  type PaymentFileRow,
 } from './payment';
 
 const pix = (pixKey: string | null) => ({ method: 'PIX' as const, pixKey, pixKeyType: null, dueDate: null });
@@ -148,5 +150,63 @@ describe('linkBoletosToInvoices', () => {
     const none = linkBoletosToInvoices(notes, [{ id: 'x', amountCents: 1234 }]);
 
     expect([...none.values()].flat()).toEqual([]);
+  });
+});
+
+describe('invoicePaymentStates', () => {
+  const row = (overrides: Partial<PaymentFileRow>): PaymentFileRow => ({
+    id: 'x',
+    envelopeItemId: 'item-x',
+    kind: 'NF',
+    paymentMethod: null,
+    pixKey: null,
+    pixKeyType: null,
+    paymentDueDate: null,
+    paymentDueDateFromBoleto: false,
+    totalAmountCents: null,
+    grossAmountCents: null,
+    netAmountCents: null,
+    payableAmountCents: null,
+    boletoData: null,
+    ...overrides,
+  });
+
+  it('o vencimento sugerido vem do boleto ligado à nota; com ele, a nota com Boleto já pode sair', () => {
+    const { notes, boletoNotes } = invoicePaymentStates([
+      row({
+        id: 'nf',
+        envelopeItemId: 'item-nf',
+        paymentMethod: 'BOLETO',
+        totalAmountCents: 95000,
+        netAmountCents: 95000,
+      }),
+      row({
+        id: 'b',
+        envelopeItemId: 'item-b',
+        kind: 'BOLETO',
+        boletoData: { amountCents: 95000, dueDate: '2027-01-10' },
+      }),
+    ]);
+
+    expect(notes.get('nf')).toMatchObject({
+      method: 'BOLETO',
+      dueDate: null,
+      suggestedDueDate: '2027-01-10',
+      boletoItemIds: ['item-b'],
+      problem: null,
+    });
+    expect(boletoNotes.get('b')).toEqual(['item-nf']);
+  });
+
+  it('sem forma, a nota não sai; PIX com chave gravada sai; o vencimento gravado volta como AAAA-MM-DD', () => {
+    const { notes } = invoicePaymentStates([
+      row({ id: 'a' }),
+      row({ id: 'p', paymentMethod: 'PIX', pixKey: '11222333000181', pixKeyType: 'CNPJ' }),
+      row({ id: 'd', paymentMethod: 'BOLETO', paymentDueDate: new Date('2027-02-01T00:00:00Z') }),
+    ]);
+
+    expect(notes.get('a')?.problem).toBe(PAYMENT_METHOD_REQUIRED_MESSAGE);
+    expect(notes.get('p')?.problem).toBeNull();
+    expect(notes.get('d')).toMatchObject({ dueDate: '2027-02-01', problem: BOLETO_FILE_REQUIRED_MESSAGE });
   });
 });

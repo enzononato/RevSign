@@ -48,11 +48,16 @@ export const isNewVersionDraftRow = (row: { previousEnvelopeId: string | null; f
 /**
  * Filtro "Situação no Financeiro" da página e da planilha (parâmetro `financeiro` da URL). `pendentes` = "Aguardando o
  * Financeiro" (aprovar a conta), o padrão da página para quem é do Financeiro (`invoicesDefaultFilters`); `todas` desliga esse padrão.
+ * v.61: `a-lancar` (aprovadas e ainda não lançadas no sistema do Financeiro), `lancadas` e `boletos` ("Boletos por
+ * vencimento": as notas com a forma Boleto, do vencimento mais perto ao mais longe).
  */
 export const FINANCE_FILTERS = [
   'pendentes',
   'aguardando-aprovacao',
   'aprovadas',
+  'a-lancar',
+  'lancadas',
+  'boletos',
   'substituidas',
   'antigas',
   'canceladas',
@@ -65,6 +70,9 @@ export const FINANCE_FILTER_LABELS: Record<FinanceFilter, string> = {
   pendentes: 'Aguardando o Financeiro',
   'aguardando-aprovacao': 'Aguardando aprovação',
   aprovadas: 'Aprovadas',
+  'a-lancar': 'A lançar',
+  lancadas: 'Lançadas',
+  boletos: 'Boletos por vencimento',
   substituidas: 'Substituídas',
   antigas: 'Antigas, sem aprovação',
   canceladas: 'Canceladas',

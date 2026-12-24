@@ -15,12 +15,20 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { type FinanceStatus, isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import type { BoletoData } from '../../../revalle/invoice/boleto';
 import { boletoLineData, mergeBoletoData, readStoredBoletoData } from '../../../revalle/invoice/boleto';
-import type { BoletoWarning } from '../../../revalle/invoice/boleto-match';
-import { boletoWarningMessage, checkBoleto, issuerCnpjFromAccessKey } from '../../../revalle/invoice/boleto-match';
+import type { BoletoAmountMatch, BoletoWarning } from '../../../revalle/invoice/boleto-match';
+import {
+  boletoAmountMatchFor,
+  boletoAmountMatchMessage,
+  boletoWarningMessage,
+  checkBoleto,
+  issuerCnpjFromAccessKey,
+} from '../../../revalle/invoice/boleto-match';
 import { REVALLE_COST_CENTERS } from '../../../revalle/invoice/cost-centers';
 import { extractAccessKeys } from '../../../revalle/invoice/detect-invoice';
 import {
+  type InvoiceAmounts,
   type InvoiceDataSummary,
+  invoiceAmountsOf,
   NO_INVOICE_DATA_COLUMNS,
   toInvoiceDataSummary,
 } from '../../../revalle/invoice/invoice-data';
@@ -34,6 +42,7 @@ import {
   sameEnvelopeDuplicateIndex,
 } from '../../../revalle/invoice/invoice-files';
 import { brasiliaToday } from '../../../revalle/invoice/invoice-filters';
+import { type InvoicePaymentState, invoicePaymentStates } from '../../../revalle/invoice/payment';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { findVisibleSuccessor, isCopiedApprovalVersion } from '../finance/successor';
@@ -143,6 +152,10 @@ export type InvoiceDocumentState = {
   otherUnitName: string | null;
   /** v.50: só NF e BOLETO: o que quem enviou escreveu sobre o arquivo (nulo sem descrição e nos outros tipos). */
   description: string | null;
+  /** v.61: só NF: os valores lidos (bruto, líquido e total); nulo nos outros tipos. */
+  amounts: InvoiceAmounts | null;
+  /** v.61: só NF: a forma de pagamento (Boleto ou PIX), o vencimento sugerido e o que falta para o envio. */
+  payment: InvoicePaymentState | null;
 };
 
 /**
@@ -154,6 +167,10 @@ export type InvoiceBoletoState = {
   status: 'PENDING' | 'DONE' | 'FAILED' | 'SKIPPED';
   data: BoletoData | null;
   warnings: Array<BoletoWarning & { message: string }>;
+  /** v.61: com qual valor da nota o boleto bateu (líquido, total ou bruto), com a frase; nulo se não bateu ou sem valor. */
+  amountMatch: (BoletoAmountMatch & { message: string }) | null;
+  /** v.61: as notas (`envelopeItemId`) que este boleto paga. */
+  invoiceItemIds: string[];
 };
 
 type StoredSuggestion = {
@@ -302,25 +319,30 @@ export const boletoStates = (files: LoadedInvoiceFile[]): Map<string, InvoiceBol
     .map((file) => ({ file, data: readStoredBoletoData(file.boletoData) }));
   const invoices = nfs.map((file) => ({
     totalAmountCents: file.totalAmountCents,
+    grossAmountCents: file.grossAmountCents,
+    netAmountCents: file.netAmountCents,
+    payableAmountCents: file.payableAmountCents,
     issuerCnpj: file.accessKeys[0] ? issuerCnpjFromAccessKey(file.accessKeys[0]) : null,
     supplierName: file.supplierName,
   }));
   const today = brasiliaToday();
+  const { boletoNotes } = invoicePaymentStates(files);
 
   return new Map(
     boletos.map(({ file, data }) => {
-      const warnings =
+      const check =
         data && nfs.length > 0
-          ? checkBoleto({
+          ? {
               boleto: data,
               otherBoletoAmounts: boletos
                 .filter((other) => other.file.id !== file.id)
                 .map((other) => other.data?.amountCents ?? null)
                 .filter((amount): amount is number => amount !== null),
               invoices,
-              today,
-            })
-          : [];
+            }
+          : null;
+      const warnings = check ? checkBoleto({ ...check, today }) : [];
+      const match = check ? boletoAmountMatchFor(check).match : null;
 
       return [
         file.id,
@@ -328,6 +350,8 @@ export const boletoStates = (files: LoadedInvoiceFile[]): Map<string, InvoiceBol
           status: file.suggestionStatus,
           data,
           warnings: warnings.map((warning) => ({ ...warning, message: boletoWarningMessage(warning) })),
+          amountMatch: match ? { ...match, message: boletoAmountMatchMessage(match) } : null,
+          invoiceItemIds: boletoNotes.get(file.id) ?? [],
         },
       ];
     }),
@@ -356,6 +380,7 @@ export const toInvoiceDocuments = async (
   const accounts = await loadAccounts(files);
   const positions = invoicePositions(files);
   const boletos = boletoStates(files);
+  const payments = invoicePaymentStates(files).notes;
   const otherUnits = await loadOtherUnitNames(files);
 
   return files.map((file) => {
@@ -376,6 +401,8 @@ export const toInvoiceDocuments = async (
       boleto: boletos.get(file.id) ?? null,
       otherUnitName: isNf ? (otherUnits.get(file.id) ?? null) : null,
       description: isNf || file.kind === RevalleInvoiceFileKind.BOLETO ? file.description : null,
+      amounts: isNf ? invoiceAmountsOf(file) : null,
+      payment: payments.get(file.id) ?? null,
     };
   });
 };

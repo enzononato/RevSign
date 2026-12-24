@@ -34,6 +34,11 @@ export const getDistributeErrorMessage = (code: string): ToastMessageDescriptor 
       title: msg`Nota fiscal sem conta contábil ou centro de custo`,
       description: msg`Escolha a conta contábil e o centro de custo.`,
     }))
+    .with('INVOICE_PAYMENT_REQUIRED', () => ({
+      // REVALLE (v.61): nota fiscal sem a forma de pagamento (boleto com o arquivo e o vencimento, ou PIX com a chave).
+      title: msg`Nota fiscal sem a forma de pagamento`,
+      description: msg`Escolha a forma de pagamento de cada nota: boleto (com o arquivo do boleto e o vencimento) ou PIX (com a chave).`,
+    }))
     .with('INVOICE_EXTERNAL_RECIPIENT', () => ({
       // REVALLE: nota fiscal só vai para e-mails da empresa (a tela mostra a mensagem do servidor, que nomeia o e-mail).
       title: msg`Invoice with an e-mail outside the company`,
