@@ -16,8 +16,11 @@ da criação. Rascunhos e excluídos ficam fora até você escolher em **Situaç
 - Cada linha: data e hora, título, tipo, quem enviou, unidade · time, situação e as assinaturas ("2 de 3, falta Maria").
   Cópia e visualizador não contam nas assinaturas.
 - Tipo: Nota fiscal, Apenas assinar, Contrato para colaboradores ou Patrimônio.
-- Filtros: período, unidade (também **Espaço pessoal**), time, situação e tipo. A busca acha título, nome ou e-mail de quem
-  enviou ou assina. Tudo fica no endereço da página: dá para guardar ou mandar o link.
+- Filtros: período, **Revenda** (a unidade do envio; também **Espaço pessoal**), time, situação e tipo. A busca acha
+  título, nome ou e-mail de quem enviou ou assina. Tudo fica no endereço da página: dá para guardar ou mandar o link.
+- **Revenda** (v.60, antes "Unidade"): "Todas as revendas" ou uma unidade pelo nome. No endereço, `?revenda=` com o id ou o
+  endereço da organização (o mesmo de `/o/…`); o `?unidade=` antigo ainda vale. Vale para a lista, a contagem e a
+  planilha. É a unidade do time do envio (a coluna "Unidade · time"), não a revenda de cada nota, que fica nas Notas fiscais.
 - A busca por código continua: `user:123`, `team:123`, `recipient:123`, `envelope_…`, `document_…` ou só o número. Por
   código, o documento aparece em qualquer situação, menos na busca só pelo número, que segue o filtro.
 - A primeira página se atualiza a cada 30 segundos, com a aba visível.
