@@ -1060,3 +1060,60 @@ sistema** muda a nota de lugar na página da nota: botão **Mudar de unidade** (
 
 Para levar de uma vez as notas que uma pessoa enviou pela unidade antiga, use **Pessoas → Editar** ("Levar também as
 notas", ver `unidades-e-acesso.md`). Suíte: `scripts/revalle/tests/invoice-move-unit.test.mjs`.
+
+## 13. Forma de pagamento e lançamento (v.61)
+
+Pedido do Financeiro (24/12/2026): cada nota diz como vai ser paga, e o Financeiro acompanha o que já entrou no sistema
+dele. Regras puras em `packages/lib/revalle/invoice/{pix-key,payment,launch}.ts`; servidor em
+`packages/lib/server-only/revalle/invoice/payment.ts` e `.../finance/{launch,launch-backfill}.ts`.
+
+### No envio
+
+- Cada nota tem **Forma de pagamento**: **Boleto** ou **PIX**. Com 2 ou mais notas, "Forma de pagamento de todas as
+  notas" marca a mesma em todas; a chave e o vencimento continuam de cada nota.
+- **PIX:** a chave é conferida na tela e no servidor e a tela diz o tipo (CPF, CNPJ, e-mail, telefone ou chave
+  aleatória). Onze números que podem ser CPF ou celular mostram a caixa "Estes números são um celular, não um CPF". Chave
+  inválida grava vazia, para o envio não sair com a anterior.
+- **Boleto:** precisa do arquivo do boleto no envio **ou** da caixa **O boleto está no mesmo PDF da nota** (quando o
+  boleto vem na página 2 da DANFE, por exemplo). O vencimento já vem preenchido: o do boleto anexado (pela linha
+  digitável) ou, com a caixa marcada, o da linha digitável no texto da própria nota. A pessoa confere e corrige.
+- O **Enviar** só libera com a forma completa. A recusa no servidor é `INVOICE_PAYMENT_REQUIRED` (400) e diz o que falta
+  em cada nota.
+- **Pela API pública** (`/api/v1`, `/api/v2` ou token): a nota sai **sem** exigir a forma e chega "Não informada". O
+  Financeiro (ou o admin) preenche na página da nota (**Preencher forma de pagamento**), pela mesma rota
+  `revalle.invoice.setPayment`. Para gravar a forma antes do envio pela integração, chame `revalle.invoice.setPayment`
+  (sessão do dono) como a tela faz.
+
+### Depois do envio
+
+- Só o Financeiro e o admin mudam a forma (o dono leva 403; Financeiro de outra revenda, 404). Cada mudança fica no
+  histórico (`REVALLE_INVOICE_PAYMENT_CHANGED`, fora do PDF). Nota cancelada ou substituída não muda.
+- A chave PIX aparece inteira para o Financeiro e o admin e mascarada para os demais (ex.: `11.***.***/****-81`).
+- O valor da nota mostrado é o **líquido**; sem ele, o total; o bruto só quando é o único. Quando a nota traz mais de um
+  valor, a página mostra "Valores na nota: Bruto · Líquido · Total". O boleto é conferido contra o líquido, depois o total
+  e por último o bruto, e a página diz com qual bateu.
+
+### Lançamento ("A lançar → Lançadas")
+
+- Nota aprovada entra em **A lançar** (fila com o número). **Marcar como lançada** (uma nota na página dela, ou várias pela
+  lista, até 50) pede a prova **opcional**: um texto (até 500 letras) e/ou um print ou PDF (PNG, JPG ou PDF, até 5 MB,
+  conferido pelos bytes). A nota vai para **Lançadas** com quem e quando. **Desfazer lançamento** a devolve (a prova fica
+  guardada). Eventos `REVALLE_INVOICE_LAUNCHED` e `REVALLE_INVOICE_LAUNCH_UNDONE`, fora do PDF.
+- A prova abre em `/notas-fiscais/<id>/prova/<proofId>`, com o mesmo acesso da página da nota.
+- O Financeiro lança só as notas das revendas dele. A Contabilidade vê as filas e o lançamento, sem ações. Para os
+  demais, os filtros do lançamento são ignorados e a etapa não aparece.
+- **Boletos por vencimento:** notas com a forma Boleto, enviadas e vivas, com o vencimento a partir de 30 dias atrás (ou
+  sem vencimento), do mais próximo ao mais distante. Vencido em vermelho, até 3 dias em âmbar.
+- A nova versão (Corrigir conta ou centro) herda a forma e o vencimento, mas não o lançamento: volta para "A lançar".
+- **Notas de antes da v.61:** na primeira subida, toda nota já aprovada vira "Lançada (antes da v.61)", com a data do
+  corte e sem "lançada por". O admin pode voltá-las para "A lançar" em Admin → Contas contábeis (ver `deploy.md`).
+
+### Na planilha
+
+34 colunas. As 6 últimas: `forma_pagamento`, `chave_pix` (mascarada para quem não é do Financeiro nem admin),
+`vencimento`, `lancamento`, `lancada_em` e `lancada_por`.
+
+### Testes
+
+`invoice-payment-launch.test.mjs` (API e navegador) e os testes Vitest de `pix-key`, `payment`, `launch`,
+`invoice-data`, `boleto-match` e `export-csv`.

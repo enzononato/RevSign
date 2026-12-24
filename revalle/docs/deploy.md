@@ -1129,6 +1129,63 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (forma de pagamento e lançamento das notas, v.61)
+
+**Vá direto para a v.61** (ela traz a v.57, a v.58, a v.59 e a v.60; se ainda não fez, siga também os passos delas logo
+abaixo). **Migração nova, só de acréscimo** (`20261224180000_revalle_v61_nf_pagamento`: os tipos
+`RevalleInvoicePaymentMethod` e `RevallePixKeyType`, 15 colunas novas em `RevalleInvoiceFile` (nulas ou com padrão), as
+tabelas `RevalleInvoiceLaunchProof` e `RevalleInvoiceLaunchBackfill`, 2 índices e 1 FK; roda sozinha na subida).
+**Sem variável nova.** Também entra o reforço do código por e-mail dos formulários (limite de tentativas por CPF e de
+envios por endereço).
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.61` → **Deploy**.
+3. **Notas aprovadas antes da v.61.** Na primeira subida, toda nota já aprovada vira "Lançada (antes da v.61)", com a
+   data do corte e sem "lançada por" (decisão do Enzo: tudo que já subiu e foi aprovado conta como lançado). Roda uma vez
+   só (a linha única de `RevalleInvoiceLaunchBackfill` guarda quando e quantas). No log da subida aparece:
+
+   ```
+   [RevSign] bootstrap: N nota(s) aprovada(s) antes da v.61 marcada(s) como lançada(s)
+   ```
+
+   Se o Financeiro decidir que essas notas devem voltar para "A lançar": **Admin → Contas contábeis → Notas aprovadas
+   antes da v.61 → Voltar as notas antigas para "A lançar"** (só o admin; mostra o número antes de confirmar; as notas que
+   o Financeiro já marcou de novo não mudam).
+4. **Envio por integração (API):** a nota enviada pela API pública continua saindo sem a forma de pagamento e aparece
+   "Não informada"; o Financeiro preenche na página da nota (**Preencher forma de pagamento**). Só o envio pela tela
+   exige a forma.
+5. **Conferir:**
+   - no envio de uma nota pela tela, o bloco **Forma de pagamento** aparece (Boleto ou PIX). Com PIX, a chave diz o tipo
+     ("Chave do tipo CNPJ"); com Boleto sem arquivo de boleto, aparece a caixa **O boleto está no mesmo PDF da nota**;
+   - para o Financeiro, **Notas fiscais** mostra as filas **A lançar** (com o número), **Lançadas** e **Boletos por
+     vencimento**. Numa nota aprovada, **Marcar como lançada** pede o texto ou o print (opcionais) e a nota vai para
+     **Lançadas**; **Desfazer lançamento** a devolve;
+   - a planilha da lista tem 34 colunas (as 6 últimas: `forma_pagamento`, `chave_pix`, `vencimento`, `lancamento`,
+     `lancada_em`, `lancada_por`). Quem lê a planilha por posição de coluna precisa conferir.
+6. **Voltar para a v.60:** a tag basta para o app (a v.60 ignora as colunas e as tabelas novas; o envio pela tela volta
+   a não pedir a forma). Para tirar também o que a migração criou (só se for ficar na v.60), com o app parado:
+
+   ```sql
+   ALTER TABLE "RevalleInvoiceFile" DROP CONSTRAINT IF EXISTS "RevalleInvoiceFile_launchProofId_fkey";
+   DROP INDEX IF EXISTS "RevalleInvoiceFile_launchedAt_idx";
+   DROP INDEX IF EXISTS "RevalleInvoiceFile_paymentMethod_paymentDueDate_idx";
+   DROP TABLE IF EXISTS "RevalleInvoiceLaunchProof";
+   DROP TABLE IF EXISTS "RevalleInvoiceLaunchBackfill";
+   ALTER TABLE "RevalleInvoiceFile"
+     DROP COLUMN IF EXISTS "grossAmountCents", DROP COLUMN IF EXISTS "netAmountCents",
+     DROP COLUMN IF EXISTS "payableAmountCents", DROP COLUMN IF EXISTS "paymentMethod",
+     DROP COLUMN IF EXISTS "pixKey", DROP COLUMN IF EXISTS "pixKeyType", DROP COLUMN IF EXISTS "paymentDueDate",
+     DROP COLUMN IF EXISTS "paymentDueDateFromBoleto", DROP COLUMN IF EXISTS "boletoInInvoicePdf",
+     DROP COLUMN IF EXISTS "launchedAt", DROP COLUMN IF EXISTS "launchedById", DROP COLUMN IF EXISTS "launchedByName",
+     DROP COLUMN IF EXISTS "launchNote", DROP COLUMN IF EXISTS "launchProofId", DROP COLUMN IF EXISTS "launchedBeforeV61";
+   DROP TYPE IF EXISTS "RevalleInvoicePaymentMethod";
+   DROP TYPE IF EXISTS "RevallePixKeyType";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261224180000_revalle_v61_nf_pagamento';
+   ```
+
+   Isso apaga as formas de pagamento, os lançamentos e as provas gravados na v.61. Os eventos do histórico
+   (`REVALLE_INVOICE_*`) ficam e a v.60 não os mostra.
+
 ## Antes de atualizar (código no e-mail pessoal e documentos por revenda, v.60)
 
 **Vá direto para a v.60** (ela traz a v.57, a v.58 e a v.59). **Migração nova, só de acréscimo**

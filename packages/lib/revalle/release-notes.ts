@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.61',
+    tag: 'v2.21.1-revalle.61',
+    date: '2026-12-24',
+    title: 'Forma de pagamento e lançamento das notas',
+    changes: [
+      'No envio da nota fiscal, quem envia diz a forma de pagamento de cada nota: PIX (com a chave, que a tela confere e diz o tipo) ou Boleto (com o arquivo do boleto e o vencimento, que já vem lido do boleto). Se o boleto está no mesmo PDF da nota, basta marcar a caixa.',
+      'Notas enviadas por integração (API) chegam com a forma "Não informada", e o Financeiro preenche ou corrige a forma na página da nota. Cada mudança fica no histórico.',
+      'Depois de aprovar, o Financeiro tem a fila "A lançar": marca cada nota (ou várias de uma vez) como lançada no sistema dele, com um texto ou print opcional de prova, e ela vai para "Lançadas". Dá para desfazer. A Contabilidade só consulta.',
+      'Nova fila "Boletos por vencimento", com o vencimento em vermelho quando venceu e em âmbar quando faltam até 3 dias. O valor da nota passa a ser o líquido (o boleto é conferido contra o líquido, o total e o bruto), e a planilha ganhou as colunas da forma de pagamento e do lançamento. As notas aprovadas antes desta versão entram como "Lançada (antes da v.61)".',
+      'Reforço do código por e-mail dos formulários (limite de tentativas por CPF e de envios por endereço).',
+    ],
+    later: [
+      'Decidir com o Financeiro se as notas aprovadas antes da v.61 ficam como lançadas (o admin pode voltá-las para "A lançar").',
+      'Relatório da Contabilidade com a forma de pagamento.',
+    ],
+  },
+  {
     version: 'v.60',
     tag: 'v2.21.1-revalle.60',
     date: '2026-12-24',
