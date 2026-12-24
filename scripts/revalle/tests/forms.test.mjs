@@ -60,11 +60,18 @@ assertNoPaidGeminiCalls();
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-// v.63: a máscara do e-mail na página (3 primeiras + 2 últimas, um * por letra escondida, até 8; o domínio inteiro).
+// v.63/v.64: a máscara do e-mail na página (o domínio inteiro; um * por letra escondida, até 8). 9+: 3 primeiras e 2
+// últimas; 7-8: 2 e 1; 4-6: 2 e nada; até 3: a primeira e ** fixo.
 const maskedLocal = (email) => {
   const [local, domain] = email.toLowerCase().split('@');
 
-  return `${local.slice(0, 3)}${'*'.repeat(Math.min(8, local.length - 5))}${local.slice(-2)}@${domain}`;
+  if (local.length <= 3) {
+    return `${local.slice(0, 1)}**@${domain}`;
+  }
+
+  const [head, tail] = local.length >= 9 ? [3, 2] : local.length >= 7 ? [2, 1] : [2, 0];
+
+  return `${local.slice(0, head)}${'*'.repeat(Math.min(8, local.length - head - tail))}${local.slice(local.length - tail)}@${domain}`;
 };
 const password = `Formularios-${RUN}-Senha1`;
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
@@ -1215,6 +1222,81 @@ sessionTest('v.63: "Reenviar o link" e "Avisar quem falta" (quem acompanha, dent
     }
   }
 });
+
+sessionTest(
+  'v.64: limite de quem manda no "Reenviar o link"; quem acompanha não vê os números do lote alheio',
+  async () => {
+    const { dp, dpTeamId } = await trackingSetup();
+    const res = await as(fx.a.cookie, 'mutation', 'save', {
+      definition: {
+        kind: 'FORM',
+        title: `Lote do dono ${RUN}`,
+        intro: '',
+        questions: [{ id: 'q1', label: 'Comentário', type: 'SHORT_TEXT', required: false }],
+        audience: { mode: 'ALL' },
+        closesAt: null,
+      },
+      trackingTeamIds: [dpTeamId],
+    });
+
+    assert.equal(res.status, 200, res.text);
+
+    const form = data(res);
+    const senderKey = `form-link-sender:${dp.id}`;
+
+    setSolidesEmail(ACEITE_JZ, `forms-v64-aceite-${RUN}@pessoal.test`);
+    setSolidesEmail(DONO_JZ, `forms-v64-donojz-${RUN}@pessoal.test`);
+    setSolidesEmail(DONO_PE, `forms-v64-donope-${RUN}@pessoal.test`);
+
+    try {
+      // 30 links na última hora de quem acompanha: o 31º é recusado, com a mensagem, e nada sai.
+      db(
+        `insert into "RateLimit" (key, action, bucket) select '${senderKey}', 'revalle.form-link-sender', now() - (g || ' seconds')::interval from generate_series(1, 30) g`,
+      );
+
+      const missing = data(await as(dp.cookie, 'query', 'missing', { formId: form.id }));
+      const aceite = missing.rows.find((item) => item.name === ACEITE_JZ.name);
+      const limited = await as(dp.cookie, 'mutation', 'linkSend', { formId: form.id, ref: aceite.ref });
+
+      assert.equal(limited.status, 429, limited.text);
+      assert.ok(limited.text.includes('30 links'), limited.text);
+      assert.equal(db(`select count(*) from "RevalleFormLinkNotice" where "formId" = '${form.id}'`), '0');
+
+      db(`delete from "RateLimit" where key = '${senderKey}'`);
+
+      // O dono começa o lote de todas as revendas: quem acompanha só sabe que há um aviso andando.
+      const started = await as(fx.a.cookie, 'mutation', 'linkBulkStart', { formId: form.id });
+
+      assert.equal(started.status, 200, started.text);
+      assert.ok(data(started).total >= 2, JSON.stringify(data(started))); // Juazeiro e Petrolina
+
+      const asTracker = data(await as(dp.cookie, 'query', 'linkBulkStatus', { formId: form.id }));
+
+      assert.equal(asTracker.running, true);
+      assert.equal(asTracker.othersRun, true);
+      assert.equal(asTracker.total, 0);
+      assert.equal(asTracker.sent + asTracker.queued + asTracker.skippedNoEmail + asTracker.skippedRecent, 0);
+      assert.equal(asTracker.startedAt, null);
+
+      const asOwner = data(await as(fx.a.cookie, 'query', 'linkBulkStatus', { formId: form.id }));
+
+      assert.equal(asOwner.othersRun, false);
+      assert.equal(asOwner.total, data(started).total);
+      assert.equal(data(await as(dp.cookie, 'query', 'linkBulkPlan', { formId: form.id })).running, true);
+      assert.equal((await as(dp.cookie, 'mutation', 'linkBulkStart', { formId: form.id })).status, 409);
+    } finally {
+      db(`delete from "RateLimit" where key = '${senderKey}'`);
+      db(
+        `update "RevalleFormLinkNotice" set status = 'SKIPPED', reason = 'TEST' where "formId" = '${form.id}' and status = 'QUEUED'`,
+      );
+      db(`update "RevalleFormLinkRun" set "activeFormId" = null, "finishedAt" = now() where "formId" = '${form.id}'`);
+
+      for (const person of [ACEITE_JZ, DONO_JZ, DONO_PE]) {
+        setSolidesEmail(person, null);
+      }
+    }
+  },
+);
 
 sessionTest(
   'v.63: no navegador, o campo do construtor e a página de quem acompanha (computador e 390 px)',
