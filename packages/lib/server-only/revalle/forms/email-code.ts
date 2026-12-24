@@ -2,6 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { mailer } from '@documenso/email/mailer';
 import { RevalleFormNoticeTemplate } from '@documenso/email/templates/revalle-form-notice';
 import { prisma } from '@documenso/prisma';
+import { Prisma } from '@prisma/client';
 import { createElement } from 'react';
 import { z } from 'zod';
 
@@ -14,11 +15,17 @@ import {
   decideFormEmail,
   FORM_EMAIL_CODE_LENGTH,
   FORM_EMAIL_CODE_MAX_TRIES,
+  FORM_EMAIL_CODE_RESEND_MS,
   FORM_EMAIL_CODE_TTL_MS,
+  FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS,
+  FORM_EMAIL_SENDS_PER_CPF_LIMITS,
+  FORM_EMAIL_WRONG_CODE_LIMITS,
   type FormEmailChoice,
   formEmailResendWait,
+  formEmailResendWaitForCpf,
   formSignedNoticeRecipients,
   maskFormEmail,
+  normalizeFormEmailAddress,
   normalizeFormEmailCode,
 } from '../../../revalle/forms/email-code';
 import { isFormSignerSyntheticEmail } from '../../../revalle/forms/signer-email';
@@ -28,7 +35,7 @@ import { logger } from '../../../utils/logger';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import { createRateLimit } from '../../rate-limit/rate-limit';
 import { revalleErrorCode } from '../error-code';
-import { formCpfAttemptKey } from './attempts';
+import { formCpfAttemptKey, reserveFormRollingEvent, tooManyAttempts } from './attempts';
 
 // REVALLE (v.60): o código de 6 dígitos no e-mail pessoal (regras em revalle/forms/email-code.ts). O e-mail do Sólides
 // sai de RevalleHrPersonalEmail e só serve para isto. Cada e-mail pedido fica em RevalleFormEmailCheck (a lista do
@@ -37,6 +44,22 @@ import { formCpfAttemptKey } from './attempts';
 // Por CPF (a chave é o HMAC do CPF, como a das recusas): 6 códigos por hora. Por IP é largo: a unidade inteira pode
 // assinar do mesmo Wi-Fi.
 const sendRateLimit = createRateLimit({ action: 'revalle.form-code-send', max: 6, globalMax: 300, window: '1h' });
+
+// REVALLE (v.61): os limites de janela móvel (regras em revalle/forms/email-code.ts). Ações com o prefixo
+// `revalle.form` (a limpeza da tabela já apaga o que passou de 24 h).
+const WRONG_CODE_ACTION = 'revalle.form-code-wrong';
+const CPF_SENDS_ACTION = 'revalle.form-code-send-day';
+const ADDRESS_SENDS_ACTION = 'revalle.form-code-address';
+
+/** A chave do limite por endereço: HMAC do e-mail normalizado (a tabela não guarda o endereço). */
+const formEmailAddressKey = (email: string) =>
+  `form-email:${createHmac('sha256', secret())
+    .update(`revalle-form-email|v1|${normalizeFormEmailAddress(email)}`)
+    .digest('hex')
+    .slice(0, 40)}`;
+
+const tooManySends = () =>
+  fail(AppErrorCode.TOO_MANY_REQUESTS, 'Muitos códigos pedidos. Tente de novo mais tarde.', 429);
 
 const ZEmail = z.string().trim().toLowerCase().email().max(254);
 
@@ -113,9 +136,43 @@ const latestCheck = async (formId: string, cpf: string) =>
     orderBy: { lastSentAt: 'desc' },
   });
 
+/** Os envios do CPF no último minuto, em qualquer formulário (a espera de 60 s é por pessoa, não por termo). */
+const recentCpfSends = async (cpf: string, now: Date) =>
+  await prisma.revalleFormEmailCheck.findMany({
+    where: { cpf, lastSentAt: { gt: new Date(now.getTime() - FORM_EMAIL_CODE_RESEND_MS) } },
+    select: { lastSentAt: true },
+  });
+
+/**
+ * A linha do e-mail pedido. Dois pedidos ao mesmo tempo para a linha nova podem criar os dois: o segundo leva P2002 e,
+ * em vez do erro 500, tenta uma vez de novo (agora a linha existe e vira atualização).
+ */
+const upsertCheck = async (
+  key: { formId: string; cpf: string; email: string },
+  fields: { formTitle: string; name: string; source: 'SOLIDES' | 'INFORMED'; solidesEmail: string | null },
+) => {
+  const run = async () =>
+    await prisma.revalleFormEmailCheck.upsert({
+      where: { formId_cpf_email: key },
+      create: { ...key, ...fields },
+      update: fields,
+      select: { id: true },
+    });
+
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return await run();
+    }
+
+    throw error;
+  }
+};
+
 export type FormEmailCodeSent = { sentTo: string; resendInSeconds: number };
 
-/** Manda (ou reenvia) o código para o e-mail escolhido. Um pedido a cada 60 s por formulário e CPF. */
+/** Manda (ou reenvia) o código para o e-mail escolhido. Um pedido a cada 60 s por CPF (em qualquer formulário). */
 export const sendFormEmailCode = async ({
   form,
   cpf,
@@ -151,7 +208,10 @@ export const sendFormEmailCode = async ({
     throw fail(AppErrorCode.INVALID_BODY, 'Informe o seu e-mail pessoal para receber o código.', 400);
   }
 
-  const wait = formEmailResendWait((await latestCheck(form.id, cpf))?.lastSentAt ?? null, now);
+  const wait = formEmailResendWaitForCpf(
+    (await recentCpfSends(cpf, now)).map((row) => row.lastSentAt),
+    now,
+  );
 
   if (wait > 0) {
     throw fail(AppErrorCode.TOO_MANY_REQUESTS, `Espere ${wait} segundos para pedir outro código.`, 429);
@@ -166,18 +226,43 @@ export const sendFormEmailCode = async ({
     throw fail(AppErrorCode.TOO_MANY_REQUESTS, 'Muitos códigos pedidos. Tente de novo mais tarde.', 429);
   }
 
-  const fields = {
-    formTitle: form.title,
-    name: personName,
-    source: decision.source,
-    solidesEmail,
+  // v.61: 15 códigos por CPF em 24 h e 5 por hora / 10 por dia no mesmo endereço (o "não é meu" aceita qualquer um).
+  const releaseCpfSend = await reserveFormRollingEvent({
+    key: formCpfAttemptKey(cpf),
+    action: CPF_SENDS_ACTION,
+    limits: FORM_EMAIL_SENDS_PER_CPF_LIMITS,
+    limited: tooManySends,
+    now,
+  });
+
+  let releaseAddressSend: () => Promise<void>;
+
+  try {
+    releaseAddressSend = await reserveFormRollingEvent({
+      key: formEmailAddressKey(decision.email),
+      action: ADDRESS_SENDS_ACTION,
+      limits: FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS,
+      limited: tooManySends,
+      now,
+    });
+  } catch (error) {
+    // Recusado pelo endereço, nada saiu: o envio não conta para o CPF.
+    await releaseCpfSend();
+
+    throw error;
+  }
+
+  const releaseSends = async () => {
+    await Promise.all([releaseCpfSend(), releaseAddressSend()]);
   };
 
-  const check = await prisma.revalleFormEmailCheck.upsert({
-    where: { formId_cpf_email: { formId: form.id, cpf, email: decision.email } },
-    create: { formId: form.id, cpf, email: decision.email, ...fields },
-    update: fields,
-    select: { id: true },
+  const check = await upsertCheck(
+    { formId: form.id, cpf, email: decision.email },
+    { formTitle: form.title, name: personName, source: decision.source, solidesEmail },
+  ).catch(async (error: unknown) => {
+    await releaseSends();
+
+    throw error;
   });
 
   const code = String(randomInt(0, 10 ** FORM_EMAIL_CODE_LENGTH)).padStart(FORM_EMAIL_CODE_LENGTH, '0');
@@ -207,11 +292,12 @@ export const sendFormEmailCode = async ({
   } catch (error) {
     logger.error({ msg: '[RevSign] Formulários: código não enviado', code: revalleErrorCode(error) });
 
-    // Sem e-mail, o código não vale e a pessoa pode pedir de novo na hora.
+    // Sem e-mail, o código não vale e a pessoa pode pedir de novo na hora (o envio não conta nos limites).
     await prisma.revalleFormEmailCheck.update({
       where: { id: check.id },
       data: { codeHash: null, expiresAt: null, lastSentAt: null },
     });
+    await releaseSends();
 
     throw fail(AppErrorCode.NOT_SETUP, 'Não foi possível enviar o código agora. Tente de novo em instantes.', 503);
   }
@@ -265,6 +351,16 @@ export const confirmFormEmailCode = async ({
 
   const codeHash = check.codeHash;
 
+  // v.61: cada envio zera as 5 tentativas do código; o teto de 10 erros por CPF em 24 h vale para todos os envios e
+  // formulários. A tentativa é reservada antes de comparar e desfeita se o código estiver certo (só erro conta).
+  const releaseWrong = await reserveFormRollingEvent({
+    key: formCpfAttemptKey(cpf),
+    action: WRONG_CODE_ACTION,
+    limits: FORM_EMAIL_WRONG_CODE_LIMITS,
+    limited: tooManyAttempts,
+    now,
+  });
+
   if (checkFormEmailCode(state, () => codeMatches(codeHash, check.id, code), now) !== 'OK') {
     const left = FORM_EMAIL_CODE_MAX_TRIES - check.attempts - 1;
 
@@ -276,6 +372,8 @@ export const confirmFormEmailCode = async ({
       400,
     );
   }
+
+  await releaseWrong();
 
   const first = await prisma.revalleFormEmailCheck.updateMany({
     where: { id: check.id, confirmedAt: null },

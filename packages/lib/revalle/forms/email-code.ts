@@ -111,3 +111,42 @@ export const formSignedNoticeRecipients = (codeEmail: string | null, solidesEmai
 
   return [...new Set(list)];
 };
+
+// REVALLE (v.61): reforço da revisão da v.60. Cada envio zerava as 5 tentativas do código, e o único freio era 6
+// códigos por hora por CPF: dava para chutar uns 720 códigos por dia. E "não é meu e-mail" mandava código a qualquer
+// endereço. Agora as janelas são móveis (contam os eventos das últimas horas, não um balde que vira na hora cheia).
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+export type FormEmailRollingLimit = { max: number; windowMs: number };
+
+/** Códigos errados por CPF em 24 h, somando todos os envios e formulários. Depois disso, a mensagem genérica. */
+export const FORM_EMAIL_WRONG_CODE_LIMITS: FormEmailRollingLimit[] = [{ max: 10, windowMs: DAY_MS }];
+
+/** Códigos enviados por CPF em 24 h (além dos 6 por hora). */
+export const FORM_EMAIL_SENDS_PER_CPF_LIMITS: FormEmailRollingLimit[] = [{ max: 15, windowMs: DAY_MS }];
+
+/** Códigos enviados ao mesmo endereço, venha de que CPF vier: 5 por hora e 10 por dia. */
+export const FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS: FormEmailRollingLimit[] = [
+  { max: 5, windowMs: HOUR_MS },
+  { max: 10, windowMs: DAY_MS },
+];
+
+/**
+ * Passou de algum limite? `events` já inclui o pedido de agora (o servidor grava antes de contar, para que pedidos em
+ * paralelo não passem juntos), então o limite é passado quando a contagem fica ACIMA do máximo.
+ */
+export const exceedsFormEmailLimits = (events: Date[], limits: FormEmailRollingLimit[], now = new Date()) =>
+  limits.some(
+    ({ max, windowMs }) =>
+      // Sem teto em `now`: dois pedidos no mesmo milissegundo gravam o segundo 1 ms depois, e ele também conta.
+      events.filter((at) => at.getTime() > now.getTime() - windowMs).length > max,
+  );
+
+/** O endereço como entra na chave do limite: sem espaços nas pontas e em minúsculas (Gmail não diferencia). */
+export const normalizeFormEmailAddress = (email: string) => email.trim().toLowerCase();
+
+/** Espera para outro código, pelo envio mais recente do CPF em QUALQUER formulário (antes era por formulário). */
+export const formEmailResendWaitForCpf = (sentAts: Array<Date | null>, now = new Date()) =>
+  sentAts.reduce((wait, sentAt) => Math.max(wait, formEmailResendWait(sentAt, now)), 0);

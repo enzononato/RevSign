@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 
 import { DOCUMENSO_ENCRYPTION_KEY } from '../../../constants/crypto';
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { exceedsFormEmailLimits } from '../../../revalle/forms/email-code';
 
 // REVALLE (v.58): tentativas erradas de CPF + data de nascimento na página pública. Só a recusa conta (quem confere
 // certo, mesmo várias vezes, não se bloqueia) e a janela é móvel, de 24 horas. Cada tentativa é uma linha da tabela de
@@ -23,25 +24,40 @@ export const formCpfAttemptKey = (cpf: string): string => {
   return `form-cpf:${createHmac('sha256', DOCUMENSO_ENCRYPTION_KEY).update(`revalle-form-cpf|v1|${cpf}`).digest('hex').slice(0, 40)}`;
 };
 
-const tooManyAttempts = () =>
+/** A mesma recusa genérica para todo limite por CPF da página pública (não diz qual limite foi). */
+export const tooManyAttempts = () =>
   new AppError(AppErrorCode.TOO_MANY_REQUESTS, {
     message: 'Muitas tentativas para este CPF.',
     userMessage: 'Muitas tentativas com estes dados. Tente de novo amanhã ou fale com o RH.',
     statusCode: 429,
   });
 
+export type FormRollingLimit = { max: number; windowMs: number };
+
 /**
- * Reserva a tentativa antes de consultar o RH (com pedidos em paralelo, no máximo o limite é avaliado) e devolve a
- * função que a desfaz: quem chamou desfaz quando a conferência não foi recusada.
+ * REVALLE (v.61): grava um evento (uma linha da tabela de limites com a chave em HMAC) e confere os limites de janela
+ * móvel contando as linhas da chave. Grava ANTES de contar: com pedidos em paralelo, no máximo o limite passa. Passou:
+ * apaga a linha e lança `limited()`. Devolve a função que desfaz o evento (quem chamou decide quando ele não conta).
  */
-export const reserveFormCpfAttempt = async (cpf: string, now = new Date()): Promise<() => Promise<void>> => {
-  const key = formCpfAttemptKey(cpf);
+export const reserveFormRollingEvent = async ({
+  key,
+  action,
+  limits,
+  limited,
+  now = new Date(),
+}: {
+  key: string;
+  action: string;
+  limits: FormRollingLimit[];
+  limited: () => Error;
+  now?: Date;
+}): Promise<() => Promise<void>> => {
   let bucket = now;
 
   // A chave da tabela é (chave, ação, instante): dois pedidos no mesmo milissegundo andam 1 ms.
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await prisma.rateLimit.create({ data: { key, action: ACTION, bucket } });
+      await prisma.rateLimit.create({ data: { key, action, bucket } });
       break;
     } catch (error) {
       if (attempt >= 20 || !(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
@@ -53,18 +69,39 @@ export const reserveFormCpfAttempt = async (cpf: string, now = new Date()): Prom
   }
 
   const release = async () => {
-    await prisma.rateLimit.deleteMany({ where: { key, action: ACTION, bucket } });
+    await prisma.rateLimit.deleteMany({ where: { key, action, bucket } });
   };
 
-  const count = await prisma.rateLimit.count({
-    where: { key, action: ACTION, bucket: { gt: new Date(now.getTime() - WINDOW_MS) } },
+  const widest = Math.max(...limits.map((limit) => limit.windowMs));
+  const rows = await prisma.rateLimit.findMany({
+    where: { key, action, bucket: { gt: new Date(now.getTime() - widest) } },
+    select: { bucket: true },
   });
 
-  if (count > FORM_CPF_MAX_FAILURES) {
+  if (
+    exceedsFormEmailLimits(
+      rows.map((row) => row.bucket),
+      limits,
+      now,
+    )
+  ) {
     await release();
 
-    throw tooManyAttempts();
+    throw limited();
   }
 
   return release;
 };
+
+/**
+ * Reserva a tentativa antes de consultar o RH (com pedidos em paralelo, no máximo o limite é avaliado) e devolve a
+ * função que a desfaz: quem chamou desfaz quando a conferência não foi recusada.
+ */
+export const reserveFormCpfAttempt = async (cpf: string, now = new Date()): Promise<() => Promise<void>> =>
+  await reserveFormRollingEvent({
+    key: formCpfAttemptKey(cpf),
+    action: ACTION,
+    limits: [{ max: FORM_CPF_MAX_FAILURES, windowMs: WINDOW_MS }],
+    limited: tooManyAttempts,
+    now,
+  });

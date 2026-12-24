@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   checkFormEmailCode,
   decideFormEmail,
+  exceedsFormEmailLimits,
   FORM_EMAIL_CODE_MAX_TRIES,
+  FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS,
+  FORM_EMAIL_SENDS_PER_CPF_LIMITS,
+  FORM_EMAIL_WRONG_CODE_LIMITS,
   formEmailResendWait,
+  formEmailResendWaitForCpf,
   formSignedNoticeRecipients,
   maskFormEmail,
+  normalizeFormEmailAddress,
   normalizeFormEmailCode,
 } from './email-code';
 
@@ -91,5 +97,54 @@ describe('reenvio, entrada e avisos', () => {
     ]);
     expect(formSignedNoticeRecipients('maria@gmail.com', 'MARIA@gmail.com')).toEqual(['maria@gmail.com']);
     expect(formSignedNoticeRecipients(null, null)).toEqual([]);
+  });
+});
+
+describe('reforço da v.61', () => {
+  const ago = (ms: number) => new Date(NOW.getTime() - ms);
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+
+  it('códigos errados: o 10º em 24 h passa, o 11º não; o que passou de 24 h não conta', () => {
+    const ten = Array.from({ length: 10 }, (_, index) => ago(index * HOUR));
+
+    expect(exceedsFormEmailLimits(ten, FORM_EMAIL_WRONG_CODE_LIMITS, NOW)).toBe(false);
+    expect(exceedsFormEmailLimits([...ten, NOW], FORM_EMAIL_WRONG_CODE_LIMITS, NOW)).toBe(true);
+    expect(exceedsFormEmailLimits([...ten, ago(25 * HOUR)], FORM_EMAIL_WRONG_CODE_LIMITS, NOW)).toBe(false);
+  });
+
+  it('envios por CPF: 15 por 24 h', () => {
+    const fifteen = Array.from({ length: 15 }, (_, index) => ago(index * HOUR));
+
+    expect(exceedsFormEmailLimits(fifteen, FORM_EMAIL_SENDS_PER_CPF_LIMITS, NOW)).toBe(false);
+    expect(exceedsFormEmailLimits([...fifteen, NOW], FORM_EMAIL_SENDS_PER_CPF_LIMITS, NOW)).toBe(true);
+  });
+
+  it('envios por endereço: 5 por hora e 10 por dia, em janela móvel', () => {
+    const fiveInHour = Array.from({ length: 5 }, (_, index) => ago(index * 10 * MINUTE));
+
+    expect(exceedsFormEmailLimits(fiveInHour, FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS, NOW)).toBe(false);
+    expect(exceedsFormEmailLimits([...fiveInHour, NOW], FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS, NOW)).toBe(true);
+
+    // Um por hora: a hora nunca enche, o dia enche no 11º.
+    const hourly = Array.from({ length: 10 }, (_, index) => ago(index * HOUR + MINUTE));
+
+    expect(exceedsFormEmailLimits(hourly, FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS, NOW)).toBe(false);
+    expect(exceedsFormEmailLimits([...hourly, NOW], FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS, NOW)).toBe(true);
+
+    // A janela é móvel: 5 há 61 minutos não seguram o de agora.
+    const old = Array.from({ length: 5 }, () => ago(61 * MINUTE));
+
+    expect(exceedsFormEmailLimits([...old, NOW], FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS, NOW)).toBe(false);
+  });
+
+  it('o endereço da chave não muda com maiúsculas nem espaços', () => {
+    expect(normalizeFormEmailAddress('  Joana.Silva@Gmail.COM ')).toBe('joana.silva@gmail.com');
+  });
+
+  it('a espera de 60 s vale para o CPF em qualquer formulário', () => {
+    expect(formEmailResendWaitForCpf([], NOW)).toBe(0);
+    expect(formEmailResendWaitForCpf([null, ago(90 * 1000)], NOW)).toBe(0);
+    expect(formEmailResendWaitForCpf([ago(50 * 1000), ago(20 * 1000), null], NOW)).toBe(40);
   });
 });
