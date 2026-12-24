@@ -30,6 +30,8 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useId, useState } from 'react';
 
+import { type InvoiceBoletoOption, InvoiceBoletoPick, shouldOfferBoletoPick } from './invoice-boleto-pick';
+
 export type InvoicePaymentEditorPayment = {
   method: InvoicePaymentMethod | null;
   pixKeyType: PixKeyType | null;
@@ -37,6 +39,9 @@ export type InvoicePaymentEditorPayment = {
   dueDate: string | null;
   boletoInInvoicePdf: boolean;
   hasBoletoFile: boolean;
+  /** v.62: os boletos ligados a esta nota (pelo valor ou pela escolha) e os escolhidos. */
+  boletoItemIds: string[];
+  pickedBoletoItemIds: string[];
   suggestedDueDate: string | null;
 };
 
@@ -45,6 +50,10 @@ export type InvoicePaymentEditorProps = {
   envelopeItemId: string;
   payment: InvoicePaymentEditorPayment;
   onChanged: () => void;
+  /** v.62: os boletos do envio, para "Boleto desta nota". */
+  boletoOptions?: InvoiceBoletoOption[];
+  /** v.62: quantas notas o envio tem. */
+  noteCount?: number;
 };
 
 /**
@@ -52,7 +61,14 @@ export type InvoicePaymentEditorProps = {
  * veio pela API sem a forma, ou com a forma errada). As mesmas regras do envio (`invoicePaymentProblem`), conferidas de
  * novo no servidor; grava tudo de uma vez no "Salvar" (a mesma rota do diálogo de envio).
  */
-export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onChanged }: InvoicePaymentEditorProps) => {
+export const InvoicePaymentEditor = ({
+  envelopeId,
+  envelopeItemId,
+  payment,
+  onChanged,
+  boletoOptions = [],
+  noteCount = 1,
+}: InvoicePaymentEditorProps) => {
   const { t } = useLingui();
   const { toast } = useToast();
   const fieldId = useId();
@@ -64,6 +80,7 @@ export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onCh
   const [isPhone, setIsPhone] = useState(payment.pixKeyType === 'PHONE');
   const [dueDate, setDueDate] = useState(payment.dueDate ?? payment.suggestedDueDate ?? '');
   const [inPdf, setInPdf] = useState(payment.boletoInInvoicePdf);
+  const [pickedBoleto, setPickedBoleto] = useState<string | null>(payment.pickedBoletoItemIds[0] ?? null);
 
   const open = () => {
     setMethod(payment.method);
@@ -71,11 +88,23 @@ export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onCh
     setIsPhone(payment.pixKeyType === 'PHONE');
     setDueDate(payment.dueDate ?? payment.suggestedDueDate ?? '');
     setInPdf(payment.boletoInInvoicePdf);
+    setPickedBoleto(payment.pickedBoletoItemIds[0] ?? null);
     setIsOpen(true);
   };
 
   const preferred: PixKeyType | null = isPhone ? 'PHONE' : null;
   const parsed = pixText.trim() ? parsePixKey(pixText, preferred) : null;
+  // v.62: o boleto é desta nota: o ligado pelo valor, ou o escolhido aqui. O servidor confere de novo ao salvar.
+  const offerPick = shouldOfferBoletoPick({
+    method,
+    noteCount,
+    options: boletoOptions,
+    boletoItemIds: payment.boletoItemIds,
+    pickedBoletoItemIds: payment.pickedBoletoItemIds,
+  });
+  const linkedByAmount = payment.boletoItemIds.filter((id) => !payment.pickedBoletoItemIds.includes(id));
+  const hasOwnBoleto =
+    linkedByAmount.length > 0 || (offerPick ? pickedBoleto !== null : payment.boletoItemIds.length > 0);
   const problem = invoicePaymentProblem(
     {
       method,
@@ -84,7 +113,7 @@ export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onCh
       dueDate: isIsoDay(dueDate) ? dueDate : null,
       boletoInInvoicePdf: inPdf,
     },
-    { hasBoletoFile: payment.hasBoletoFile, suggestedDueDate: null },
+    { hasBoletoFile: hasOwnBoleto, suggestedDueDate: null, hasUnlinkedBoleto: offerPick },
   );
 
   const onSave = async () => {
@@ -108,6 +137,7 @@ export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onCh
               method,
               dueDate: isIsoDay(dueDate) ? dueDate : null,
               boletoInInvoicePdf: inPdf,
+              ...(offerPick ? { boletoItemId: pickedBoleto } : {}),
             },
       );
       setIsOpen(false);
@@ -191,7 +221,10 @@ export const InvoicePaymentEditor = ({ envelopeId, envelopeItemId, payment, onCh
 
             {method === 'BOLETO' && (
               <div className="flex flex-col gap-1.5">
-                {(!payment.hasBoletoFile || inPdf) && (
+                {offerPick && (
+                  <InvoiceBoletoPick options={boletoOptions} value={pickedBoleto} onChange={setPickedBoleto} />
+                )}
+                {(!hasOwnBoleto || inPdf) && (
                   <label className="flex min-h-11 items-center gap-2 text-sm">
                     <Checkbox
                       checked={inPdf}

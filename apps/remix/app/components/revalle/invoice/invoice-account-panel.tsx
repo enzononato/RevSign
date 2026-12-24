@@ -428,6 +428,15 @@ export const InvoiceAccountPanel = ({
   const descriptionFieldOf = (doc: TInvoiceState['documents'][number]) => (
     <InvoiceDescriptionField envelopeId={envelopeId} envelopeItemId={doc.envelopeItemId} value={doc.description} />
   );
+  // v.62: os boletos do envio, para "Boleto desta nota" (quando o valor não casou com a nota).
+  const boletoOptions = documents
+    .filter((doc) => doc.kind === 'BOLETO')
+    .map((doc) => ({
+      envelopeItemId: doc.envelopeItemId,
+      title: doc.title,
+      amountCents: doc.boleto?.data?.amountCents ?? null,
+    }));
+  const noteCount = documents.filter((doc) => doc.kind === 'NF').length;
   // v.61: "Forma de pagamento" de uma nota. Como a descrição, não depende de `isBusy`.
   const paymentFieldOf = (doc: TInvoiceState['documents'][number]) =>
     doc.payment ? (
@@ -437,6 +446,8 @@ export const InvoiceAccountPanel = ({
         envelopeItemId={doc.envelopeItemId}
         payment={doc.payment}
         amounts={doc.amounts}
+        boletoOptions={boletoOptions}
+        noteCount={noteCount}
       />
     ) : null;
   const singleDescriptionText = singleInvoice?.description ? (

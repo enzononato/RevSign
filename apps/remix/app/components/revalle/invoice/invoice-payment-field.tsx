@@ -24,6 +24,7 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useState } from 'react';
 
+import { type InvoiceBoletoOption, InvoiceBoletoPick, shouldOfferBoletoPick } from './invoice-boleto-pick';
 import { enqueueInvoiceFieldSave, runInvoiceFieldSave, scheduleInvoiceFieldSave } from './invoice-description-field';
 
 type InvoicePayment = NonNullable<TInvoiceState['documents'][number]['payment']>;
@@ -97,6 +98,10 @@ export type InvoicePaymentFieldProps = {
   /** v.61: os valores que a IA leu desta nota (para quem confere de onde veio o valor). */
   amounts?: TInvoiceState['documents'][number]['amounts'];
   disabled?: boolean;
+  /** v.62: os boletos do envio, para "Boleto desta nota". */
+  boletoOptions?: InvoiceBoletoOption[];
+  /** v.62: quantas notas o envio tem (com uma, todo boleto já é dela). */
+  noteCount?: number;
 };
 
 /**
@@ -110,6 +115,8 @@ export const InvoicePaymentField = ({
   payment,
   amounts,
   disabled = false,
+  boletoOptions = [],
+  noteCount = 1,
 }: InvoicePaymentFieldProps) => {
   const { t } = useLingui();
   const fieldId = useId();
@@ -278,8 +285,24 @@ export const InvoicePaymentField = ({
         </div>
       )}
 
-      {/* Sem arquivo de boleto no envio: o boleto pode vir no mesmo PDF da nota (DANFE com o boleto embaixo). */}
-      {payment.method === 'BOLETO' && (!payment.hasBoletoFile || payment.boletoInInvoicePdf) && (
+      {/* v.62: o valor não casou: quem envia diz qual boleto do envio paga esta nota. */}
+      {shouldOfferBoletoPick({
+        method: payment.method,
+        noteCount,
+        options: boletoOptions,
+        boletoItemIds: payment.boletoItemIds,
+        pickedBoletoItemIds: payment.pickedBoletoItemIds,
+      }) && (
+        <InvoiceBoletoPick
+          options={boletoOptions}
+          value={payment.pickedBoletoItemIds[0] ?? null}
+          disabled={disabled}
+          onChange={(boletoItemId) => void save({ envelopeItemId, method: 'BOLETO', boletoItemId })}
+        />
+      )}
+
+      {/* Sem boleto desta nota (v.62: por nota, não do envio): o boleto pode vir no mesmo PDF da nota. */}
+      {payment.method === 'BOLETO' && (payment.boletoItemIds.length === 0 || payment.boletoInInvoicePdf) && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <Checkbox
             checked={payment.boletoInInvoicePdf}

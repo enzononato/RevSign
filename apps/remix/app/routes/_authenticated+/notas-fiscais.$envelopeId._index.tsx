@@ -20,6 +20,7 @@ import { DocumentStatus } from '~/components/general/document/document-status';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
 import { FinanceCard } from '~/components/revalle/finance/finance-card';
+import type { InvoiceBoletoOption } from '~/components/revalle/invoice/invoice-boleto-pick'; // REVALLE: v.62
 import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
 import { InvoiceDownloadMenu } from '~/components/revalle/invoice/invoice-download-menu'; // REVALLE: v.31
 import { InvoiceDuplicateSentence } from '~/components/revalle/invoice/invoice-duplicate-notice'; // REVALLE: Fase 8
@@ -240,6 +241,8 @@ const InvoiceNoteSection = ({
   canCancel,
   canActOnCheck,
   onChanged,
+  boletoOptions,
+  noteCount,
 }: {
   note: ViewDocument;
   isSelected: boolean;
@@ -252,6 +255,9 @@ const InvoiceNoteSection = ({
   /** REVALLE (v.29): Financeiro ou admin: "Conferir de novo" e a marcação da Receita. */
   canActOnCheck: boolean;
   onChanged: () => void;
+  /** REVALLE (v.62): os boletos do envio, para "Boleto desta nota" no editor da forma de pagamento. */
+  boletoOptions: InvoiceBoletoOption[];
+  noteCount: number;
 }) => {
   const { t } = useLingui();
   const { index, total } = note.position;
@@ -291,16 +297,6 @@ const InvoiceNoteSection = ({
           {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
           {note.description && <InvoiceDescriptionRow description={note.description} />}
         </InvoiceRows>
-        {/* REVALLE (v.61): a forma de pagamento da nota */}
-        <InvoicePaymentRows payment={note.payment} />
-        {note.payment.canEdit && (
-          <InvoicePaymentEditor
-            envelopeId={envelopeId}
-            envelopeItemId={note.envelopeItemId}
-            payment={note.payment}
-            onChanged={onChanged}
-          />
-        )}
         {note.invoiceData && <InvoiceReadData data={note.invoiceData} amounts={note.amounts} />}
         {isProfile && !note.canAct && (
           <p className="text-muted-foreground text-sm" data-testid="invoice-view-other-unit">
@@ -312,6 +308,15 @@ const InvoiceNoteSection = ({
           </p>
         )}
       </InvoiceCard>
+
+      {/* REVALLE (v.62): a forma de pagamento fica no cartão dela (não é parte do que foi assinado) */}
+      <InvoicePaymentCard
+        note={note}
+        envelopeId={envelopeId}
+        boletoOptions={boletoOptions}
+        noteCount={noteCount}
+        onChanged={onChanged}
+      />
 
       {note.duplicates.length > 0 && <InvoiceDuplicates duplicates={note.duplicates} />}
 
@@ -346,6 +351,39 @@ const InvoiceNoteSection = ({
     </div>
   );
 };
+
+/**
+ * REVALLE (v.62): "Pagamento" de uma nota: a forma, a chave PIX (mascarada para quem não é do Financeiro da revenda da
+ * nota nem admin), o vencimento, "Boleto no PDF da nota" e o botão de mudar (Financeiro e admin). Fica fora do "O que foi
+ * assinado": a forma de pagamento não é parte do que foi assinado.
+ */
+const InvoicePaymentCard = ({
+  note,
+  envelopeId,
+  boletoOptions,
+  noteCount,
+  onChanged,
+}: {
+  note: ViewDocument;
+  envelopeId: string;
+  boletoOptions: InvoiceBoletoOption[];
+  noteCount: number;
+  onChanged: () => void;
+}) => (
+  <InvoiceCard title={<Trans>Pagamento</Trans>} testId="invoice-view-payment">
+    <InvoicePaymentRows payment={note.payment} />
+    {note.payment.canEdit && (
+      <InvoicePaymentEditor
+        envelopeId={envelopeId}
+        envelopeItemId={note.envelopeItemId}
+        payment={note.payment}
+        boletoOptions={boletoOptions}
+        noteCount={noteCount}
+        onChanged={onChanged}
+      />
+    )}
+  </InvoiceCard>
+);
 
 /**
  * REVALLE (Fase 9): "Boletos do envio": o que foi lido de cada boleto e a conferência com as notas (só aviso; o servidor só
@@ -447,6 +485,12 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
   // REVALLE (v.29): quem age na conferência da nota (o servidor confere de novo).
   const canActOnCheck = view.viewer.isAdmin || view.viewer.isFinance;
   const singleNote = view.documents.length === 1 ? view.documents[0] : null;
+  // REVALLE (v.62): os boletos do envio, para "Boleto desta nota" no editor da forma de pagamento.
+  const boletoOptions = view.boletos.map((boleto) => ({
+    envelopeItemId: boleto.envelopeItemId,
+    title: boleto.title,
+    amountCents: boleto.data?.amountCents ?? null,
+  }));
   // REVALLE (v.29): a conferência roda num job; enquanto alguma nota está "Conferindo…", a página se atualiza (uma vez
   // para todas as notas, a cada 5 s, no máximo 12 vezes).
   const isCheckPending = view.documents.some((note) => note.check.status === 'PENDING');
@@ -693,6 +737,8 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 canCancel={view.viewer.canCancel}
                 canActOnCheck={canActOnCheck}
                 onChanged={onChanged}
+                boletoOptions={boletoOptions}
+                noteCount={view.documents.length}
               />
             ))
           ) : (
@@ -711,18 +757,19 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                   {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
                   {singleNote?.description && <InvoiceDescriptionRow description={singleNote.description} />}
                 </InvoiceRows>
-                {/* REVALLE (v.61): a forma de pagamento da nota */}
-                {singleNote && <InvoicePaymentRows payment={singleNote.payment} />}
-                {singleNote?.payment.canEdit && (
-                  <InvoicePaymentEditor
-                    envelopeId={view.id}
-                    envelopeItemId={singleNote.envelopeItemId}
-                    payment={singleNote.payment}
-                    onChanged={onChanged}
-                  />
-                )}
                 {invoiceData && <InvoiceReadData data={invoiceData} amounts={singleNote?.amounts} />}
               </InvoiceCard>
+
+              {/* REVALLE (v.62): a forma de pagamento fica no cartão dela (não é parte do que foi assinado) */}
+              {singleNote && (
+                <InvoicePaymentCard
+                  note={singleNote}
+                  envelopeId={view.id}
+                  boletoOptions={boletoOptions}
+                  noteCount={1}
+                  onChanged={onChanged}
+                />
+              )}
 
               {/* REVALLE v3: o aviso de duplicada fica logo antes das decisões do Financeiro */}
               {view.duplicates.length > 0 && <InvoiceDuplicates duplicates={view.duplicates} />}
