@@ -140,6 +140,14 @@ export const InvoicePaymentField = ({
     });
   };
 
+  // A forma PIX escolhida para todas as notas chega sem a chave (a troca para Boleto a apagou): a chave válida que já
+  // está na caixa desta nota é gravada de novo, para a caixa e o servidor dizerem a mesma coisa.
+  useEffect(() => {
+    if (payment.method === 'PIX' && payment.pixKey === null && parsed?.ok) {
+      savePixKey(pixText, preferredType);
+    }
+  }, [payment.method, payment.pixKey]);
+
   const onPixChange = (next: string) => {
     const text = next.slice(0, PIX_KEY_INPUT_MAX_LENGTH);
 

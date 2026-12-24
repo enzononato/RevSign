@@ -258,6 +258,7 @@ export default function InvoicesPage() {
               filters={filters}
               financeFilter={financeFilter}
               isFinance={isFinance}
+              showLaunchFilters={isFinance || isAccounting || isAdmin(user)}
               accountInput={accountInput}
               onAccountInputChange={setAccountInput}
               searchInput={searchInput}

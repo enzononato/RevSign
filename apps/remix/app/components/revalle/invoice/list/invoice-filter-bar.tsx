@@ -26,6 +26,8 @@ export type InvoiceFilterBarProps = {
   filters: TInvoiceFilters;
   financeFilter: FinanceFilter | undefined;
   isFinance: boolean;
+  /** v.61: "A lançar", "Lançadas" e "Boletos por vencimento" só para o Financeiro, a Contabilidade e o admin. */
+  showLaunchFilters?: boolean;
   accountInput: string;
   onAccountInputChange: (value: string) => void;
   searchInput: string;
@@ -45,6 +47,7 @@ export const InvoiceFilterBar = ({
   filters,
   financeFilter,
   isFinance,
+  showLaunchFilters = false,
   accountInput,
   onAccountInputChange,
   searchInput,
@@ -65,7 +68,11 @@ export const InvoiceFilterBar = ({
   // Quem é do perfil tem "Todas" como opção explícita (desliga o padrão da fila); os demais, a opção vazia.
   const financeOptions = [
     ...(isFinance ? [] : [{ value: '', label: FINANCE_FILTER_LABELS.todas }]),
-    ...FINANCE_FILTERS.filter((value) => isFinance || value !== 'todas').map((value) => ({
+    ...FINANCE_FILTERS.filter(
+      (value) =>
+        (isFinance || value !== 'todas') &&
+        (showLaunchFilters || (value !== 'a-lancar' && value !== 'lancadas' && value !== 'boletos')),
+    ).map((value) => ({
       value,
       label: FINANCE_FILTER_LABELS[value],
       short: value === 'pendentes' ? t`Waiting` : undefined,

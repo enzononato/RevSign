@@ -297,6 +297,16 @@ const checkFilterWhere = (filter: InvoiceCheckFilter | undefined): Prisma.Revall
       }
     : null;
 
+/** v.61: as filas do lançamento são do Financeiro (e da consulta da Contabilidade e do admin). */
+const LAUNCH_FILTERS: ReadonlySet<FinanceFilter> = new Set<FinanceFilter>(['a-lancar', 'lancadas', 'boletos']);
+
+/**
+ * v.61: quem não é do Financeiro, da Contabilidade nem admin não filtra pelo lançamento: o filtro diria a etapa da nota,
+ * que só os perfis veem. O filtro cai (a lista fica sem ele), como o de uma revenda que a pessoa não pode escolher.
+ */
+const viewerFinanceFilter = (filter: FinanceFilter | undefined, canSeeLaunch: boolean) =>
+  filter && LAUNCH_FILTERS.has(filter) && !canSeeLaunch ? undefined : filter;
+
 /**
  * Por nota: a situação de cada nota é a do envio, salvo a nota já aprovada num envio de 2+ notas que ainda aguarda alguma
  * (`noteFinanceStatus`).
@@ -454,7 +464,7 @@ const buildInvoiceFileWhere = async ({
 
   const fileConditions = [
     ...visibility,
-    financeFilterWhere(filters.finance),
+    financeFilterWhere(viewerFinanceFilter(filters.finance, isAdmin || isFinance || isAccounting)),
     checkFilterWhere(filters.check),
     unitIds ? invoiceFileUnitInWhere(unitIds) : null,
   ].filter((condition): condition is Prisma.RevalleInvoiceFileWhereInput => condition !== null);
