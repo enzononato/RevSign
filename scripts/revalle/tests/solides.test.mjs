@@ -250,6 +250,11 @@ solidesTest('a cópia não guarda data de nascimento nem e-mail pessoal; setor, 
   assert.equal(db(`select email from "RevalleHrPerson" where cpf = '${EMPRESA.cpf}'`), EMPRESA.email);
   assert.equal(db(`select coalesce(email, '-') from "RevalleHrPerson" where cpf = '${ATIVA.cpf}'`), '-');
   assert.equal(db(`select count(*) from "RevalleHrPerson" where email like '%gmail%'`), '0');
+  // v.60: o e-mail do Sólides como está fica só na tabela à parte (o código dos termos), nunca na cópia do RH.
+  assert.equal(
+    db(`select email from "RevalleHrPersonalEmail" where cpf = '${ATIVA.cpf}'`),
+    'solides.ativa.pessoal@gmail.com',
+  );
 
   assert.equal(
     db(`select sector || '|' || unit || '|' || status from "RevalleHrPerson" where cpf = '${ATIVA.cpf}'`),
