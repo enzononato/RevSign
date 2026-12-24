@@ -33,6 +33,7 @@ import {
   db,
   fetchIdempotent,
   invoicePdfFile,
+  payInvoices, // v.61
   retryCreateOnStaleSocket,
   signIn,
   trpcAs,
@@ -57,7 +58,7 @@ const ACCOUNTS_CSV = [
 
 // O cabeçalho da planilha da Fase 8, byte a byte (o mesmo de acceptance-f6 e export-csv.test.ts).
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;revenda;descricao';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;revenda;descricao;forma_pagamento;chave_pix;vencimento;lancamento;lancada_em;lancada_por';
 
 // As três notas do envio: arquivo, conta, centro e o valor que a IA falsa lê.
 const NOTES = [
@@ -272,6 +273,11 @@ const chooseAll = async (draft, notes) => {
       assert.equal(res.status, 200, res.text);
     }
   }
+
+  // v.61: a forma de pagamento de cada nota (PIX com a chave de teste).
+  const paid = await payInvoices({ cookie: userCookie, envelopeId: draft.id });
+
+  assert.equal(paid.status, 200, paid.text);
 };
 
 const send = async (draft) => {

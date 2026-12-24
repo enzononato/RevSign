@@ -163,6 +163,11 @@ if (lateId) {
 
     await dialog.getByRole('radio', { name: 'Nota fiscal', exact: true }).click();
 
+    // v.61: a forma de pagamento na tela (PIX com uma chave válida).
+    await dialog.getByTestId('invoice-payment-method-pix').click();
+    await dialog.getByTestId('invoice-pix-key').fill('11222333000181');
+    await dialog.getByTestId('invoice-pix-key').blur();
+
     // A conta e o centro, como a tela grava (o envio só libera com os dois).
     for (const [procedure, json] of [
       ['revalle.invoice.setChoice', { envelopeId: lateId, choice: { code: '2.1.03' } }],

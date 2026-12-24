@@ -349,19 +349,19 @@ sessionTest(
     assert.equal(rows.length, 1, 'a busca pela descrição não achou a nota');
     assert.equal(rows[0].description, text);
 
-    // Planilha: `descricao` por último, numa linha só.
+    // Planilha: `descricao` numa linha só (v.61: antes das 6 colunas da forma de pagamento e do lançamento).
     const sheet = await csv(financeOnly.cookie, `&busca=${MARKER}`);
 
     assert.equal(sheet.status, 200);
 
     const [header, ...lines] = sheet.text.replace(/^﻿/, '').trim().split('\r\n');
 
-    assert.equal(header.split(';').at(-1), 'descricao');
+    assert.equal(header.split(';').at(-7), 'descricao');
 
     const line = lines.find((row) => row.startsWith(`${doc.id};`));
 
     assert.ok(line, 'a nota não está na planilha');
-    assert.ok(line.endsWith(`;Troca do compressor / do ar do armazém ${MARKER}`), line);
+    assert.equal(line.split(';').at(-7), `Troca do compressor / do ar do armazém ${MARKER}`, line);
   },
 );
 

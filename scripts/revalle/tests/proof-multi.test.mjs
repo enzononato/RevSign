@@ -31,6 +31,7 @@ import {
   downloadItem,
   fetchIdempotent,
   invoicePdfFile,
+  payInvoices, // v.61
   poppler,
   retryCreateOnStaleSocket,
   signIn,
@@ -216,6 +217,9 @@ const newMultiInvoice = async (label, { signers = 2 } = {}) => {
 
     assert.equal(center.status, 200, center.text);
   }
+
+  // v.61: a forma de pagamento de cada nota.
+  assert.equal((await payInvoices({ cookie: userCookie, envelopeId })).status, 200);
 
   const sent = await api('POST', '/envelope/distribute', { envelopeId });
 

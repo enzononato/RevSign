@@ -11,8 +11,9 @@
 //        modos: ok | unknown-account | garbage | slow (25 s) | error (HTTP 500) | proxy (repassa ao Gemini de verdade
 //        com `apiKey`; perna opcional dos testes, chave só na memória, nunca devolvida nem registrada)
 //        `invoiceData` (Fase 8, só no modo ok): objeto com os campos que a resposta leva no lugar dos padrões
-//        (supplierName 'Fornecedor Falso LTDA', invoiceNumber '12345', totalAmount 1234.56, accessKey null); `null`
-//        omite todos. Sem a chave, vale o padrão.
+//        (supplierName 'Fornecedor Falso LTDA', invoiceNumber '12345', totalAmount 1234.56, grossAmount null,
+//        netAmount null, accessKey null); `null` omite todos. Sem a chave, vale o padrão. v.61: grossAmount e netAmount
+//        (o bruto e o líquido das retenções) são campos novos; o padrão é a nota sem retenção (os dois nulos).
 //        `boletoData` (Fase 9, só no modo ok): o mesmo para a leitura de boleto (padrão: beneficiaryName 'Fornecedor
 //        Falso LTDA', beneficiaryCnpj null, amount 1234.56, dueDate hoje + 10 dias em Brasília, digitableLine null).
 //        `responseDelayMs` (Fase 8, só no modo ok): espera esse tanto antes de responder, para o teste abrir o diálogo de
@@ -25,6 +26,7 @@
 // valor; `_` vira espaço), várias na mesma linha separadas por espaço (`FAKEGEMINI:conta=2.1.03 fornecedor=Fornecedor_A`).
 // Campos: conta → accountCode, fornecedor → supplierName, numero → invoiceNumber, valor → totalAmount (número),
 // chave → accessKey, modo → o modo só desta chamada (error, garbage...). Ordem: marca > /__program > padrão.
+// v.61: bruto → grossAmount (número), liquido → netAmount (número): a nota com retenção de impostos.
 // Boleto (Task 3; o pedido de boleto é o que tem `dueDate` no `responseSchema`): beneficiario → beneficiaryName,
 // cnpj → beneficiaryCnpj, valor → amount (número), vencimento → dueDate, linha → digitableLine.
 //   POST /__reset                                    apaga as chamadas e volta ao modo ok (não mexe no CNPJ, abaixo)
@@ -55,6 +57,8 @@ const DEFAULT_INVOICE_DATA = {
   supplierName: 'Fornecedor Falso LTDA',
   invoiceNumber: '12345',
   totalAmount: 1234.56,
+  grossAmount: null,
+  netAmount: null,
   accessKey: null,
 };
 
@@ -116,6 +120,8 @@ const MARKER_FIELDS = new Set([
   'fornecedor',
   'numero',
   'valor',
+  'bruto',
+  'liquido',
   'chave',
   'modo',
   'beneficiario',
@@ -151,6 +157,8 @@ const markerInvoiceData = (markers) => ({
   ...(markers.fornecedor !== undefined ? { supplierName: markers.fornecedor } : {}),
   ...(markers.numero !== undefined ? { invoiceNumber: markers.numero } : {}),
   ...(markers.valor !== undefined ? { totalAmount: Number(markers.valor) } : {}),
+  ...(markers.bruto !== undefined ? { grossAmount: Number(markers.bruto) } : {}),
+  ...(markers.liquido !== undefined ? { netAmount: Number(markers.liquido) } : {}),
   ...(markers.chave !== undefined ? { accessKey: markers.chave } : {}),
 });
 

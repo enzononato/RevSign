@@ -593,11 +593,70 @@ export const markAutoAnnotation = (envelopeId) => {
   }
 };
 
+// v.61: chave PIX de teste (um CNPJ válido) da forma de pagamento padrão dos testes.
+export const TEST_PIX_KEY = '11222333000181';
+
+// v.61: a forma de pagamento de TODAS as notas do rascunho, como a tela faz: a forma para todas (sem `envelopeItemId`) e,
+// nota por nota, a chave PIX ou o vencimento (AAAA-MM-DD). Padrão: PIX com `TEST_PIX_KEY`. Devolve a resposta da primeira
+// etapa que falhou ou a da última.
+export const payInvoices = async ({
+  cookie,
+  envelopeId,
+  payment = { method: 'PIX', pixKey: TEST_PIX_KEY },
+  headers = {},
+}) => {
+  let last = await trpcAs(
+    cookie,
+    'mutation',
+    'revalle.invoice.setPayment',
+    { envelopeId, method: payment.method },
+    headers,
+  );
+
+  if (!last.ok) {
+    return last;
+  }
+
+  const notes = (last.body?.result?.data?.json?.documents ?? []).filter((doc) => doc.kind === 'NF');
+
+  for (const note of notes) {
+    const detail =
+      payment.method === 'PIX' ? { pixKey: payment.pixKey ?? TEST_PIX_KEY } : { dueDate: payment.dueDate ?? null };
+
+    last = await trpcAs(
+      cookie,
+      'mutation',
+      'revalle.invoice.setPayment',
+      { envelopeId, envelopeItemId: note.envelopeItemId, method: payment.method, ...detail },
+      headers,
+    );
+
+    if (!last.ok) {
+      return last;
+    }
+  }
+
+  return last;
+};
+
 // Escolhe a conta contábil e o centro de custo de uma NF em rascunho, como a tela faz (duas rotas). NF só é enviada com
 // os dois (Fase 7): todo teste que envia NF passa por aqui. `code` ou `costCenter` nulo pula a etapa (para testar o
 // envio com só um dos dois). Devolve a resposta da primeira etapa que falhou ou, se todas passaram, a da última.
-export const chooseInvoice = async ({ cookie, envelopeId, code = '2.1.03', costCenter = '101', headers = {} }) => {
+// v.61: e a forma de pagamento (`payInvoices`, padrão PIX); `payment` nulo pula (para testar o envio sem ela). A forma vai
+// antes da conta: as notas de um envio só com documentos comuns não têm forma, e a rota recusa (o teste segue).
+export const chooseInvoice = async ({
+  cookie,
+  envelopeId,
+  code = '2.1.03',
+  costCenter = '101',
+  payment = { method: 'PIX', pixKey: TEST_PIX_KEY },
+  headers = {},
+}) => {
   let last;
+
+  if (payment !== null) {
+    await payInvoices({ cookie, envelopeId, payment, headers });
+  }
 
   if (code !== null) {
     last = await trpcAs(cookie, 'mutation', 'revalle.invoice.setChoice', { envelopeId, choice: { code } }, headers);

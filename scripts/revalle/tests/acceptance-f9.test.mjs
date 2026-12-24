@@ -44,6 +44,7 @@ import {
   fetchIdempotent,
   invoicePdfFile,
   makeAccessKey,
+  payInvoices, // v.61
   poppler,
   retryCreateOnStaleSocket,
   setAnnotationBox,
@@ -74,7 +75,7 @@ const CENTER_NAMES = { 101: 'Puxada', 201: 'Armazém', 301: 'Administrativo', 40
 
 // O cabeçalho da planilha da Fase 8, byte a byte (o mesmo de acceptance-f6 e export-csv.test.ts).
 const HEADER =
-  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;revenda;descricao';
+  'id;titulo;remetente;enviado_em;concluido_em;status;conta;nome_conta;tipo;sugestao_ia;confianca;aceitou_sugestao;link;financeiro;aprovado_por;centro_custo;nome_centro_custo;fornecedor;numero_nf;valor;chave_acesso;possivel_duplicada;conferencia;cancelada_em;cancelada_por;motivo_cancelamento;revenda;descricao;forma_pagamento;chave_pix;vencimento;lancamento;lancada_em;lancada_por';
 
 // O emitente das três notas (na chave de acesso) é o beneficiário do boleto.
 const NF_CNPJ = '12345678000195';
@@ -626,6 +627,11 @@ aceite('1. três notas e um boleto: cada arquivo classificado, uma sugestão por
 
     assert.equal(center.status, 200, center.text);
   }
+
+  // v.61: a forma de pagamento de cada nota.
+  const paid = await payInvoices({ cookie: userCookie, envelopeId });
+
+  assert.equal(paid.status, 200, paid.text);
 
   for (const note of NOTES) {
     assert.equal(fileColumn(items[note.title], 'acceptedSuggestion'), 'true', `${note.title} sem a sugestão aceita`);

@@ -35,6 +35,7 @@ import {
   ensureStandardTeams,
   fetchIdempotent,
   invoicePdfFile,
+  payInvoices, // v.61
   retryCreateOnStaleSocket,
   signIn,
   standardTeamOf,
@@ -268,6 +269,9 @@ before(async () => {
     assert.equal(center.status, 200, center.text);
   }
 
+  // v.61: a forma de pagamento de cada nota.
+  assert.equal((await payInvoices({ cookie: userCookie, envelopeId: fx.envelopeId })).status, 200);
+
   const sent = await api('POST', '/envelope/distribute', { envelopeId: fx.envelopeId });
 
   assert.equal(sent.status, 200, sent.text);
@@ -415,7 +419,12 @@ sessionTest('filtro "Revenda": opções por perfil, unidade de fora ignorada, pl
 
   const lines = sheet.text.replace(/^﻿/, '').split('\r\n');
 
-  assert.ok(lines[0].endsWith(';motivo_cancelamento;revenda;descricao'), lines[0]);
+  assert.ok(
+    lines[0].endsWith(
+      ';motivo_cancelamento;revenda;descricao;forma_pagamento;chave_pix;vencimento;lancamento;lancada_em;lancada_por',
+    ),
+    lines[0],
+  );
 
   const mine = lines.filter((line) => line.startsWith(`${fx.envelopeId};`));
 

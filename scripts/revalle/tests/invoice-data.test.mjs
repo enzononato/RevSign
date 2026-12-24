@@ -413,6 +413,9 @@ aiTest(
       assert.equal(stored.invoiceNumber, '12345');
       assert.equal(stored.totalAmount, 1234.56);
       assert.equal(stored.accessKey, null);
+      // v.61: o bruto e o líquido (a nota padrão do servidor falso não tem retenção).
+      assert.equal(stored.grossAmount, null);
+      assert.equal(stored.netAmount, null);
     }
 
     const received = await calls();
@@ -421,7 +424,8 @@ aiTest(
 
     const [call] = received;
     const schema = call.responseSchema;
-    const newFields = ['supplierName', 'invoiceNumber', 'totalAmount', 'accessKey'];
+    const newFields = ['supplierName', 'invoiceNumber', 'totalAmount', 'grossAmount', 'netAmount', 'accessKey'];
+    const numberFields = new Set(['totalAmount', 'grossAmount', 'netAmount']);
 
     assert.deepEqual(
       Object.keys(schema.properties).sort(),
@@ -436,10 +440,10 @@ aiTest(
       // Forma documentada do Gemini para campo que aceita null; sem `trim()`/`finite()` no schema, o SDK manda `anyOf`.
       assert.deepEqual(
         schema.properties[field],
-        { nullable: true, type: field === 'totalAmount' ? 'number' : 'string' },
+        { nullable: true, type: numberFields.has(field) ? 'number' : 'string' },
         `${field} não saiu como { type, nullable: true }`,
       );
-      assert.match(property, field === 'totalAmount' ? /"number"/ : /"string"/, field);
+      assert.match(property, numberFields.has(field) ? /"number"/ : /"string"/, field);
       assert.doesNotMatch(
         property,
         /pattern|minLength|maxLength|format|minimum|maximum|const/,
@@ -464,8 +468,13 @@ aiTest(
     );
     assert.ok(
       call.system.includes(
-        'Copie supplierName, invoiceNumber, totalAmount e accessKey do documento. Se um deles não estiver claro, responda null, sem aspas, em vez de adivinhar.',
+        'Copie supplierName, invoiceNumber, totalAmount, grossAmount, netAmount e accessKey do documento. Se um deles não estiver claro, responda null, sem aspas, em vez de adivinhar.',
       ),
+    );
+    // v.61: a nota com vários valores: copiar cada um do campo dele, sem somar.
+    assert.ok(
+      call.system.includes('Não some nem calcule: copie cada um do campo dele.'),
+      'o prompt não pede o líquido',
     );
     assert.ok(!call.system.includes('ou null'), 'o prompt ainda tem "ou null" dentro das aspas');
   },

@@ -697,10 +697,18 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
   const [header, ...lines] = sheet.text.split(/\r?\n/);
   const columns = header.replace('﻿', '').split(';');
 
-  // v.50: `revenda` e `descricao` vieram depois das três.
-  assert.deepEqual(columns.slice(-5, -2), CANCEL_COLUMNS);
-  assert.deepEqual(columns.slice(-2), ['revenda', 'descricao']);
-  assert.equal(columns.length, 28);
+  // v.50: `revenda` e `descricao` vieram depois das três; v.61: a forma de pagamento e o lançamento, depois delas.
+  assert.deepEqual(columns.slice(-11, -8), CANCEL_COLUMNS);
+  assert.deepEqual(columns.slice(-8, -6), ['revenda', 'descricao']);
+  assert.deepEqual(columns.slice(-6), [
+    'forma_pagamento',
+    'chave_pix',
+    'vencimento',
+    'lancamento',
+    'lancada_em',
+    'lancada_por',
+  ]);
+  assert.equal(columns.length, 34);
 
   const line = lines.find((item) => item.includes(doc.title));
 
@@ -708,7 +716,7 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
 
   const cells = line.split(';');
 
-  assert.equal(cells.length, 28, line);
+  assert.equal(cells.length, 34, line);
   assert.equal(cells[columns.indexOf('financeiro')], 'Cancelada pelo Financeiro');
   assert.match(cells[columns.indexOf('cancelada_em')], /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/, 'cancelada_em');
   assert.equal(cells[columns.indexOf('cancelada_por')], displayName(adminId));
@@ -719,7 +727,7 @@ sessionTest('a planilha traz cancelada_em, cancelada_por e motivo_cancelamento p
   const all = await csv(adminCookie);
   const liveLine = all.text.split(/\r?\n/).find((item) => item.includes(live.title));
 
-  assert.deepEqual(liveLine?.split(';').slice(-5, -2), ['', '', ''], liveLine);
+  assert.deepEqual(liveLine?.split(';').slice(-11, -8), ['', '', ''], liveLine);
 });
 
 sessionTest(

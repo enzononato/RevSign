@@ -42,6 +42,7 @@ import {
   fetchIdempotent,
   invoicePdfFile,
   markAutoAnnotation,
+  payInvoices, // v.61
   poppler,
   retryCreateOnStaleSocket,
   signIn,
@@ -1115,6 +1116,8 @@ sessionTest('uma nota e um contrato: o texto vai na nota mesmo com a primeira as
     ).status,
     200,
   );
+  // v.61: a forma de pagamento da nota.
+  assert.equal((await payInvoices({ cookie: userCookie, envelopeId: env.id })).status, 200);
 
   const [recipient] = await distribute(env.id);
   const doc = loadVersion(env.id);

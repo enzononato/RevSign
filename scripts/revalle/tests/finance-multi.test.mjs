@@ -41,6 +41,7 @@ import {
   mailIdsTo,
   markAutoAnnotation,
   PLAYWRIGHT_IMAGE,
+  payInvoices, // v.61
   poppler,
   retryCreateOnStaleSocket,
   runBrowserScript,
@@ -272,6 +273,11 @@ const newInvoice = async (label, { notes = NOTES, signers = 2, boletoCents = nul
 
     assert.equal(center.status, 200, center.text);
   }
+
+  // v.61: a forma de pagamento de cada nota.
+  const paid = await payInvoices({ cookie: userCookie, envelopeId });
+
+  assert.equal(paid.status, 200, paid.text);
 
   return envelopeId;
 };
