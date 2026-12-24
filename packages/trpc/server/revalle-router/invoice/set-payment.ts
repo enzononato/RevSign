@@ -6,6 +6,7 @@ import {
   setInvoiceFilePayment,
   setSentInvoicePayment,
 } from '@documenso/lib/server-only/revalle/invoice/payment';
+import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 import { assertInvoiceInUserScope } from '@documenso/lib/server-only/revalle/invoice/unit-scope';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { prisma } from '@documenso/prisma';
@@ -48,8 +49,11 @@ export const setInvoicePaymentRoute = authenticatedProcedure
       await setInvoiceFilePayment(input);
     }
 
-    return await getInvoiceState(input.envelopeId, {
+    const state = await getInvoiceState(input.envelopeId, {
       userId: ctx.user.id,
       ipAddress: ctx.metadata.requestMetadata.ipAddress,
     });
+
+    // v.62: a chave PIX inteira só para o admin, o Financeiro da revenda da nota e quem envia o rascunho.
+    return await withPixKeyVisibility(state, { envelopeId: input.envelopeId, userId: ctx.user.id });
   });

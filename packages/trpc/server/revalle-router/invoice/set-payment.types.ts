@@ -21,6 +21,8 @@ export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.ext
     .optional(),
   /** "O boleto está no mesmo PDF da nota" (sem arquivo de boleto à parte). Só com a forma Boleto. */
   boletoInInvoicePdf: z.boolean().optional(),
+  /** v.62: "Boleto desta nota": o boleto do envio que paga a nota (nulo desfaz a escolha). Só com a nota e a forma Boleto. */
+  boletoItemId: z.string().min(1).nullable().optional(),
 });
 
 export const ZSetInvoicePaymentResponseSchema = ZInvoiceStateSchema;

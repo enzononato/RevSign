@@ -1,5 +1,6 @@
 import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
 import { setInvoiceChoice } from '@documenso/lib/server-only/revalle/invoice/choice';
+import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 
 import { authenticatedProcedure } from '../../trpc';
 import { ZSetInvoiceChoiceRequestSchema, ZSetInvoiceChoiceResponseSchema } from './set-choice.types';
@@ -13,11 +14,14 @@ export const setInvoiceChoiceRoute = authenticatedProcedure
 
     await assertInvoiceEnvelopeAccess({ envelopeId, userId: ctx.user.id });
 
-    return await setInvoiceChoice({
+    const state = await setInvoiceChoice({
       envelopeId,
       envelopeItemId,
       choice,
       user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email },
       requestMetadata: ctx.metadata.requestMetadata,
     });
+
+    // v.62: a chave PIX inteira só para o admin, o Financeiro da revenda da nota e quem envia o rascunho.
+    return await withPixKeyVisibility(state, { envelopeId: input.envelopeId, userId: ctx.user.id });
   });

@@ -38,6 +38,11 @@ export type SetInvoicePaymentInput = {
   dueDate?: string | null;
   /** "O boleto está no mesmo PDF da nota". `undefined` = não mexe. Só com a forma Boleto. */
   boletoInInvoicePdf?: boolean;
+  /**
+   * v.62: "Boleto desta nota": o boleto do envio (`envelopeItemId` do BOLETO) que paga a nota, escolhido quando o valor não
+   * casou. `undefined` = não mexe; nulo = desfaz a escolha. Só com a nota (`envelopeItemId`) e a forma Boleto.
+   */
+  boletoItemId?: string | null;
 };
 
 /** A gravação de uma nota: a forma escolhida apaga o dado da outra forma (Boleto apaga a chave; PIX, o vencimento). */
@@ -94,6 +99,49 @@ const paymentData = (input: SetInvoicePaymentInput): Prisma.RevalleInvoiceFileUp
 };
 
 /**
+ * v.62: o boleto escolhido para a nota (`paysInvoiceItemId` na linha do BOLETO). A forma que não é Boleto desfaz as
+ * escolhas que apontam para a nota (ou para todas, quando a forma vale para o envio inteiro).
+ */
+const applyBoletoPick = async (tx: Prisma.TransactionClient, input: SetInvoicePaymentInput) => {
+  const { envelopeId, envelopeItemId } = input;
+
+  if (input.method !== 'BOLETO') {
+    await tx.revalleInvoiceFile.updateMany({
+      where: {
+        envelopeId,
+        kind: RevalleInvoiceFileKind.BOLETO,
+        paysInvoiceItemId: envelopeItemId === undefined ? { not: null } : envelopeItemId,
+      },
+      data: { paysInvoiceItemId: null },
+    });
+
+    return;
+  }
+
+  if (envelopeItemId === undefined || input.boletoItemId === undefined) {
+    return;
+  }
+
+  if (input.boletoItemId === null) {
+    await tx.revalleInvoiceFile.updateMany({
+      where: { envelopeId, kind: RevalleInvoiceFileKind.BOLETO, paysInvoiceItemId: envelopeItemId },
+      data: { paysInvoiceItemId: null },
+    });
+
+    return;
+  }
+
+  const { count } = await tx.revalleInvoiceFile.updateMany({
+    where: { envelopeId, kind: RevalleInvoiceFileKind.BOLETO, envelopeItemId: input.boletoItemId },
+    data: { paysInvoiceItemId: envelopeItemId },
+  });
+
+  if (count === 0) {
+    throw invalid('Este boleto não está neste envio.');
+  }
+};
+
+/**
  * v.61: grava a forma de pagamento (e a chave PIX ou o vencimento) de uma nota do rascunho, ou só a forma de todas as
  * notas. Mesma regra da descrição (v.50): quem pode abrir o documento (a rota confere `assertInvoiceEnvelopeAccess`), só no
  * rascunho e nunca na nova versão travada do Financeiro (ela herda a forma). A chave é validada e gravada normalizada.
@@ -138,6 +186,8 @@ export const setInvoiceFilePayment = async (input: SetInvoicePaymentInput): Prom
     if (count === 0) {
       throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota não encontrada neste envio.' });
     }
+
+    await applyBoletoPick(tx, input); // v.62
   });
 };
 
@@ -249,6 +299,7 @@ export const setSentInvoicePayment = async (input: SetSentInvoicePaymentInput): 
     }
 
     await tx.revalleInvoiceFile.update({ where: { id: file.id }, data });
+    await applyBoletoPick(tx, input); // v.62
 
     // A conferência é a mesma do envio, sobre o que ficou gravado (a transação desfaz se faltar algo).
     const after = await loadInvoiceFiles(envelopeId, tx);

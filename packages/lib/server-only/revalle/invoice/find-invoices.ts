@@ -59,7 +59,7 @@ import {
   isoDayToDate,
   paymentMethodLabel,
 } from '../../../revalle/invoice/payment';
-import { formatPixKey, maskPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
+import { canSeeFullPixKey, type PixKeyType, pixKeyForViewer } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAccountingMember } from '../accounting/members';
 import { isFinanceMember } from '../finance/members';
@@ -632,6 +632,9 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
       : new Set<string>();
 
   const positions = new Map<string, Map<string, InvoicePosition>>();
+  // v.62: o perfil (a chave PIX inteira do Financeiro, o lançamento) vale só nas notas das revendas da pessoa, linha a
+  // linha: a lista também traz o que ela enviou ou assina de outras revendas.
+  const inScope = await findNotesInProfileScope(notes, viewer);
 
   return notes.map(({ file, envelope }) => {
     const code = file.choiceCode;
@@ -696,17 +699,44 @@ const toRows = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<In
       payment: {
         method: file.paymentMethod,
         pixKeyType: file.pixKeyType,
-        pixKey: file.pixKey && file.pixKeyType ? pixKeyFor(viewer, file.pixKeyType, file.pixKey) : null,
+        pixKey:
+          file.pixKey && file.pixKeyType
+            ? pixKeyForViewer(
+                file.pixKeyType,
+                file.pixKey,
+                canSeeFullPixKey({
+                  isAdmin: viewer.isAdmin,
+                  isFinanceInNoteScope: viewer.isFinance && inScope.has(file.id),
+                  isSenderDraft: isDraft && envelope.userId === viewer.userId,
+                }),
+              )
+            : null,
         dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
       },
-      launch: viewer.isFinance || viewer.isAccounting || viewer.isAdmin ? launchOf(file, envelope) : null,
+      launch:
+        viewer.isAdmin || ((viewer.isFinance || viewer.isAccounting) && inScope.has(file.id))
+          ? launchOf(file, envelope)
+          : null,
     };
   });
 };
 
-/** v.61: a chave inteira só para o Financeiro e o admin; para os demais (a Contabilidade e quem enviou), mascarada. */
-const pixKeyFor = (viewer: ResolvedViewer, type: PixKeyType, value: string) =>
-  viewer.isFinance || viewer.isAdmin ? formatPixKey(type, value) : maskPixKey(type, value);
+/**
+ * v.62: das notas da página, as que estão nas revendas do perfil da pessoa (`invoiceFileScopeWhere`, o mesmo filtro da
+ * fila). Sem perfil (ou admin, que vê tudo), não consulta.
+ */
+const findNotesInProfileScope = async (notes: SelectedNote[], viewer: ResolvedViewer): Promise<Set<string>> => {
+  if (viewer.isAdmin || (!viewer.isFinance && !viewer.isAccounting) || notes.length === 0) {
+    return new Set();
+  }
+
+  const rows = await prisma.revalleInvoiceFile.findMany({
+    where: { id: { in: notes.map(({ file }) => file.id) }, ...invoiceFileScopeWhere(viewer.userId) },
+    select: { id: true },
+  });
+
+  return new Set(rows.map((row) => row.id));
+};
 
 /** v.61: a etapa do lançamento da nota (`invoiceLaunchStage`), a mesma regra do filtro "A lançar". */
 const launchOf = (file: SelectedFile, envelope: SelectedEnvelope): InvoiceListRow['launch'] => {

@@ -17,8 +17,11 @@ export const INVOICE_PAYMENT_METHOD_LABELS: Record<InvoicePaymentMethod, string>
 export const INVOICE_PAYMENT_NOT_INFORMED_LABEL = 'Não informada';
 
 export const PAYMENT_METHOD_REQUIRED_MESSAGE = 'Escolha a forma de pagamento (boleto ou PIX).';
-export const BOLETO_FILE_REQUIRED_MESSAGE =
-  'Com a forma Boleto, anexe o arquivo do boleto ao envio ou marque que o boleto está no mesmo PDF da nota.';
+// v.62: o boleto é de CADA nota (não basta um boleto qualquer no envio).
+export const BOLETO_FILE_REQUIRED_MESSAGE = 'Anexe o boleto desta nota ou marque que ele está no PDF da nota.';
+/** v.62: o envio tem boleto, mas nenhum ficou ligado a esta nota (o valor não casou): a pessoa diz qual é o dela. */
+export const BOLETO_NOT_LINKED_MESSAGE =
+  'Anexe o boleto desta nota ou marque que ele está no PDF da nota. Se o boleto já está no envio, escolha em "Boleto desta nota".';
 export const PAYMENT_EDIT_CANCELLED_MESSAGE = 'Nota cancelada pelo Financeiro: a forma de pagamento não muda.';
 export const PAYMENT_EDIT_SUPERSEDED_MESSAGE =
   'Esta versão foi substituída: mude a forma de pagamento na versão atual.';
@@ -84,7 +87,17 @@ export type InvoicePaymentInput = {
  */
 export const invoicePaymentProblem = (
   payment: InvoicePaymentInput,
-  { hasBoletoFile, suggestedDueDate }: { hasBoletoFile: boolean; suggestedDueDate: string | null },
+  {
+    hasBoletoFile,
+    suggestedDueDate,
+    hasUnlinkedBoleto = false,
+  }: {
+    /** v.62: esta nota tem boleto ligado a ela (não basta o envio ter algum). */
+    hasBoletoFile: boolean;
+    suggestedDueDate: string | null;
+    /** v.62: o envio tem boleto que não ficou com esta nota (a mensagem manda escolher). */
+    hasUnlinkedBoleto?: boolean;
+  },
 ): string | null => {
   if (payment.method === null) {
     return PAYMENT_METHOD_REQUIRED_MESSAGE;
@@ -97,7 +110,7 @@ export const invoicePaymentProblem = (
   }
 
   if (!hasBoletoFile && !payment.boletoInInvoicePdf) {
-    return BOLETO_FILE_REQUIRED_MESSAGE;
+    return hasUnlinkedBoleto ? BOLETO_NOT_LINKED_MESSAGE : BOLETO_FILE_REQUIRED_MESSAGE;
   }
 
   return isIsoDay(payment.dueDate ?? suggestedDueDate) ? null : DUE_DATE_REQUIRED_MESSAGE;
@@ -110,7 +123,12 @@ export type LinkInvoice = {
   amounts: Array<number | null>;
 };
 
-export type LinkBoleto = { id: string; amountCents: number | null };
+export type LinkBoleto = {
+  id: string;
+  amountCents: number | null;
+  /** v.62: a nota (id da linha da NF) que quem enviou escolheu para este boleto. Vale antes do valor. */
+  pickedInvoiceId?: string | null;
+};
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
@@ -123,11 +141,27 @@ const knownAmounts = (invoice: LinkInvoice) =>
  * valores lidos) é dela; os boletos que sobraram e somam o valor de uma nota são as parcelas dela; um boleto do valor da
  * soma das notas paga todas. O que não casa fica sem nota (a tela não chuta).
  */
-export const linkBoletosToInvoices = (invoices: LinkInvoice[], boletos: LinkBoleto[]): Map<string, string[]> => {
+export const linkBoletosToInvoices = (invoices: LinkInvoice[], allBoletos: LinkBoleto[]): Map<string, string[]> => {
   const withBoleto = invoices.filter((invoice) => invoice.method === 'BOLETO');
   const candidates = withBoleto.length > 0 ? withBoleto : invoices;
   const links = new Map<string, string[]>(candidates.map((invoice) => [invoice.id, []]));
   const link = (invoiceId: string, boletoId: string) => links.get(invoiceId)?.push(boletoId);
+
+  // v.62: o boleto que quem enviou ligou a uma nota é dela, qualquer que seja o valor (e sai do casamento pelo valor).
+  const invoiceIds = new Set(invoices.map((invoice) => invoice.id));
+  const boletos: LinkBoleto[] = [];
+
+  for (const boleto of allBoletos) {
+    if (boleto.pickedInvoiceId && invoiceIds.has(boleto.pickedInvoiceId)) {
+      if (!links.has(boleto.pickedInvoiceId)) {
+        links.set(boleto.pickedInvoiceId, []);
+      }
+
+      link(boleto.pickedInvoiceId, boleto.id);
+    } else {
+      boletos.push(boleto);
+    }
+  }
 
   if (candidates.length === 0) {
     return links;
@@ -204,6 +238,8 @@ export type PaymentFileRow = {
   netAmountCents: number | null;
   payableAmountCents: number | null;
   boletoData: unknown;
+  /** v.62: só BOLETO: a nota (`envelopeItemId` da NF) que quem enviou escolheu para este boleto. */
+  paysInvoiceItemId: string | null;
 };
 
 /** A forma de pagamento de uma nota no estado da tela (o diálogo de envio e a página da nota). */
@@ -223,8 +259,10 @@ export type InvoicePaymentState = {
   boletoItemIds: string[];
   /** O boleto está no mesmo PDF da nota (a pessoa marcou). */
   boletoInInvoicePdf: boolean;
-  /** O envio tem algum arquivo de boleto (sem ele, a tela oferece "o boleto está no mesmo PDF da nota"). */
+  /** O envio tem algum arquivo de boleto. v.62: a exigência é por nota (`boletoItemIds`), não por este campo. */
   hasBoletoFile: boolean;
+  /** v.62: os boletos (`envelopeItemId`) que quem enviou ligou a esta nota (escolha, não pelo valor). */
+  pickedBoletoItemIds: string[];
   /** O que ainda impede o envio (`invoicePaymentProblem`), ou nulo. */
   problem: string | null;
 };
@@ -259,11 +297,20 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
   const nfs = files.filter((file) => file.kind === 'NF');
   const boletos = files.filter((file) => file.kind === 'BOLETO');
   const boletoData = new Map(boletos.map((file) => [file.id, boletoOf(file.boletoData)]));
+  const nfIdOfItem = new Map(nfs.map((file) => [file.envelopeItemId, file.id]));
+  const pickedNfOf = (boleto: PaymentFileRow) =>
+    boleto.paysInvoiceItemId ? (nfIdOfItem.get(boleto.paysInvoiceItemId) ?? null) : null;
   const links = linkBoletosToInvoices(
     nfs.map((file) => ({ id: file.id, method: file.paymentMethod, amounts: linkAmountsOf(file) })),
-    boletos.map((file) => ({ id: file.id, amountCents: boletoData.get(file.id)?.amountCents ?? null })),
+    boletos.map((file) => ({
+      id: file.id,
+      amountCents: boletoData.get(file.id)?.amountCents ?? null,
+      pickedInvoiceId: pickedNfOf(file),
+    })),
   );
   const itemIdOf = new Map(files.map((file) => [file.id, file.envelopeItemId]));
+  const linkedBoletoIds = new Set([...links.values()].flat());
+  const hasUnlinkedBoleto = boletos.some((file) => !linkedBoletoIds.has(file.id));
   const boletoNotes = new Map<string, string[]>(boletos.map((file) => [file.id, []]));
 
   for (const [nfId, boletoIds] of links) {
@@ -286,6 +333,9 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
         boletoInInvoicePdf: file.boletoInInvoicePdf,
       };
       const hasBoletoFile = boletos.length > 0;
+      const pickedBoletoItemIds = boletos
+        .filter((boleto) => pickedNfOf(boleto) === file.id)
+        .map((boleto) => boleto.envelopeItemId);
 
       return [
         file.id,
@@ -299,7 +349,13 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
           boletoItemIds: linked.map((id) => itemIdOf.get(id) ?? id),
           boletoInInvoicePdf: file.boletoInInvoicePdf,
           hasBoletoFile,
-          problem: invoicePaymentProblem(payment, { hasBoletoFile, suggestedDueDate }),
+          pickedBoletoItemIds,
+          // v.62: o boleto é desta nota (ligado pelo valor ou pela escolha de quem enviou), não um qualquer do envio.
+          problem: invoicePaymentProblem(payment, {
+            hasBoletoFile: linked.length > 0,
+            suggestedDueDate,
+            hasUnlinkedBoleto,
+          }),
         },
       ] as const;
     }),
@@ -309,13 +365,15 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
 };
 
 /**
- * v.61: o envio pela tela (sessão no app) exige a forma de pagamento; o envio pela API pública não (a integração não tem
- * a tela): a nota sai sem a forma, "não informada" como as antigas, e o Financeiro preenche depois na página da nota.
+ * v.61: o envio por quem está logado exige a forma de pagamento; o envio por token de API não (a integração não tem a
+ * tela): a nota sai sem a forma, "não informada" como as antigas, e o Financeiro preenche depois na página da nota.
+ *
+ * v.62: vale a forma de entrar (`auth`), não o caminho (`source`): a sessão do navegador chamando `/api/v2` também exige.
  */
 export const isInvoicePaymentRequiredForSend = (metadata: {
   source: 'apiV1' | 'apiV2' | 'app';
   auth: 'api' | 'session' | null;
-}): boolean => metadata.source === 'app' && metadata.auth === 'session';
+}): boolean => metadata.auth === 'session';
 
 /**
  * v.61: por que o Financeiro não pode mudar a forma de pagamento de uma nota já enviada (nulo = pode): nem na cancelada,

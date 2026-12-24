@@ -1,5 +1,6 @@
 import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
 import { getInvoiceState } from '@documenso/lib/server-only/revalle/invoice/classify';
+import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 import { resuggestInvoice } from '@documenso/lib/server-only/revalle/invoice/suggest';
 
 import { authenticatedProcedure } from '../../trpc';
@@ -17,5 +18,8 @@ export const resuggestInvoiceRoute = authenticatedProcedure
 
     await resuggestInvoice({ envelopeId: input.envelopeId, envelopeItemId: input.envelopeItemId, requester });
 
-    return await getInvoiceState(input.envelopeId, requester);
+    const state = await getInvoiceState(input.envelopeId, requester);
+
+    // v.62: a chave PIX inteira só para o admin, o Financeiro da revenda da nota e quem envia o rascunho.
+    return await withPixKeyVisibility(state, { envelopeId: input.envelopeId, userId: ctx.user.id });
   });

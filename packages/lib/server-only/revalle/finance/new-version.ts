@@ -448,8 +448,9 @@ const createNewVersion = async ({
   const newDocument = copyOfTarget
     ? invoiceAuditDocument({ ...file, envelopeItemId: copyOfTarget.envelopeItemId }, positions)
     : {};
+  const copiedItemIds = new Map(pairs.map(([old, copy]) => [old.envelopeItemId, copy.envelopeItemId]));
   const fileRows = pairs.map(([old, copy]) => ({
-    ...copiedFileRow(old, copy, newEnvelopeId),
+    ...copiedFileRow(old, copy, newEnvelopeId, copiedItemIds),
     ...next.files.get(old.id),
     ...(old.id === file.id
       ? {
@@ -626,7 +627,12 @@ const jsonOrDbNull = (value: unknown) => (value === null ? Prisma.DbNull : (valu
  * conta, o centro e a aprovação vão juntos (a validação antiga da Contabilidade não vai: v.41). Uma leitura em andamento
  * não vai (fica SKIPPED, sem dados). v.61: a forma de pagamento vai; o lançamento fica na versão substituída.
  */
-const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnvelopeId: string) => {
+const copiedFileRow = (
+  old: LoadedInvoiceFile,
+  copy: InvoiceEnvelopeFile,
+  newEnvelopeId: string,
+  copiedItemIds: Map<string, string>,
+) => {
   const isSuggestionPending = old.suggestionStatus === RevalleSuggestionStatus.PENDING;
 
   return {
@@ -678,6 +684,8 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     paymentDueDate: old.paymentDueDate,
     paymentDueDateFromBoleto: old.paymentDueDateFromBoleto,
     boletoInInvoicePdf: old.boletoInInvoicePdf,
+    // REVALLE (v.62): o boleto escolhido para uma nota aponta para a cópia daquela nota.
+    paysInvoiceItemId: old.paysInvoiceItemId ? (copiedItemIds.get(old.paysInvoiceItemId) ?? null) : null,
   };
 };
 

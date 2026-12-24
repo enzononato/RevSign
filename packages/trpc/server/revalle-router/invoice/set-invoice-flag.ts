@@ -1,5 +1,6 @@
 import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
 import { setInvoiceFlag } from '@documenso/lib/server-only/revalle/invoice/classify';
+import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 
 import { authenticatedProcedure } from '../../trpc';
 import { ZSetInvoiceFlagRequestSchema, ZSetInvoiceFlagResponseSchema } from './set-invoice-flag.types';
@@ -11,9 +12,12 @@ export const setInvoiceFlagRoute = authenticatedProcedure
   .mutation(async ({ input, ctx }) => {
     await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
 
-    return await setInvoiceFlag({
+    const state = await setInvoiceFlag({
       envelopeId: input.envelopeId,
       isInvoice: input.isInvoice,
       requester: { userId: ctx.user.id, ipAddress: ctx.metadata.requestMetadata.ipAddress },
     });
+
+    // v.62: a chave PIX inteira só para o admin, o Financeiro da revenda da nota e quem envia o rascunho.
+    return await withPixKeyVisibility(state, { envelopeId: input.envelopeId, userId: ctx.user.id });
   });

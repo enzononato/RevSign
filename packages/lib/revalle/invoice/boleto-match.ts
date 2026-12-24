@@ -7,6 +7,8 @@ import { displayAmountCents, formatInvoiceAmount, type InvoiceAmounts, invoiceAm
  */
 export type BoletoWarning =
   | { code: 'AMOUNT_MISMATCH'; amountCents: number }
+  /** v.62: o boleto bateu com o bruto (ou o total) de nota com retenção: o líquido é menor que o cobrado. */
+  | { code: 'GROSS_WITH_WITHHOLDING'; netAmountCents: number }
   | { code: 'BENEFICIARY_MISMATCH' }
   | { code: 'OVERDUE'; dueDate: string };
 
@@ -129,6 +131,39 @@ export const boletoAmountMatchFor = ({
   return { checked: true, match: matchBoletoAmount(boleto.amountCents, otherBoletoAmounts, amounts) };
 };
 
+/**
+ * v.62: o boleto bateu com o BRUTO ou com o TOTAL (não com o líquido) e a nota tem o líquido menor que esse valor: as
+ * retenções (ISS, IRRF, INSS, PIS/COFINS/CSLL) não foram descontadas e o boleto cobra a mais. Devolve o líquido das notas
+ * que entraram na conta (a soma, quando o boleto paga mais de uma), ou nulo quando não há o que avisar.
+ */
+export const withheldNetCharged = ({
+  match,
+  amountCents,
+  otherBoletoAmounts,
+  invoices,
+}: {
+  match: BoletoAmountMatch | null;
+  amountCents: number;
+  otherBoletoAmounts: number[];
+  invoices: InvoiceAmounts[];
+}): number | null => {
+  if (!match || (match.kind !== 'GROSS' && match.kind !== 'PAYABLE')) {
+    return null;
+  }
+
+  const key: keyof InvoiceAmounts = match.kind === 'GROSS' ? 'grossAmountCents' : 'payableAmountCents';
+  const charged = match.via === 'INSTALLMENTS' ? amountCents + sum(otherBoletoAmounts) : amountCents;
+  const withValue = invoices.filter((invoice) => invoice[key] !== null);
+  const single = withValue.filter((invoice) => invoice[key] === charged);
+  // Uma nota quando o valor cobrado é o dela; senão (a soma das notas), todas as que têm esse valor.
+  const counted = single.length > 0 ? single.slice(0, 1) : withValue;
+  const withheld = counted.some(
+    (invoice) => invoice.netAmountCents !== null && invoice.netAmountCents < (invoice[key] ?? 0),
+  );
+
+  return withheld ? sum(counted.map((invoice) => invoice.netAmountCents ?? invoice[key] ?? 0)) : null;
+};
+
 const AMOUNT_KIND_WORDS: Record<BoletoAmountKind, { one: string; many: string }> = {
   NET: { one: 'valor líquido', many: 'valores líquidos' },
   PAYABLE: { one: 'valor total', many: 'valores totais' },
@@ -202,6 +237,21 @@ export const checkBoleto = ({
     warnings.push({ code: 'AMOUNT_MISMATCH', amountCents: boleto.amountCents });
   }
 
+  // v.62: bater com o bruto de uma nota com retenção não é "tudo certo": o boleto cobra o que deveria ter sido retido.
+  const netAmountCents =
+    amount.checked && boleto.amountCents !== null
+      ? withheldNetCharged({
+          match: amount.match,
+          amountCents: boleto.amountCents,
+          otherBoletoAmounts,
+          invoices: invoices.map(checkAmounts),
+        })
+      : null;
+
+  if (netAmountCents !== null) {
+    warnings.push({ code: 'GROSS_WITH_WITHHOLDING', netAmountCents });
+  }
+
   const comparisons = invoices
     .map((invoice) => sameIssuer(boleto, invoice))
     .filter((result): result is boolean => result !== null);
@@ -223,6 +273,8 @@ export const boletoWarningMessage = (warning: BoletoWarning): string => {
   switch (warning.code) {
     case 'AMOUNT_MISMATCH':
       return `O valor do boleto (${formatInvoiceAmount(warning.amountCents)}) não bate com nenhuma nota do envio.`;
+    case 'GROSS_WITH_WITHHOLDING':
+      return `O boleto cobra o valor bruto; a nota tem retenção de impostos (líquido ${formatInvoiceAmount(warning.netAmountCents)}).`;
     case 'BENEFICIARY_MISMATCH':
       return 'O beneficiário do boleto é diferente do emitente das notas.';
     case 'OVERDUE':

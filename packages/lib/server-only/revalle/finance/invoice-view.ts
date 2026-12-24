@@ -47,7 +47,7 @@ import {
   invoicePaymentEditBlocker,
   invoicePaymentStates,
 } from '../../../revalle/invoice/payment';
-import { formatPixKey, maskPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
+import { canSeeFullPixKey, type PixKeyType, pixKeyForViewer } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
 import { isAccountingMember } from '../accounting/members';
@@ -336,6 +336,10 @@ export type InvoiceViewPayment = {
   boletoInInvoicePdf: boolean;
   /** O envio tem algum arquivo de boleto (sem ele, o editor oferece "o boleto está no mesmo PDF da nota"). */
   hasBoletoFile: boolean;
+  /** v.62: os boletos (`envelopeItemId`) ligados a esta nota (pelo valor ou pela escolha). */
+  boletoItemIds: string[];
+  /** v.62: os boletos que alguém escolheu para esta nota ("Boleto desta nota"). */
+  pickedBoletoItemIds: string[];
   /** O vencimento lido do boleto ligado à nota (ou da linha digitável do PDF da nota), para o editor preencher. */
   suggestedDueDate: string | null;
   /**
@@ -716,7 +720,12 @@ const toViewDocuments = async ({
       amounts: invoiceAmountsOf(file),
       payment: toViewPayment({
         file,
-        viewer,
+        // v.62: a chave inteira é por NOTA: o Financeiro de outra revenda (num envio com várias) vê mascarada.
+        isFull: canSeeFullPixKey({
+          isAdmin: viewer.isAdmin,
+          isFinanceInNoteScope: viewer.isFinance && canAct,
+          isSenderDraft: viewer.isOwner && envelopeStatus === DocumentStatus.DRAFT,
+        }),
         state: paymentStates.get(file.id),
         canEdit: canEditPayment && canAct,
       }),
@@ -752,27 +761,28 @@ const loadProofTypes = async (nfs: LoadedInvoiceFile[]): Promise<Map<string, str
 /** v.61: a chave inteira só para o Financeiro (das unidades da nota) e o admin; para os demais, mascarada. */
 const toViewPayment = ({
   file,
-  viewer,
+  isFull,
   state,
   canEdit,
 }: {
   file: LoadedInvoiceFile;
-  viewer: InvoiceViewer;
+  isFull: boolean;
   state: InvoicePaymentState | undefined;
   canEdit: boolean;
 }): InvoiceViewPayment => {
-  const isFull = viewer.isAdmin || viewer.isFinance;
   const key = file.pixKey && file.pixKeyType ? file.pixKey : null;
 
   return {
     method: file.paymentMethod,
     pixKeyType: file.pixKeyType,
-    pixKey: key && file.pixKeyType ? (isFull ? formatPixKey : maskPixKey)(file.pixKeyType, key) : null,
+    pixKey: key && file.pixKeyType ? pixKeyForViewer(file.pixKeyType, key, isFull) : null,
     isPixKeyMasked: key !== null && !isFull,
     dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
     dueDateFromBoleto: file.paymentDueDateFromBoleto,
     boletoInInvoicePdf: file.boletoInInvoicePdf,
     hasBoletoFile: state?.hasBoletoFile ?? false,
+    boletoItemIds: state?.boletoItemIds ?? [],
+    pickedBoletoItemIds: state?.pickedBoletoItemIds ?? [],
     suggestedDueDate: state?.suggestedDueDate ?? null,
     canEdit,
   };

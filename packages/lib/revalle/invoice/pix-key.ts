@@ -173,3 +173,22 @@ export const maskPixKey = (type: PixKeyType, value: string): string => {
 
 export const isPixKeyType = (value: unknown): value is PixKeyType =>
   typeof value === 'string' && (PIX_KEY_TYPES as readonly string[]).includes(value);
+
+/**
+ * v.62: quem vê a chave PIX inteira. Só o admin, o Financeiro cujas revendas cobrem AQUELA nota e quem está enviando a
+ * nota enquanto ela é rascunho (foi quem digitou). Os demais (a Contabilidade, quem assina, o remetente depois do envio,
+ * o Financeiro de outra revenda) veem a chave mascarada.
+ */
+export const canSeeFullPixKey = ({
+  isAdmin,
+  isFinanceInNoteScope,
+  isSenderDraft,
+}: {
+  isAdmin: boolean;
+  isFinanceInNoteScope: boolean;
+  isSenderDraft: boolean;
+}): boolean => isAdmin || isFinanceInNoteScope || isSenderDraft;
+
+/** v.62: a chave para quem vê: inteira (com a pontuação) ou mascarada. */
+export const pixKeyForViewer = (type: PixKeyType, value: string, isFull: boolean): string =>
+  isFull ? formatPixKey(type, value) : maskPixKey(type, value);

@@ -71,6 +71,8 @@ export const ZBoletoDataSchema = z.object({
 /** Fase 9: aviso da conferência do boleto com as notas do envio (só aviso, nunca trava), com a mensagem pronta. */
 export const ZBoletoWarningSchema = z.discriminatedUnion('code', [
   z.object({ code: z.literal('AMOUNT_MISMATCH'), amountCents: z.number(), message: z.string() }),
+  // v.62: o boleto cobra o bruto (ou o total) de uma nota com retenção de impostos (o líquido é menor).
+  z.object({ code: z.literal('GROSS_WITH_WITHHOLDING'), netAmountCents: z.number(), message: z.string() }),
   z.object({ code: z.literal('BENEFICIARY_MISMATCH'), message: z.string() }),
   z.object({ code: z.literal('OVERDUE'), dueDate: z.string(), message: z.string() }),
 ]);
@@ -113,8 +115,10 @@ export const ZInvoicePaymentStateSchema = z.object({
   boletoItemIds: z.array(z.string()),
   /** O boleto está no mesmo PDF da nota (a pessoa marcou). */
   boletoInInvoicePdf: z.boolean(),
-  /** O envio tem algum arquivo de boleto (sem ele, a tela oferece "o boleto está no mesmo PDF da nota"). */
+  /** O envio tem algum arquivo de boleto. v.62: a exigência é por nota (`boletoItemIds`). */
   hasBoletoFile: z.boolean(),
+  /** v.62: os boletos que quem enviou ligou a esta nota ("Boleto desta nota"), fora do casamento pelo valor. */
+  pickedBoletoItemIds: z.array(z.string()),
   /** O que falta para o envio (nulo = pronta). */
   problem: z.string().nullable(),
 });

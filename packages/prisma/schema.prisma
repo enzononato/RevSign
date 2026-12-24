@@ -1670,6 +1670,9 @@ model RevalleInvoiceFile {
   launchProof               RevalleInvoiceLaunchProof?   @relation(fields: [launchProofId], references: [id], onDelete: SetNull)
   /// v.61: marcada como lançada pela subida da v.61 (a nota já aprovada antes dela), não por alguém.
   launchedBeforeV61         Boolean                      @default(false)
+  /// v.62: só BOLETO: a nota (`envelopeItemId` da NF do mesmo envio, sem FK) que quem enviou escolheu para este boleto
+  /// quando o valor não casou. Nulo = a ligação sai do valor (v.61).
+  paysInvoiceItemId         String?
 
   @@index([envelopeId])
   @@index([unitOrganisationId])
