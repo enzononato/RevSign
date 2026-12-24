@@ -82,11 +82,13 @@ const invoiceChoiceRequiredError = (missingTitles: string[] = []) => {
  *
  * E-mail externo (16/11/2026): NF com destinatário de fora da empresa é recusada (`INVOICE_EXTERNAL_RECIPIENT`).
  *
- * v.61: o primeiro envio também exige a forma de pagamento de cada nota (`INVOICE_PAYMENT_REQUIRED`).
+ * v.61: o primeiro envio pela tela também exige a forma de pagamento de cada nota (`INVOICE_PAYMENT_REQUIRED`); o envio pela
+ * API pública não (`requirePayment` falso): a nota sai com a forma "não informada".
  */
 export const assertInvoiceChoiceBeforeSend = async (
   envelopeId: string,
   recipientEmails: Array<string | null | undefined> = [],
+  { requirePayment = true }: { requirePayment?: boolean } = {},
 ): Promise<'APPROVAL' | 'NONE'> => {
   const state = await classifyEnvelope(envelopeId, {}, { startSuggestion: false });
 
@@ -127,7 +129,7 @@ export const assertInvoiceChoiceBeforeSend = async (
   }
 
   // v.61: e a forma de pagamento de cada nota (Boleto com o arquivo e o vencimento; PIX com a chave).
-  await assertInvoicePaymentBeforeSend(envelopeId);
+  await assertInvoicePaymentBeforeSend(envelopeId, { required: requirePayment });
 
   return 'APPROVAL';
 };

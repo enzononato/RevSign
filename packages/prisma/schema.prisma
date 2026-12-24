@@ -1658,6 +1658,8 @@ model RevalleInvoiceFile {
   /// v.61: com boleto, o vencimento (o digitado, ou o lido do boleto gravado no envio).
   paymentDueDate            DateTime?                    @db.Date
   paymentDueDateFromBoleto  Boolean                      @default(false)
+  /// v.61: o boleto vem no mesmo PDF da nota (sem arquivo de boleto à parte); vale como o arquivo do boleto.
+  boletoInInvoicePdf        Boolean                      @default(false)
   /// v.61: "Marcar como lançada" pelo Financeiro (sem FK, como approvedById; o nome fica congelado). Nulo = não lançada.
   launchedAt                DateTime?
   launchedById              Int?

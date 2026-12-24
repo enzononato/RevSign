@@ -925,6 +925,16 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE (v.61): a forma de pagamento preenchida ou mudada pelo Financeiro depois do envio
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PAYMENT_CHANGED }, ({ data }) => {
+      const method = data.method === 'PIX' ? 'PIX' : 'Boleto';
+      const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' };
+      const text = data.document
+        ? msg`Forma de pagamento da nota ${index} de ${total} (${title}) definida como ${method} pelo Financeiro`
+        : msg`Forma de pagamento da nota definida como ${method} pelo Financeiro`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     .exhaustive();
 
   let selectedDescription = description.anonymous;

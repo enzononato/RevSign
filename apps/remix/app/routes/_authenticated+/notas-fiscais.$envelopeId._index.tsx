@@ -32,6 +32,7 @@ import {
   noteTabId,
   useSelectedNote,
 } from '~/components/revalle/invoice/invoice-note-switcher'; // REVALLE: v.31
+import { InvoicePaymentEditor } from '~/components/revalle/invoice/invoice-payment-editor'; // REVALLE: v.61
 import {
   financeTone,
   InvoiceCard,
@@ -292,6 +293,14 @@ const InvoiceNoteSection = ({
         </InvoiceRows>
         {/* REVALLE (v.61): a forma de pagamento da nota */}
         <InvoicePaymentRows payment={note.payment} />
+        {note.payment.canEdit && (
+          <InvoicePaymentEditor
+            envelopeId={envelopeId}
+            envelopeItemId={note.envelopeItemId}
+            payment={note.payment}
+            onChanged={onChanged}
+          />
+        )}
         {note.invoiceData && <InvoiceReadData data={note.invoiceData} amounts={note.amounts} />}
         {isProfile && !note.canAct && (
           <p className="text-muted-foreground text-sm" data-testid="invoice-view-other-unit">
@@ -704,6 +713,14 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                 </InvoiceRows>
                 {/* REVALLE (v.61): a forma de pagamento da nota */}
                 {singleNote && <InvoicePaymentRows payment={singleNote.payment} />}
+                {singleNote?.payment.canEdit && (
+                  <InvoicePaymentEditor
+                    envelopeId={view.id}
+                    envelopeItemId={singleNote.envelopeItemId}
+                    payment={singleNote.payment}
+                    onChanged={onChanged}
+                  />
+                )}
                 {invoiceData && <InvoiceReadData data={invoiceData} amounts={singleNote?.amounts} />}
               </InvoiceCard>
 

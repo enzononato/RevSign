@@ -111,6 +111,10 @@ export const ZInvoicePaymentStateSchema = z.object({
   /** O vencimento lido dos boletos ligados à nota (AAAA-MM-DD). */
   suggestedDueDate: z.string().nullable(),
   boletoItemIds: z.array(z.string()),
+  /** O boleto está no mesmo PDF da nota (a pessoa marcou). */
+  boletoInInvoicePdf: z.boolean(),
+  /** O envio tem algum arquivo de boleto (sem ele, a tela oferece "o boleto está no mesmo PDF da nota"). */
+  hasBoletoFile: z.boolean(),
   /** O que falta para o envio (nulo = pronta). */
   problem: z.string().nullable(),
 });

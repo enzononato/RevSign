@@ -1,21 +1,52 @@
+import { isFinanceMember } from '@documenso/lib/server-only/revalle/finance/members';
 import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
 import { getInvoiceState } from '@documenso/lib/server-only/revalle/invoice/classify';
-import { setInvoiceFilePayment } from '@documenso/lib/server-only/revalle/invoice/payment';
+import {
+  sentPaymentForbiddenError,
+  setInvoiceFilePayment,
+  setSentInvoicePayment,
+} from '@documenso/lib/server-only/revalle/invoice/payment';
+import { assertInvoiceInUserScope } from '@documenso/lib/server-only/revalle/invoice/unit-scope';
+import { isAdmin } from '@documenso/lib/utils/is-admin';
+import { prisma } from '@documenso/prisma';
+import { DocumentStatus } from '@prisma/client';
 
 import { authenticatedProcedure } from '../../trpc';
 import { ZSetInvoicePaymentRequestSchema, ZSetInvoicePaymentResponseSchema } from './set-payment.types';
 
 /**
- * v.61: forma de pagamento da nota (Boleto ou PIX), só no rascunho, por quem pode abrir o documento (a mesma regra da
- * descrição). Devolve o estado da nota fiscal, como a escolha da conta.
+ * v.61: forma de pagamento da nota (Boleto ou PIX). No rascunho, por quem pode abrir o documento (a mesma regra da
+ * descrição). Depois do envio, só o Financeiro das revendas da nota (ou o admin), nota por nota, na página da nota: a
+ * nota que veio pela API sem a forma, ou com a forma errada (`setSentInvoicePayment`). Devolve o estado da nota fiscal.
  */
 export const setInvoicePaymentRoute = authenticatedProcedure
   .input(ZSetInvoicePaymentRequestSchema)
   .output(ZSetInvoicePaymentResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+    const envelope = await prisma.envelope.findUnique({ where: { id: input.envelopeId }, select: { status: true } });
 
-    await setInvoiceFilePayment(input);
+    // O Financeiro não é do time do documento: depois do envio, vale o perfil e a revenda da nota (404 fora dela).
+    if (envelope && envelope.status !== DocumentStatus.DRAFT) {
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: ctx.user.id }, select: { roles: true } });
+
+      if (!isAdmin(user) && !(await isFinanceMember(ctx.user.id))) {
+        // Quem não pode abrir o documento recebe 404 (não sabe que ele existe); o dono, a recusa.
+        await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+
+        throw sentPaymentForbiddenError();
+      }
+
+      await assertInvoiceInUserScope({
+        envelopeId: input.envelopeId,
+        envelopeItemId: input.envelopeItemId,
+        userId: ctx.user.id,
+      });
+
+      await setSentInvoicePayment({ ...input, user: ctx.user, requestMetadata: ctx.metadata });
+    } else {
+      await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+      await setInvoiceFilePayment(input);
+    }
 
     return await getInvoiceState(input.envelopeId, {
       userId: ctx.user.id,

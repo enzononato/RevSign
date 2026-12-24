@@ -191,6 +191,7 @@ export const InvoicePaymentField = ({
   const dueDateValue = payment.dueDate ?? payment.suggestedDueDate ?? '';
   const isDueDateFromBoleto = payment.dueDate === null && payment.suggestedDueDate !== null;
   const suggestedDueDate = payment.suggestedDueDate;
+  const suggestedDay = suggestedDueDate ? formatIsoDay(suggestedDueDate) : null;
   const [dueText, setDueText] = useState(dueDateValue);
   const [isDueTouched, setIsDueTouched] = useState(false);
 
@@ -277,6 +278,21 @@ export const InvoicePaymentField = ({
         </div>
       )}
 
+      {/* Sem arquivo de boleto no envio: o boleto pode vir no mesmo PDF da nota (DANFE com o boleto embaixo). */}
+      {payment.method === 'BOLETO' && (!payment.hasBoletoFile || payment.boletoInInvoicePdf) && (
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <Checkbox
+            checked={payment.boletoInInvoicePdf}
+            disabled={disabled}
+            onCheckedChange={(checked) =>
+              void save({ envelopeItemId, method: 'BOLETO', boletoInInvoicePdf: checked === true })
+            }
+            data-testid="invoice-boleto-in-pdf"
+          />
+          <Trans>O boleto está no mesmo PDF da nota</Trans>
+        </label>
+      )}
+
       {payment.method === 'BOLETO' && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${fieldId}-due`} className="font-medium text-sm">
@@ -292,9 +308,9 @@ export const InvoicePaymentField = ({
             onBlur={() => runInvoiceFieldSave(`due:${envelopeItemId}`)}
             data-testid="invoice-due-date"
           />
-          {isDueDateFromBoleto && suggestedDueDate && (
+          {isDueDateFromBoleto && suggestedDay && (
             <p className="text-muted-foreground text-sm">
-              <Trans>Lido do boleto: {formatIsoDay(suggestedDueDate)}. Confira e corrija se precisar.</Trans>
+              <Trans>Lido do boleto: {suggestedDay}. Confira e corrija se precisar.</Trans>
             </p>
           )}
         </div>

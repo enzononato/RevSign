@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { ZInvoiceEnvelopeRequestSchema, ZInvoiceStateSchema } from './invoice-state.types';
 
 /**
- * v.61: a forma de pagamento de uma nota do rascunho (`envelopeItemId`) ou, sem ele, só a forma de todas as notas. A
+ * v.61: a forma de pagamento de uma nota do rascunho (`envelopeItemId`) ou, sem ele, só a forma de todas as notas (depois
+ * do envio, só nota por nota, pelo Financeiro). A
  * chave PIX é validada (e normalizada) de novo no servidor; aqui só barra o texto muito maior que a maior chave.
  */
 export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.extend({
@@ -18,6 +19,8 @@ export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.ext
     .regex(/^\d{4}-\d{2}-\d{2}$/, DUE_DATE_INVALID_MESSAGE)
     .nullable()
     .optional(),
+  /** "O boleto está no mesmo PDF da nota" (sem arquivo de boleto à parte). Só com a forma Boleto. */
+  boletoInInvoicePdf: z.boolean().optional(),
 });
 
 export const ZSetInvoicePaymentResponseSchema = ZInvoiceStateSchema;

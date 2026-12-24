@@ -6,10 +6,15 @@ import {
   DUE_DATE_REQUIRED_MESSAGE,
   dueDateTone,
   earliestDueDate,
+  invoicePaymentEditBlocker,
   invoicePaymentProblem,
   invoicePaymentStates,
+  isInvoicePaymentRequiredForSend,
   isIsoDay,
   linkBoletosToInvoices,
+  PAYMENT_EDIT_CANCELLED_MESSAGE,
+  PAYMENT_EDIT_DELETED_MESSAGE,
+  PAYMENT_EDIT_SUPERSEDED_MESSAGE,
   PAYMENT_METHOD_REQUIRED_MESSAGE,
   type PaymentFileRow,
 } from './payment';
@@ -41,6 +46,22 @@ describe('invoicePaymentProblem', () => {
     expect(invoicePaymentProblem(boleto('2027-01-10'), { hasBoletoFile: false, suggestedDueDate: null })).toBe(
       BOLETO_FILE_REQUIRED_MESSAGE,
     );
+  });
+
+  it('o boleto no mesmo PDF da nota vale como o arquivo do boleto; o vencimento continua exigido', () => {
+    const inPdf = (dueDate: string | null) => ({ ...boleto(dueDate), boletoInInvoicePdf: true });
+
+    expect(invoicePaymentProblem(inPdf('2027-01-10'), { hasBoletoFile: false, suggestedDueDate: null })).toBeNull();
+    expect(invoicePaymentProblem(inPdf(null), { hasBoletoFile: false, suggestedDueDate: '2027-01-10' })).toBeNull();
+    expect(invoicePaymentProblem(inPdf(null), { hasBoletoFile: false, suggestedDueDate: null })).toBe(
+      DUE_DATE_REQUIRED_MESSAGE,
+    );
+    expect(
+      invoicePaymentProblem(
+        { ...boleto('2027-01-10'), boletoInInvoicePdf: false },
+        { hasBoletoFile: false, suggestedDueDate: null },
+      ),
+    ).toBe(BOLETO_FILE_REQUIRED_MESSAGE);
   });
 
   it('boleto precisa do vencimento: o digitado ou, sem ele, o lido do boleto', () => {
@@ -163,6 +184,7 @@ describe('invoicePaymentStates', () => {
     pixKeyType: null,
     paymentDueDate: null,
     paymentDueDateFromBoleto: false,
+    boletoInInvoicePdf: false,
     totalAmountCents: null,
     grossAmountCents: null,
     netAmountCents: null,
@@ -208,5 +230,99 @@ describe('invoicePaymentStates', () => {
     expect(notes.get('a')?.problem).toBe(PAYMENT_METHOD_REQUIRED_MESSAGE);
     expect(notes.get('p')?.problem).toBeNull();
     expect(notes.get('d')).toMatchObject({ dueDate: '2027-02-01', problem: BOLETO_FILE_REQUIRED_MESSAGE });
+  });
+});
+
+describe('boleto no PDF da nota (v.61)', () => {
+  const row = (overrides: Partial<PaymentFileRow>): PaymentFileRow => ({
+    id: 'nf',
+    envelopeItemId: 'item-nf',
+    kind: 'NF',
+    paymentMethod: 'BOLETO',
+    pixKey: null,
+    pixKeyType: null,
+    paymentDueDate: null,
+    paymentDueDateFromBoleto: false,
+    boletoInInvoicePdf: false,
+    totalAmountCents: 95000,
+    grossAmountCents: null,
+    netAmountCents: null,
+    payableAmountCents: 95000,
+    boletoData: null,
+    ...overrides,
+  });
+
+  it('marcada, a nota sem arquivo de boleto sai com o vencimento da linha digitável do texto dela', () => {
+    const { notes } = invoicePaymentStates([
+      row({ boletoInInvoicePdf: true, boletoData: { amountCents: 95000, dueDate: '2027-01-10' } }),
+    ]);
+
+    expect(notes.get('nf')).toMatchObject({
+      suggestedDueDate: '2027-01-10',
+      boletoInInvoicePdf: true,
+      hasBoletoFile: false,
+      problem: null,
+    });
+  });
+
+  it('marcada sem linha digitável no texto: a pessoa digita o vencimento', () => {
+    const { notes } = invoicePaymentStates([row({ boletoInInvoicePdf: true })]);
+
+    expect(notes.get('nf')).toMatchObject({ suggestedDueDate: null, problem: DUE_DATE_REQUIRED_MESSAGE });
+
+    const typed = invoicePaymentStates([
+      row({ boletoInInvoicePdf: true, paymentDueDate: new Date('2027-03-05T00:00:00Z') }),
+    ]).notes.get('nf');
+
+    expect(typed).toMatchObject({ dueDate: '2027-03-05', problem: null });
+  });
+
+  it('sem a marca, a linha digitável do texto da nota não vale (e falta o arquivo do boleto)', () => {
+    const { notes } = invoicePaymentStates([row({ boletoData: { amountCents: 95000, dueDate: '2027-01-10' } })]);
+
+    expect(notes.get('nf')).toMatchObject({ suggestedDueDate: null, problem: BOLETO_FILE_REQUIRED_MESSAGE });
+  });
+
+  it('o boleto à parte ligado à nota vence o do texto da nota', () => {
+    const { notes } = invoicePaymentStates([
+      row({ boletoInInvoicePdf: true, boletoData: { amountCents: 95000, dueDate: '2027-01-10' } }),
+      row({
+        id: 'b',
+        envelopeItemId: 'item-b',
+        kind: 'BOLETO',
+        paymentMethod: null,
+        boletoData: { amountCents: 95000, dueDate: '2027-01-20' },
+      }),
+    ]);
+
+    expect(notes.get('nf')).toMatchObject({ suggestedDueDate: '2027-01-20', hasBoletoFile: true });
+  });
+});
+
+describe('isInvoicePaymentRequiredForSend (v.61)', () => {
+  it('só o envio pela tela exige a forma; a API pública não', () => {
+    expect(isInvoicePaymentRequiredForSend({ source: 'app', auth: 'session' })).toBe(true);
+    expect(isInvoicePaymentRequiredForSend({ source: 'apiV2', auth: 'api' })).toBe(false);
+    expect(isInvoicePaymentRequiredForSend({ source: 'apiV1', auth: 'api' })).toBe(false);
+    expect(isInvoicePaymentRequiredForSend({ source: 'app', auth: 'api' })).toBe(false);
+    expect(isInvoicePaymentRequiredForSend({ source: 'app', auth: null })).toBe(false);
+  });
+});
+
+describe('invoicePaymentEditBlocker (v.61)', () => {
+  it('o Financeiro muda a forma da nota enviada, salvo cancelada, substituída ou excluída', () => {
+    for (const status of ['PENDING_APPROVAL', 'APPROVED', 'LEGACY', null]) {
+      expect(invoicePaymentEditBlocker({ envelopeFinanceStatus: status, isDeleted: false })).toBeNull();
+    }
+
+    expect(invoicePaymentEditBlocker({ envelopeFinanceStatus: 'CANCELLED', isDeleted: false })).toBe(
+      PAYMENT_EDIT_CANCELLED_MESSAGE,
+    );
+    expect(invoicePaymentEditBlocker({ envelopeFinanceStatus: 'SUPERSEDED', isDeleted: false })).toBe(
+      PAYMENT_EDIT_SUPERSEDED_MESSAGE,
+    );
+    expect(invoicePaymentEditBlocker({ envelopeFinanceStatus: 'APPROVED', isDeleted: true })).toBe(
+      PAYMENT_EDIT_DELETED_MESSAGE,
+    );
   });
 });

@@ -89,6 +89,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_COLLABORATOR_CONTRACT_ENDED', // REVALLE: contrato para colaboradores encerrado pelo admin (v.46; sem e-mail)
   'REVALLE_INVOICE_LAUNCHED', // REVALLE (v.61): o Financeiro marcou a nota como lançada no sistema dele (fora do PDF)
   'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): o Financeiro desfez o lançamento (fora do PDF)
+  'REVALLE_INVOICE_PAYMENT_CHANGED', // REVALLE (v.61): o Financeiro mudou a forma de pagamento da nota enviada (fora do PDF)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1123,6 +1124,17 @@ export const ZDocumentAuditLogEventRevalleInvoiceLaunchedSchema = z.object({
 });
 
 // REVALLE (v.61): o Financeiro desfez o lançamento: a nota volta para "A lançar".
+// REVALLE (v.61): o Financeiro (ou o admin) preencheu ou mudou a forma de pagamento de uma nota já enviada (a que veio
+// pela API sem a forma, ou com a forma errada). `previousMethod` nulo = "não informada".
+export const ZDocumentAuditLogEventRevalleInvoicePaymentChangedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PAYMENT_CHANGED),
+  data: z.object({
+    method: z.enum(['BOLETO', 'PIX']),
+    previousMethod: z.enum(['BOLETO', 'PIX']).nullable(),
+    document: ZRevalleInvoiceAuditDocumentSchema.optional(),
+  }),
+});
+
 export const ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCH_UNDONE),
   data: z.object({
@@ -1198,6 +1210,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleCollaboratorContractEndedSchema, // REVALLE: v.46
     ZDocumentAuditLogEventRevalleInvoiceLaunchedSchema, // REVALLE: v.61
     ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema, // REVALLE: v.61
+    ZDocumentAuditLogEventRevalleInvoicePaymentChangedSchema, // REVALLE: v.61
   ]),
 );
 

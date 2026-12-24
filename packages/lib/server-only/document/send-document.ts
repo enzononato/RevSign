@@ -22,6 +22,7 @@ import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '../../constants/direct-template
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { withRevalleAccessAuth, withRevalleRecipientAccessAuth } from '../../revalle/access-auth'; // REVALLE:
+import { isInvoicePaymentRequiredForSend } from '../../revalle/invoice/payment'; // REVALLE (v.61):
 import { ZDocumentAuthOptionsSchema, ZRecipientAuthOptionsSchema } from '../../types/document-auth'; // REVALLE:
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import {
@@ -189,7 +190,10 @@ export const sendDocument = async ({
     await assertInvoiceFromUnitTeam({ envelopeId: envelope.id, teamId: envelope.teamId });
   const revalleInvoiceSend =
     envelope.status === DocumentStatus.DRAFT
-      ? await assertInvoiceChoiceBeforeSend(envelope.id, revalleRecipientEmails).catch(async (error: unknown) => {
+      ? await assertInvoiceChoiceBeforeSend(envelope.id, revalleRecipientEmails, {
+          // REVALLE (v.61): só o envio pela tela exige a forma de pagamento; a API pública manda a nota sem ela.
+          requirePayment: isInvoicePaymentRequiredForSend(requestMetadata),
+        }).catch(async (error: unknown) => {
           await revalleAssertUnitTeam();
 
           throw error;

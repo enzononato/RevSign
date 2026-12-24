@@ -677,6 +677,7 @@ const copiedFileRow = (old: LoadedInvoiceFile, copy: InvoiceEnvelopeFile, newEnv
     pixKeyType: old.pixKeyType,
     paymentDueDate: old.paymentDueDate,
     paymentDueDateFromBoleto: old.paymentDueDateFromBoleto,
+    boletoInInvoicePdf: old.boletoInInvoicePdf,
   };
 };
 

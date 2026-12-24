@@ -250,6 +250,7 @@ type PaymentView = {
   isPixKeyMasked?: boolean;
   dueDate: string | null;
   dueDateFromBoleto?: boolean;
+  boletoInInvoicePdf?: boolean;
 };
 
 /** v.61: as linhas "Forma de pagamento", "Chave PIX" e "Vencimento" de uma nota na página da NF. */
@@ -282,6 +283,11 @@ export const InvoicePaymentRows = ({ payment }: { payment: PaymentView }) => (
         ) : (
           '-'
         )}
+      </InvoiceRow>
+    )}
+    {payment.method === 'BOLETO' && payment.boletoInInvoicePdf && (
+      <InvoiceRow label={<Trans>Boleto</Trans>} testId="invoice-view-boleto-in-pdf">
+        <Trans>Boleto no PDF da nota</Trans>
       </InvoiceRow>
     )}
   </InvoiceRows>

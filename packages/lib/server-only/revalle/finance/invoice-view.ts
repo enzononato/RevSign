@@ -40,7 +40,13 @@ import {
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
 import { type InvoiceLaunchStage, invoiceLaunchStage } from '../../../revalle/invoice/launch';
 import { type InvoiceNoteStatus, invoiceNoteStatus } from '../../../revalle/invoice/note-status';
-import { dateToIsoDay, type InvoicePaymentMethod } from '../../../revalle/invoice/payment';
+import {
+  dateToIsoDay,
+  type InvoicePaymentMethod,
+  type InvoicePaymentState,
+  invoicePaymentEditBlocker,
+  invoicePaymentStates,
+} from '../../../revalle/invoice/payment';
 import { formatPixKey, maskPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
@@ -326,6 +332,17 @@ export type InvoiceViewPayment = {
   /** AAAA-MM-DD. */
   dueDate: string | null;
   dueDateFromBoleto: boolean;
+  /** O boleto está no mesmo PDF da nota ("Boleto no PDF da nota"). */
+  boletoInInvoicePdf: boolean;
+  /** O envio tem algum arquivo de boleto (sem ele, o editor oferece "o boleto está no mesmo PDF da nota"). */
+  hasBoletoFile: boolean;
+  /** O vencimento lido do boleto ligado à nota (ou da linha digitável do PDF da nota), para o editor preencher. */
+  suggestedDueDate: string | null;
+  /**
+   * "Forma de pagamento" editável na página: o Financeiro das revendas da nota (ou o admin), na nota já enviada que não
+   * foi cancelada, substituída nem excluída (a nota que veio pela API sem a forma, ou com a forma errada).
+   */
+  canEdit: boolean;
 };
 
 export type InvoiceViewLaunch = {
@@ -486,6 +503,7 @@ export const getInvoiceView = async ({
 
   const showFullCheck = canOpenOthers || viewer.isOwner;
   const documents = await toViewDocuments({
+    files,
     nfs,
     positions: invoicePositions(files),
     envelopeFinanceStatus: invoice.financeStatus,
@@ -619,6 +637,7 @@ const loadNoteUnits = async ({
 
 /** Fase 9: uma entrada por nota, na ordem dos arquivos. */
 const toViewDocuments = async ({
+  files,
   nfs,
   positions,
   envelopeFinanceStatus,
@@ -629,6 +648,8 @@ const toViewDocuments = async ({
   units,
   viewer,
 }: {
+  /** Todos os arquivos do envio (a forma de pagamento olha os boletos). */
+  files: LoadedInvoiceFile[];
   nfs: LoadedInvoiceFile[];
   positions: Map<string, InvoicePosition>;
   envelopeFinanceStatus: RevalleFinanceStatus | null;
@@ -657,6 +678,11 @@ const toViewDocuments = async ({
   );
 
   const proofTypes = await loadProofTypes(nfs);
+  const paymentStates = invoicePaymentStates(files).notes;
+  const canEditPayment =
+    envelopeStatus !== DocumentStatus.DRAFT &&
+    (viewer.isAdmin || viewer.isFinance) &&
+    invoicePaymentEditBlocker({ envelopeFinanceStatus, isDeleted }) === null;
 
   return nfs.map((file) => {
     const financeStatus = fileFinanceStatus(envelopeFinanceStatus, file.approvedAt);
@@ -688,7 +714,12 @@ const toViewDocuments = async ({
       canAct,
       description: file.description,
       amounts: invoiceAmountsOf(file),
-      payment: toViewPayment(file, viewer),
+      payment: toViewPayment({
+        file,
+        viewer,
+        state: paymentStates.get(file.id),
+        canEdit: canEditPayment && canAct,
+      }),
       launch:
         viewer.isAdmin || viewer.isFinance || viewer.isAccounting
           ? toViewLaunch({
@@ -719,7 +750,17 @@ const loadProofTypes = async (nfs: LoadedInvoiceFile[]): Promise<Map<string, str
 };
 
 /** v.61: a chave inteira só para o Financeiro (das unidades da nota) e o admin; para os demais, mascarada. */
-const toViewPayment = (file: LoadedInvoiceFile, viewer: InvoiceViewer): InvoiceViewPayment => {
+const toViewPayment = ({
+  file,
+  viewer,
+  state,
+  canEdit,
+}: {
+  file: LoadedInvoiceFile;
+  viewer: InvoiceViewer;
+  state: InvoicePaymentState | undefined;
+  canEdit: boolean;
+}): InvoiceViewPayment => {
   const isFull = viewer.isAdmin || viewer.isFinance;
   const key = file.pixKey && file.pixKeyType ? file.pixKey : null;
 
@@ -730,6 +771,10 @@ const toViewPayment = (file: LoadedInvoiceFile, viewer: InvoiceViewer): InvoiceV
     isPixKeyMasked: key !== null && !isFull,
     dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
     dueDateFromBoleto: file.paymentDueDateFromBoleto,
+    boletoInInvoicePdf: file.boletoInInvoicePdf,
+    hasBoletoFile: state?.hasBoletoFile ?? false,
+    suggestedDueDate: state?.suggestedDueDate ?? null,
+    canEdit,
   };
 };
 

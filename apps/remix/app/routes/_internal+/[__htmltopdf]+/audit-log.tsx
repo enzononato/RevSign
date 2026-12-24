@@ -80,7 +80,8 @@ export async function loader({ request }: Route.LoaderArgs) {
         auditLog.type !== 'REVALLE_INVOICE_RECEITA_CHECKED' && // REVALLE: v.29, "Conferir na Receita"
         auditLog.type !== 'REVALLE_MOVE_REVERTED' && // REVALLE: v.30, "Reparar a mudança de 01/12"
         auditLog.type !== 'REVALLE_INVOICE_LAUNCHED' && // REVALLE (v.61): "Marcar como lançada"
-        auditLog.type !== 'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): "Desfazer lançamento"
+        auditLog.type !== 'REVALLE_INVOICE_LAUNCH_UNDONE' && // REVALLE (v.61): "Desfazer lançamento"
+        auditLog.type !== 'REVALLE_INVOICE_PAYMENT_CHANGED', // REVALLE (v.61): forma de pagamento mudada pelo Financeiro
     ),
     document: {
       id: mapSecondaryIdToDocumentId(envelope.secondaryId),

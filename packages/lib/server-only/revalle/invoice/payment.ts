@@ -2,15 +2,21 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus, type Prisma, RevalleInvoiceFileKind } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
+import { invoicePositions } from '../../../revalle/invoice/invoice-files';
 import {
   DUE_DATE_INVALID_MESSAGE,
   type InvoicePaymentMethod,
+  invoicePaymentEditBlocker,
   invoicePaymentStates,
   isIsoDay,
   isoDayToDate,
+  PAYMENT_METHOD_REQUIRED_MESSAGE,
 } from '../../../revalle/invoice/payment';
 import { type PixKeyType, parsePixKey } from '../../../revalle/invoice/pix-key';
-import { isDraftFinanceStatusLocked } from './classify';
+import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
+import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { invoiceAuditDocument, isDraftFinanceStatusLocked } from './classify';
 import { type LoadedInvoiceFile, loadInvoiceFiles, lockInvoiceEnvelope } from './invoice-files';
 
 const AFTER_SEND_MESSAGE = 'Depois do envio, a forma de pagamento da nota não muda.';
@@ -30,6 +36,8 @@ export type SetInvoicePaymentInput = {
   pixKeyType?: PixKeyType | null;
   /** AAAA-MM-DD. `undefined` = não mexe; nulo = apaga. Só com a forma Boleto. */
   dueDate?: string | null;
+  /** "O boleto está no mesmo PDF da nota". `undefined` = não mexe. Só com a forma Boleto. */
+  boletoInInvoicePdf?: boolean;
 };
 
 /** A gravação de uma nota: a forma escolhida apaga o dado da outra forma (Boleto apaga a chave; PIX, o vencimento). */
@@ -44,6 +52,7 @@ const paymentData = (input: SetInvoicePaymentInput): Prisma.RevalleInvoiceFileUp
   if (input.method !== 'BOLETO') {
     data.paymentDueDate = null;
     data.paymentDueDateFromBoleto = false;
+    data.boletoInInvoicePdf = false;
   }
 
   if (input.envelopeItemId === undefined) {
@@ -75,6 +84,10 @@ const paymentData = (input: SetInvoicePaymentInput): Prisma.RevalleInvoiceFileUp
 
     data.paymentDueDate = input.dueDate === null ? null : isoDayToDate(input.dueDate);
     data.paymentDueDateFromBoleto = false;
+  }
+
+  if (input.method === 'BOLETO' && input.boletoInInvoicePdf !== undefined) {
+    data.boletoInInvoicePdf = input.boletoInInvoicePdf;
   }
 
   return data;
@@ -140,11 +153,17 @@ const paymentRequiredError = (problems: Array<{ title: string; problem: string }
 
 /**
  * v.61: a conferência do primeiro envio (`assertInvoiceChoiceBeforeSend`, depois da conta e do centro): toda nota precisa
- * da forma de pagamento; PIX com a chave válida; Boleto com o arquivo do boleto no envio e o vencimento. A nota com Boleto
- * sem vencimento digitado leva o lido do boleto ligado a ela, gravado aqui (fica com `paymentDueDateFromBoleto`). Recusa
- * com a lista do que falta. A nova versão não passa por aqui: herda a forma.
+ * da forma de pagamento; PIX com a chave válida; Boleto com o arquivo do boleto no envio (ou no PDF da nota) e o
+ * vencimento. A nota com Boleto sem vencimento digitado leva o lido do boleto ligado a ela, gravado aqui (fica com
+ * `paymentDueDateFromBoleto`). Recusa com a lista do que falta. A nova versão não passa por aqui: herda a forma.
+ *
+ * `required` falso (envio pela API pública, `isInvoicePaymentRequiredForSend`): não recusa; a nota sem a forma sai como
+ * "não informada" e o Financeiro preenche na página da nota. O vencimento lido do boleto é gravado do mesmo jeito.
  */
-export const assertInvoicePaymentBeforeSend = async (envelopeId: string, files?: LoadedInvoiceFile[]) => {
+export const assertInvoicePaymentBeforeSend = async (
+  envelopeId: string,
+  { required = true, files }: { required?: boolean; files?: LoadedInvoiceFile[] } = {},
+) => {
   const rows = files ?? (await loadInvoiceFiles(envelopeId));
   const { notes } = invoicePaymentStates(rows);
   const nfs = rows.filter((file) => file.kind === RevalleInvoiceFileKind.NF);
@@ -154,7 +173,7 @@ export const assertInvoicePaymentBeforeSend = async (envelopeId: string, files?:
     return problem ? [{ title: file.title, problem }] : [];
   });
 
-  if (problems.length > 0) {
+  if (required && problems.length > 0) {
     throw paymentRequiredError(problems);
   }
 
@@ -169,3 +188,99 @@ export const assertInvoicePaymentBeforeSend = async (envelopeId: string, files?:
     }
   }
 };
+
+const AFTER_SEND_OWNER_MESSAGE = 'Depois do envio, a forma de pagamento da nota só muda pelo Financeiro.';
+
+export type SetSentInvoicePaymentInput = SetInvoicePaymentInput & {
+  user: { id: number; name: string | null; email: string };
+  requestMetadata: ApiRequestMetadata;
+};
+
+/**
+ * v.61: o Financeiro (ou o admin) preenche ou corrige a forma de pagamento de uma nota JÁ ENVIADA, na página da nota (a
+ * nota que veio pela API sem a forma, ou com a forma errada). As mesmas regras do envio: a forma completa (PIX com a
+ * chave válida; Boleto com o arquivo do boleto ou a marca "no PDF da nota", e o vencimento), senão recusa com o que
+ * falta. Nunca na nota cancelada, na versão substituída nem na excluída. A rota confere o perfil e a revenda da nota.
+ * Fica no histórico (`REVALLE_INVOICE_PAYMENT_CHANGED`, fora do PDF).
+ */
+export const setSentInvoicePayment = async (input: SetSentInvoicePaymentInput): Promise<void> => {
+  const { envelopeId, envelopeItemId, user, requestMetadata } = input;
+
+  if (!envelopeItemId) {
+    throw invalid('Escolha a nota.');
+  }
+
+  const method = input.method;
+
+  if (method === null) {
+    throw invalid(PAYMENT_METHOD_REQUIRED_MESSAGE);
+  }
+
+  const data = paymentData(input);
+
+  await prisma.$transaction(async (tx) => {
+    if (!(await lockInvoiceEnvelope(tx, envelopeId))) {
+      throw invalid('O documento não está marcado como nota fiscal.');
+    }
+
+    const envelope = await tx.envelope.findUnique({
+      where: { id: envelopeId },
+      select: { status: true, deletedAt: true, revalleInvoice: { select: { financeStatus: true } } },
+    });
+
+    if (!envelope || envelope.status === DocumentStatus.DRAFT) {
+      throw invalid('A nota ainda não foi enviada: a forma de pagamento é escolhida no envio.');
+    }
+
+    const blocker = invoicePaymentEditBlocker({
+      envelopeFinanceStatus: envelope.revalleInvoice?.financeStatus ?? null,
+      isDeleted: envelope.deletedAt !== null,
+    });
+
+    if (blocker) {
+      throw invalid(blocker);
+    }
+
+    const before = await loadInvoiceFiles(envelopeId, tx);
+    const file = before.find((row) => row.envelopeItemId === envelopeItemId && row.kind === RevalleInvoiceFileKind.NF);
+
+    if (!file) {
+      throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota não encontrada neste envio.' });
+    }
+
+    await tx.revalleInvoiceFile.update({ where: { id: file.id }, data });
+
+    // A conferência é a mesma do envio, sobre o que ficou gravado (a transação desfaz se faltar algo).
+    const after = await loadInvoiceFiles(envelopeId, tx);
+    const state = invoicePaymentStates(after).notes.get(file.id);
+
+    if (state?.problem) {
+      throw invalid(state.problem);
+    }
+
+    if (state?.method === 'BOLETO' && state.dueDate === null && state.suggestedDueDate) {
+      await tx.revalleInvoiceFile.update({
+        where: { id: file.id },
+        data: { paymentDueDate: isoDayToDate(state.suggestedDueDate), paymentDueDateFromBoleto: true },
+      });
+    }
+
+    await tx.documentAuditLog.create({
+      data: createDocumentAuditLogData({
+        type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PAYMENT_CHANGED,
+        envelopeId,
+        data: {
+          method,
+          previousMethod: file.paymentMethod,
+          ...invoiceAuditDocument(file, invoicePositions(before)),
+        },
+        user,
+        requestMetadata: requestMetadata.requestMetadata,
+      }),
+    });
+  });
+};
+
+/** v.61: a mensagem para quem não é do Financeiro e tenta mudar a forma de uma nota já enviada. */
+export const sentPaymentForbiddenError = () =>
+  new AppError(AppErrorCode.FORBIDDEN, { message: AFTER_SEND_OWNER_MESSAGE, userMessage: AFTER_SEND_OWNER_MESSAGE });

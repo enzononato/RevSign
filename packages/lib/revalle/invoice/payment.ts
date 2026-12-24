@@ -17,7 +17,12 @@ export const INVOICE_PAYMENT_METHOD_LABELS: Record<InvoicePaymentMethod, string>
 export const INVOICE_PAYMENT_NOT_INFORMED_LABEL = 'Não informada';
 
 export const PAYMENT_METHOD_REQUIRED_MESSAGE = 'Escolha a forma de pagamento (boleto ou PIX).';
-export const BOLETO_FILE_REQUIRED_MESSAGE = 'Com a forma Boleto, anexe o arquivo do boleto ao envio.';
+export const BOLETO_FILE_REQUIRED_MESSAGE =
+  'Com a forma Boleto, anexe o arquivo do boleto ao envio ou marque que o boleto está no mesmo PDF da nota.';
+export const PAYMENT_EDIT_CANCELLED_MESSAGE = 'Nota cancelada pelo Financeiro: a forma de pagamento não muda.';
+export const PAYMENT_EDIT_SUPERSEDED_MESSAGE =
+  'Esta versão foi substituída: mude a forma de pagamento na versão atual.';
+export const PAYMENT_EDIT_DELETED_MESSAGE = 'Esta nota foi excluída pelo remetente.';
 export const DUE_DATE_REQUIRED_MESSAGE = 'Informe o vencimento do boleto.';
 export const DUE_DATE_INVALID_MESSAGE = 'Vencimento inválido.';
 
@@ -68,11 +73,14 @@ export type InvoicePaymentInput = {
   pixKey: string | null;
   pixKeyType: PixKeyType | null;
   dueDate: string | null;
+  /** O boleto vem no mesmo PDF da nota (não há arquivo de boleto à parte): vale como o arquivo do boleto. */
+  boletoInInvoicePdf?: boolean;
 };
 
 /**
  * O que ainda impede a nota de sair (a mensagem), ou nulo. PIX precisa da chave válida; boleto, do arquivo do boleto no
- * envio e do vencimento (o digitado ou, sem ele, o lido do boleto, `suggestedDueDate`).
+ * envio (ou da marca "o boleto está no mesmo PDF da nota") e do vencimento (o digitado ou, sem ele, o lido do boleto,
+ * `suggestedDueDate`).
  */
 export const invoicePaymentProblem = (
   payment: InvoicePaymentInput,
@@ -88,7 +96,7 @@ export const invoicePaymentProblem = (
     return parsed.ok ? null : parsed.message;
   }
 
-  if (!hasBoletoFile) {
+  if (!hasBoletoFile && !payment.boletoInInvoicePdf) {
     return BOLETO_FILE_REQUIRED_MESSAGE;
   }
 
@@ -190,6 +198,7 @@ export type PaymentFileRow = {
   pixKeyType: PixKeyType | null;
   paymentDueDate: Date | null;
   paymentDueDateFromBoleto: boolean;
+  boletoInInvoicePdf: boolean;
   totalAmountCents: number | null;
   grossAmountCents: number | null;
   netAmountCents: number | null;
@@ -205,10 +214,17 @@ export type InvoicePaymentState = {
   /** O vencimento gravado (digitado, ou o lido do boleto congelado no envio). */
   dueDate: string | null;
   dueDateFromBoleto: boolean;
-  /** O vencimento lido dos boletos ligados à nota (o mais cedo): a tela preenche com ele. */
+  /**
+   * O vencimento lido dos boletos ligados à nota (o mais cedo) ou, com o boleto no PDF da nota, o da linha digitável
+   * achada no texto da própria nota: a tela preenche com ele.
+   */
   suggestedDueDate: string | null;
   /** Os boletos (`envelopeItemId`) que pagam esta nota. */
   boletoItemIds: string[];
+  /** O boleto está no mesmo PDF da nota (a pessoa marcou). */
+  boletoInInvoicePdf: boolean;
+  /** O envio tem algum arquivo de boleto (sem ele, a tela oferece "o boleto está no mesmo PDF da nota"). */
+  hasBoletoFile: boolean;
   /** O que ainda impede o envio (`invoicePaymentProblem`), ou nulo. */
   problem: string | null;
 };
@@ -236,7 +252,8 @@ const boletoOf = (value: unknown) => {
 
 /**
  * A forma de pagamento de cada nota do envio e os boletos ligados a ela. O vencimento sugerido é o mais cedo dos boletos
- * ligados; o problema já considera esse vencimento (a pessoa não precisa digitar o que o boleto já diz).
+ * ligados (com o boleto no PDF da nota e nenhum ligado, o da linha digitável do texto da nota, gravado no `boletoData`
+ * dela); o problema já considera esse vencimento (a pessoa não precisa digitar o que o boleto já diz).
  */
 export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentStates => {
   const nfs = files.filter((file) => file.kind === 'NF');
@@ -258,28 +275,65 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
   const notes = new Map(
     nfs.map((file) => {
       const linked = links.get(file.id) ?? [];
-      const suggestedDueDate = earliestDueDate(linked.map((id) => boletoData.get(id)?.dueDate ?? null));
+      const fromBoletos = earliestDueDate(linked.map((id) => boletoData.get(id)?.dueDate ?? null));
+      const fromOwnPdf = file.boletoInInvoicePdf ? boletoOf(file.boletoData).dueDate : null;
+      const suggestedDueDate = fromBoletos ?? (isIsoDay(fromOwnPdf) ? fromOwnPdf : null);
       const payment: InvoicePaymentInput = {
         method: file.paymentMethod,
         pixKey: file.pixKey,
         pixKeyType: file.pixKeyType,
         dueDate: file.paymentDueDate ? dateToIsoDay(file.paymentDueDate) : null,
+        boletoInInvoicePdf: file.boletoInInvoicePdf,
       };
+      const hasBoletoFile = boletos.length > 0;
 
       return [
         file.id,
         {
-          ...payment,
+          method: payment.method,
+          pixKey: payment.pixKey,
+          pixKeyType: payment.pixKeyType,
+          dueDate: payment.dueDate,
           dueDateFromBoleto: file.paymentDueDateFromBoleto,
           suggestedDueDate,
           boletoItemIds: linked.map((id) => itemIdOf.get(id) ?? id),
-          problem: invoicePaymentProblem(payment, { hasBoletoFile: boletos.length > 0, suggestedDueDate }),
+          boletoInInvoicePdf: file.boletoInInvoicePdf,
+          hasBoletoFile,
+          problem: invoicePaymentProblem(payment, { hasBoletoFile, suggestedDueDate }),
         },
       ] as const;
     }),
   );
 
   return { notes, boletoNotes };
+};
+
+/**
+ * v.61: o envio pela tela (sessão no app) exige a forma de pagamento; o envio pela API pública não (a integração não tem
+ * a tela): a nota sai sem a forma, "não informada" como as antigas, e o Financeiro preenche depois na página da nota.
+ */
+export const isInvoicePaymentRequiredForSend = (metadata: {
+  source: 'apiV1' | 'apiV2' | 'app';
+  auth: 'api' | 'session' | null;
+}): boolean => metadata.source === 'app' && metadata.auth === 'session';
+
+/**
+ * v.61: por que o Financeiro não pode mudar a forma de pagamento de uma nota já enviada (nulo = pode): nem na cancelada,
+ * nem na versão substituída (a atual é que vale), nem na excluída.
+ */
+export const invoicePaymentEditBlocker = (state: {
+  envelopeFinanceStatus: string | null;
+  isDeleted: boolean;
+}): string | null => {
+  if (state.envelopeFinanceStatus === 'CANCELLED') {
+    return PAYMENT_EDIT_CANCELLED_MESSAGE;
+  }
+
+  if (state.envelopeFinanceStatus === 'SUPERSEDED') {
+    return PAYMENT_EDIT_SUPERSEDED_MESSAGE;
+  }
+
+  return state.isDeleted ? PAYMENT_EDIT_DELETED_MESSAGE : null;
 };
 
 /** "Boleto", "PIX" ou "Não informada" (a nota de antes da v.61, ou a que ainda não tem a forma). */

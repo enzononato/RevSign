@@ -632,6 +632,20 @@ const initialBoletoData = (content: InvoiceFileContent) =>
 const jsonValue = (data: BoletoData): Prisma.InputJsonValue => ({ ...data });
 
 /**
+ * O `boletoData` de um arquivo na classificação: o do boleto; v.61, também o da nota que traz uma linha digitável válida
+ * no texto (o boleto no mesmo PDF da nota), para o vencimento vir dela quando a pessoa marca isso. Só a linha (sem IA).
+ */
+const fileBoletoData = (kind: RevalleInvoiceFileKind, content: InvoiceFileContent) => {
+  if (kind === RevalleInvoiceFileKind.BOLETO) {
+    return initialBoletoData(content);
+  }
+
+  return kind === RevalleInvoiceFileKind.NF && content.boleto.digitableLine
+    ? initialBoletoData(content)
+    : Prisma.DbNull;
+};
+
+/**
  * "Não" do remetente: as notas e os sem texto viram "outro", sem a leitura da IA e sem a conta e o centro (um arquivo que
  * deixa de ser nota não leva escolha velha). Os boletos ficam.
  */
@@ -761,7 +775,7 @@ const refreshDraftInvoiceFiles = async (envelopeId: string, requester: InvoiceRe
         fileSha256: content.file.sha256,
         accessKeys: content.isSparse ? [] : extractAccessKeys(content.pages),
         unitOrganisationId: detectContentUnit(content, unitCnpjs),
-        boletoData: kind === RevalleInvoiceFileKind.BOLETO ? initialBoletoData(content) : Prisma.DbNull,
+        boletoData: fileBoletoData(kind, content),
         ...CLEARED_FILE_READ,
         ...CLEARED_FILE_CHOICE,
       };
