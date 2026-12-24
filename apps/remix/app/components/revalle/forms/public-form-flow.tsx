@@ -825,8 +825,11 @@ const EmailCodeCard = ({
         <form className="flex flex-col gap-4" onSubmit={onConfirm}>
           <h2 className="font-bold font-display text-lg">Digite o código</h2>
           <p>
-            Enviamos um código de 6 números para <strong className="break-all font-mono">{step.sentTo}</strong>. Ele
-            vale por 10 minutos. Confira também o spam.
+            Enviamos um código de 6 números para
+            <strong className="my-1 block break-all font-mono" data-testid="form-email-sent-to">
+              {step.sentTo}
+            </strong>
+            Ele vale por 10 minutos. Confira também o spam.
           </p>
           {hintLine}
           <Input
