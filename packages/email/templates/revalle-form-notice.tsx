@@ -1,15 +1,18 @@
-import { Body, Container, Head, Hr, Html, Preview, Section, Text } from '../components';
+import { Body, Button, Container, Head, Hr, Html, Link, Preview, Section, Text } from '../components';
 import { TemplateBrandingLogo } from '../template-components/template-branding-logo';
 import { TemplateFooter } from '../template-components/template-footer';
 
 // REVALLE (v.60): os e-mails da página de um formulário: o código de 6 dígitos, o aviso ao e-mail do Sólides quando a
 // pessoa informou outro e o aviso "você assinou". O texto vem pronto do servidor (só pt-BR).
+// v.63: e o link do formulário para quem falta ("Reenviar o link"), com um botão.
 export type RevalleFormNoticeTemplateProps = {
   assetBaseUrl: string;
   heading: string;
   paragraphs: string[];
   /** O código de 6 dígitos, em destaque. */
   code?: string | null;
+  /** v.63: o botão com o link do formulário (e o endereço escrito embaixo). */
+  link?: { href: string; label: string } | null;
 };
 
 export const RevalleFormNoticeTemplate = ({
@@ -17,6 +20,7 @@ export const RevalleFormNoticeTemplate = ({
   heading = 'Seu código do RevSign',
   paragraphs = [],
   code = null,
+  link = null,
 }: Partial<RevalleFormNoticeTemplateProps>) => (
   <Html>
     <Head />
@@ -42,6 +46,22 @@ export const RevalleFormNoticeTemplate = ({
                 {paragraph}
               </Text>
             ))}
+
+            {link && (
+              <Section className="mt-6 mb-2 text-left">
+                <Button
+                  className="inline-flex items-center justify-center rounded-lg bg-primary px-6 py-3 text-center font-medium text-primary-foreground text-sm no-underline"
+                  href={link.href}
+                >
+                  {link.label}
+                </Button>
+                <Text className="mt-3 mb-0 break-all text-left text-muted-foreground text-xs">
+                  <Link href={link.href} className="text-muted-foreground">
+                    {link.href}
+                  </Link>
+                </Text>
+              </Section>
+            )}
           </Section>
         </Container>
 

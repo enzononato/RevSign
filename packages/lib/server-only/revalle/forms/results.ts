@@ -6,16 +6,21 @@ import { maskCpf } from '../../../revalle/cpf';
 import { formatRevalleDateTime } from '../../../revalle/date-format';
 import { formCsvCell } from '../../../revalle/forms/csv';
 import { FORM_EMAIL_SOURCE_LABELS, maskFormEmail } from '../../../revalle/forms/email-code';
-import { foldFormValue, formatAnswer, isInAudience } from '../../../revalle/forms/rules';
+import { foldFormValue, formatAnswer } from '../../../revalle/forms/rules';
+import { isInFormScope } from '../../../revalle/forms/tracking';
 import type { RevalleFormQuestion } from '../../../revalle/forms/types';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
 import { recordContentEvent } from '../content/log';
-import { assertFormAccess } from './access';
-import { listActiveHrPeople, readFormAudience, readFormKind, readFormQuestions } from './forms';
+import { assertFormViewAccess } from './access';
+import { readFormKind, readFormQuestions } from './forms';
+import { loadFormLinkState } from './link-notice';
+import { findMissingPeople, matchesFormFilters, type RevalleFormFilters } from './missing';
 
 // REVALLE (v.57): respostas de um formulário (só o criador e o admin): tabela com filtros, "quem falta", CSV e o PDF
 // assinado do termo com assinatura (registrado em "Acessos ao conteúdo", como o "Ver assinado" dos contratos).
+// v.63: também quem está num time que acompanha, só para ler e só com as pessoas das revendas dele (`scope`, opção B em
+// revalle/forms/tracking.ts). Dono e admin veem tudo.
 
 export type RevalleFormSignState = 'PENDING' | 'SIGNED' | 'REJECTED' | 'CANCELLED';
 
@@ -34,30 +39,7 @@ export type RevalleFormResponseRow = {
   codeEmail: { masked: string; informed: boolean } | null;
 };
 
-export type RevalleFormFilters = {
-  unit?: string | null;
-  sector?: string | null;
-  position?: string | null;
-  search?: string | null;
-};
-
-const matchesFilters = (
-  row: { name: string; unit: string | null; sector: string | null; position: string | null; protocol?: string },
-  filters: RevalleFormFilters,
-) => {
-  const same = (filter: string | null | undefined, value: string | null) =>
-    !filter || foldFormValue(filter) === foldFormValue(value);
-  const search = foldFormValue(filters.search);
-
-  return (
-    same(filters.unit, row.unit) &&
-    same(filters.sector, row.sector) &&
-    same(filters.position, row.position) &&
-    (!search ||
-      foldFormValue(row.name).includes(search) ||
-      (row.protocol !== undefined && foldFormValue(row.protocol).includes(search)))
-  );
-};
+export type { RevalleFormFilters } from './missing';
 
 const signStateOf = (recipient: {
   signingStatus: SigningStatus;
@@ -131,9 +113,9 @@ export const getFormResults = async ({
   formId: string;
   filters?: RevalleFormFilters;
 }) => {
-  const { form } = await assertFormAccess(userId, formId);
+  const { form, scope } = await assertFormViewAccess(userId, formId);
   const questions = readFormKind(form.kind) === 'TERM_SIGN' ? [] : readFormQuestions(form.questions);
-  const all = await loadResponses(formId, questions);
+  const all = (await loadResponses(formId, questions)).filter((row) => isInFormScope(scope, row.unit));
 
   const facet = (pick: (row: RevalleFormResponseRow) => string | null) =>
     [...new Set(all.map(pick).filter((value): value is string => Boolean(value?.trim())))].sort((a, b) =>
@@ -142,7 +124,7 @@ export const getFormResults = async ({
 
   return {
     total: all.length,
-    rows: all.filter((row) => matchesFilters(row, filters)),
+    rows: all.filter((row) => matchesFormFilters(row, filters)),
     facets: {
       units: facet((row) => row.unit),
       sectors: facet((row) => row.sector),
@@ -151,12 +133,20 @@ export const getFormResults = async ({
   };
 };
 
-/** v.58 (LGPD): sem CPF (nem mascarado): nome, cargo, setor e unidade bastam para cobrar quem falta. */
+/**
+ * v.58 (LGPD): sem CPF (nem mascarado): nome, cargo, setor e unidade bastam para cobrar quem falta.
+ * v.63: `ref` identifica a pessoa para o "Reenviar o link" sem levar o CPF (HMAC do formulário e do CPF); o e-mail do
+ * Sólides só mascarado; `notifiedAt` é o último link que saiu ("Avisado em").
+ */
 export type RevalleFormMissingRow = {
+  ref: string;
   name: string;
   position: string | null;
   sector: string | null;
   unit: string | null;
+  emailMasked: string | null;
+  notifiedAt: Date | null;
+  queued: boolean;
 };
 
 /** Quem está no público (ativo no RH hoje) e ainda não respondeu. */
@@ -169,29 +159,29 @@ export const getFormMissing = async ({
   formId: string;
   filters?: RevalleFormFilters;
 }) => {
-  const { form } = await assertFormAccess(userId, formId);
-  const audience = readFormAudience(form.audience);
+  const { form, scope } = await assertFormViewAccess(userId, formId);
+  const { people, total, answeredInScope } = await findMissingPeople({ form, scope, filters });
+  const state = await loadFormLinkState(
+    formId,
+    people.map((person) => person.cpf),
+  );
 
-  const [people, responded] = await Promise.all([
-    listActiveHrPeople(),
-    prisma.revalleFormResponse.findMany({ where: { formId }, select: { cpf: true } }),
-  ]);
+  const rows: RevalleFormMissingRow[] = people.map((person) => {
+    const link = state.get(person.cpf);
 
-  const answered = new Set(responded.map((response) => response.cpf));
-  const missing = people
-    .filter((person) => !answered.has(person.cpf) && isInAudience(audience, person))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-
-  const rows: RevalleFormMissingRow[] = missing
-    .filter((person) => matchesFilters(person, filters))
-    .map((person) => ({
+    return {
+      ref: link?.ref ?? '',
       name: person.name,
       position: person.position,
       sector: person.sector,
       unit: person.unit,
-    }));
+      emailMasked: link?.emailMasked ?? null,
+      notifiedAt: link?.lastSentAt ?? null,
+      queued: link?.queued ?? false,
+    };
+  });
 
-  return { total: missing.length, audienceTotal: missing.length + answered.size, rows };
+  return { total, audienceTotal: total + answeredInScope, rows };
 };
 
 const SIGN_STATE_LABELS: Record<RevalleFormSignState, string> = {
@@ -213,7 +203,7 @@ export const buildFormResultsCsv = async ({
   formId: string;
   filters?: RevalleFormFilters;
 }): Promise<{ fileName: string; csv: string }> => {
-  const { form } = await assertFormAccess(userId, formId);
+  const { form } = await assertFormViewAccess(userId, formId);
   const kind = readFormKind(form.kind);
   const questions = kind === 'TERM_SIGN' ? [] : readFormQuestions(form.questions);
   const { rows } = await getFormResults({ userId, formId, filters });
@@ -285,17 +275,18 @@ export const openFormSignedDocument = async ({
   responseId: string;
   requestMetadata: RequestMetadata;
 }): Promise<{ fileName: string; bytes: Uint8Array }> => {
-  const { form } = await assertFormAccess(userId, formId);
+  const { form, scope, access } = await assertFormViewAccess(userId, formId);
 
   const notFound = () =>
     new AppError(AppErrorCode.NOT_FOUND, { message: 'Documento assinado não encontrado.', statusCode: 404 });
 
   const response = await prisma.revalleFormResponse.findFirst({
     where: { id: responseId, formId },
-    select: { name: true, protocol: true, envelopeId: true },
+    select: { name: true, protocol: true, envelopeId: true, unit: true },
   });
 
-  if (!response?.envelopeId) {
+  // v.63: quem acompanha só abre o de uma pessoa das revendas dele.
+  if (!response?.envelopeId || !isInFormScope(scope, response.unit)) {
     throw notFound();
   }
 
@@ -316,7 +307,7 @@ export const openFormSignedDocument = async ({
     envelopeId: response.envelopeId,
     envelopeItemId: item.id,
     requestMetadata,
-    detail: `Formulário "${form.title}" (${form.id}): Ver assinado ${response.protocol}`,
+    detail: `Formulário "${form.title}" (${form.id}): Ver assinado ${response.protocol}${access === 'TRACKER' ? ' (time que acompanha)' : ''}`,
   });
 
   const documentData = await prisma.documentData.findUnique({

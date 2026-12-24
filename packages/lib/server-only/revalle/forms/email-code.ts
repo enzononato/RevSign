@@ -92,24 +92,65 @@ export const getSolidesPersonalEmail = async (cpf: string): Promise<string | nul
   return parsed.success ? parsed.data : null;
 };
 
-const sendFormMail = async ({
+/** v.63: os e-mails do Sólides de vários CPFs (numa consulta), só os válidos. */
+export const getSolidesPersonalEmails = async (cpfs: string[]): Promise<Map<string, string>> => {
+  if (cpfs.length === 0) {
+    return new Map();
+  }
+
+  const rows = await prisma.revalleHrPersonalEmail.findMany({
+    where: { cpf: { in: [...new Set(cpfs)] } },
+    select: { cpf: true, email: true },
+  });
+
+  return new Map(
+    rows.flatMap((row) => {
+      const parsed = ZEmail.safeParse(row.email ?? '');
+
+      return parsed.success ? [[row.cpf, parsed.data] as const] : [];
+    }),
+  );
+};
+
+/**
+ * v.63: reserva um envio ao endereço no limite da v.61 (5 por hora, 10 por dia no mesmo e-mail, códigos e links somados)
+ * e devolve a função que o desfaz (quando o e-mail não saiu).
+ */
+export const reserveFormAddressSend = async (
+  email: string,
+  limited: () => Error,
+  now = new Date(),
+): Promise<() => Promise<void>> =>
+  await reserveFormRollingEvent({
+    key: formEmailAddressKey(email),
+    action: ADDRESS_SENDS_ACTION,
+    limits: FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS,
+    limited,
+    now,
+  });
+
+export const sendFormMail = async ({
   to,
   subject,
   heading,
   paragraphs,
   code,
+  link,
 }: {
   to: string;
   subject: string;
   heading: string;
   paragraphs: string[];
   code?: string;
+  /** v.63: o botão com o link do formulário. */
+  link?: { href: string; label: string };
 }) => {
   const template = createElement(RevalleFormNoticeTemplate, {
     assetBaseUrl: NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000',
     heading,
     paragraphs,
     code: code ?? null,
+    link: link ?? null,
   });
 
   const [html, text] = await Promise.all([
@@ -395,7 +436,7 @@ export const confirmFormEmailCode = async ({
       heading: 'Informaram um novo e-mail no seu CPF',
       paragraphs: [
         `Em ${formatRevalleDateTime(now)}, na página "${form.title}" do RevSign, alguém confirmou seus dados (CPF e data de nascimento) e informou outro e-mail: ${maskFormEmail(check.email)}.`,
-        'Se foi você, não precisa fazer nada. Se não foi você, avise o RH da Revalle o quanto antes.',
+        'Se foi você, não precisa fazer nada. Se não foi você, avise o DP da Revalle o quanto antes.',
       ],
     }).catch((error) => {
       logger.error({
@@ -430,8 +471,8 @@ const NOTICE_VERB: Record<string, string> = {
 };
 
 /**
- * "Você assinou o termo X em …. Não foi você? Avise o RH": ao e-mail que recebeu o código e ao do Sólides, quando é
- * outro. Uma vez por resposta (`signedNoticeAt`). Nunca lança.
+ * "Você assinou o termo X em …. Não foi você? Avise o DP" (v.63: o DP, não o RH): ao e-mail que recebeu o código e ao do
+ * Sólides, quando é outro. Uma vez por resposta (`signedNoticeAt`). Nunca lança.
  */
 export const notifyFormResponse = async (responseId: string, now = new Date()) => {
   try {
@@ -470,7 +511,7 @@ export const notifyFormResponse = async (responseId: string, now = new Date()) =
         heading: `Você ${verb} "${response.form.title}"`,
         paragraphs: [
           `Em ${formatRevalleDateTime(now)}, pelo RevSign. Protocolo ${response.protocol}.`,
-          'Não foi você? Avise o RH da Revalle o quanto antes.',
+          'Não foi você? Avise o DP da Revalle o quanto antes.',
         ],
       });
     }

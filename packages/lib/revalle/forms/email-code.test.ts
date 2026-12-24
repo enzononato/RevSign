@@ -19,12 +19,32 @@ import {
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 
-describe('maskFormEmail', () => {
-  it('mostra 2 letras e o domínio, e nada que não seja e-mail', () => {
-    expect(maskFormEmail('Joana.Silva@Gmail.com')).toBe('jo****@gmail.com');
-    expect(maskFormEmail('ana@x.com')).toBe('a****@x.com');
+describe('maskFormEmail (v.63: dá para reconhecer o próprio e-mail)', () => {
+  it('7 ou mais letras: as 3 primeiras, as 2 últimas e um * por letra escondida', () => {
+    expect(maskFormEmail('enzononato10@gmail.com')).toBe('enz*******10@gmail.com');
+    expect(maskFormEmail('joaovic@x.com')).toBe('joa**ic@x.com');
+  });
+
+  it('no máximo 8 asteriscos', () => {
+    expect(maskFormEmail('Joana.Silva.Santos@Gmail.com')).toBe('joa********os@gmail.com');
+    expect(maskFormEmail('exemplo.pessoa@gmail.com')).toBe('exe********oa@gmail.com');
+  });
+
+  it('de 4 a 6 letras: as 2 primeiras e a última', () => {
+    expect(maskFormEmail('maria@gmail.com')).toBe('ma**a@gmail.com');
+    expect(maskFormEmail('joao@x.com')).toBe('jo*o@x.com');
+    expect(maskFormEmail('marcos@x.com')).toBe('ma***s@x.com');
+  });
+
+  it('até 3 letras: só a primeira; o domínio sempre inteiro', () => {
+    expect(maskFormEmail('ana@x.com')).toBe('a**@x.com');
+    expect(maskFormEmail('al@empresa.com.br')).toBe('a*@empresa.com.br');
+  });
+
+  it('nada que não seja e-mail sai', () => {
     expect(maskFormEmail('sem-arroba')).toBeNull();
     expect(maskFormEmail('@gmail.com')).toBeNull();
+    expect(maskFormEmail('nome@')).toBeNull();
     expect(maskFormEmail(null)).toBeNull();
   });
 });

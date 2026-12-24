@@ -32,7 +32,9 @@ import {
 } from '~/components/revalle/collaborator-contract-page/contract-ui';
 import { InvoiceStatePill, type InvoiceTone } from '~/components/revalle/invoice/invoice-ui';
 
+import { FormLinkBulk, FormLinkSendButton } from './form-link-notice';
 import { FormPreviewDialog } from './form-preview-dialog';
+import { FormTrackingTeamsCard } from './form-tracking-teams';
 import {
   FORMS_PATH,
   FormStatePill,
@@ -45,6 +47,8 @@ import {
 
 // REVALLE (v.57): a página de um formulário: link e QR code para compartilhar, encerrar/reabrir, as respostas com
 // filtros, "Quem falta", planilha e, no termo com assinatura, o PDF assinado de cada pessoa.
+// v.63: "Times que acompanham". Quem acompanha vê a página só para ler: sem Editar, Encerrar/Reabrir e Apagar (o servidor
+// também recusa), com as respostas das revendas dele.
 
 const ALL = '__all';
 
@@ -293,20 +297,24 @@ export const FormResults = ({ formId }: { formId: string }) => {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link to={formEditPath(form.id)} data-testid="form-edit">
-              <PencilIcon className="mr-2 h-4 w-4" />
-              <Trans>Editar</Trans>
-            </Link>
-          </Button>
+          {form.canManage && (
+            <Button variant="outline" asChild>
+              <Link to={formEditPath(form.id)} data-testid="form-edit">
+                <PencilIcon className="mr-2 h-4 w-4" />
+                <Trans>Editar</Trans>
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setPreviewOpen(true)} data-testid="form-preview">
             <EyeIcon className="mr-2 h-4 w-4" />
             <Trans>Pré-visualizar</Trans>
           </Button>
-          <Button variant="outline" onClick={() => void toggleClosed()} loading={isClosing} data-testid="form-toggle">
-            {form.closedAt === null ? <Trans>Encerrar</Trans> : <Trans>Reabrir</Trans>}
-          </Button>
-          {form.responseCount === 0 && (
+          {form.canManage && (
+            <Button variant="outline" onClick={() => void toggleClosed()} loading={isClosing} data-testid="form-toggle">
+              {form.closedAt === null ? <Trans>Encerrar</Trans> : <Trans>Reabrir</Trans>}
+            </Button>
+          )}
+          {form.canManage && form.responseCount === 0 && (
             <Button variant="outline" onClick={() => setConfirmDelete(true)} data-testid="form-delete">
               <Trash2Icon className="mr-2 h-4 w-4" />
               <Trans>Apagar</Trans>
@@ -316,6 +324,13 @@ export const FormResults = ({ formId }: { formId: string }) => {
       </div>
 
       <ShareCard code={form.code} isOpen={isOpen} />
+
+      <FormTrackingTeamsCard
+        formId={form.id}
+        canManage={form.canManage}
+        trackingTeams={form.trackingTeams}
+        scopeUnits={form.scopeUnits}
+      />
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as 'respostas' | 'faltam')}>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -481,13 +496,22 @@ export const FormResults = ({ formId }: { formId: string }) => {
           )}
           {missing.data && (
             <div className="flex flex-col gap-3">
+              {/* REVALLE (v.63): o link a quem falta (dono, admin e quem acompanha). */}
+              <FormLinkBulk
+                formId={form.id}
+                filters={filters}
+                disabled={!isOpen || missing.data.total === 0}
+                onProgress={async () => {
+                  await missing.refetch();
+                }}
+              />
               <p className="text-sm" data-testid="form-missing-count">
                 <Trans>Faltam</Trans> <strong>{formatCount(missing.data.total)}</strong> <Trans>de</Trans>{' '}
                 {formatCount(missing.data.audienceTotal)} <Trans>pessoas do público (ativas no RH hoje).</Trans>
               </p>
               {missing.data.rows.length > 0 && (
                 <PageCard className="overflow-x-auto p-0" testId="form-missing">
-                  <table className="w-full min-w-[600px] text-left text-sm">
+                  <table className="w-full min-w-[760px] text-left text-sm">
                     <thead className="border-b text-muted-foreground">
                       <tr>
                         <th className="px-4 py-3 font-semibold">
@@ -502,21 +526,35 @@ export const FormResults = ({ formId }: { formId: string }) => {
                         <th className="px-4 py-3 font-semibold">
                           <Trans>Unidade</Trans>
                         </th>
+                        <th className="px-4 py-3" />
                       </tr>
                     </thead>
                     <tbody>
                       {missing.data.rows.map((row, index) => (
                         <tr
-                          key={`${index}-${row.name}`}
+                          key={row.ref || `${index}-${row.name}`}
                           className="border-b last:border-0"
                           data-testid="form-missing-row"
                         >
                           <td className="px-4 py-3">
                             <span className="block font-semibold">{row.name}</span>
+                            {row.emailMasked && (
+                              <span className="block break-all text-muted-foreground text-xs">{row.emailMasked}</span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-muted-foreground">{row.position ?? '-'}</td>
                           <td className="px-4 py-3 text-muted-foreground">{row.sector ?? '-'}</td>
                           <td className="px-4 py-3 text-muted-foreground">{row.unit ?? '-'}</td>
+                          <td className="px-4 py-3 text-right">
+                            <FormLinkSendButton
+                              formId={form.id}
+                              row={row}
+                              disabled={!isOpen}
+                              onSent={async () => {
+                                await missing.refetch();
+                              }}
+                            />
+                          </td>
                         </tr>
                       ))}
                     </tbody>

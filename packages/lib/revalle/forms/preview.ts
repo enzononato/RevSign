@@ -32,7 +32,8 @@ export const FORM_PREVIEW_IDENTITY_HINT =
   'Na pré-visualização, qualquer CPF válido e data no formato dd/mm/aaaa passam. Nada é conferido no RH.';
 
 /** v.60: o e-mail do Sólides de mentira e a ajuda do passo do código. */
-export const FORM_PREVIEW_MASKED_EMAIL = 'ex****@gmail.com';
+// v.63: a máscara nova de `maskFormEmail` para "exemplo.pessoa@gmail.com".
+export const FORM_PREVIEW_MASKED_EMAIL = 'exe********oa@gmail.com';
 
 export const FORM_PREVIEW_CODE_HINT = 'Na pré-visualização nenhum e-mail sai: qualquer código de 6 números passa.';
 

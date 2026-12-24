@@ -28,7 +28,7 @@ export const formCpfAttemptKey = (cpf: string): string => {
 export const tooManyAttempts = () =>
   new AppError(AppErrorCode.TOO_MANY_REQUESTS, {
     message: 'Muitas tentativas para este CPF.',
-    userMessage: 'Muitas tentativas com estes dados. Tente de novo amanhã ou fale com o RH.',
+    userMessage: 'Muitas tentativas com estes dados. Tente de novo amanhã ou fale com o DP.',
     statusCode: 429,
   });
 

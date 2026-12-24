@@ -8,7 +8,7 @@ import { Link, redirect } from 'react-router';
 
 import { EmptyState, errorMessage } from '~/components/revalle/collaborator-contract-page/contract-ui';
 import { FormBuilder } from '~/components/revalle/forms/form-builder';
-import { FORMS_PATH } from '~/components/revalle/forms/forms-ui';
+import { FORMS_PATH, formPath } from '~/components/revalle/forms/forms-ui';
 import { appMetaTags } from '~/utils/meta';
 
 import type { Route } from './+types/formularios.$id_.editar';
@@ -56,7 +56,22 @@ export default function EditFormPage({ params }: Route.ComponentProps) {
           <Trans>Carregando...</Trans>
         </p>
       )}
-      {data && <FormBuilder key={data.id} initial={data} />}
+      {/* REVALLE (v.63): quem só acompanha não edita (o servidor também recusa). */}
+      {data && !data.canManage && (
+        <div className="mt-6">
+          <EmptyState testId="form-edit-read-only">
+            <p>
+              <Trans>Seu time acompanha este formulário só para ver. Só quem criou ou o administrador edita.</Trans>
+            </p>
+            <Button variant="outline" asChild>
+              <Link to={formPath(data.id)}>
+                <Trans>Voltar para o formulário</Trans>
+              </Link>
+            </Button>
+          </EmptyState>
+        </div>
+      )}
+      {data?.canManage && <FormBuilder key={data.id} initial={data} />}
     </div>
   );
 }

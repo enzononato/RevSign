@@ -27,6 +27,7 @@ import { Link, useNavigate } from 'react-router';
 import { errorMessage, formatCount, PageCard } from '~/components/revalle/collaborator-contract-page/contract-ui';
 
 import { FormPreviewDialog } from './form-preview-dialog';
+import { FORM_TRACKING_HINT, FormTrackingTeamsPicker } from './form-tracking-teams';
 import { FORMS_PATH, formPath } from './forms-ui';
 
 // REVALLE (v.57): o construtor de formulários (criar e editar). Com respostas, o tipo, o texto do termo e as perguntas
@@ -74,6 +75,8 @@ export type FormBuilderInitial = {
   closesAt: Date | string | null;
   emailCode: boolean;
   responseCount: number;
+  /** v.63: os times que acompanham. */
+  trackingTeams?: Array<{ id: string; name: string }>;
 };
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
@@ -151,6 +154,10 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
   const [emailCodeChoice, setEmailCodeChoice] = useState<boolean | null>(initial ? initial.emailCode : null);
   const emailCode = emailCodeChoice ?? defaultFormEmailCode(kind);
   const [error, setError] = useState<string | null>(null);
+  // v.63: "Times que acompanham" (os ids dos times padrão marcados).
+  const [trackingTeamIds, setTrackingTeamIds] = useState<string[]>(
+    () => initial?.trackingTeams?.map((team) => team.id) ?? [],
+  );
 
   // v.58 (LGPD): a lista de CPFs é só do admin (a que um admin já pôs continua visível para quem edita).
   const { data: me } = trpc.revalle.forms.me.useQuery(undefined, { refetchOnWindowFocus: false });
@@ -160,6 +167,7 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
     refetchOnWindowFocus: false,
     retry: false,
   });
+  const teamOptions = trpc.revalle.forms.teamOptions.useQuery(undefined, { refetchOnWindowFocus: false });
   const { mutateAsync: save, isPending: isSaving } = trpc.revalle.forms.save.useMutation();
 
   const parsedCpfs = useMemo(() => parseCpfList(cpfText), [cpfText]);
@@ -258,7 +266,12 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
     }
 
     try {
-      const saved = await save({ id: initial?.id, definition: parsed.data });
+      // v.63: os times só vão quando a lista carregou (sem ela, ficam como estão).
+      const saved = await save({
+        id: initial?.id,
+        definition: parsed.data,
+        ...(teamOptions.data ? { trackingTeamIds } : {}),
+      });
 
       await utils.revalle.forms.invalidate();
       await navigate(formPath(saved.id));
@@ -595,6 +608,29 @@ export const FormBuilder = ({ initial }: { initial?: FormBuilderInitial }) => {
           aria-label={t`Prazo`}
           data-testid="form-closes-at"
         />
+      </PageCard>
+
+      {/* REVALLE (v.63): times que acompanham (só para ler, nas revendas de cada pessoa no time). */}
+      <PageCard className="flex flex-col gap-3" testId="form-tracking-teams-field">
+        <SectionTitle>
+          <Trans>Times que acompanham (opcional)</Trans>
+        </SectionTitle>
+        <p className="text-muted-foreground text-sm">{FORM_TRACKING_HINT}</p>
+        {teamOptions.data ? (
+          <FormTrackingTeamsPicker
+            options={teamOptions.data}
+            selected={trackingTeamIds}
+            onChange={setTrackingTeamIds}
+          />
+        ) : teamOptions.isError ? (
+          <p className="text-destructive text-sm" role="alert">
+            <Trans>Não foi possível carregar os times. Dá para escolher depois, na página do formulário.</Trans>
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            <Trans>Carregando os times...</Trans>
+          </p>
+        )}
       </PageCard>
 
       {error && (

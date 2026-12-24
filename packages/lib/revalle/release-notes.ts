@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.63',
+    tag: 'v2.21.1-revalle.63',
+    date: '2026-12-24',
+    title: 'Times que acompanham os formulários e aviso a quem falta',
+    changes: [
+      'Quem cria um formulário (ou o admin) escolhe os "Times que acompanham" (por exemplo, Departamento Pessoal), já na criação ou depois, na página do formulário.',
+      'Quem está num desses times vê o formulário na aba Formulários: as respostas, o "Quem falta", a planilha, o termo assinado, o link, o QR code e a pré-visualização, só das pessoas das revendas onde está nesse time. Não edita, não encerra e não apaga.',
+      'No "Quem falta", quem criou, o admin e quem acompanha (só para as pessoas das revendas dele) podem usar "Reenviar o link", que manda o link do formulário para o e-mail pessoal do Sólides da pessoa, e "Avisar quem falta" avisa todos aos poucos, com o andamento na tela. Cada pessoa recebe no máximo um link por dia em cada formulário, e a linha mostra "Avisado em".',
+      'O e-mail mostrado na confirmação ficou mais fácil de reconhecer.',
+      'Nos formulários e nos avisos por e-mail, "fale com o RH" virou "fale com o DP".',
+    ],
+    later: [
+      'Decidir se os times que acompanham passam a ver todas as revendas, e não só as deles.',
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+    ],
+  },
+  {
     version: 'v.62',
     tag: 'v2.21.1-revalle.62',
     date: '2026-12-24',

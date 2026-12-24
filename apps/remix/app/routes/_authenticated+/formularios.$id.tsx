@@ -1,5 +1,5 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
-import { canUseForms } from '@documenso/lib/server-only/revalle/forms/access';
+import { canSeeForms } from '@documenso/lib/server-only/revalle/forms/access';
 import { msg } from '@lingui/core/macro';
 import { redirect } from 'react-router';
 
@@ -15,7 +15,8 @@ export function meta() {
 export async function loader({ request }: Route.LoaderArgs) {
   const { user } = await getOptionalSession(request);
 
-  if (!user || !(await canUseForms(user.id))) {
+  // v.63: também quem acompanha (o formulário em si é conferido na consulta: 404 sem acesso).
+  if (!user || !(await canSeeForms(user.id))) {
     throw redirect('/');
   }
 

@@ -8,10 +8,17 @@ const ZFormId = z.string().min(1).max(64);
 
 export const ZFormIdRequestSchema = z.object({ formId: ZFormId });
 
+// REVALLE (v.63): "Times que acompanham" (a lista inteira dos times padrão; vazia = só o dono e os admins).
+const ZStandardTeamIds = z.array(z.string().min(1).max(64)).max(100);
+
 export const ZSaveFormRequestSchema = z.object({
   id: ZFormId.nullish(),
   definition: ZRevalleFormDefinition,
+  /** v.63: sem o campo, os times ficam como estão. */
+  trackingTeamIds: ZStandardTeamIds.nullish(),
 });
+
+export const ZSetFormTrackingTeamsRequestSchema = z.object({ formId: ZFormId, standardTeamIds: ZStandardTeamIds });
 
 export const ZSetFormClosedRequestSchema = z.object({ formId: ZFormId, closed: z.boolean() });
 
@@ -23,6 +30,9 @@ export const ZFormFiltersSchema = z.object({
 });
 
 export const ZFormResultsRequestSchema = z.object({ formId: ZFormId, filters: ZFormFiltersSchema.optional() });
+
+// v.63: "Reenviar o link" (a pessoa vem pela referência do "Quem falta", nunca pelo CPF) e "Avisar quem falta".
+export const ZFormLinkSendRequestSchema = z.object({ formId: ZFormId, ref: z.string().min(1).max(64) });
 
 export const ZSetFormCreatorRequestSchema = z.object({ userId: z.number().int().positive(), isCreator: z.boolean() });
 

@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isInactiveSituacao } from '../../../revalle/collaborator-rows';
 import { defaultFormEmailCode } from '../../../revalle/forms/email-code';
 import { foldFormValue, sameFormJson } from '../../../revalle/forms/rules';
+import { formTrackingScope, isInFormScope } from '../../../revalle/forms/tracking';
 import {
   type RevalleFormAudience,
   type RevalleFormDefinition,
@@ -16,7 +17,14 @@ import {
 import { logger } from '../../../utils/logger';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
-import { assertCanUseForms, assertFormAccess } from './access';
+import {
+  assertCanUseForms,
+  assertFormAccess,
+  assertFormViewAccess,
+  findFormTrackingMemberships,
+  getFormsActor,
+  type RevalleFormAccess,
+} from './access';
 import { makeFormCode } from './codes';
 import { formHrLabels, loadFormUnitLinks } from './hr-labels';
 
@@ -38,7 +46,19 @@ export type RevalleFormView = {
   createdByName: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /** v.63: para quem acompanha, só as respostas das revendas dele. */
   responseCount: number;
+  /** v.63: ADMIN e OWNER mudam; TRACKER (time que acompanha) só lê. */
+  access: RevalleFormAccess;
+  canManage: boolean;
+};
+
+export type RevalleFormTeamOption = { id: string; name: string };
+
+/** v.63: a página do formulário: os times que acompanham e, para quem acompanha, as revendas que ele vê. */
+export type RevalleFormDetail = RevalleFormView & {
+  trackingTeams: RevalleFormTeamOption[];
+  scopeUnits: string[] | null;
 };
 
 /** O JSON guardado, lido com a mesma validação da gravação (linha estragada vira lista vazia / público "todos"). */
@@ -57,9 +77,17 @@ export const readFormAudience = (value: unknown): RevalleFormAudience => {
 export const readFormKind = (value: string): RevalleFormKind =>
   value === 'TERM_ACCEPT' || value === 'TERM_SIGN' ? value : 'FORM';
 
+// v.63 (LGPD, como na v.58): quem acompanha não recebe a lista de CPFs do público (com o "quem falta" diria a quem é cada
+// CPF). Fica só o modo.
+const audienceFor = (value: unknown, access: RevalleFormAccess): RevalleFormAudience => {
+  const audience = readFormAudience(value);
+
+  return access === 'TRACKER' && audience.mode === 'CPFS' ? { mode: 'CPFS', cpfs: [] } : audience;
+};
+
 const toView = (
   form: RevalleForm,
-  extra: { responseCount: number; createdByName: string | null },
+  extra: { responseCount: number; createdByName: string | null; access: RevalleFormAccess },
 ): RevalleFormView => ({
   id: form.id,
   code: form.code,
@@ -68,13 +96,14 @@ const toView = (
   intro: form.intro,
   termText: form.termText,
   questions: readFormQuestions(form.questions),
-  audience: readFormAudience(form.audience),
+  audience: audienceFor(form.audience, extra.access),
   closesAt: form.closesAt,
   closedAt: form.closedAt,
   emailCode: form.emailCode,
   createdById: form.createdById,
   createdAt: form.createdAt,
   updatedAt: form.updatedAt,
+  canManage: extra.access !== 'TRACKER',
   ...extra,
 });
 
@@ -87,33 +116,181 @@ const creatorNames = async (ids: number[]) => {
   return new Map(users.map((user) => [user.id, user.name]));
 };
 
-/** Admin: todos. Criador: só os dele. Mais novos primeiro. */
+const formsForbidden = () =>
+  new AppError(AppErrorCode.FORBIDDEN, {
+    message: 'Só quem cria formulários ou o administrador usa esta página.',
+    userMessage: 'Só quem cria formulários ou o administrador usa esta página.',
+    statusCode: 403,
+  });
+
+/**
+ * Admin: todos. Criador: os dele. v.63: mais os que um time da pessoa acompanha (só para ler, com a contagem das revendas
+ * dela). Sem perfil e sem time que acompanhe: 403. Mais novos primeiro.
+ */
 export const listForms = async ({ userId }: { userId: number }): Promise<RevalleFormView[]> => {
-  const actor = await assertCanUseForms(userId);
+  const actor = await getFormsActor(userId);
+
+  if (actor.isAdmin) {
+    const forms = await prisma.revalleForm.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      include: { _count: { select: { responses: true } } },
+    });
+
+    const names = await creatorNames(forms.map((form) => form.createdById));
+
+    return forms.map((form) =>
+      toView(form, {
+        responseCount: form._count.responses,
+        createdByName: names.get(form.createdById) ?? null,
+        access: 'ADMIN',
+      }),
+    );
+  }
+
+  const memberships = actor.active ? await findFormTrackingMemberships(userId) : [];
+  const teamIds = [...new Set(memberships.map((membership) => membership.standardTeamId))];
+
+  if (!actor.isCreator && teamIds.length === 0) {
+    throw formsForbidden();
+  }
 
   const forms = await prisma.revalleForm.findMany({
-    where: actor.isAdmin ? {} : { createdById: userId },
+    where: {
+      OR: [
+        ...(actor.isCreator ? [{ createdById: userId }] : []),
+        ...(teamIds.length > 0 ? [{ trackingTeams: { some: { standardTeamId: { in: teamIds } } } }] : []),
+      ],
+    },
     orderBy: { createdAt: 'desc' },
     take: 500,
-    include: { _count: { select: { responses: true } } },
+    include: { _count: { select: { responses: true } }, trackingTeams: { select: { standardTeamId: true } } },
   });
+
+  const isOwn = (form: { createdById: number }) => actor.isCreator && form.createdById === userId;
+  const trackedIds = forms.filter((form) => !isOwn(form)).map((form) => form.id);
+
+  // Quem acompanha conta só as respostas das revendas dele (por unidade, numa consulta).
+  const byUnit = trackedIds.length
+    ? await prisma.revalleFormResponse.groupBy({
+        by: ['formId', 'unit'],
+        where: { formId: { in: trackedIds } },
+        _count: { _all: true },
+      })
+    : [];
 
   const names = await creatorNames(forms.map((form) => form.createdById));
 
-  return forms.map((form) =>
-    toView(form, { responseCount: form._count.responses, createdByName: names.get(form.createdById) ?? null }),
-  );
+  return forms.map((form) => {
+    const createdByName = names.get(form.createdById) ?? null;
+
+    if (isOwn(form)) {
+      return toView(form, { responseCount: form._count.responses, createdByName, access: 'OWNER' });
+    }
+
+    const scope = formTrackingScope(
+      memberships,
+      form.trackingTeams.map((team) => team.standardTeamId),
+    );
+    const responseCount = scope
+      ? byUnit
+          .filter((group) => group.formId === form.id && isInFormScope(scope, group.unit))
+          .reduce((sum, group) => sum + group._count._all, 0)
+      : 0;
+
+    return toView(form, { responseCount, createdByName, access: 'TRACKER' });
+  });
 };
 
-export const getForm = async ({ userId, formId }: { userId: number; formId: string }): Promise<RevalleFormView> => {
-  const { form } = await assertFormAccess(userId, formId);
+/** Os times que acompanham o formulário, na ordem da lista central. */
+export const findFormTrackingTeams = async (formId: string): Promise<RevalleFormTeamOption[]> => {
+  const rows = await prisma.revalleFormTeam.findMany({
+    where: { formId },
+    select: { standardTeam: { select: { id: true, name: true, position: true } } },
+  });
 
-  const [responseCount, names] = await Promise.all([
-    prisma.revalleFormResponse.count({ where: { formId } }),
+  return rows
+    .map((row) => row.standardTeam)
+    .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'pt-BR'))
+    .map(({ id, name }) => ({ id, name }));
+};
+
+export const getForm = async ({ userId, formId }: { userId: number; formId: string }): Promise<RevalleFormDetail> => {
+  const { form, access, scope } = await assertFormViewAccess(userId, formId);
+
+  const [responseCount, names, trackingTeams] = await Promise.all([
+    scope.all
+      ? prisma.revalleFormResponse.count({ where: { formId } })
+      : prisma.revalleFormResponse
+          .findMany({ where: { formId }, select: { unit: true } })
+          .then((rows) => rows.filter((row) => isInFormScope(scope, row.unit)).length),
     creatorNames([form.createdById]),
+    findFormTrackingTeams(formId),
   ]);
 
-  return toView(form, { responseCount, createdByName: names.get(form.createdById) ?? null });
+  return {
+    ...toView(form, { responseCount, createdByName: names.get(form.createdById) ?? null, access }),
+    trackingTeams,
+    scopeUnits: scope.all ? null : scope.units,
+  };
+};
+
+/** v.63: os times padrão para escolher (quem cria e o admin). */
+export const getFormTeamOptions = async ({ userId }: { userId: number }): Promise<RevalleFormTeamOption[]> => {
+  await assertCanUseForms(userId);
+
+  return await prisma.revalleStandardTeam.findMany({
+    orderBy: [{ position: 'asc' }, { name: 'asc' }],
+    select: { id: true, name: true },
+  });
+};
+
+/** Os ids sem repetir, todos da lista central (senão 400). */
+const checkTeamIds = async (standardTeamIds: string[]): Promise<string[]> => {
+  const ids = [...new Set(standardTeamIds)];
+
+  if (ids.length === 0) {
+    return ids;
+  }
+
+  const found = await prisma.revalleStandardTeam.count({ where: { id: { in: ids } } });
+
+  if (found !== ids.length) {
+    const message = 'Escolha times da lista de times padrão.';
+
+    throw new AppError(AppErrorCode.INVALID_REQUEST, { message, userMessage: message, statusCode: 400 });
+  }
+
+  return ids;
+};
+
+const replaceFormTeams = async (formId: string, ids: string[], grantedById: number) => {
+  await prisma.$transaction([
+    prisma.revalleFormTeam.deleteMany({ where: { formId, standardTeamId: { notIn: ids } } }),
+    prisma.revalleFormTeam.createMany({
+      data: ids.map((standardTeamId) => ({ formId, standardTeamId, grantedById })),
+      skipDuplicates: true,
+    }),
+  ]);
+};
+
+/**
+ * v.63: "Times que acompanham" (só o dono e o admin): troca a lista inteira. Desmarcar um time tira o acesso na hora.
+ */
+export const setFormTrackingTeams = async ({
+  userId,
+  formId,
+  standardTeamIds,
+}: {
+  userId: number;
+  formId: string;
+  standardTeamIds: string[];
+}): Promise<{ teams: RevalleFormTeamOption[] }> => {
+  await assertFormAccess(userId, formId);
+
+  await replaceFormTeams(formId, await checkTeamIds(standardTeamIds), userId);
+
+  return { teams: await findFormTrackingTeams(formId) };
 };
 
 const invalid = (message: string) =>
@@ -140,10 +317,13 @@ export const saveForm = async ({
   userId,
   id,
   definition,
+  trackingTeamIds,
 }: {
   userId: number;
   id?: string | null;
   definition: RevalleFormDefinition;
+  /** v.63: os times que acompanham (a lista inteira); sem o campo, ficam como estão. */
+  trackingTeamIds?: string[] | null;
 }): Promise<{ id: string; code: string }> => {
   const data = {
     kind: definition.kind,
@@ -160,6 +340,7 @@ export const saveForm = async ({
 
   if (id) {
     const { actor, form } = await assertFormAccess(userId, id);
+    const teamIds = trackingTeamIds ? await checkTeamIds(trackingTeamIds) : null;
 
     // A lista de CPFs que um admin pôs continua; só não muda nas mãos de quem não é admin.
     if (definition.audience.mode === 'CPFS' && !actor.isAdmin && !sameJson(form.audience, data.audience)) {
@@ -180,6 +361,10 @@ export const saveForm = async ({
       throw invalid('Este formulário já tem respostas: o tipo, o texto do termo e as perguntas não mudam mais.');
     }
 
+    if (teamIds) {
+      await replaceFormTeams(id, teamIds, userId);
+    }
+
     return { id, code: form.code };
   }
 
@@ -189,6 +374,8 @@ export const saveForm = async ({
     throw cpfsAdminOnly();
   }
 
+  const newTeamIds = await checkTeamIds(trackingTeamIds ?? []);
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const created = await prisma.revalleForm.create({
@@ -197,6 +384,7 @@ export const saveForm = async ({
           ...data,
           code: makeFormCode(),
           createdById: userId,
+          trackingTeams: { create: newTeamIds.map((standardTeamId) => ({ standardTeamId, grantedById: userId })) },
         },
         select: { id: true, code: true },
       });

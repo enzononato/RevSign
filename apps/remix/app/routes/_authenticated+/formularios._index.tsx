@@ -1,5 +1,5 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
-import { getFormsActor } from '@documenso/lib/server-only/revalle/forms/access';
+import { canSeeForms, getFormsActor } from '@documenso/lib/server-only/revalle/forms/access';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { redirect, useLoaderData } from 'react-router';
@@ -10,6 +10,7 @@ import { appMetaTags } from '~/utils/meta';
 import type { Route } from './+types/formularios._index';
 
 // REVALLE (v.57): aba Formulários. Quem tem o perfil "Criador de formulários" vê os dele; o admin do sistema vê todos.
+// v.63: quem está num time que acompanha vê os formulários desse time, só para ler (sem "Novo formulário").
 
 export function meta() {
   return appMetaTags(msg`Formulários`);
@@ -19,15 +20,15 @@ export async function loader({ request }: Route.LoaderArgs) {
   const { user } = await getOptionalSession(request);
   const actor = user ? await getFormsActor(user.id) : null;
 
-  if (!actor || !(actor.isAdmin || actor.isCreator)) {
+  if (!user || !actor || !(actor.isAdmin || actor.isCreator || (await canSeeForms(user.id)))) {
     throw redirect('/');
   }
 
-  return { isAdmin: actor.isAdmin };
+  return { isAdmin: actor.isAdmin, canCreate: actor.isAdmin || actor.isCreator };
 }
 
 export default function FormsPage() {
-  const { isAdmin } = useLoaderData<typeof loader>();
+  const { isAdmin, canCreate } = useLoaderData<typeof loader>();
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-screen-xl px-4 md:px-8" data-testid="forms-page">
@@ -41,7 +42,7 @@ export default function FormsPage() {
         </Trans>
       </p>
 
-      <FormsList isAdmin={isAdmin} />
+      <FormsList isAdmin={isAdmin} canCreate={canCreate} />
     </div>
   );
 }

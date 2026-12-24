@@ -2247,6 +2247,8 @@ model RevalleStandardTeam {
   trackedContracts RevalleCollaboratorContractTeam[]
   /// v.51: este time vê a página "Termos de equipamento".
   patrimonioViewer RevallePatrimonioViewerTeam?
+  /// v.63: formulários que este time acompanha.
+  trackedForms     RevalleFormTeam[]
 }
 
 /// REVALLE (v.51): um time padrão que vê a página "Termos de equipamento" (os termos do Patrimônio). Quem está num time
@@ -2414,24 +2416,84 @@ model RevalleFormCreator {
 /// TERM_SIGN (documento assinado no RevSign). `code` é o endereço público (`/f/<code>`). `questions` e `audience` são
 /// JSON validados em `revalle/forms/types.ts`. `createdById` sem FK (a conta pode ser apagada; o formulário fica).
 model RevalleForm {
-  id          String                @id @default(cuid())
-  code        String                @unique
-  kind        String
-  title       String
-  intro       String                @default("")
-  termText    String?
-  questions   Json                  @default("[]")
-  audience    Json
-  closesAt    DateTime?
-  closedAt    DateTime?
+  id            String                  @id @default(cuid())
+  code          String                  @unique
+  kind          String
+  title         String
+  intro         String                  @default("")
+  termText      String?
+  questions     Json                    @default("[]")
+  audience      Json
+  closesAt      DateTime?
+  closedAt      DateTime?
   /// v.60: pede o código de 6 dígitos no e-mail pessoal depois do CPF e da data (padrão ligado nos termos novos).
-  emailCode   Boolean               @default(false)
-  createdById Int
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
-  responses   RevalleFormResponse[]
+  emailCode     Boolean                 @default(false)
+  createdById   Int
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  responses     RevalleFormResponse[]
+  /// v.63: times padrão que acompanham este formulário.
+  trackingTeams RevalleFormTeam[]
+  /// v.63: o link mandado a quem falta ("Reenviar o link" e "Avisar quem falta").
+  linkNotices   RevalleFormLinkNotice[]
+  linkRuns      RevalleFormLinkRun[]
 
   @@index([createdById])
+}
+
+/// REVALLE (v.63): um time padrão que acompanha um formulário. Quem está num time com esse nome (grupo INTERNAL_TEAM) vê
+/// o formulário só para ler: as respostas e o "quem falta" das revendas onde está nesse time. Só o dono do formulário e o
+/// admin escolhem os times.
+model RevalleFormTeam {
+  formId         String
+  form           RevalleForm         @relation(fields: [formId], references: [id], onDelete: Cascade)
+  standardTeamId String
+  standardTeam   RevalleStandardTeam @relation(fields: [standardTeamId], references: [id], onDelete: Cascade)
+  grantedById    Int
+  createdAt      DateTime            @default(now())
+
+  @@id([formId, standardTeamId])
+  @@index([standardTeamId])
+}
+
+/// REVALLE (v.63): o link do formulário mandado ao e-mail pessoal do Sólides de quem falta ("Reenviar o link" de uma
+/// pessoa ou "Avisar quem falta" em lote). Só o link, nunca o código. `status`: QUEUED (no lote, esperando a vez),
+/// SENDING, SENT, SKIPPED (`reason`: NO_EMAIL, RECENT, ADDRESS_LIMIT, ANSWERED, CLOSED) ou FAILED. `sentById` é quem
+/// pediu (dono, admin ou time que acompanha). Sem FK para a conta (a conta pode ser apagada; o registro fica).
+model RevalleFormLinkNotice {
+  id        String              @id @default(cuid())
+  formId    String
+  form      RevalleForm         @relation(fields: [formId], references: [id], onDelete: Cascade)
+  cpf       String
+  status    String
+  reason    String?
+  runId     String?
+  run       RevalleFormLinkRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sentById  Int
+  createdAt DateTime            @default(now())
+  sentAt    DateTime?
+
+  @@index([formId, cpf])
+  @@index([status, createdAt])
+  @@index([runId])
+}
+
+/// REVALLE (v.63): um "Avisar quem falta". `activeFormId` é o formulário enquanto o lote anda (único: um lote por vez em
+/// cada formulário, para todos que mandam) e fica null quando termina.
+model RevalleFormLinkRun {
+  id             String                  @id @default(cuid())
+  formId         String
+  form           RevalleForm             @relation(fields: [formId], references: [id], onDelete: Cascade)
+  activeFormId   String?                 @unique
+  startedById    Int
+  total          Int
+  skippedNoEmail Int                     @default(0)
+  skippedRecent  Int                     @default(0)
+  createdAt      DateTime                @default(now())
+  finishedAt     DateTime?
+  notices        RevalleFormLinkNotice[]
+
+  @@index([formId, createdAt])
 }
 
 /// REVALLE (v.57): a resposta de uma pessoa (uma por CPF). Nome, cargo, setor e unidade são os do RH na hora. `snapshot` é

@@ -12,10 +12,15 @@ import {
   formatShortDateTime,
 } from '~/components/revalle/collaborator-contract-page/contract-ui';
 
+import { InvoiceStatePill } from '~/components/revalle/invoice/invoice-ui';
+
 import { FORMS_PATH, FormStatePill, formKindLabel, formPath } from './forms-ui';
 
-/** REVALLE (v.57): a lista da aba Formulários. Quem cria vê os dele; o admin vê todos (com o nome de quem criou). */
-export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
+/**
+ * REVALLE (v.57): a lista da aba Formulários. Quem cria vê os dele; o admin vê todos (com o nome de quem criou).
+ * v.63: quem acompanha vê também os formulários do time dele, marcados "Seu time acompanha" (só para ler).
+ */
+export const FormsList = ({ isAdmin, canCreate = true }: { isAdmin: boolean; canCreate?: boolean }) => {
   const { t } = useLingui();
   const [search, setSearch] = useState('');
 
@@ -40,12 +45,14 @@ export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
             aria-label={t`Buscar pelo título`}
           />
         </div>
-        <Button asChild>
-          <Link to={`${FORMS_PATH}/novo`} data-testid="forms-new">
-            <PlusIcon className="mr-2 h-4 w-4" />
-            <Trans>Novo formulário</Trans>
-          </Link>
-        </Button>
+        {canCreate && (
+          <Button asChild>
+            <Link to={`${FORMS_PATH}/novo`} data-testid="forms-new">
+              <PlusIcon className="mr-2 h-4 w-4" />
+              <Trans>Novo formulário</Trans>
+            </Link>
+          </Button>
+        )}
       </div>
 
       {isPending && (
@@ -66,10 +73,14 @@ export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
       {data && data.length === 0 && (
         <EmptyState testId="forms-empty">
           <p>
-            <Trans>
-              Nenhum formulário ainda. Crie o primeiro: um formulário, um termo "li e concordo" ou um termo com
-              assinatura do RevSign.
-            </Trans>
+            {canCreate ? (
+              <Trans>
+                Nenhum formulário ainda. Crie o primeiro: um formulário, um termo "li e concordo" ou um termo com
+                assinatura do RevSign.
+              </Trans>
+            ) : (
+              <Trans>Nenhum formulário para o seu time acompanhar agora.</Trans>
+            )}
           </p>
         </EmptyState>
       )}
@@ -87,7 +98,14 @@ export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
                   <span className="min-w-0 break-words font-bold font-display text-lg leading-tight">{form.title}</span>
                   <FormStatePill form={form} />
                 </div>
-                <span className="text-muted-foreground text-sm">{formKindLabel(form.kind)}</span>
+                <span className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+                  {formKindLabel(form.kind)}
+                  {form.access === 'TRACKER' && (
+                    <InvoiceStatePill tone="neutral" testId="forms-row-tracking">
+                      <Trans>Seu time acompanha</Trans>
+                    </InvoiceStatePill>
+                  )}
+                </span>
                 <span className="mt-auto flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
                   <span>
                     <Trans>Respostas:</Trans>{' '}
@@ -98,7 +116,7 @@ export const FormsList = ({ isAdmin }: { isAdmin: boolean }) => {
                       <Trans>Prazo:</Trans> {formatShortDateTime(form.closesAt)}
                     </span>
                   )}
-                  {isAdmin && form.createdByName && (
+                  {(isAdmin || form.access === 'TRACKER') && form.createdByName && (
                     <span>
                       <Trans>Criado por</Trans> {form.createdByName}
                     </span>
