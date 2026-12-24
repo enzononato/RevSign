@@ -19,10 +19,10 @@ import {
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 
-describe('maskFormEmail (v.63: dá para reconhecer o próprio e-mail)', () => {
-  it('7 ou mais letras: as 3 primeiras, as 2 últimas e um * por letra escondida', () => {
+describe('maskFormEmail (v.63 e v.64: dá para reconhecer, nome curto mostra menos)', () => {
+  it('9 ou mais letras: as 3 primeiras, as 2 últimas e um * por letra escondida', () => {
     expect(maskFormEmail('enzononato10@gmail.com')).toBe('enz*******10@gmail.com');
-    expect(maskFormEmail('joaovic@x.com')).toBe('joa**ic@x.com');
+    expect(maskFormEmail('joaovicto@x.com')).toBe('joa****to@x.com');
   });
 
   it('no máximo 8 asteriscos', () => {
@@ -30,15 +30,29 @@ describe('maskFormEmail (v.63: dá para reconhecer o próprio e-mail)', () => {
     expect(maskFormEmail('exemplo.pessoa@gmail.com')).toBe('exe********oa@gmail.com');
   });
 
-  it('de 4 a 6 letras: as 2 primeiras e a última', () => {
-    expect(maskFormEmail('maria@gmail.com')).toBe('ma**a@gmail.com');
-    expect(maskFormEmail('joao@x.com')).toBe('jo*o@x.com');
-    expect(maskFormEmail('marcos@x.com')).toBe('ma***s@x.com');
+  it('de 7 a 8 letras: as 2 primeiras e a última', () => {
+    expect(maskFormEmail('joaovic@x.com')).toBe('jo****c@x.com');
+    expect(maskFormEmail('joaovict@x.com')).toBe('jo*****t@x.com');
   });
 
-  it('até 3 letras: só a primeira; o domínio sempre inteiro', () => {
+  it('de 4 a 6 letras: as 2 primeiras e nada no fim', () => {
+    expect(maskFormEmail('maria@gmail.com')).toBe('ma***@gmail.com');
+    expect(maskFormEmail('joao@x.com')).toBe('jo**@x.com');
+    expect(maskFormEmail('marcos@x.com')).toBe('ma****@x.com');
+  });
+
+  it('até 3 letras: a primeira e ** fixo; o domínio sempre inteiro', () => {
     expect(maskFormEmail('ana@x.com')).toBe('a**@x.com');
-    expect(maskFormEmail('al@empresa.com.br')).toBe('a*@empresa.com.br');
+    expect(maskFormEmail('al@empresa.com.br')).toBe('a**@empresa.com.br');
+    expect(maskFormEmail('a@x.com')).toBe('a**@x.com');
+  });
+
+  it('sempre esconde ao menos 2 letras', () => {
+    for (let length = 1; length <= 20; length += 1) {
+      const masked = maskFormEmail(`${'x'.repeat(length)}@x.com`) ?? '';
+
+      expect(masked.split('@')[0].split('*').length - 1).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it('nada que não seja e-mail sai', () => {

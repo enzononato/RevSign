@@ -23,10 +23,12 @@ const MAX_HIDDEN_MARKS = 8;
 
 /**
  * O e-mail como a página mostra, com o domínio inteiro. v.63 (pedido do Enzo: "jo****" não deixava a pessoa reconhecer
- * o próprio e-mail): um `*` por letra escondida, até 8.
- * - nome com 7 ou mais: as 3 primeiras e as 2 últimas (`enz*******10@gmail.com`);
- * - de 4 a 6: as 2 primeiras e a última (`ma**a@gmail.com`);
- * - até 3: a primeira (`a**@gmail.com`).
+ * o próprio e-mail): um `*` por letra escondida, até 8. v.64 (revisão): nome curto mostra menos, e sempre ficam ao
+ * menos 2 letras escondidas.
+ * - nome com 9 ou mais: as 3 primeiras e as 2 últimas (`enz*******10@gmail.com`);
+ * - de 7 a 8: as 2 primeiras e a última (`jo****c@x.com`);
+ * - de 4 a 6: as 2 primeiras, nada no fim (`ma***@gmail.com`);
+ * - até 3: a primeira e `**` fixo, que não conta o tamanho (`a**@gmail.com`).
  * Nada que não pareça e-mail sai.
  */
 export const maskFormEmail = (email: string | null | undefined): string | null => {
@@ -38,7 +40,12 @@ export const maskFormEmail = (email: string | null | undefined): string | null =
   }
 
   const local = value.slice(0, at);
-  const [head, tail] = local.length >= 7 ? [3, 2] : local.length >= 4 ? [2, 1] : [1, 0];
+
+  if (local.length <= 3) {
+    return `${local.slice(0, 1)}**${value.slice(at)}`;
+  }
+
+  const [head, tail] = local.length >= 9 ? [3, 2] : local.length >= 7 ? [2, 1] : [2, 0];
   const hidden = '*'.repeat(Math.min(MAX_HIDDEN_MARKS, local.length - head - tail));
 
   return `${local.slice(0, head)}${hidden}${local.slice(local.length - tail)}${value.slice(at)}`;

@@ -28,6 +28,7 @@ import {
   normalizeFormEmailAddress,
   normalizeFormEmailCode,
 } from '../../../revalle/forms/email-code';
+import { FORM_LINK_PER_ADDRESS_LIMITS } from '../../../revalle/forms/link-notice';
 import { isFormSignerSyntheticEmail } from '../../../revalle/forms/signer-email';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { env } from '../../../utils/env';
@@ -50,6 +51,9 @@ const sendRateLimit = createRateLimit({ action: 'revalle.form-code-send', max: 6
 const WRONG_CODE_ACTION = 'revalle.form-code-wrong';
 const CPF_SENDS_ACTION = 'revalle.form-code-send-day';
 const ADDRESS_SENDS_ACTION = 'revalle.form-code-address';
+// REVALLE (v.64): os links do "Quem falta" contam à parte (3 por dia no mesmo endereço, todos os formulários somados):
+// um link nunca gasta o limite do código.
+const LINK_ADDRESS_ACTION = 'revalle.form-link-address';
 
 /** A chave do limite por endereço: HMAC do e-mail normalizado (a tabela não guarda o endereço). */
 const formEmailAddressKey = (email: string) =>
@@ -113,18 +117,18 @@ export const getSolidesPersonalEmails = async (cpfs: string[]): Promise<Map<stri
 };
 
 /**
- * v.63: reserva um envio ao endereço no limite da v.61 (5 por hora, 10 por dia no mesmo e-mail, códigos e links somados)
- * e devolve a função que o desfaz (quando o e-mail não saiu).
+ * v.63/v.64: reserva um link ao endereço (3 por dia no mesmo e-mail, somando os formulários; separado do limite dos
+ * códigos da v.61) e devolve a função que o desfaz (quando o e-mail não saiu).
  */
-export const reserveFormAddressSend = async (
+export const reserveFormLinkAddressSend = async (
   email: string,
   limited: () => Error,
   now = new Date(),
 ): Promise<() => Promise<void>> =>
   await reserveFormRollingEvent({
     key: formEmailAddressKey(email),
-    action: ADDRESS_SENDS_ACTION,
-    limits: FORM_EMAIL_SENDS_PER_ADDRESS_LIMITS,
+    action: LINK_ADDRESS_ACTION,
+    limits: FORM_LINK_PER_ADDRESS_LIMITS,
     limited,
     now,
   });

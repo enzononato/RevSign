@@ -183,7 +183,13 @@ export const FormLinkBulk = ({
           <SendIcon className="mr-2 h-4 w-4" />
           <Trans>Avisar quem falta</Trans>
         </Button>
-        {data?.startedAt && (
+        {/* v.64: o lote de outra pessoa, para quem acompanha: só o aviso, sem os números. */}
+        {data?.othersRun && running && (
+          <p className="text-muted-foreground text-sm" role="status" data-testid="form-link-bulk-others">
+            <Trans>Há um aviso em andamento neste formulário.</Trans>
+          </p>
+        )}
+        {data?.startedAt && !data.othersRun && (
           <p className="text-muted-foreground text-sm" role="status" data-testid="form-link-bulk-status">
             {running ? (
               <Trans>

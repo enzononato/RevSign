@@ -12,6 +12,41 @@ export const FORM_LINK_PER_PERSON_LIMITS: FormEmailRollingLimit[] = [{ max: 1, w
 
 export const FORM_LINK_RECENT_MS = DAY_MS;
 
+const HOUR_MS = 60 * 60 * 1000;
+
+// REVALLE (v.64, revisão): o "Reenviar o link" de uma pessoa sai na hora, fora do ritmo do lote. Para não virar um envio
+// em massa feito à mão: no máximo 30 por hora de cada pessoa que manda e 60 por hora em cada formulário (somando todos).
+export const FORM_LINK_PER_SENDER_LIMITS: FormEmailRollingLimit[] = [{ max: 30, windowMs: HOUR_MS }];
+
+export const FORM_LINK_PER_FORM_LIMITS: FormEmailRollingLimit[] = [{ max: 60, windowMs: HOUR_MS }];
+
+// REVALLE (v.64): os links têm o próprio limite por endereço (3 por dia, somando todos os formulários), separado do dos
+// códigos (v.61): um link nunca impede o código de chegar.
+export const FORM_LINK_PER_ADDRESS_LIMITS: FormEmailRollingLimit[] = [{ max: 3, windowMs: DAY_MS }];
+
+/** Com limite por hora no SMTP (`allowance` não nulo) e nada sobrando, o envio na hora espera. */
+export const isFormLinkSmtpExhausted = (allowance: number | null): boolean => allowance !== null && allowance <= 0;
+
+/**
+ * Quantos links a varredura do minuto manda (v.64). Sem limite por hora, o lote dos formulários e o da confirmação de
+ * conta dividem o mesmo ritmo (`perMinuteDefault`, 1 por minuto): o que a confirmação já usou sai deste lote. Com limite,
+ * até `perMinuteMax`, só com o que sobra.
+ */
+export const formLinkSweepBatchSize = ({
+  allowance,
+  alreadyUsed,
+  perMinuteDefault,
+  perMinuteMax,
+}: {
+  allowance: number | null;
+  alreadyUsed: number;
+  perMinuteDefault: number;
+  perMinuteMax: number;
+}): number =>
+  allowance === null
+    ? Math.max(0, perMinuteDefault - alreadyUsed)
+    : Math.max(0, Math.min(perMinuteMax, allowance - alreadyUsed));
+
 export const FORM_LINK_NO_EMAIL_HINT = 'sem e-mail no Sólides';
 
 /** O link já foi para esta pessoa nas últimas 24 h? */

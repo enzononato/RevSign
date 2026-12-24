@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.64',
+    tag: 'v2.21.1-revalle.64',
+    date: '2026-12-24',
+    title: 'Revisão do aviso a quem falta nos formulários',
+    changes: [
+      'O e-mail mascarado mostra menos letras quando o nome do e-mail é curto, e sempre esconde ao menos duas.',
+      '"Reenviar o link" tem limite: 30 por hora de cada pessoa e 60 por hora em cada formulário. Quando o servidor de e-mail já está no limite da hora, a tela pede para tentar daqui a pouco.',
+      'Quem acompanha vê o andamento só do "Avisar quem falta" que ele mesmo começou; o de outra pessoa aparece como "Há um aviso em andamento".',
+      'Antes de cada e-mail do "Avisar quem falta", o RevSign confere de novo se a pessoa ainda falta, ainda está ativa no RH e se o formulário segue aberto.',
+      'Os links têm limite próprio por e-mail (3 por dia), separado do código de confirmação: um link nunca impede o código de chegar.',
+    ],
+    later: [
+      'Decidir se os times que acompanham passam a ver todas as revendas, e não só as deles.',
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+    ],
+  },
+  {
     version: 'v.63',
     tag: 'v2.21.1-revalle.63',
     date: '2026-12-24',

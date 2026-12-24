@@ -8,8 +8,12 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { maskFormEmail } from '../../../revalle/forms/email-code';
 import {
   FORM_LINK_NO_EMAIL_HINT,
+  FORM_LINK_PER_FORM_LIMITS,
   FORM_LINK_PER_PERSON_LIMITS,
+  FORM_LINK_PER_SENDER_LIMITS,
   formLinkNoticeMessage,
+  formLinkSweepBatchSize,
+  isFormLinkSmtpExhausted,
   planFormLinkBulk,
 } from '../../../revalle/forms/link-notice';
 import {
@@ -17,13 +21,12 @@ import {
   REVALLE_BULK_RESEND_PER_MINUTE_DEFAULT,
   REVALLE_BULK_RESEND_PER_MINUTE_MAX,
 } from '../../../revalle/signup-confirmation';
-import { capBatchByAllowance } from '../../../revalle/smtp-budget';
 import { logger } from '../../../utils/logger';
 import { revalleErrorCode } from '../error-code';
 import { getBulkEmailAllowance, getSmtpPerHour } from '../smtp-budget';
 import { assertFormViewAccess } from './access';
 import { reserveFormRollingEvent } from './attempts';
-import { getSolidesPersonalEmails, reserveFormAddressSend, sendFormMail } from './email-code';
+import { getSolidesPersonalEmails, reserveFormLinkAddressSend, sendFormMail } from './email-code';
 import { findMissingPeople, type RevalleFormFilters } from './missing';
 
 // REVALLE (v.63): "Reenviar o link" (uma pessoa, na hora) e "Avisar quem falta" (em lote, aos poucos, como o "Reenviar
@@ -34,6 +37,9 @@ import { findMissingPeople, type RevalleFormFilters } from './missing';
 // um lote por vez em cada formulário. O e-mail nunca vai inteiro para a tela. Nada de CPF ou e-mail no log.
 
 const PERSON_ACTION = 'revalle.form-link-person';
+// REVALLE (v.64): o "Reenviar o link" na hora, por quem manda e por formulário (regras em revalle/forms/link-notice.ts).
+const SENDER_ACTION = 'revalle.form-link-sender';
+const FORM_ACTION = 'revalle.form-link-form';
 
 /** Um envio preso em SENDING há mais que isto (o servidor caiu no meio) vira FAILED. */
 const STALE_SENDING_MS = 10 * 60 * 1000;
@@ -64,7 +70,28 @@ const recentError = () =>
   fail(AppErrorCode.TOO_MANY_REQUESTS, 'Esta pessoa já recebeu o link deste formulário nas últimas 24 horas.', 429);
 
 const addressLimitError = () =>
-  fail(AppErrorCode.TOO_MANY_REQUESTS, 'Este e-mail já recebeu muitos envios hoje. Tente de novo mais tarde.', 429);
+  fail(AppErrorCode.TOO_MANY_REQUESTS, 'Este e-mail já recebeu muitos links hoje. Tente de novo amanhã.', 429);
+
+const senderLimitError = () =>
+  fail(
+    AppErrorCode.TOO_MANY_REQUESTS,
+    'Você já reenviou 30 links na última hora. Tente de novo mais tarde ou use "Avisar quem falta", que manda aos poucos.',
+    429,
+  );
+
+const formLimitError = () =>
+  fail(
+    AppErrorCode.TOO_MANY_REQUESTS,
+    'Este formulário já reenviou 60 links na última hora. Tente de novo mais tarde ou use "Avisar quem falta", que manda aos poucos.',
+    429,
+  );
+
+const smtpExhaustedError = () =>
+  fail(
+    AppErrorCode.TOO_MANY_REQUESTS,
+    'O limite de e-mails desta hora do servidor de e-mail acabou. Tente de novo daqui a pouco.',
+    429,
+  );
 
 const noEmailError = () => fail(AppErrorCode.INVALID_BODY, `Esta pessoa está ${FORM_LINK_NO_EMAIL_HINT}.`, 400);
 
@@ -157,7 +184,7 @@ const deliverLink = async ({
   let releaseAddress: () => Promise<void>;
 
   try {
-    releaseAddress = await reserveFormAddressSend(email, addressLimitError, now);
+    releaseAddress = await reserveFormLinkAddressSend(email, addressLimitError, now);
   } catch {
     await releasePerson();
 
@@ -207,12 +234,46 @@ export const sendFormLinkToPerson = async ({
     throw noEmailError();
   }
 
+  // v.64: sai na hora, fora do ritmo do lote; por isso respeita o que sobra do SMTP na hora e os limites por quem manda
+  // e por formulário. Recusado ou não enviado: nada fica contado.
+  if (isFormLinkSmtpExhausted(await getBulkEmailAllowance(now))) {
+    throw smtpExhaustedError();
+  }
+
+  const releaseSender = await reserveFormRollingEvent({
+    key: `form-link-sender:${userId}`,
+    action: SENDER_ACTION,
+    limits: FORM_LINK_PER_SENDER_LIMITS,
+    limited: senderLimitError,
+    now,
+  });
+
+  let releaseForm: () => Promise<void>;
+
+  try {
+    releaseForm = await reserveFormRollingEvent({
+      key: `form-link-form:${form.id}`,
+      action: FORM_ACTION,
+      limits: FORM_LINK_PER_FORM_LIMITS,
+      limited: formLimitError,
+      now,
+    });
+  } catch (error) {
+    await releaseSender();
+
+    throw error;
+  }
+
   const notice = await prisma.revalleFormLinkNotice.create({
     data: { formId, cpf: person.cpf, status: 'SENDING', sentById: userId },
     select: { id: true },
   });
 
   const outcome = await deliverLink({ form, cpf: person.cpf, email, now });
+
+  if (!outcome.ok) {
+    await Promise.all([releaseSender(), releaseForm()]).catch(() => undefined);
+  }
 
   await prisma.revalleFormLinkNotice.update({
     where: { id: notice.id },
@@ -277,17 +338,29 @@ export type FormLinkBulkStatus = {
   startedAt: Date | null;
   finishedAt: Date | null;
   secondsBetween: number;
+  /**
+   * v.64: o lote que anda (ou o último) foi começado por outra pessoa e quem vê acompanha o formulário. Os números
+   * ficam zerados: o lote de quem cobre todas as revendas não pode mostrar o tamanho do público de fora do alcance.
+   */
+  othersRun: boolean;
 };
+
+/** Quem vê os números do lote: o dono e o admin, sempre; quem acompanha, só o lote que ele mesmo começou. */
+export type FormLinkStatusViewer = { userId: number; access: 'ADMIN' | 'OWNER' | 'TRACKER' };
+
+export const canSeeFormLinkRunCounts = (viewer: FormLinkStatusViewer, startedById: number) =>
+  viewer.access !== 'TRACKER' || viewer.userId === startedById;
 
 const secondsBetween = () => bulkResendPlan(1, getSmtpPerHour()).secondsBetween;
 
-const runStatus = async (formId: string): Promise<FormLinkBulkStatus> => {
+const runStatus = async (formId: string, viewer: FormLinkStatusViewer): Promise<FormLinkBulkStatus> => {
   const run = await prisma.revalleFormLinkRun.findFirst({
     where: { formId },
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
       activeFormId: true,
+      startedById: true,
       total: true,
       skippedNoEmail: true,
       skippedRecent: true,
@@ -308,10 +381,16 @@ const runStatus = async (formId: string): Promise<FormLinkBulkStatus> => {
     startedAt: null,
     finishedAt: null,
     secondsBetween: secondsBetween(),
+    othersRun: false,
   };
 
   if (!run) {
     return empty;
+  }
+
+  if (!canSeeFormLinkRunCounts(viewer, run.startedById)) {
+    // Só "Há um aviso em andamento" (ou nada, se já terminou).
+    return { ...empty, running: run.activeFormId !== null, othersRun: true };
   }
 
   const groups = await prisma.revalleFormLinkNotice.groupBy({
@@ -351,10 +430,10 @@ export const getFormLinkBulkPlan = async ({
   filters?: RevalleFormFilters;
   now?: Date;
 }) => {
-  const { form, scope } = await assertFormViewAccess(userId, formId);
+  const { form, scope, access } = await assertFormViewAccess(userId, formId);
   const plan = await planFor({ form, scope, filters, now });
   const pace = bulkResendPlan(plan.toSend.length, getSmtpPerHour());
-  const status = await runStatus(formId);
+  const status = await runStatus(formId, { userId, access });
 
   return {
     count: plan.toSend.length,
@@ -368,9 +447,9 @@ export const getFormLinkBulkPlan = async ({
 
 /** Como anda o último "Avisar quem falta" do formulário (de quem quer que tenha começado). */
 export const getFormLinkBulkStatus = async ({ userId, formId }: { userId: number; formId: string }) => {
-  await assertFormViewAccess(userId, formId);
+  const { access } = await assertFormViewAccess(userId, formId);
 
-  return await runStatus(formId);
+  return await runStatus(formId, { userId, access });
 };
 
 /** Põe na fila quem falta (com os filtros da tela). Um lote por vez em cada formulário (409). */
@@ -385,7 +464,7 @@ export const startFormLinkBulk = async ({
   filters?: RevalleFormFilters;
   now?: Date;
 }): Promise<FormLinkBulkStatus> => {
-  const { form, scope } = await assertFormViewAccess(userId, formId);
+  const { form, scope, access } = await assertFormViewAccess(userId, formId);
 
   assertFormOpen(form, now);
 
@@ -433,7 +512,7 @@ export const startFormLinkBulk = async ({
     throw error;
   }
 
-  return await runStatus(formId);
+  return await runStatus(formId, { userId, access });
 };
 
 /**
@@ -449,11 +528,13 @@ export const sweepFormLinkQueue = async ({ now = new Date(), alreadyUsed = 0 } =
     data: { status: 'FAILED', reason: 'FAILED' },
   });
 
-  const allowance = await getBulkEmailAllowance(now);
-  const batchSize = capBatchByAllowance(
-    allowance === null ? REVALLE_BULK_RESEND_PER_MINUTE_DEFAULT : REVALLE_BULK_RESEND_PER_MINUTE_MAX,
-    allowance === null ? null : allowance - alreadyUsed,
-  );
+  // v.64: sem limite por hora, o lote dos formulários e o da confirmação dividem o 1 por minuto.
+  const batchSize = formLinkSweepBatchSize({
+    allowance: await getBulkEmailAllowance(now),
+    alreadyUsed,
+    perMinuteDefault: REVALLE_BULK_RESEND_PER_MINUTE_DEFAULT,
+    perMinuteMax: REVALLE_BULK_RESEND_PER_MINUTE_MAX,
+  });
 
   if (batchSize > 0) {
     const rows = await prisma.revalleFormLinkNotice.findMany({
@@ -463,11 +544,37 @@ export const sweepFormLinkQueue = async ({ now = new Date(), alreadyUsed = 0 } =
       select: {
         id: true,
         cpf: true,
+        runId: true,
+        sentById: true,
         form: { select: { id: true, code: true, title: true, closesAt: true, closedAt: true } },
       },
     });
 
     const emails = await getSolidesPersonalEmails(rows.map((row) => row.cpf));
+
+    // v.64: antes de cada envio, quem pôs na fila ainda vê o formulário e a pessoa ainda está no "Quem falta" dele (ativa
+    // no RH, no público, no alcance de quem começou o lote, sem resposta). Uma conta por lote nesta varredura.
+    const eligibleByRun = new Map<string, Set<string> | null>();
+    const eligibleFor = async (runKey: string, startedById: number, formId: string) => {
+      if (!eligibleByRun.has(runKey)) {
+        let eligible: Set<string> | null = null;
+
+        try {
+          const view = await assertFormViewAccess(startedById, formId);
+          const { people } = await findMissingPeople({ form: view.form, scope: view.scope });
+
+          eligible = new Set(people.map((person) => person.cpf));
+        } catch (error) {
+          if (!(error instanceof AppError)) {
+            throw error;
+          }
+        }
+
+        eligibleByRun.set(runKey, eligible);
+      }
+
+      return eligibleByRun.get(runKey) ?? null;
+    };
 
     for (const row of rows) {
       if (result.sent >= batchSize) {
@@ -501,6 +608,18 @@ export const sweepFormLinkQueue = async ({ now = new Date(), alreadyUsed = 0 } =
 
       if (!isOpen) {
         await skip('CLOSED');
+        continue;
+      }
+
+      const eligible = await eligibleFor(row.runId ?? `sender:${row.sentById}`, row.sentById, row.form.id);
+
+      if (eligible === null) {
+        await skip('NO_ACCESS');
+        continue;
+      }
+
+      if (!eligible.has(row.cpf)) {
+        await skip('NOT_MISSING');
         continue;
       }
 
