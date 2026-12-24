@@ -9,6 +9,10 @@
 //   - boleto no mesmo PDF da nota: com a forma Boleto e sem arquivo de boleto, o envio pede o arquivo; marcada a caixa, o
 //     vencimento vem da linha digitável do texto da nota, o envio pela tela sai e a nota entra em "Boletos por vencimento";
 //   - a linha do backfill existe depois da subida;
+//   - v.62: a sessão do navegador chamando `/api/v2` também exige a forma (só o token de API não); o boleto é de CADA nota:
+//     num envio com 2 notas e um boleto cujo valor não casa, as duas pedem o boleto e o envio é recusado; quem envia
+//     escolhe a nota do boleto ("Boleto desta nota", `paysInvoiceItemId`) e a outra marca o boleto no PDF; a chave PIX
+//     sai mascarada para o dono no `revalle.invoice.get` depois do envio, inteira no rascunho e para o admin;
 //   - no navegador (`browser/invoice-payment-launch.browser.mjs`): o diálogo de envio (tipo da chave, chave inválida, caixa
 //     do boleto no PDF), a página da nota "Não informada" preenchida pelo Financeiro, o dono sem o botão, e a fila
 //     "A lançar" → "Lançadas" pelo diálogo, com prints em REVSIGN_F9_SHOTS.
@@ -17,6 +21,8 @@
 // marcado como Financeiro) e uma conta nova a cada execução na Contabilidade. Dados fictícios. Sem Gemini pago.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import {
@@ -24,6 +30,7 @@ import {
   assertNoPaidGeminiCalls,
   BASE_URL,
   boletoLines,
+  boletoPdfFile,
   chooseInvoice,
   createConfirmedAccount,
   createEnvelope,
@@ -365,7 +372,7 @@ sessionTest('boleto no mesmo PDF da nota: a caixa libera o envio e o vencimento 
 
   const withoutFile = noteOf(await getState(doc.id)).payment;
 
-  assert.ok(/arquivo do boleto/.test(withoutFile.problem ?? ''), JSON.stringify(withoutFile));
+  assert.ok(/boleto desta nota/.test(withoutFile.problem ?? ''), JSON.stringify(withoutFile));
   assert.equal(withoutFile.hasBoletoFile, false);
 
   const refusedSend = await sendFromScreen(doc.id);
@@ -399,6 +406,208 @@ sessionTest('boleto no mesmo PDF da nota: a caixa libera o envio e o vencimento 
   pdfBoletoNote = doc;
 });
 
+// v.62: rascunho com duas notas (R$ 1.500,00 e R$ 900,00) e um boleto de valor que não casa com nenhuma, conta e centro
+// escolhidos à mão, sem a forma. Criado pelo token (a API pública), como as outras suítes de várias notas.
+const newMultiDraft = async (label, { boletoCents = 12345 } = {}) => {
+  const notes = [
+    { title: `nf-${label}-a`, valor: '1500.00' },
+    { title: `nf-${label}-b`, valor: '900.00' },
+  ];
+  const files = notes.map((note) =>
+    invoicePdfFile({ variant: note.title, markers: { valor: note.valor }, extraLines: [`${label} ${RUN}`] }),
+  );
+
+  files.push(boletoPdfFile({ variant: `boleto-${label}`, amountCents: boletoCents, dueDate: brasiliaDay(15) }));
+
+  const title = `[TESTE NF] boleto por nota ${label} ${RUN}`;
+  const form = new FormData();
+
+  form.append(
+    'payload',
+    JSON.stringify({
+      title,
+      type: 'DOCUMENT',
+      meta: { distributionMethod: 'NONE' },
+      recipients: [
+        {
+          role: 'SIGNER',
+          name: 'Teste',
+          email: `v62-boleto-${label}-${RUN}@revalle.com.br`,
+          fields: files.map((_, identifier) => ({
+            type: 'SIGNATURE',
+            identifier,
+            page: 1,
+            positionX: 10,
+            positionY: 80,
+            width: 30,
+            height: 8,
+          })),
+        },
+      ],
+    }),
+  );
+
+  for (const file of files) {
+    form.append('files', new File([readFileSync(file)], path.basename(file), { type: 'application/pdf' }));
+  }
+
+  const created = await retryCreateOnStaleSocket(async () => {
+    const res = await fetch(`${BASE_URL}/api/v2-beta/envelope/create`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.REVSIGN_API_TOKEN}` },
+      body: form,
+    });
+
+    return { status: res.status, body: await res.json() };
+  });
+
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+
+  const id = created.body.id;
+  const state = await classifyAndSettle(id);
+
+  assert.deepEqual(
+    state.documents.map((doc) => doc.kind),
+    ['NF', 'NF', 'BOLETO'],
+  );
+
+  const [a, b] = state.documents.filter((doc) => doc.kind === 'NF').map((doc) => doc.envelopeItemId);
+  const boleto = state.documents.find((doc) => doc.kind === 'BOLETO').envelopeItemId;
+
+  // Com 2+ notas, a conta e o centro são de cada nota.
+  for (const envelopeItemId of [a, b]) {
+    const account = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setChoice', {
+      envelopeId: id,
+      envelopeItemId,
+      choice: { code: '2.1.03' },
+    });
+
+    assert.equal(account.status, 200, account.text);
+
+    const center = await trpcAs(userCookie, 'mutation', 'revalle.invoice.setCostCenter', {
+      envelopeId: id,
+      envelopeItemId,
+      code: '101',
+    });
+
+    assert.equal(center.status, 200, center.text);
+  }
+
+  return { id, title, a, b, boleto };
+};
+
+const notesOf = (state) => Object.fromEntries(state.documents.map((doc) => [doc.envelopeItemId, doc]));
+
+sessionTest('v.62: a sessão do navegador pelo /api/v2 também exige a forma de pagamento', async () => {
+  const doc = await newDraft('api-v2-sessao');
+  const teamId = db(`select "teamId" from "Envelope" where id = '${doc.id}'`);
+  const viaSession = await fetch(`${BASE_URL}/api/v2/envelope/distribute`, {
+    method: 'POST',
+    // O navegador manda a própria origem (o filtro de CSRF do /api/v2 recusa sessão sem ela).
+    headers: {
+      Cookie: userCookie,
+      Origin: new URL(BASE_URL).origin,
+      'Content-Type': 'application/json',
+      'x-team-id': teamId,
+    },
+    body: JSON.stringify({ envelopeId: doc.id }),
+  });
+  const text = await viaSession.text();
+
+  assert.equal(viaSession.status, 400, text);
+  assert.ok(/forma de pagamento/i.test(text), text);
+  assert.equal(status(doc.id), 'DRAFT');
+
+  // O token de API continua saindo sem a forma ("Não informada").
+  const viaToken = await sendFromApi(doc.id);
+
+  assert.equal(viaToken.status, 200, viaToken.text);
+});
+
+sessionTest('v.62: o boleto é de cada nota; quem envia escolhe a nota do boleto que não casou', async () => {
+  const doc = await newMultiDraft('escolha');
+  const pay = (input) => setPayment(userCookie, { envelopeId: doc.id, method: 'BOLETO', ...input });
+
+  assert.equal((await setPayment(userCookie, { envelopeId: doc.id, method: 'BOLETO' })).status, 200);
+
+  for (const itemId of [doc.a, doc.b]) {
+    assert.equal((await pay({ envelopeItemId: itemId, dueDate: brasiliaDay(15) })).status, 200);
+  }
+
+  let notes = notesOf(await getState(doc.id));
+
+  for (const itemId of [doc.a, doc.b]) {
+    assert.ok(/Boleto desta nota/.test(notes[itemId].payment.problem ?? ''), JSON.stringify(notes[itemId].payment));
+    assert.deepEqual(notes[itemId].payment.boletoItemIds, []);
+  }
+
+  const refused = await sendFromScreen(doc.id);
+
+  assert.equal(refused.ok, false, refused.text);
+  assert.ok(/Boleto desta nota/.test(refused.text), refused.text);
+  assert.equal(status(doc.id), 'DRAFT');
+
+  // Só um boleto deste envio serve (aqui, a própria nota).
+  const foreign = await pay({ envelopeItemId: doc.a, boletoItemId: doc.a });
+
+  assert.equal(foreign.status, 400, foreign.text);
+
+  const picked = await pay({ envelopeItemId: doc.a, boletoItemId: doc.boleto });
+
+  assert.equal(picked.status, 200, picked.text);
+  assert.equal(
+    db(`select "paysInvoiceItemId" from "RevalleInvoiceFile" where "envelopeItemId" = '${doc.boleto}'`),
+    doc.a,
+  );
+
+  notes = notesOf(data(picked));
+  assert.equal(notes[doc.a].payment.problem, null, JSON.stringify(notes[doc.a].payment));
+  assert.deepEqual(notes[doc.a].payment.pickedBoletoItemIds, [doc.boleto]);
+  assert.deepEqual(notes[doc.boleto].boleto.invoiceItemIds, [doc.a]);
+  assert.equal(
+    notes[doc.b].payment.problem,
+    'Anexe o boleto desta nota ou marque que ele está no PDF da nota.',
+    'a outra nota não fica com o boleto da primeira',
+  );
+  assert.equal((await sendFromScreen(doc.id)).ok, false, 'a segunda nota ainda sem boleto');
+
+  assert.equal((await pay({ envelopeItemId: doc.b, boletoInInvoicePdf: true })).status, 200);
+
+  const sent = await sendFromScreen(doc.id);
+
+  assert.equal(sent.status, 200, sent.text);
+  assert.equal(status(doc.id), 'PENDING');
+});
+
+sessionTest(
+  'v.62: a chave PIX no revalle.invoice.get: inteira no rascunho, mascarada ao dono depois do envio',
+  async () => {
+    const doc = await newDraft('pix-get');
+
+    assert.equal(
+      (
+        await setPayment(userCookie, {
+          envelopeId: doc.id,
+          envelopeItemId: doc.itemId,
+          method: 'PIX',
+          pixKey: TEST_PIX_KEY,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(noteOf(await getState(doc.id)).payment.pixKey, TEST_PIX_KEY, 'no rascunho, quem envia vê inteira');
+    assert.equal((await sendFromScreen(doc.id)).status, 200);
+    assert.equal(noteOf(await getState(doc.id)).payment.pixKey, PIX_MASKED, 'depois do envio, o dono vê mascarada');
+
+    const byAdmin = await trpcAs(adminCookie, 'query', 'revalle.invoice.get', { envelopeId: doc.id });
+
+    assert.equal(byAdmin.status, 200, byAdmin.text);
+    assert.equal(noteOf(data(byAdmin)).payment.pixKey, TEST_PIX_KEY, 'o admin vê inteira');
+  },
+);
+
+let multiDraft;
+
 sessionTest('no navegador: envio, página da nota e fila de lançamento', async (t) => {
   if (!hasPlaywrightImage()) {
     t.skip('imagem do Playwright ausente no Docker');
@@ -431,6 +640,10 @@ sessionTest('no navegador: envio, página da nota e fila de lançamento', async 
   assert.equal((await sendFromScreen(toLaunch.id)).status, 200);
   assert.equal((await approve(toLaunch.id)).status, 200);
 
+  // v.62: um rascunho com 2 notas e um boleto que não casa, com a forma Boleto, para a mensagem por nota.
+  multiDraft = await newMultiDraft('tela');
+  assert.equal((await setPayment(userCookie, { envelopeId: multiDraft.id, method: 'BOLETO' })).status, 200);
+
   const teamUrl = db(`select t.url from "Envelope" e join "Team" t on t.id = e."teamId" where e.id = '${draft.id}'`);
   const browser = await runBrowserScript({
     script: 'invoice-payment-launch.browser.mjs',
@@ -446,6 +659,7 @@ sessionTest('no navegador: envio, página da nota e fila de lançamento', async 
       toLaunchId: toLaunch.id,
       toLaunchTitle: toLaunch.title,
       boletoNoteTitle: pdfBoletoNote.title,
+      multiDraftId: multiDraft.id,
     },
     shotDir: process.env.REVSIGN_F9_SHOTS,
     timeout: 300_000,

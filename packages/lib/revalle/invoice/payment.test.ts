@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { boletoLineData } from './boleto';
 import {
   BOLETO_FILE_REQUIRED_MESSAGE,
+  BOLETO_NOT_LINKED_MESSAGE,
   DUE_DATE_REQUIRED_MESSAGE,
   dueDateTone,
   earliestDueDate,
@@ -190,6 +191,7 @@ describe('invoicePaymentStates', () => {
     netAmountCents: null,
     payableAmountCents: null,
     boletoData: null,
+    paysInvoiceItemId: null,
     ...overrides,
   });
 
@@ -249,6 +251,7 @@ describe('boleto no PDF da nota (v.61)', () => {
     netAmountCents: null,
     payableAmountCents: 95000,
     boletoData: null,
+    paysInvoiceItemId: null,
     ...overrides,
   });
 
@@ -307,6 +310,12 @@ describe('isInvoicePaymentRequiredForSend (v.61)', () => {
     expect(isInvoicePaymentRequiredForSend({ source: 'app', auth: 'api' })).toBe(false);
     expect(isInvoicePaymentRequiredForSend({ source: 'app', auth: null })).toBe(false);
   });
+
+  it('v.62: vale a forma de entrar, não o caminho: a sessão pelo /api/v2 também exige', () => {
+    expect(isInvoicePaymentRequiredForSend({ source: 'apiV2', auth: 'session' })).toBe(true);
+    expect(isInvoicePaymentRequiredForSend({ source: 'apiV1', auth: 'session' })).toBe(true);
+    expect(isInvoicePaymentRequiredForSend({ source: 'apiV2', auth: 'api' })).toBe(false);
+  });
 });
 
 describe('invoicePaymentEditBlocker (v.61)', () => {
@@ -324,5 +333,98 @@ describe('invoicePaymentEditBlocker (v.61)', () => {
     expect(invoicePaymentEditBlocker({ envelopeFinanceStatus: 'APPROVED', isDeleted: true })).toBe(
       PAYMENT_EDIT_DELETED_MESSAGE,
     );
+  });
+});
+
+describe('v.62: o boleto é de cada nota', () => {
+  const row = (overrides: Partial<PaymentFileRow>): PaymentFileRow => ({
+    id: 'x',
+    envelopeItemId: 'item-x',
+    kind: 'NF',
+    paymentMethod: 'BOLETO',
+    pixKey: null,
+    pixKeyType: null,
+    paymentDueDate: new Date('2027-01-10T00:00:00Z'),
+    paymentDueDateFromBoleto: false,
+    boletoInInvoicePdf: false,
+    totalAmountCents: null,
+    grossAmountCents: null,
+    netAmountCents: null,
+    payableAmountCents: null,
+    boletoData: null,
+    paysInvoiceItemId: null,
+    ...overrides,
+  });
+  const nf1 = row({ id: 'nf1', envelopeItemId: 'item-nf1', payableAmountCents: 150000, totalAmountCents: 150000 });
+  const nf2 = row({ id: 'nf2', envelopeItemId: 'item-nf2', payableAmountCents: 90000, totalAmountCents: 90000 });
+  const boletoOf = (amountCents: number, overrides: Partial<PaymentFileRow> = {}) =>
+    row({
+      id: 'b',
+      envelopeItemId: 'item-b',
+      kind: 'BOLETO',
+      paymentMethod: null,
+      paymentDueDate: null,
+      boletoData: { amountCents, dueDate: '2027-01-20' },
+      ...overrides,
+    });
+
+  it('o boleto do valor de uma nota não serve para a outra', () => {
+    const { notes } = invoicePaymentStates([nf1, nf2, boletoOf(150000)]);
+
+    expect(notes.get('nf1')).toMatchObject({ boletoItemIds: ['item-b'], problem: null });
+    expect(notes.get('nf2')).toMatchObject({
+      boletoItemIds: [],
+      hasBoletoFile: true,
+      problem: BOLETO_FILE_REQUIRED_MESSAGE,
+    });
+  });
+
+  it('o boleto que não casou com nenhuma nota: as duas pedem, e a mensagem manda escolher', () => {
+    const { notes, boletoNotes } = invoicePaymentStates([nf1, nf2, boletoOf(12345)]);
+
+    expect(notes.get('nf1')?.problem).toBe(BOLETO_NOT_LINKED_MESSAGE);
+    expect(notes.get('nf2')?.problem).toBe(BOLETO_NOT_LINKED_MESSAGE);
+    expect(boletoNotes.get('b')).toEqual([]);
+    expect(BOLETO_NOT_LINKED_MESSAGE).toContain('Anexe o boleto desta nota ou marque que ele está no PDF da nota');
+  });
+
+  it('quem envia escolhe a nota do boleto: vale antes do valor; a outra nota pode marcar o boleto no PDF', () => {
+    const picked = boletoOf(150000, { paysInvoiceItemId: 'item-nf2' });
+    const { notes, boletoNotes } = invoicePaymentStates([nf1, { ...nf2, boletoInInvoicePdf: false }, picked]);
+
+    expect(notes.get('nf2')).toMatchObject({
+      boletoItemIds: ['item-b'],
+      pickedBoletoItemIds: ['item-b'],
+      suggestedDueDate: '2027-01-20',
+      problem: null,
+    });
+    expect(notes.get('nf1')).toMatchObject({ pickedBoletoItemIds: [], problem: BOLETO_FILE_REQUIRED_MESSAGE });
+    expect(boletoNotes.get('b')).toEqual(['item-nf2']);
+
+    const inPdf = invoicePaymentStates([{ ...nf1, boletoInInvoicePdf: true }, nf2, picked]).notes;
+
+    expect(inPdf.get('nf1')?.problem).toBeNull();
+  });
+
+  it('escolha para uma nota que não está no envio é ignorada (o valor decide)', () => {
+    const { notes } = invoicePaymentStates([nf1, nf2, boletoOf(90000, { paysInvoiceItemId: 'item-sumiu' })]);
+
+    expect(notes.get('nf2')).toMatchObject({ boletoItemIds: ['item-b'], pickedBoletoItemIds: [], problem: null });
+  });
+
+  it('linkBoletosToInvoices: a escolha liga mesmo a nota PIX e sai do casamento pelo valor', () => {
+    const links = linkBoletosToInvoices(
+      [
+        { id: 'nf1', method: 'BOLETO', amounts: [95000] },
+        { id: 'nf2', method: 'PIX', amounts: [30000] },
+      ],
+      [
+        { id: 'b1', amountCents: 95000, pickedInvoiceId: 'nf2' },
+        { id: 'b2', amountCents: 95000 },
+      ],
+    );
+
+    expect(links.get('nf2')).toEqual(['b1']);
+    expect(links.get('nf1')).toEqual(['b2']);
   });
 });

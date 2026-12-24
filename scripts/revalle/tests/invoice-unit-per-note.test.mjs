@@ -380,6 +380,51 @@ sessionTest('a página da nota abre para os dois; a nota da outra unidade só pa
   );
 });
 
+// v.62: a chave PIX inteira é por NOTA: o Financeiro de Alagoinhas (que também assina o envio) vê inteira só a nota
+// dele; a de Serrinha sai mascarada na lista (com o lançamento escondido), na página e na planilha.
+sessionTest('v.62: a chave PIX inteira só nas notas da revenda do Financeiro', async () => {
+  const FULL = '11.222.333/0001-81';
+  const MASKED = '11.***.***/****-81';
+  const RAW = '11222333000181';
+
+  const keyOf = (body, itemId) => body.documents.find((doc) => doc.envelopeItemId === itemId)?.payment?.pixKey;
+
+  // O estado da nota (revalle.invoice.get) só abre para quem pode abrir o documento no time (o Financeiro usa a página):
+  // depois do envio, o remetente vê as duas mascaradas e o admin, as duas inteiras. O escopo por nota do Financeiro no
+  // estado está no Vitest (`pix-visibility.test.ts`).
+  const owner = data(await trpcAs(userCookie, 'query', 'revalle.invoice.get', { envelopeId: fx.envelopeId }));
+
+  assert.equal(keyOf(owner, fx.items.AL), MASKED, 'o remetente, depois do envio: mascarada');
+  assert.equal(keyOf(owner, fx.items.SE), MASKED);
+
+  const byAdmin = data(await trpcAs(adminCookie, 'query', 'revalle.invoice.get', { envelopeId: fx.envelopeId }));
+
+  assert.equal(keyOf(byAdmin, fx.items.SE), RAW, 'o admin: inteira');
+
+  const rows = Object.fromEntries(
+    (await rowsOf(fx.finance.AL.cookie, fx.envelopeId)).map((row) => [row.envelopeItemId, row]),
+  );
+
+  assert.equal(rows[fx.items.AL]?.payment.pixKey, FULL);
+  assert.equal(rows[fx.items.SE]?.payment.pixKey, MASKED, 'a nota de Serrinha (ele só assina): mascarada');
+  assert.ok(rows[fx.items.AL]?.launch, 'o lançamento da nota dele aparece');
+  assert.equal(rows[fx.items.SE]?.launch, null, 'o lançamento da nota de outra revenda não aparece');
+
+  const pageAL = flat((await page(fx.finance.AL.cookie)).text);
+
+  assert.ok(pageAL.includes(FULL) && pageAL.includes(MASKED), 'a página: inteira na dele, mascarada na outra');
+
+  const sheet = await csv(fx.finance.AL.cookie, '');
+
+  assert.equal(sheet.status, 200, sheet.text);
+
+  const mine = sheet.text.split('\r\n').filter((line) => line.startsWith(`${fx.envelopeId};`));
+
+  assert.equal(mine.length, 2, sheet.text.slice(0, 500));
+  assert.equal(mine.filter((line) => line.includes(FULL)).length, 1, 'a planilha: inteira só uma');
+  assert.equal(mine.filter((line) => line.includes(MASKED)).length, 1, 'a planilha: a outra mascarada');
+});
+
 sessionTest('filtro "Revenda": opções por perfil, unidade de fora ignorada, planilha com a coluna', async () => {
   const optionsOf = async (cookie) => {
     const res = await trpcAs(cookie, 'query', 'revalle.invoice.unitOptions');

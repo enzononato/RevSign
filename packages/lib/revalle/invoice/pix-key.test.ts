@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPixKey, maskPixKey, PIX_KEY_INVALID_MESSAGE, PIX_KEY_REQUIRED_MESSAGE, parsePixKey } from './pix-key';
+import {
+  canSeeFullPixKey,
+  formatPixKey,
+  maskPixKey,
+  PIX_KEY_INVALID_MESSAGE,
+  PIX_KEY_REQUIRED_MESSAGE,
+  parsePixKey,
+  pixKeyForViewer,
+} from './pix-key';
 
 // 529.982.247-25 é um CPF válido e também um celular com DDD 52; 111.444.777-35 é CPF válido e não é celular.
 const AMBIGUOUS_CPF = '52998224725';
@@ -106,5 +114,21 @@ describe('formatPixKey e maskPixKey', () => {
     expect(maskPixKey('PHONE', '+5574991234567')).toBe('+55 (74) *****-4567');
     expect(maskPixKey('PHONE', '+558738611234')).toBe('+55 (87) ****-1234');
     expect(maskPixKey('EVP', '123e4567-e89b-12d3-a456-426614174000')).toBe('123e…4000');
+  });
+});
+
+describe('v.62: quem vê a chave inteira', () => {
+  it('só o admin, o Financeiro da revenda da nota e quem envia o rascunho', () => {
+    const none = { isAdmin: false, isFinanceInNoteScope: false, isSenderDraft: false };
+
+    expect(canSeeFullPixKey(none)).toBe(false);
+    expect(canSeeFullPixKey({ ...none, isAdmin: true })).toBe(true);
+    expect(canSeeFullPixKey({ ...none, isFinanceInNoteScope: true })).toBe(true);
+    expect(canSeeFullPixKey({ ...none, isSenderDraft: true })).toBe(true);
+  });
+
+  it('pixKeyForViewer: inteira com pontuação, ou mascarada', () => {
+    expect(pixKeyForViewer('CNPJ', '11222333000181', true)).toBe('11.222.333/0001-81');
+    expect(pixKeyForViewer('CNPJ', '11222333000181', false)).toBe('11.***.***/****-81');
   });
 });

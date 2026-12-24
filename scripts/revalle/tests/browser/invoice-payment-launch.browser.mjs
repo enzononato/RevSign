@@ -4,7 +4,10 @@
 //     vencimento lido da linha digitável; o celular de 390 px sem rolagem lateral. Não envia;
 //   - a página da nota enviada pela API: "Não informada", o Financeiro preenche pelo botão; o dono não vê o botão e vê a
 //     chave mascarada;
-//   - a lista do Financeiro: "A lançar" → marcar pelo lote com o texto da prova → "Lançadas"; "Boletos por vencimento".
+//   - a lista do Financeiro: "A lançar" → marcar pelo lote com o texto da prova → "Lançadas"; "Boletos por vencimento";
+//   - v.62: a forma de pagamento no cartão "Pagamento", fora do "O que foi assinado" (o dono vê a chave mascarada ali);
+//     num rascunho com 2 notas e um boleto que não casa, cada nota diz "Anexe o boleto desta nota…" e oferece "Boleto
+//     desta nota"; escolhido o boleto para a primeira, só a segunda continua pedindo.
 //
 // Entrada: a URL, o time, o código da execução (`run`, busca), as sessões do dono e do Financeiro, o rascunho e o
 // vencimento esperado, a nota da API, a nota aprovada a lançar e o título da nota com boleto no PDF.
@@ -22,6 +25,7 @@ const {
   toLaunchId,
   toLaunchTitle,
   boletoNoteTitle,
+  multiDraftId,
 } = payload;
 
 const PHONE = { width: 390, height: 844 };
@@ -30,8 +34,8 @@ const TEST_PIX_KEY = '11222333000181';
 
 const normalized = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ').trim();
 
-const openSendDialog = async (page) => {
-  await page.goto(`${baseUrl}/t/${teamUrl}/documents/${draftId}/edit`, { waitUntil: 'networkidle' });
+const openSendDialog = async (page, id = draftId) => {
+  await page.goto(`${baseUrl}/t/${teamUrl}/documents/${id}/edit`, { waitUntil: 'networkidle' });
   await page
     .getByRole('button', { name: /enviar documento/i })
     .filter({ visible: true })
@@ -42,7 +46,7 @@ const openSendDialog = async (page) => {
 
   await dialog.getByTestId('invoice-account-panel').waitFor();
   await dialog.getByText('Buscando sugestão…').first().waitFor({ state: 'detached', timeout: 40_000 });
-  await dialog.getByTestId('invoice-payment-field').waitFor();
+  await dialog.getByTestId('invoice-payment-field').first().waitFor();
 
   return dialog;
 };
@@ -105,7 +109,7 @@ await section('diálogo de envio: chave PIX, chave inválida e boleto no mesmo P
 
   await inPdf.waitFor();
   report(
-    (await normalized(dialog.getByTestId('invoice-payment-problem'))).includes('arquivo do boleto'),
+    (await normalized(dialog.getByTestId('invoice-payment-problem'))).includes('boleto desta nota'),
     'Boleto sem arquivo: pede o arquivo ou a caixa do boleto no PDF',
   );
   report(await waitSubmit(page, false, 3_000), 'Boleto sem arquivo: Enviar desabilitado');
@@ -186,6 +190,24 @@ await section('página da nota da API: "Não informada", o Financeiro preenche, 
     (await normalized(owner.page.getByTestId('invoice-view-pix-key').first())).includes('11.***.***/****-81'),
     'o dono vê a chave mascarada',
   );
+
+  // v.62: a forma de pagamento fica no cartão "Pagamento", fora do "O que foi assinado".
+  const card = owner.page.getByTestId('invoice-view-payment').first();
+
+  report((await card.count()) === 1, 'o cartão "Pagamento" existe');
+  report((await normalized(card)).startsWith('Pagamento'), 'o cartão tem o título "Pagamento"');
+  report((await card.getByTestId('invoice-view-pix-key').count()) === 1, 'a chave PIX está no cartão "Pagamento"');
+  report(
+    (await owner.page
+      .locator('section, div')
+      .filter({ has: owner.page.getByText('O que foi assinado', { exact: true }) })
+      .filter({ has: owner.page.getByTestId('invoice-view-payment-method') })
+      .filter({ hasNot: owner.page.getByTestId('invoice-view-payment') })
+      .count()) === 0,
+    'o "O que foi assinado" não tem mais a forma de pagamento',
+  );
+  await card.scrollIntoViewIfNeeded();
+  await shot(owner.page, 'v62-cartao-pagamento-dono');
   await owner.context.close();
 });
 
@@ -235,6 +257,49 @@ await section('fila do Financeiro: "A lançar" → "Lançadas" e "Boletos por ve
     'em "Boletos por vencimento", a nota com o boleto no PDF mostra o vencimento',
   );
   await shot(page, 'v61-fila-boletos');
+  await context.close();
+});
+
+await section('v.62: duas notas e um boleto que não casa: o boleto é de cada nota', async () => {
+  const { context, page } = await openAs(ownerCookie, DESKTOP);
+  const dialog = await openSendDialog(page, multiDraftId);
+  const problems = dialog.getByTestId('invoice-payment-problem');
+
+  await problems.first().waitFor();
+
+  const texts = await problems.allInnerTexts();
+
+  report(
+    texts.length >= 1 &&
+      texts.every((text) => text.includes('Anexe o boleto desta nota ou marque que ele está no PDF da nota')),
+    `cada nota diz o que falta (${texts.length})`,
+  );
+  report(await waitSubmit(page, false, 3_000), 'sem o boleto de cada nota, Enviar desabilitado');
+
+  const pick = dialog.getByTestId('invoice-boleto-pick').first();
+
+  await pick.waitFor();
+  await pick.scrollIntoViewIfNeeded();
+  await shot(page, 'v62-boleto-por-nota');
+
+  await pick.getByTestId('invoice-boleto-pick-trigger').click();
+
+  const option = page.getByRole('option').filter({ hasText: 'boleto-tela' }).first();
+
+  await option.waitFor();
+  report(true, 'o menu "Boleto desta nota" abre por cima do diálogo');
+  await shot(page, 'v62-boleto-desta-nota-menu');
+  await option.click();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-testid="invoice-payment-problem"]')].filter(
+        (element) => element.offsetParent !== null || element.getClientRects().length > 0,
+      ).length <= 1,
+    undefined,
+    { timeout: 20_000 },
+  );
+  report(true, 'escolhido o boleto para uma nota, só a outra continua pedindo');
+  await shot(page, 'v62-boleto-escolhido');
   await context.close();
 });
 
