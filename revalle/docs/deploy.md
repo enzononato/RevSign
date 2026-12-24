@@ -1129,6 +1129,36 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (revisão da forma de pagamento das notas, v.62)
+
+**Vá direto para a v.62** (ela traz a v.61 e as anteriores; se a produção ainda está antes da v.61, siga também os passos
+da v.61 e das anteriores logo abaixo, mas faça um deploy só, com a tag `.62`). **Migração nova, só de acréscimo**
+(`20261224220000_revalle_v62_boleto_da_nota`: a coluna nula `RevalleInvoiceFile.paysInvoiceItemId`; roda sozinha na
+subida). **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.62` → **Deploy**.
+3. **O que muda para quem usa:**
+   - a chave PIX inteira aparece só para o admin, para o Financeiro da revenda daquela nota e para quem está enviando o
+     rascunho; os demais (inclusive o Financeiro de outra revenda num envio com várias notas) veem a chave mascarada,
+     também na planilha;
+   - com a forma Boleto, **cada nota** precisa do boleto dela (ou da caixa do boleto no PDF da nota). Um envio com 2+
+     notas e um boleto cujo valor não bate com nenhuma passa a pedir **Boleto desta nota** antes de enviar;
+   - boleto que bate só com o valor bruto de uma nota com retenção de impostos ganha o aviso "O boleto cobra o valor
+     bruto; a nota tem retenção de impostos (líquido R$ X)" (só aviso, não trava);
+   - na página da nota, a forma de pagamento fica no cartão **Pagamento**;
+   - quem chama `/api/v2` com a sessão do navegador (cookie) também precisa da forma; a integração com token de API
+     continua sem ela.
+4. **Conferir:** abra uma nota enviada com PIX como o remetente (chave mascarada no cartão **Pagamento**) e como o
+   Financeiro (chave inteira e o botão **Mudar forma de pagamento**).
+5. **Voltar para a v.61:** a tag basta (a v.61 ignora a coluna nova; o boleto volta a valer para o envio todo). Para tirar
+   também a coluna (só se for ficar na v.61), com o app parado:
+
+   ```sql
+   ALTER TABLE "RevalleInvoiceFile" DROP COLUMN IF EXISTS "paysInvoiceItemId";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261224220000_revalle_v62_boleto_da_nota';
+   ```
+
 ## Antes de atualizar (forma de pagamento e lançamento das notas, v.61)
 
 **Vá direto para a v.61** (ela traz a v.57, a v.58, a v.59 e a v.60; se ainda não fez, siga também os passos delas logo

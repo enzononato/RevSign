@@ -1074,12 +1074,19 @@ dele. Regras puras em `packages/lib/revalle/invoice/{pix-key,payment,launch}.ts`
 - **PIX:** a chave é conferida na tela e no servidor e a tela diz o tipo (CPF, CNPJ, e-mail, telefone ou chave
   aleatória). Onze números que podem ser CPF ou celular mostram a caixa "Estes números são um celular, não um CPF". Chave
   inválida grava vazia, para o envio não sair com a anterior.
-- **Boleto:** precisa do arquivo do boleto no envio **ou** da caixa **O boleto está no mesmo PDF da nota** (quando o
-  boleto vem na página 2 da DANFE, por exemplo). O vencimento já vem preenchido: o do boleto anexado (pela linha
+- **Boleto:** cada nota precisa do **boleto dela** no envio **ou** da caixa **O boleto está no mesmo PDF da nota** (quando
+  o boleto vem na página 2 da DANFE, por exemplo). v.62: não basta um boleto qualquer no envio. O boleto é da nota cujo
+  valor ele cobra (o líquido, o total ou o bruto); com uma nota só, todo boleto é dela. Quando o valor não bate com
+  nenhuma nota, cada nota com Boleto mostra **Boleto desta nota** para quem envia escolher (e o Financeiro, em **Mudar
+  forma de pagamento** na página da nota). Fica gravado no boleto
+  (`paysInvoiceItemId`), vale antes do valor e a nova versão leva a escolha. A mensagem de cada nota é "Anexe o boleto
+  desta nota ou marque que ele está no PDF da nota". O vencimento já vem preenchido: o do boleto anexado (pela linha
   digitável) ou, com a caixa marcada, o da linha digitável no texto da própria nota. A pessoa confere e corrige.
 - O **Enviar** só libera com a forma completa. A recusa no servidor é `INVOICE_PAYMENT_REQUIRED` (400) e diz o que falta
   em cada nota.
-- **Pela API pública** (`/api/v1`, `/api/v2` ou token): a nota sai **sem** exigir a forma e chega "Não informada". O
+- **Pela API pública com token** (`/api/v1` ou `/api/v2` com o token de API): a nota sai **sem** exigir a forma e chega
+  "Não informada". v.62: quem chama `/api/v2` com a sessão do navegador (cookie) é tratado como a tela e precisa da forma
+  (a regra olha só a forma de entrar, `auth === 'session'`). O
   Financeiro (ou o admin) preenche na página da nota (**Preencher forma de pagamento**), pela mesma rota
   `revalle.invoice.setPayment`. Para gravar a forma antes do envio pela integração, chame `revalle.invoice.setPayment`
   (sessão do dono) como a tela faz.
@@ -1088,10 +1095,18 @@ dele. Regras puras em `packages/lib/revalle/invoice/{pix-key,payment,launch}.ts`
 
 - Só o Financeiro e o admin mudam a forma (o dono leva 403; Financeiro de outra revenda, 404). Cada mudança fica no
   histórico (`REVALLE_INVOICE_PAYMENT_CHANGED`, fora do PDF). Nota cancelada ou substituída não muda.
-- A chave PIX aparece inteira para o Financeiro e o admin e mascarada para os demais (ex.: `11.***.***/****-81`).
+- A chave PIX aparece inteira só para o admin, para o Financeiro cujas revendas cobrem **aquela nota** e para quem está
+  enviando a nota enquanto ela é rascunho; mascarada para os demais (ex.: `11.***.***/****-81`), inclusive o remetente
+  depois do envio, a Contabilidade e o Financeiro de outra revenda num envio com várias notas (v.62). Vale no estado da
+  nota (`revalle.invoice.get` e as rotas que o devolvem), na página, na lista e na planilha (`pix-visibility.ts`,
+  `canSeeFullPixKey`). Na lista, a etapa do lançamento também só aparece nas notas da revenda do perfil.
+- Na página da nota, a forma, a chave, o vencimento, "Boleto no PDF da nota" e o botão de mudar ficam no cartão
+  **Pagamento** (v.62), fora do "O que foi assinado".
 - O valor da nota mostrado é o **líquido**; sem ele, o total; o bruto só quando é o único. Quando a nota traz mais de um
   valor, a página mostra "Valores na nota: Bruto · Líquido · Total". O boleto é conferido contra o líquido, depois o total
-  e por último o bruto, e a página diz com qual bateu.
+  e por último o bruto, e a página diz com qual bateu. v.62: se bateu com o bruto ou com o total e a nota tem o líquido
+  menor (retenção de ISS, IRRF, INSS, PIS/COFINS/CSLL), aparece o aviso "O boleto cobra o valor bruto; a nota tem retenção
+  de impostos (líquido R$ X)" (`GROSS_WITH_WITHHOLDING`, só aviso) no diálogo de envio e na página da nota.
 
 ### Lançamento ("A lançar → Lançadas")
 
@@ -1116,4 +1131,5 @@ dele. Regras puras em `packages/lib/revalle/invoice/{pix-key,payment,launch}.ts`
 ### Testes
 
 `invoice-payment-launch.test.mjs` (API e navegador) e os testes Vitest de `pix-key`, `payment`, `launch`,
-`invoice-data`, `boleto-match` e `export-csv`.
+`invoice-data`, `boleto-match` e `export-csv`. v.62: `pix-visibility.test.ts` (chave por perfil e por nota) e, em
+`invoice-unit-per-note.test.mjs`, a chave por revenda no envio com duas revendas.

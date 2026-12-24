@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.62',
+    tag: 'v2.21.1-revalle.62',
+    date: '2026-12-24',
+    title: 'Revisão da forma de pagamento das notas',
+    changes: [
+      'A chave PIX inteira aparece só para o admin, para o Financeiro da revenda daquela nota e para quem está enviando a nota (enquanto ela é rascunho). Os demais, inclusive o Financeiro de outra revenda num envio com várias notas, veem a chave mascarada, na tela, na lista e na planilha.',
+      'Com a forma Boleto, cada nota precisa do boleto dela (ou da caixa "o boleto está no PDF da nota"). Quando o valor do boleto não bate com nenhuma nota, quem envia escolhe em "Boleto desta nota" qual nota ele paga.',
+      'Novo aviso quando o boleto cobra o valor bruto de uma nota com retenção de impostos: "O boleto cobra o valor bruto; a nota tem retenção de impostos (líquido R$ X)".',
+      'Na página da nota, a forma de pagamento saiu do "O que foi assinado" e foi para o cartão "Pagamento", com o botão de mudar.',
+      'O envio por quem está logado exige a forma de pagamento por qualquer caminho; só a integração com token de API continua sem ela.',
+    ],
+    later: [
+      'Decidir com o Financeiro se as notas aprovadas antes da v.61 ficam como lançadas (o admin pode voltá-las para "A lançar").',
+      'Relatório da Contabilidade com a forma de pagamento.',
+    ],
+  },
+  {
     version: 'v.61',
     tag: 'v2.21.1-revalle.61',
     date: '2026-12-24',
