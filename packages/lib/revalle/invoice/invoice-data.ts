@@ -204,6 +204,28 @@ export const formatInvoiceDataLine = (data: InvoiceDataSummary | null | undefine
   return parts.length > 0 ? parts.join(' · ') : null;
 };
 
+/**
+ * v.61: "Bruto R$ … · Líquido R$ … · Total R$ …", só os valores lidos, para quem confere a nota ver de onde veio o valor
+ * mostrado. Nulo quando há um valor só (ou todos iguais): a linha de dados da nota já mostra ele.
+ */
+export const formatInvoiceAmountsLine = (amounts: InvoiceAmounts | null | undefined): string | null => {
+  if (!amounts) {
+    return null;
+  }
+
+  const parts = [
+    { label: 'Bruto', cents: amounts.grossAmountCents },
+    { label: 'Líquido', cents: amounts.netAmountCents },
+    { label: 'Total', cents: amounts.payableAmountCents },
+  ].filter((part): part is { label: string; cents: number } => part.cents !== null);
+
+  if (new Set(parts.map((part) => part.cents)).size < 2) {
+    return null;
+  }
+
+  return parts.map((part) => `${part.label} ${formatInvoiceAmount(part.cents)}`).join(' · ');
+};
+
 /** Os três dados que ficam na linha da NF, ou `null` quando os três estão vazios. */
 export const toInvoiceDataSummary = (data: InvoiceDataSummary): InvoiceDataSummary | null =>
   data.supplierName === null && data.invoiceNumber === null && data.totalAmountCents === null

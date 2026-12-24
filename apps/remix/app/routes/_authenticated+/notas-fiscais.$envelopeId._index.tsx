@@ -2,7 +2,7 @@ import { getSession } from '@documenso/auth/server/lib/utils/get-session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
 import { financeStatusLabel, invoiceViewPath } from '@documenso/lib/revalle/finance/finance-status';
-import { formatInvoiceAmount } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8
+import { formatInvoiceAmount, formatInvoiceAmountsLine } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8, v.61
 import { SEND_STATUS_EXPLANATION } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE: situação de envio
 import { getInvoiceView } from '@documenso/lib/server-only/revalle/finance/invoice-view';
 import { getEnvelopeSendStatus } from '@documenso/lib/server-only/revalle/receipts/send-status'; // REVALLE:
@@ -23,6 +23,7 @@ import { FinanceCard } from '~/components/revalle/finance/finance-card';
 import { InvoiceCheckBlock } from '~/components/revalle/invoice/invoice-check-block'; // REVALLE: v.29
 import { InvoiceDownloadMenu } from '~/components/revalle/invoice/invoice-download-menu'; // REVALLE: v.31
 import { InvoiceDuplicateSentence } from '~/components/revalle/invoice/invoice-duplicate-notice'; // REVALLE: Fase 8
+import { InvoiceLaunchCard, InvoicePaymentRows } from '~/components/revalle/invoice/invoice-launch'; // REVALLE: v.61
 import { InvoiceMoveUnitButton } from '~/components/revalle/invoice/invoice-move-unit-dialog'; // REVALLE: v.30
 import {
   InvoiceNoteSwitcher,
@@ -122,11 +123,15 @@ const RecipientStatus = ({
 /** Fase 8: fornecedor, número e valor que a IA leu da NF. Podem estar errados: a página diz isso e manda conferir no PDF. */
 const InvoiceReadData = ({
   data,
+  amounts,
 }: {
   data: NonNullable<Route.ComponentProps['loaderData']['view']['invoiceData']>;
+  /** v.61: o bruto, o líquido e o total que a nota mostra; o valor de cima é o que se paga (o líquido, se houver). */
+  amounts?: ViewDocument['amounts'];
 }) => {
   const { supplierName, invoiceNumber } = data;
   const amount = data.totalAmountCents === null ? null : formatInvoiceAmount(data.totalAmountCents);
+  const amountsLine = formatInvoiceAmountsLine(amounts);
 
   if (!supplierName && !invoiceNumber && !amount) {
     return null;
@@ -141,6 +146,11 @@ const InvoiceReadData = ({
         {amount && (
           <InvoiceRow label={<Trans>Value</Trans>}>
             <span className="font-extrabold">{amount}</span>
+          </InvoiceRow>
+        )}
+        {amountsLine && (
+          <InvoiceRow label={<Trans>Valores na nota</Trans>} stacked testId="invoice-view-amounts">
+            {amountsLine}
           </InvoiceRow>
         )}
         {supplierName && (
@@ -280,7 +290,9 @@ const InvoiceNoteSection = ({
           {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
           {note.description && <InvoiceDescriptionRow description={note.description} />}
         </InvoiceRows>
-        {note.invoiceData && <InvoiceReadData data={note.invoiceData} />}
+        {/* REVALLE (v.61): a forma de pagamento da nota */}
+        <InvoicePaymentRows payment={note.payment} />
+        {note.invoiceData && <InvoiceReadData data={note.invoiceData} amounts={note.amounts} />}
         {isProfile && !note.canAct && (
           <p className="text-muted-foreground text-sm" data-testid="invoice-view-other-unit">
             {note.unitName ? (
@@ -312,6 +324,16 @@ const InvoiceNoteSection = ({
           onChanged={onChanged}
         />
       )}
+
+      {/* REVALLE (v.61): "A lançar" / "Lançada", depois da aprovação */}
+      {note.launch && (
+        <InvoiceLaunchCard
+          envelopeId={envelopeId}
+          envelopeItemId={note.envelopeItemId}
+          launch={note.launch}
+          onChanged={onChanged}
+        />
+      )}
     </div>
   );
 };
@@ -320,13 +342,16 @@ const InvoiceNoteSection = ({
  * REVALLE (Fase 9): "Boletos do envio": o que foi lido de cada boleto e a conferência com as notas (só aviso; o servidor só
  * manda os avisos para o Financeiro, a Contabilidade, o admin e o dono).
  */
-const InvoiceBoletos = ({ boletos }: { boletos: ViewBoleto[] }) => (
+const InvoiceBoletos = ({ boletos, notes }: { boletos: ViewBoleto[]; notes: ViewDocument[] }) => (
   <InvoiceCard title={<Trans>Boletos do envio</Trans>} testId="invoice-view-boletos">
     <ul className="flex flex-col">
       {boletos.map((boleto) => {
         const amount = boleto.data?.amountCents ? formatInvoiceAmount(boleto.data.amountCents) : null;
         const dueDate = boleto.data?.dueDate ? boleto.data.dueDate.split('-').reverse().join('/') : null;
         const beneficiary = boleto.data?.beneficiaryName ?? null;
+        const paidNotes = boleto.invoiceItemIds
+          .map((id) => notes.find((note) => note.envelopeItemId === id)?.title ?? id)
+          .join('; ');
 
         return (
           <li
@@ -343,6 +368,17 @@ const InvoiceBoletos = ({ boletos }: { boletos: ViewBoleto[] }) => (
                 {/* REVALLE (v.50): o que quem enviou escreveu sobre o boleto */}
                 {boleto.description && <InvoiceDescriptionRow description={boleto.description} />}
               </InvoiceRows>
+            )}
+            {/* REVALLE (v.61): as notas que o boleto paga e com qual valor delas ele bateu */}
+            {notes.length > 1 && boleto.invoiceItemIds.length > 0 && (
+              <p className="break-words text-muted-foreground" data-testid="invoice-view-boleto-notes">
+                <Trans>Paga: {paidNotes}</Trans>
+              </p>
+            )}
+            {boleto.amountMatch && (
+              <p className="break-words text-muted-foreground" data-testid="invoice-view-boleto-match">
+                {boleto.amountMatch.message}
+              </p>
             )}
             {boleto.warnings.map((warning) => (
               <p
@@ -666,7 +702,9 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                   {/* REVALLE (v.50): o que quem enviou escreveu sobre a nota */}
                   {singleNote?.description && <InvoiceDescriptionRow description={singleNote.description} />}
                 </InvoiceRows>
-                {invoiceData && <InvoiceReadData data={invoiceData} />}
+                {/* REVALLE (v.61): a forma de pagamento da nota */}
+                {singleNote && <InvoicePaymentRows payment={singleNote.payment} />}
+                {invoiceData && <InvoiceReadData data={invoiceData} amounts={singleNote?.amounts} />}
               </InvoiceCard>
 
               {/* REVALLE v3: o aviso de duplicada fica logo antes das decisões do Financeiro */}
@@ -691,11 +729,21 @@ export default function InvoiceViewPage({ loaderData }: Route.ComponentProps) {
                   onChanged={onChanged}
                 />
               )}
+
+              {/* REVALLE (v.61): "A lançar" / "Lançada", depois da aprovação */}
+              {singleNote?.launch && (
+                <InvoiceLaunchCard
+                  envelopeId={view.id}
+                  envelopeItemId={singleNote.envelopeItemId}
+                  launch={singleNote.launch}
+                  onChanged={onChanged}
+                />
+              )}
             </>
           )}
 
           {/* REVALLE (Fase 9): os boletos do envio e a conferência com as notas */}
-          {view.boletos.length > 0 && <InvoiceBoletos boletos={view.boletos} />}
+          {view.boletos.length > 0 && <InvoiceBoletos boletos={view.boletos} notes={view.documents} />}
 
           {(finance.previous || finance.next) && (
             <InvoiceCard title={<Trans>Versões</Trans>}>

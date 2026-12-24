@@ -66,6 +66,19 @@ describe('o bloco da nota fiscal libera o envio', () => {
     expect(isInvoiceReady(ready({ isHeld: true }))).toBe(false);
   });
 
+  it('v.61: NF sem a forma de pagamento completa não libera; a nova versão parada não exige', () => {
+    const problem = 'Informe a chave PIX.';
+
+    expect(isInvoiceReady(ready({ paymentProblem: problem }))).toBe(false);
+    expect(isInvoiceReady(ready({ paymentProblem: null }))).toBe(true);
+    expect(isInvoiceReady(ready({ paymentProblem: problem, requiresPayment: false }))).toBe(true);
+    expect(
+      isInvoiceReady(
+        ready({ paymentProblem: problem, state: { isInvoice: 'NO', choice: null, costCenter: null, duplicates: [] } }),
+      ),
+    ).toBe(true);
+  });
+
   it('antes da classificação não libera; erro na consulta libera (o servidor confere no envio)', () => {
     expect(isInvoiceReady(ready({ isClassified: false }))).toBe(false);
     expect(isInvoiceReady(ready({ state: undefined }))).toBe(false);
@@ -179,6 +192,22 @@ describe('Fase 9: o diálogo com várias notas libera o envio', () => {
       false,
     );
     expect(isInvoiceFilesReady(filesReady([nf('a'), file('boleto', 'BOLETO')]))).toBe(true);
+  });
+
+  it('v.61: cada NF precisa da forma de pagamento dela; boleto e nova versão parada não exigem', () => {
+    const pending = { problem: 'Anexe o boleto desta nota.' };
+    const done = { problem: null };
+
+    expect(isInvoiceFilesReady(filesReady([nf('a', { payment: done }), nf('b', { payment: done })]))).toBe(true);
+    expect(isInvoiceFilesReady(filesReady([nf('a', { payment: done }), nf('b', { payment: pending })]))).toBe(false);
+    expect(
+      isInvoiceFilesReady(
+        filesReady([nf('a', { payment: pending }), nf('b', { payment: done })], { requiresPayment: false }),
+      ),
+    ).toBe(true);
+    expect(
+      isInvoiceFilesReady(filesReady([nf('a', { payment: done }), { ...file('boleto', 'BOLETO'), payment: pending }])),
+    ).toBe(true);
   });
 
   it('sem estado: antes da classificação não libera; erro na consulta libera (como hoje)', () => {

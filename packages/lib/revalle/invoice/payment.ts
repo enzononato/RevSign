@@ -282,6 +282,6 @@ export const invoicePaymentStates = (files: PaymentFileRow[]): InvoicePaymentSta
   return { notes, boletoNotes };
 };
 
-/** "Boleto · vence 10/01/2027", "PIX · CNPJ 12.***", "Não informada": a forma numa linha, para a lista e a planilha. */
+/** "Boleto", "PIX" ou "Não informada" (a nota de antes da v.61, ou a que ainda não tem a forma). */
 export const paymentMethodLabel = (method: InvoicePaymentMethod | null): string =>
   method ? INVOICE_PAYMENT_METHOD_LABELS[method] : INVOICE_PAYMENT_NOT_INFORMED_LABEL;

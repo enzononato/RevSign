@@ -6,7 +6,13 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { DownloadIcon } from 'lucide-react';
 import { Link } from 'react-router';
 
-export type InvoiceQueueKind = 'finance';
+/** v.61: as filas do Financeiro são filtros da lista ("Aguardando", "A lançar", "Lançadas", "Boletos por vencimento"). */
+export const INVOICE_QUEUE_KINDS = ['pendentes', 'a-lancar', 'lancadas', 'boletos'] as const;
+
+export type InvoiceQueueKind = (typeof INVOICE_QUEUE_KINDS)[number];
+
+export const isInvoiceQueueKind = (value: unknown): value is InvoiceQueueKind =>
+  typeof value === 'string' && (INVOICE_QUEUE_KINDS as readonly string[]).includes(value);
 
 export type InvoiceQueuesProps = {
   variant: 'card' | 'strip';
@@ -38,11 +44,16 @@ export const InvoiceQueues = ({
 }: InvoiceQueuesProps) => {
   const { t } = useLingui();
 
-  const queues = [
-    ...(counts && counts.finance !== null
-      ? [{ kind: 'finance' as const, label: FINANCE_FILTER_LABELS.pendentes, count: counts.finance }]
-      : []),
-  ];
+  // "Lançadas" e "Boletos por vencimento" não têm número: são consulta, não pendência.
+  const queues: Array<{ kind: InvoiceQueueKind; label: string; count: number | null }> =
+    counts && counts.finance !== null
+      ? [
+          { kind: 'pendentes', label: FINANCE_FILTER_LABELS.pendentes, count: counts.finance },
+          { kind: 'a-lancar', label: FINANCE_FILTER_LABELS['a-lancar'], count: counts.toLaunch },
+          { kind: 'lancadas', label: FINANCE_FILTER_LABELS.lancadas, count: null },
+          { kind: 'boletos', label: FINANCE_FILTER_LABELS.boletos, count: null },
+        ]
+      : [];
 
   const actions = (
     <>
@@ -95,9 +106,13 @@ export const InvoiceQueues = ({
                 )}
               >
                 {queue.label}
-                <span className="inline-grid h-8 min-w-8 place-items-center rounded-full bg-background px-2 font-black font-display text-base text-brand-text">
-                  {queue.count}
-                </span>
+                {queue.count !== null ? (
+                  <span className="inline-grid h-8 min-w-8 place-items-center rounded-full bg-background px-2 font-black font-display text-base text-brand-text">
+                    {queue.count}
+                  </span>
+                ) : (
+                  <span className="w-2.5" aria-hidden />
+                )}
               </Link>
             ))}
           </nav>
@@ -127,7 +142,9 @@ export const InvoiceQueues = ({
                   )}
                 >
                   <span>{queue.label}</span>
-                  <span className="font-black font-display text-2xl text-brand-text leading-none">{queue.count}</span>
+                  {queue.count !== null && (
+                    <span className="font-black font-display text-2xl text-brand-text leading-none">{queue.count}</span>
+                  )}
                 </Link>
               </li>
             ))}

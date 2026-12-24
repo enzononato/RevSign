@@ -5,6 +5,7 @@ import {
   EMPTY_INVOICE_DATA,
   formatInvoiceAmount,
   formatInvoiceAmountCsv,
+  formatInvoiceAmountsLine,
   formatInvoiceDataLine,
   invoiceAmountsOf,
   normalizeInvoiceData,
@@ -226,5 +227,29 @@ describe('invoiceAmountsOf e displayAmountCents (v.61)', () => {
 
     expect(invoiceAmountsOf({ totalAmountCents: 95000, ...amounts })).toEqual(amounts);
     expect(displayAmountCents(amounts)).toBe(95000);
+  });
+});
+
+describe('formatInvoiceAmountsLine (v.61)', () => {
+  it('com retenção mostra os valores lidos, na ordem bruto, líquido, total', () => {
+    expect(
+      formatInvoiceAmountsLine({ grossAmountCents: 100000, netAmountCents: 94000, payableAmountCents: 100000 }),
+    ).toBe('Bruto R$ 1.000,00 · Líquido R$ 940,00 · Total R$ 1.000,00');
+    expect(
+      formatInvoiceAmountsLine({ grossAmountCents: 100000, netAmountCents: 94000, payableAmountCents: null }),
+    ).toBe('Bruto R$ 1.000,00 · Líquido R$ 940,00');
+  });
+
+  it('um valor só, valores iguais ou nada lido: nulo', () => {
+    expect(
+      formatInvoiceAmountsLine({ grossAmountCents: null, netAmountCents: null, payableAmountCents: 5000 }),
+    ).toBeNull();
+    expect(
+      formatInvoiceAmountsLine({ grossAmountCents: 5000, netAmountCents: null, payableAmountCents: 5000 }),
+    ).toBeNull();
+    expect(
+      formatInvoiceAmountsLine({ grossAmountCents: null, netAmountCents: null, payableAmountCents: null }),
+    ).toBeNull();
+    expect(formatInvoiceAmountsLine(null)).toBeNull();
   });
 });

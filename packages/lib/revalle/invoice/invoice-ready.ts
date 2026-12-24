@@ -16,6 +16,10 @@ export type InvoiceReadyInput = {
   requiresCostCenter?: boolean;
   /** `false` na nova versão de uma correção do centro numa NF marcada depois do envio, que ainda não tem conta. */
   requiresChoice?: boolean;
+  /** v.61: `false` na nova versão com o envio parado: ela herda a forma de pagamento da anterior. */
+  requiresPayment?: boolean;
+  /** v.61: o que falta na forma de pagamento da nota única (`payment.problem` do documento); nulo = pronta. */
+  paymentProblem?: string | null;
   /**
    * Fase 8: a pessoa marcou "Sei disso e quero enviar mesmo assim" diante do aviso de nota duplicada. Só pesa quando o
    * estado traz alguma duplicada; a API não pede isso.
@@ -29,7 +33,7 @@ export type InvoiceReadyInput = {
 /**
  * O bloco "Nota fiscal" do diálogo de envio libera o botão de enviar? NF só sai com a conta e o centro de custo;
  * escaneado (UNKNOWN) só depois da resposta a "É nota fiscal?"; documento comum sai como sempre. Fase 8: NF que parece já
- * ter sido enviada só sai depois da confirmação da pessoa.
+ * ter sido enviada só sai depois da confirmação da pessoa. v.61: e com a forma de pagamento completa.
  */
 export const isInvoiceReady = ({
   isClassified,
@@ -38,6 +42,8 @@ export const isInvoiceReady = ({
   hasNoAccounts,
   requiresCostCenter = true,
   requiresChoice = true,
+  requiresPayment = true,
+  paymentProblem = null,
   duplicateAcknowledged,
   state,
 }: InvoiceReadyInput) => {
@@ -61,7 +67,11 @@ export const isInvoiceReady = ({
     return false;
   }
 
-  return (!requiresChoice || state.choice !== null) && (!requiresCostCenter || state.costCenter !== null);
+  return (
+    (!requiresChoice || state.choice !== null) &&
+    (!requiresCostCenter || state.costCenter !== null) &&
+    (!requiresPayment || paymentProblem === null)
+  );
 };
 
 /** Fase 9: o que `isInvoiceFilesReady` lê de cada arquivo do envio (`InvoiceState.documents`). */
@@ -71,9 +81,11 @@ export type InvoiceFilesReadyDocument = {
   choice: unknown;
   costCenter: unknown;
   duplicates: readonly unknown[];
+  /** v.61: a forma de pagamento da nota (só NF); `problem` nulo = pronta. */
+  payment?: { problem: string | null } | null;
 };
 
-export type InvoiceFilesReadyInput = Omit<InvoiceReadyInput, 'state' | 'duplicateAcknowledged'> & {
+export type InvoiceFilesReadyInput = Omit<InvoiceReadyInput, 'state' | 'duplicateAcknowledged' | 'paymentProblem'> & {
   state: { isInvoice: 'YES' | 'NO' | 'UNKNOWN'; documents: readonly InvoiceFilesReadyDocument[] } | undefined;
   /** `envelopeItemId` das notas cujo aviso de duplicada a pessoa marcou ("Sei disso e quero enviar mesmo assim"). */
   acknowledgedDuplicateIds: ReadonlySet<string>;
@@ -92,6 +104,7 @@ export const isInvoiceFilesReady = ({
   hasNoAccounts,
   requiresCostCenter = true,
   requiresChoice = true,
+  requiresPayment = true,
   acknowledgedDuplicateIds,
   state,
 }: InvoiceFilesReadyInput) => {
@@ -113,6 +126,7 @@ export const isInvoiceFilesReady = ({
       (doc) =>
         (doc.duplicates.length === 0 || acknowledgedDuplicateIds.has(doc.envelopeItemId)) &&
         (!requiresChoice || doc.choice !== null) &&
-        (!requiresCostCenter || doc.costCenter !== null),
+        (!requiresCostCenter || doc.costCenter !== null) &&
+        (!requiresPayment || !doc.payment || doc.payment.problem === null),
     );
 };

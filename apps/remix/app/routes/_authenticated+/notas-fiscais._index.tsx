@@ -11,6 +11,7 @@ import {
   readInvoiceFilterParams,
   type TInvoiceFilters,
 } from '@documenso/lib/revalle/invoice/invoice-filters';
+import { LAUNCH_BATCH_MAX } from '@documenso/lib/revalle/invoice/launch'; // REVALLE: v.61
 import { hidePersonalSpace } from '@documenso/lib/revalle/personal-space'; // REVALLE:
 import { isAdmin } from '@documenso/lib/utils/is-admin';
 import { trpc } from '@documenso/trpc/react';
@@ -19,10 +20,14 @@ import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useRouteLoaderData, useSearchParams } from 'react-router';
-
+import { InvoiceLaunchDialog } from '~/components/revalle/invoice/invoice-launch'; // REVALLE: v.61
 // REVALLE (redesign v3): a lista virou cartões, com a barra de filtros e a coluna das filas em componentes próprios.
 import { InvoiceFilterBar } from '~/components/revalle/invoice/list/invoice-filter-bar';
-import { type InvoiceQueueKind, InvoiceQueues } from '~/components/revalle/invoice/list/invoice-queues';
+import {
+  type InvoiceQueueKind,
+  InvoiceQueues,
+  isInvoiceQueueKind,
+} from '~/components/revalle/invoice/list/invoice-queues';
 import { InvoiceRowCard } from '~/components/revalle/invoice/list/invoice-row-card';
 import { appMetaTags } from '~/utils/meta';
 
@@ -149,18 +154,46 @@ export default function InvoicesPage() {
   // REVALLE (redesign v3): os números das filas são os do contador do menu (mesma consulta, mesmo cache).
   const { data: pendingCounts } = trpc.revalle.invoice.pendingCounts.useQuery(undefined, { refetchInterval: 60_000 });
 
-  const activeQueue: InvoiceQueueKind | null = financeFilter === 'pendentes' ? 'finance' : null;
+  // v.61: "Aguardando", "A lançar", "Lançadas" e "Boletos por vencimento" (só para o Financeiro).
+  const activeQueue: InvoiceQueueKind | null = isInvoiceQueueKind(financeFilter) ? financeFilter : null;
 
   // Os demais filtros ficam.
-  const queueHref = () => {
+  const queueHref = (queue: InvoiceQueueKind) => {
     const next = { ...urlFilters };
 
     delete next.finance;
 
-    const params = invoiceFiltersToParams({ ...next, finance: 'pendentes' });
+    const params = invoiceFiltersToParams({ ...next, finance: queue });
 
     return `/notas-fiscais?${params.toString()}`;
   };
+
+  // v.61: na fila "A lançar", o Financeiro escolhe as notas e marca todas como lançadas de uma vez (até 50).
+  const utils = trpc.useUtils();
+  const isLaunchQueue = isFinance && financeFilter === 'a-lancar';
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [isLaunchOpen, setIsLaunchOpen] = useState(false);
+  const launchableRows = isLaunchQueue ? (data?.data ?? []).filter((row) => row.launch?.stage === 'TO_LAUNCH') : [];
+  const selectedNotes = launchableRows
+    .filter((row) => selectedIds.has(row.envelopeItemId))
+    .map((row) => ({ envelopeId: row.id, envelopeItemId: row.envelopeItemId }));
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [isLaunchQueue, page, searchParams.toString()]);
+
+  const toggleSelected = (envelopeItemId: string, checked: boolean) =>
+    setSelectedIds((current) => {
+      const next = new Set(current);
+
+      if (checked) {
+        next.add(envelopeItemId);
+      } else {
+        next.delete(envelopeItemId);
+      }
+
+      return next;
+    });
 
   // O envio de documentos fica na página "Documentos" do time (a NF é reconhecida no envio). v.27: o time da unidade
   // principal (dados do layout), senão o primeiro time fora do espaço pessoal, que fica escondido e travado.
@@ -184,7 +217,7 @@ export default function InvoicesPage() {
   const viewer = { isFinance, isAccounting };
 
   // A fila escolhida pela coluna "Suas filas" vai para a URL; sozinha, ainda conta como "fila vazia" e não "filtro sem nota".
-  const isOnlyQueueFilter = Object.keys(urlFilters).every((key) => activeQueue === 'finance' && key === 'finance');
+  const isOnlyQueueFilter = Object.keys(urlFilters).every((key) => activeQueue !== null && key === 'finance');
 
   const queueProps = {
     counts: pendingCounts,
@@ -257,16 +290,81 @@ export default function InvoicesPage() {
           )}
 
           <div className="mt-3 flex flex-col gap-2.5" data-testid="invoice-list">
+            {/* REVALLE (v.61): o lote da fila "A lançar" */}
+            {launchableRows.length > 0 && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-card px-4 py-2.5 shadow-card"
+                data-testid="invoice-launch-bar"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 px-2"
+                  onClick={() =>
+                    setSelectedIds(
+                      selectedNotes.length === launchableRows.length
+                        ? new Set()
+                        : new Set(launchableRows.slice(0, LAUNCH_BATCH_MAX).map((row) => row.envelopeItemId)),
+                    )
+                  }
+                  data-testid="invoice-launch-select-all"
+                >
+                  {selectedNotes.length === launchableRows.length ? (
+                    <Trans>Desmarcar todas</Trans>
+                  ) : (
+                    <Trans>Marcar todas desta página</Trans>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  className="h-11"
+                  disabled={selectedNotes.length === 0 || selectedNotes.length > LAUNCH_BATCH_MAX}
+                  onClick={() => setIsLaunchOpen(true)}
+                  data-testid="invoice-launch-selected"
+                >
+                  {selectedNotes.length === 0 ? (
+                    <Trans>Escolha as notas para marcar como lançadas</Trans>
+                  ) : (
+                    t`${plural(selectedNotes.length, { one: 'Marcar # nota como lançada', other: 'Marcar # notas como lançadas' })}`
+                  )}
+                </Button>
+              </div>
+            )}
+
             {data?.data.map((row) => (
-              <InvoiceRowCard key={row.envelopeItemId} row={row} viewer={viewer} />
+              <InvoiceRowCard
+                key={row.envelopeItemId}
+                row={row}
+                viewer={viewer}
+                selection={
+                  isLaunchQueue && row.launch?.stage === 'TO_LAUNCH'
+                    ? {
+                        checked: selectedIds.has(row.envelopeItemId),
+                        onChange: (checked) => toggleSelected(row.envelopeItemId, checked),
+                      }
+                    : undefined
+                }
+              />
             ))}
+
+            <InvoiceLaunchDialog
+              open={isLaunchOpen}
+              notes={selectedNotes}
+              onClose={() => setIsLaunchOpen(false)}
+              onLaunched={() => {
+                setIsLaunchOpen(false);
+                setSelectedIds(new Set());
+                void utils.revalle.invoice.find.invalidate();
+                void utils.revalle.invoice.pendingCounts.invalidate();
+              }}
+            />
 
             {data && data.data.length === 0 && (
               <EmptyState>
-                {activeQueue === 'finance' && isOnlyQueueFilter ? (
+                {activeQueue !== null && isOnlyQueueFilter ? (
                   <>
                     <p>
-                      <Trans>Nenhuma nota fiscal aguardando o Financeiro.</Trans>
+                      <EmptyQueueSentence queue={activeQueue} />
                     </p>
                     <Button variant="outline" onClick={() => setFilter('finance', 'todas')}>
                       <Trans>See all invoices</Trans>
@@ -349,6 +447,20 @@ const EmptyState = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 );
+
+/** v.61: a frase da fila vazia. */
+const EmptyQueueSentence = ({ queue }: { queue: InvoiceQueueKind }) => {
+  switch (queue) {
+    case 'a-lancar':
+      return <Trans>Nenhuma nota aprovada esperando o lançamento.</Trans>;
+    case 'lancadas':
+      return <Trans>Nenhuma nota lançada ainda.</Trans>;
+    case 'boletos':
+      return <Trans>Nenhum boleto a vencer.</Trans>;
+    default:
+      return <Trans>Nenhuma nota fiscal aguardando o Financeiro.</Trans>;
+  }
+};
 
 /** Quantas notas esperam a pessoa, antes da frase de quem vê o quê; nada para quem não tem perfil. */
 const WaitingSentence = ({ counts }: { counts: { finance: number | null } | undefined }) => {

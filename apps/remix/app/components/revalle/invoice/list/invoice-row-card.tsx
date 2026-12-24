@@ -10,10 +10,13 @@ import {
   invoiceSignerSummary,
   signerFirstName,
 } from '@documenso/lib/revalle/invoice/invoice-list-row';
+import { launchStageLabel } from '@documenso/lib/revalle/invoice/launch'; // REVALLE: v.61
+import { INVOICE_PAYMENT_METHOD_LABELS } from '@documenso/lib/revalle/invoice/payment'; // REVALLE: v.61
 import { recipientStageLabel } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE:
 import type { TFindInvoicesResponse } from '@documenso/trpc/server/revalle-router/invoice/find.types';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
+import { Checkbox } from '@documenso/ui/primitives/checkbox';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -22,19 +25,22 @@ import { Link } from 'react-router';
 import { type SignerSlot, SignerSlots } from '~/components/revalle/shell/signer-slots';
 
 import { InvoiceCheckMarkTag } from '../invoice-check-block'; // REVALLE: v.29
+import { InvoiceDueDateText } from '../invoice-launch'; // REVALLE: v.61
 
 export type InvoiceRow = TFindInvoicesResponse['data'][number];
 
 export type InvoiceRowCardProps = {
   row: InvoiceRow;
   viewer: InvoiceListViewer;
+  /** v.61: a caixa do lote na fila "A lançar" (só a nota que pode ser lançada). */
+  selection?: { checked: boolean; onChange: (checked: boolean) => void };
 };
 
 /**
  * Cartão de uma NF na lista (prévia `fusao-desktop`): título e etiquetas, encaixes de quem assina e uma pílula. No
  * cartão estreito (celular) tudo empilha e a pílula ocupa a largura toda.
  */
-export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
+export const InvoiceRowCard = ({ row, viewer, selection }: InvoiceRowCardProps) => {
   const { t } = useLingui();
 
   const aiTitle = invoiceAiTitle(row.invoiceData);
@@ -61,6 +67,17 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
     >
       <div className="flex @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_132px_152px] flex-col @2xl:items-center @2xl:gap-[18px] gap-3">
         <div className="min-w-0">
+          {/* REVALLE (v.61): escolher a nota para o lote "Marcar como lançadas" */}
+          {selection && (
+            <label className="mb-1 -ml-1 flex min-h-11 w-fit items-center gap-2 font-semibold text-sm">
+              <Checkbox
+                checked={selection.checked}
+                onCheckedChange={(checked) => selection.onChange(checked === true)}
+                data-testid="invoice-row-select"
+              />
+              <Trans>Escolher para lançar</Trans>
+            </label>
+          )}
           <h3 className="min-w-0 font-bold font-sans text-base leading-snug tracking-normal">
             {link ? (
               <Link
@@ -146,6 +163,10 @@ export const InvoiceRowCard = ({ row, viewer }: InvoiceRowCardProps) => {
                   <Trans>Account approved</Trans>
                 </DoneTag>
               )}
+
+              {/* REVALLE (v.61): a forma de pagamento (com o vencimento do boleto) e o lançamento */}
+              {row.payment.method && <PaymentTag payment={row.payment} />}
+              {row.launch && <LaunchTag launch={row.launch} />}
             </div>
             {row.invoiceData?.totalAmountCents != null && (
               <span
@@ -210,6 +231,54 @@ const NoteLine = ({ row }: { row: InvoiceRow }) => {
         Nota {index} de {total} · {title}
       </Trans>
     </p>
+  );
+};
+
+/** v.61: "Boleto · Vence 10/01" (vermelho se venceu, âmbar até 3 dias) ou "PIX · CNPJ". */
+const PaymentTag = ({ payment }: { payment: InvoiceRow['payment'] }) => {
+  if (!payment.method) {
+    return null;
+  }
+
+  return (
+    <span
+      className="inline-flex h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-muted px-2.5 font-semibold text-[13px]"
+      title={payment.pixKey ?? undefined}
+      data-testid="invoice-row-payment"
+    >
+      {INVOICE_PAYMENT_METHOD_LABELS[payment.method]}
+      {payment.method === 'BOLETO' && payment.dueDate && (
+        <>
+          {' · '}
+          <InvoiceDueDateText dueDate={payment.dueDate} />
+        </>
+      )}
+    </span>
+  );
+};
+
+/** v.61: "A lançar" (âmbar) ou "Lançada" (verde), com quem lançou e quando ao passar o mouse. */
+const LaunchTag = ({ launch }: { launch: NonNullable<InvoiceRow['launch']> }) => {
+  const label = launchStageLabel(launch.stage, launch.isLegacy);
+
+  if (launch.stage === 'TO_LAUNCH') {
+    return (
+      <span
+        className="inline-flex h-[26px] shrink-0 items-center whitespace-nowrap rounded-full bg-warning-bg px-2.5 font-semibold text-[13px] text-warning-text"
+        data-testid="invoice-row-launch"
+      >
+        {label}
+      </span>
+    );
+  }
+
+  const at = launch.launchedAt ? formatRevalleDateTime(launch.launchedAt) : '';
+  const title = launch.launchedByName ? `${label} · ${at} · ${launch.launchedByName}` : `${label} · ${at}`;
+
+  return (
+    <DoneTag testId="invoice-row-launch" title={title}>
+      {label}
+    </DoneTag>
   );
 };
 

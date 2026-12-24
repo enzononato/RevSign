@@ -30,6 +30,7 @@ import {
   InvoiceUnknownFileBlock,
 } from './invoice-file-block';
 import type { InvoiceFileKindChoice } from './invoice-file-kind-select';
+import { InvoicePaymentAllNotes, InvoicePaymentField } from './invoice-payment-field';
 import { type InvoiceSendKind, InvoiceSendKindChoice } from './invoice-send-kind-choice';
 
 export type InvoiceAccountPanelProps = {
@@ -257,6 +258,7 @@ export const InvoiceAccountPanel = ({
     hasNoAccounts,
     requiresChoice: !isReleased,
     requiresCostCenter: !isReleased,
+    requiresPayment: !isReleased,
   };
   // Com 2+ notas e nenhuma duplicada por arquivo ainda, o aviso do envio (a união das notas) vale para todas, com uma
   // confirmação só: a proteção da Fase 8 não some enquanto as notas não trazem o aviso delas.
@@ -267,7 +269,12 @@ export const InvoiceAccountPanel = ({
     (isPerFile
       ? isInvoiceFilesReady({ ...readyInput, acknowledgedDuplicateIds, state: state && { ...state, documents } }) &&
         (!showEnvelopeDuplicates || isDuplicateAcknowledged)
-      : isInvoiceReady({ ...readyInput, duplicateAcknowledged: isDuplicateAcknowledged, state }));
+      : isInvoiceReady({
+          ...readyInput,
+          duplicateAcknowledged: isDuplicateAcknowledged,
+          paymentProblem: documents.find((doc) => doc.kind === 'NF')?.payment?.problem ?? null,
+          state,
+        }));
 
   // Enquanto "Apenas assinar" / "Nota fiscal" grava, o envio espera: o servidor ainda tem a resposta anterior.
   const isReadyToSend = isReady && !isSavingFlag;
@@ -421,6 +428,17 @@ export const InvoiceAccountPanel = ({
   const descriptionFieldOf = (doc: TInvoiceState['documents'][number]) => (
     <InvoiceDescriptionField envelopeId={envelopeId} envelopeItemId={doc.envelopeItemId} value={doc.description} />
   );
+  // v.61: "Forma de pagamento" de uma nota. Como a descrição, não depende de `isBusy`.
+  const paymentFieldOf = (doc: TInvoiceState['documents'][number]) =>
+    doc.payment ? (
+      <InvoicePaymentField
+        key={`payment-${doc.envelopeItemId}`}
+        envelopeId={envelopeId}
+        envelopeItemId={doc.envelopeItemId}
+        payment={doc.payment}
+        amounts={doc.amounts}
+      />
+    ) : null;
   const singleDescriptionText = singleInvoice?.description ? (
     <InvoiceDescriptionText description={singleInvoice.description} />
   ) : null;
@@ -481,6 +499,16 @@ export const InvoiceAccountPanel = ({
       );
     }
 
+    const noteTitleOf = (envelopeItemId: string) => {
+      const note = invoiceDocuments.find((doc) => doc.envelopeItemId === envelopeItemId);
+
+      if (!note) {
+        return envelopeItemId;
+      }
+
+      return note.position ? t`Nota ${note.position.index} de ${note.position.total} · ${note.title}` : note.title;
+    };
+
     const blockOf = (doc: TInvoiceState['documents'][number]): ReactNode => {
       const envelopeItemId = doc.envelopeItemId;
 
@@ -502,6 +530,7 @@ export const InvoiceAccountPanel = ({
               onNotInvoice={() => void onFileKind(envelopeItemId, 'OTHER')}
               pdfLine={pdfLineOf(envelopeItemId)}
               descriptionField={descriptionFieldOf(doc)}
+              paymentField={paymentFieldOf(doc)}
             />
           );
         case 'BOLETO':
@@ -513,6 +542,7 @@ export const InvoiceAccountPanel = ({
               disabled={isBusy}
               onNotBoleto={() => void onFileKind(envelopeItemId, 'OTHER')}
               descriptionField={descriptionFieldOf(doc)}
+              paidNoteTitles={(doc.boleto?.invoiceItemIds ?? []).map(noteTitleOf)}
             />
           );
         case 'UNKNOWN':
@@ -554,6 +584,8 @@ export const InvoiceAccountPanel = ({
               <Trans>Nenhuma conta contábil cadastrada. Fale com o administrador.</Trans>
             </p>
           )}
+
+          {invoiceDocuments.length > 1 && <InvoicePaymentAllNotes envelopeId={envelopeId} documents={documents} />}
 
           {documents.map(blockOf)}
 
@@ -772,6 +804,8 @@ export const InvoiceAccountPanel = ({
             <Trans>Escolha o centro de custo.</Trans>
           </p>
         )}
+
+        {singleInvoice && paymentFieldOf(singleInvoice)}
 
         {singleInvoice && descriptionFieldOf(singleInvoice)}
 

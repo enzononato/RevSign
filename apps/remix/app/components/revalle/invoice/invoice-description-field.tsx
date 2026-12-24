@@ -37,6 +37,27 @@ const takePendingSave = (envelopeItemId: string) => {
   return entry;
 };
 
+/**
+ * v.61: a chave PIX e o vencimento da nota usam a mesma fila (e o mesmo `flushInvoiceDescriptionSaves` antes do envio):
+ * agenda `run` para quando a pessoa parar de digitar, no lugar do que esperava com a mesma `key`.
+ */
+export const scheduleInvoiceFieldSave = (key: string, run: () => void, delayMs = SAVE_DEBOUNCE_MS) => {
+  takePendingSave(key);
+
+  pendingSaves.set(key, {
+    run,
+    timer: setTimeout(() => {
+      pendingSaves.delete(key);
+      run();
+    }, delayMs),
+  });
+};
+
+/** v.61: grava agora o que esperava com esta `key` (ao sair da caixa). */
+export const runInvoiceFieldSave = (key: string) => takePendingSave(key)?.run();
+
+export const enqueueInvoiceFieldSave = enqueue;
+
 /** Grava agora o que esperava a pessoa parar de digitar, e espera a fila de gravações terminar (antes do envio). */
 export const flushInvoiceDescriptionSaves = async () => {
   for (const envelopeItemId of [...pendingSaves.keys()]) {

@@ -1,4 +1,14 @@
+import { AppError } from '@documenso/lib/errors/app-error';
 import { trpc } from '@documenso/trpc/react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@documenso/ui/primitives/alert-dialog';
 import { Button } from '@documenso/ui/primitives/button';
 import { Checkbox } from '@documenso/ui/primitives/checkbox';
 import { Input } from '@documenso/ui/primitives/input';
@@ -449,6 +459,122 @@ const SettingsSection = () => {
   );
 };
 
+/**
+ * v.61: as notas aprovadas antes da v.61 entraram como "Lançada (antes da v.61)". Se o Financeiro quiser lançar de novo
+ * (ou conferir) essas notas, o admin as volta para "A lançar": mostra quantas antes, pede a confirmação e guarda quem fez.
+ */
+const LegacyLaunchesSection = () => {
+  const { t } = useLingui();
+  const { toast } = useToast();
+  const [isOpen, setIsOpen] = useState(false);
+
+  const { data, refetch } = trpc.revalle.finance.adminLegacyLaunches.useQuery();
+  const { mutateAsync: revert, isPending } = trpc.revalle.finance.adminRevertLegacyLaunches.useMutation();
+
+  if (!data) {
+    return null;
+  }
+
+  const current = data.current;
+  const marked = data.markedCount;
+  const ranAt = data.ranAt ? formatDate(data.ranAt) : null;
+  const reverted = data.reverted;
+  const revertedAt = reverted ? formatDate(reverted.at) : null;
+  const revertedBy = reverted?.byName ?? null;
+  const revertedCount = reverted?.count ?? 0;
+
+  const onConfirm = async () => {
+    try {
+      const result = await revert({ expectedCount: current });
+      const count = result.reverted;
+
+      toast({ title: t`${count} nota(s) voltaram para "A lançar".` });
+      setIsOpen(false);
+    } catch (err) {
+      toast({
+        title: t`Não foi possível voltar as notas`,
+        description: AppError.parseError(err).userMessage || t`Tente de novo.`,
+        variant: 'destructive',
+      });
+      setIsOpen(false);
+    } finally {
+      void refetch();
+    }
+  };
+
+  return (
+    <section className="mt-10 border-t pt-8" data-testid="legacy-launches-section">
+      <h3 className="font-display font-extrabold text-xl tracking-[-0.02em]">
+        <Trans>Notas aprovadas antes da v.61</Trans>
+      </h3>
+
+      <div className="mt-4 space-y-2 text-sm">
+        {ranAt ? (
+          <p>
+            <Trans>
+              Em {ranAt}, {marked} nota(s) aprovada(s) antes da v.61 foram marcadas como "Lançada (antes da v.61)".
+            </Trans>
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            <Trans>A marcação das notas antigas ainda não rodou (roda na subida do sistema).</Trans>
+          </p>
+        )}
+        <p data-testid="legacy-launches-current">
+          <Trans>Ainda marcadas assim: {current}.</Trans>
+        </p>
+        {reverted && revertedAt && (
+          <p className="text-muted-foreground" data-testid="legacy-launches-reverted">
+            {revertedBy ? (
+              <Trans>
+                Em {revertedAt}, {revertedBy} voltou {revertedCount} nota(s) para "A lançar".
+              </Trans>
+            ) : (
+              <Trans>
+                Em {revertedAt}, {revertedCount} nota(s) voltaram para "A lançar".
+              </Trans>
+            )}
+          </p>
+        )}
+      </div>
+
+      <Button
+        className="mt-4"
+        variant="outline"
+        disabled={current === 0}
+        onClick={() => setIsOpen(true)}
+        data-testid="legacy-launches-revert"
+      >
+        <Trans>Voltar as notas antigas para "A lançar"</Trans>
+      </Button>
+
+      <AlertDialog open={isOpen} onOpenChange={(value) => !isPending && setIsOpen(value)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <Trans>Voltar {current} nota(s) para "A lançar"?</Trans>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <Trans>
+                As notas aprovadas antes da v.61 saem de "Lançadas" e entram na fila "A lançar" do Financeiro. As notas
+                que o Financeiro já marcou como lançadas depois da v.61 não mudam.
+              </Trans>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>
+              <Trans>Cancelar</Trans>
+            </AlertDialogCancel>
+            <Button loading={isPending} onClick={() => void onConfirm()} data-testid="legacy-launches-confirm">
+              <Trans>Voltar para "A lançar"</Trans>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+};
+
 export default function AdminRevalleContasContabeisPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -462,6 +588,7 @@ export default function AdminRevalleContasContabeisPage() {
       <ImportSection onApplied={() => setRefreshKey((key) => key + 1)} />
       <AccountsSection refreshKey={refreshKey} />
       <SettingsSection />
+      <LegacyLaunchesSection />
     </div>
   );
 }

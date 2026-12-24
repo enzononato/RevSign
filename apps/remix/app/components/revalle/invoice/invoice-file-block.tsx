@@ -82,6 +82,8 @@ export type InvoiceFileBlockProps = {
   pdfLine?: ReactNode;
   /** v.50: o campo "Descrição (opcional)" desta nota. */
   descriptionField?: ReactNode;
+  /** v.61: o campo "Forma de pagamento" desta nota. */
+  paymentField?: ReactNode;
 };
 
 /**
@@ -103,6 +105,7 @@ export const InvoiceFileBlock = ({
   onNotInvoice,
   pdfLine,
   descriptionField,
+  paymentField,
 }: InvoiceFileBlockProps) => {
   const [isChanging, setIsChanging] = useState(false);
   const headerId = useId();
@@ -237,6 +240,8 @@ export const InvoiceFileBlock = ({
           <Trans>Escolha o centro de custo.</Trans>
         </p>
       )}
+
+      {paymentField}
 
       {descriptionField}
 

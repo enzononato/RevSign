@@ -20,6 +20,8 @@ export type InvoiceBoletoBlockProps = {
   onNotBoleto: () => void;
   /** v.50: o campo "Descrição (opcional)" deste boleto. */
   descriptionField?: ReactNode;
+  /** v.61: o nome das notas deste envio que este boleto paga (`Nota 1 de 2 · nf-a.pdf`). */
+  paidNoteTitles?: string[];
 };
 
 const formatCnpj = (cnpj: string) =>
@@ -37,6 +39,7 @@ export const InvoiceBoletoBlock = ({
   disabled = false,
   onNotBoleto,
   descriptionField,
+  paidNoteTitles = [],
 }: InvoiceBoletoBlockProps) => {
   const { t } = useLingui();
   const title = document.title;
@@ -58,6 +61,8 @@ export const InvoiceBoletoBlock = ({
     .filter((part): part is string => Boolean(part))
     .join(' · ');
   const warnings = boleto?.warnings ?? [];
+  const amountMatch = boleto?.amountMatch ?? null;
+  const paidNotes = paidNoteTitles.join('; ');
 
   return (
     <section
@@ -91,6 +96,19 @@ export const InvoiceBoletoBlock = ({
       {readLine && (
         <p className="break-words text-muted-foreground text-sm" data-testid="invoice-boleto-line">
           <Trans>Lido: {readLine}</Trans>
+        </p>
+      )}
+
+      {paidNotes && (
+        <p className="break-words text-muted-foreground text-sm" data-testid="invoice-boleto-paid-notes">
+          <Trans>Paga: {paidNotes}</Trans>
+        </p>
+      )}
+
+      {amountMatch && (
+        // A frase vem pronta do servidor (pt-BR): diz com qual valor da nota o boleto bateu.
+        <p className="break-words text-muted-foreground text-sm" data-testid="invoice-boleto-amount-match">
+          {amountMatch.message}
         </p>
       )}
 
