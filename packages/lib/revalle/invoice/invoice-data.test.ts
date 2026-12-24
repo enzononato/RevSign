@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  displayAmountCents,
   EMPTY_INVOICE_DATA,
   formatInvoiceAmount,
   formatInvoiceAmountCsv,
   formatInvoiceDataLine,
+  invoiceAmountsOf,
   normalizeInvoiceData,
 } from './invoice-data';
 
@@ -29,7 +31,28 @@ describe('normalizeInvoiceData', () => {
   it('aparam o texto, aceitam o número da nota como número e guardam o valor em centavos', () => {
     expect(
       normalizeInvoiceData({ supplierName: '  ACME LTDA ', invoiceNumber: 123, totalAmount: 1234.56, accessKey: null }),
-    ).toEqual({ supplierName: 'ACME LTDA', invoiceNumber: '123', totalAmountCents: 123456, accessKey: null });
+    ).toEqual({
+      ...EMPTY_INVOICE_DATA,
+      supplierName: 'ACME LTDA',
+      invoiceNumber: '123',
+      totalAmountCents: 123456,
+      payableAmountCents: 123456,
+    });
+  });
+
+  it('v.61: com retenção, o valor da nota é o líquido; sem ele, o total; o bruto só quando é o único', () => {
+    // NFS-e de R$ 1.000,00 com ISS retido de R$ 50,00: o boleto cobra R$ 950,00.
+    expect(normalizeInvoiceData({ grossAmount: 1000, netAmount: 950, totalAmount: 1000 })).toMatchObject({
+      grossAmountCents: 100000,
+      netAmountCents: 95000,
+      payableAmountCents: 100000,
+      totalAmountCents: 95000,
+    });
+    expect(normalizeInvoiceData({ grossAmount: 1000, netAmount: null, totalAmount: 1100 }).totalAmountCents).toBe(
+      110000,
+    );
+    expect(normalizeInvoiceData({ grossAmount: 1000 }).totalAmountCents).toBe(100000);
+    expect(normalizeInvoiceData({ grossAmount: 'mil', netAmount: -1, totalAmount: 0 }).totalAmountCents).toBeNull();
   });
 
   it('valor fora do que é possível pagar fica vazio', () => {
@@ -149,6 +172,9 @@ describe('normalizeInvoiceData', () => {
       supplierName: null,
       invoiceNumber: null,
       totalAmountCents: null,
+      grossAmountCents: null,
+      netAmountCents: null,
+      payableAmountCents: null,
       accessKey: null,
     });
   });
@@ -180,5 +206,25 @@ describe('formatInvoiceDataLine', () => {
     );
     expect(formatInvoiceDataLine({ supplierName: null, invoiceNumber: null, totalAmountCents: null })).toBeNull();
     expect(formatInvoiceDataLine(null)).toBeNull();
+  });
+});
+
+describe('invoiceAmountsOf e displayAmountCents (v.61)', () => {
+  it('a nota lida antes da v.61 só tem o valor total de então: vale como o total', () => {
+    expect(
+      invoiceAmountsOf({
+        totalAmountCents: 150000,
+        grossAmountCents: null,
+        netAmountCents: null,
+        payableAmountCents: null,
+      }),
+    ).toEqual({ grossAmountCents: null, netAmountCents: null, payableAmountCents: 150000 });
+  });
+
+  it('a nota da v.61 leva os três valores como foram lidos', () => {
+    const amounts = { grossAmountCents: 100000, netAmountCents: 95000, payableAmountCents: null };
+
+    expect(invoiceAmountsOf({ totalAmountCents: 95000, ...amounts })).toEqual(amounts);
+    expect(displayAmountCents(amounts)).toBe(95000);
   });
 });

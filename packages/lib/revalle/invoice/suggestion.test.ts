@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { invoiceResponseSchema, validateSuggestion } from './suggestion';
 
 const active = new Set(['2.1.03', '1.1.02']);
-const NO_DATA = { supplierName: null, invoiceNumber: null, totalAmount: null, accessKey: null };
+const NO_DATA = {
+  supplierName: null,
+  invoiceNumber: null,
+  totalAmount: null,
+  grossAmount: null,
+  netAmount: null,
+  accessKey: null,
+};
 
 describe('validateSuggestion', () => {
   it('aceita sugestão de conta ativa', () => {
@@ -50,8 +57,16 @@ describe('validateSuggestion, dados da NF (Fase 8)', () => {
       supplierName: 'ACME LTDA',
       invoiceNumber: '123',
       totalAmount: 1234.56,
+      grossAmount: null,
+      netAmount: null,
       accessKey: null,
     });
+  });
+
+  it('v.61: guarda o bruto e o líquido, cada um como veio (o total não vira o líquido)', () => {
+    const result = validateSuggestion({ ...account, totalAmount: 1000, grossAmount: 1000, netAmount: 950.5 }, active);
+
+    expect(result).toMatchObject({ totalAmount: 1000, grossAmount: 1000, netAmount: 950.5 });
   });
 
   it('campo novo de tipo errado ou faltando nunca faz perder a conta', () => {

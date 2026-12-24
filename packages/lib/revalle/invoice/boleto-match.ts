@@ -1,5 +1,5 @@
 import type { BoletoData } from './boleto';
-import { formatInvoiceAmount } from './invoice-data';
+import { displayAmountCents, formatInvoiceAmount, type InvoiceAmounts, invoiceAmountsOf } from './invoice-data';
 
 /**
  * Fase 9: conferência do boleto com as notas do mesmo envio. Divergência é só aviso (como a nota duplicada): nunca trava
@@ -12,6 +12,10 @@ export type BoletoWarning =
 
 export type BoletoCheckInvoice = {
   totalAmountCents: number | null;
+  /** v.61: os valores que a nota mostra. Sem eles (a nota lida antes), `totalAmountCents` vale como o total. */
+  grossAmountCents?: number | null;
+  netAmountCents?: number | null;
+  payableAmountCents?: number | null;
   issuerCnpj: string | null;
   supplierName: string | null;
 };
@@ -21,14 +25,129 @@ export const issuerCnpjFromAccessKey = (key: string): string | null => (/^\d{44}
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-/**
- * O valor bate se o boleto é igual ao de uma nota ou à soma das notas, ou se a soma dos boletos do envio (parcelas) é
- * igual a uma nota ou à soma. Sem valor no boleto ou em nenhuma nota, não há o que conferir.
- */
-const amountMatches = (amountCents: number, otherBoletoAmounts: number[], invoiceAmounts: number[]) => {
-  const targets = new Set([...invoiceAmounts, sum(invoiceAmounts)]);
+/** Com qual valor da nota o boleto bateu (v.61). `DISPLAY` = a soma de notas que mostram valores de tipos diferentes. */
+export type BoletoAmountKind = 'NET' | 'PAYABLE' | 'GROSS' | 'DISPLAY';
 
-  return targets.has(amountCents) || targets.has(amountCents + sum(otherBoletoAmounts));
+/** `NOTE` = uma nota; `SUM` = a soma das notas; `INSTALLMENTS` = este boleto mais os outros do envio (parcelas). */
+export type BoletoAmountMatch = { kind: BoletoAmountKind; via: 'NOTE' | 'SUM' | 'INSTALLMENTS' };
+
+const AMOUNT_KEYS: Array<[BoletoAmountKind, keyof InvoiceAmounts]> = [
+  ['NET', 'netAmountCents'],
+  ['PAYABLE', 'payableAmountCents'],
+  ['GROSS', 'grossAmountCents'],
+];
+
+const matchAgainst = (
+  kind: BoletoAmountKind,
+  values: number[],
+  amountCents: number,
+  otherBoletoAmounts: number[],
+): BoletoAmountMatch | null => {
+  if (values.length === 0) {
+    return null;
+  }
+
+  const total = sum(values);
+
+  if (values.includes(amountCents)) {
+    return { kind, via: 'NOTE' };
+  }
+
+  if (values.length > 1 && total === amountCents) {
+    return { kind, via: 'SUM' };
+  }
+
+  const installments = amountCents + sum(otherBoletoAmounts);
+
+  if (
+    otherBoletoAmounts.length > 0 &&
+    (values.includes(installments) || (values.length > 1 && total === installments))
+  ) {
+    return { kind, via: 'INSTALLMENTS' };
+  }
+
+  return null;
+};
+
+const nonNull = (values: Array<number | null>) => values.filter((value): value is number => value !== null);
+
+/**
+ * v.61: a nota pode mostrar o bruto, o líquido das retenções (ISS retido, IRRF, INSS, PIS/COFINS/CSLL) e o total. O
+ * boleto cobra o líquido quando há retenção, então ele é conferido primeiro, depois o total e o bruto. Para cada um: uma
+ * nota, a soma das notas, ou a soma dos boletos do envio (parcelas) contra uma nota ou a soma. Por fim, a soma dos
+ * "valores da nota" quando as notas mostram valores de tipos diferentes. Nulo = não bateu com nada.
+ */
+export const matchBoletoAmount = (
+  amountCents: number,
+  otherBoletoAmounts: number[],
+  invoices: InvoiceAmounts[],
+): BoletoAmountMatch | null => {
+  for (const [kind, key] of AMOUNT_KEYS) {
+    const match = matchAgainst(kind, nonNull(invoices.map((invoice) => invoice[key])), amountCents, otherBoletoAmounts);
+
+    if (match) {
+      return match;
+    }
+  }
+
+  const displayed = nonNull(invoices.map(displayAmountCents));
+
+  if (displayed.length < 2) {
+    return null;
+  }
+
+  const total = matchAgainst('DISPLAY', [sum(displayed)], amountCents, otherBoletoAmounts);
+
+  return total && { kind: 'DISPLAY', via: total.via === 'NOTE' ? 'SUM' : total.via };
+};
+
+const checkAmounts = (invoice: BoletoCheckInvoice): InvoiceAmounts =>
+  invoiceAmountsOf({
+    totalAmountCents: invoice.totalAmountCents,
+    grossAmountCents: invoice.grossAmountCents ?? null,
+    netAmountCents: invoice.netAmountCents ?? null,
+    payableAmountCents: invoice.payableAmountCents ?? null,
+  });
+
+/** O resultado da conferência do valor: nulo quando falta valor no boleto ou em todas as notas. */
+export const boletoAmountMatchFor = ({
+  boleto,
+  otherBoletoAmounts,
+  invoices,
+}: {
+  boleto: BoletoData;
+  otherBoletoAmounts: number[];
+  invoices: BoletoCheckInvoice[];
+}): { checked: boolean; match: BoletoAmountMatch | null } => {
+  const amounts = invoices.map(checkAmounts);
+  const hasInvoiceAmount = amounts.some((amount) => displayAmountCents(amount) !== null);
+
+  if (boleto.amountCents === null || !hasInvoiceAmount) {
+    return { checked: false, match: null };
+  }
+
+  return { checked: true, match: matchBoletoAmount(boleto.amountCents, otherBoletoAmounts, amounts) };
+};
+
+const AMOUNT_KIND_WORDS: Record<BoletoAmountKind, { one: string; many: string }> = {
+  NET: { one: 'valor líquido', many: 'valores líquidos' },
+  PAYABLE: { one: 'valor total', many: 'valores totais' },
+  GROSS: { one: 'valor bruto', many: 'valores brutos' },
+  DISPLAY: { one: 'valor', many: 'valores' },
+};
+
+/** "O valor do boleto bate com o valor líquido da nota.", para a tela mostrar com qual valor da nota conferiu. */
+export const boletoAmountMatchMessage = (match: BoletoAmountMatch): string => {
+  const words = AMOUNT_KIND_WORDS[match.kind];
+
+  switch (match.via) {
+    case 'NOTE':
+      return `O valor do boleto bate com o ${words.one} da nota.`;
+    case 'SUM':
+      return `O valor do boleto bate com a soma dos ${words.many} das notas.`;
+    case 'INSTALLMENTS':
+      return `Os boletos do envio, somados, batem com o ${words.one} da nota.`;
+  }
 };
 
 const normalizeName = (name: string) =>
@@ -77,15 +196,9 @@ export const checkBoleto = ({
   today: string;
 }): BoletoWarning[] => {
   const warnings: BoletoWarning[] = [];
-  const invoiceAmounts = invoices
-    .map((invoice) => invoice.totalAmountCents)
-    .filter((amount): amount is number => amount !== null);
+  const amount = boletoAmountMatchFor({ boleto, otherBoletoAmounts, invoices });
 
-  if (
-    boleto.amountCents !== null &&
-    invoiceAmounts.length > 0 &&
-    !amountMatches(boleto.amountCents, otherBoletoAmounts, invoiceAmounts)
-  ) {
+  if (amount.checked && amount.match === null && boleto.amountCents !== null) {
     warnings.push({ code: 'AMOUNT_MISMATCH', amountCents: boleto.amountCents });
   }
 

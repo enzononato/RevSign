@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BoletoData } from './boleto';
-import { boletoWarningMessage, checkBoleto, issuerCnpjFromAccessKey } from './boleto-match';
+import {
+  boletoAmountMatchFor,
+  boletoAmountMatchMessage,
+  boletoWarningMessage,
+  checkBoleto,
+  issuerCnpjFromAccessKey,
+  matchBoletoAmount,
+} from './boleto-match';
 
 const today = '2026-11-16';
 
@@ -70,6 +77,87 @@ describe('checkBoleto: valor', () => {
     expect(
       checkBoleto({ boleto: boleto({ amountCents: null }), otherBoletoAmounts: [], invoices: [nf(150000)], today }),
     ).toEqual([]);
+  });
+});
+
+const amounts = (
+  netAmountCents: number | null,
+  payableAmountCents: number | null,
+  grossAmountCents: number | null = null,
+) => ({ netAmountCents, payableAmountCents, grossAmountCents });
+
+describe('matchBoletoAmount (v.61): líquido, total e bruto', () => {
+  it('imposto retido: o boleto do líquido bate com o líquido, não avisa divergência', () => {
+    // NFS-e de R$ 1.000,00 com ISS retido de R$ 50,00 (o total lido é o bruto): o boleto cobra R$ 950,00.
+    expect(matchBoletoAmount(95000, [], [amounts(95000, 100000, 100000)])).toEqual({ kind: 'NET', via: 'NOTE' });
+    expect(
+      checkBoleto({
+        boleto: boleto({ amountCents: 95000 }),
+        otherBoletoAmounts: [],
+        invoices: [{ ...nf(95000), grossAmountCents: 100000, netAmountCents: 95000, payableAmountCents: 100000 }],
+        today,
+      }),
+    ).toEqual([]);
+  });
+
+  it('o líquido vem antes: se o boleto é igual ao líquido e ao total, é o líquido', () => {
+    expect(matchBoletoAmount(95000, [], [amounts(95000, 95000)])).toEqual({ kind: 'NET', via: 'NOTE' });
+  });
+
+  it('sem retenção, bate com o total; boleto do bruto também bate (diz qual)', () => {
+    expect(matchBoletoAmount(100000, [], [amounts(null, 100000)])).toEqual({ kind: 'PAYABLE', via: 'NOTE' });
+    expect(matchBoletoAmount(100000, [], [amounts(95000, 98000, 100000)])).toEqual({ kind: 'GROSS', via: 'NOTE' });
+  });
+
+  it('soma das notas e parcelas, por tipo de valor', () => {
+    expect(matchBoletoAmount(150000, [], [amounts(100000, 110000), amounts(50000, 55000)])).toEqual({
+      kind: 'NET',
+      via: 'SUM',
+    });
+    expect(matchBoletoAmount(47500, [47500], [amounts(95000, 100000)])).toEqual({ kind: 'NET', via: 'INSTALLMENTS' });
+    // Uma nota com líquido e outra só com o total: a soma dos "valores da nota".
+    expect(matchBoletoAmount(155000, [], [amounts(95000, 100000), amounts(null, 60000)])).toEqual({
+      kind: 'DISPLAY',
+      via: 'SUM',
+    });
+  });
+
+  it('nenhum valor da nota bate: nulo, e o checkBoleto avisa', () => {
+    expect(matchBoletoAmount(99999, [], [amounts(95000, 100000, 100000)])).toBeNull();
+    expect(
+      checkBoleto({
+        boleto: boleto({ amountCents: 99999 }),
+        otherBoletoAmounts: [],
+        invoices: [{ ...nf(95000), grossAmountCents: 100000, netAmountCents: 95000, payableAmountCents: 100000 }],
+        today,
+      }),
+    ).toEqual([{ code: 'AMOUNT_MISMATCH', amountCents: 99999 }]);
+  });
+
+  it('boletoAmountMatchFor: sem valor no boleto ou nas notas, não confere; nota de antes da v.61 vale pelo total', () => {
+    expect(
+      boletoAmountMatchFor({ boleto: boleto({ amountCents: null }), otherBoletoAmounts: [], invoices: [nf(1)] }),
+    ).toEqual({ checked: false, match: null });
+    expect(boletoAmountMatchFor({ boleto: boleto(), otherBoletoAmounts: [], invoices: [nf(null)] })).toEqual({
+      checked: false,
+      match: null,
+    });
+    expect(boletoAmountMatchFor({ boleto: boleto(), otherBoletoAmounts: [], invoices: [nf(150000)] })).toEqual({
+      checked: true,
+      match: { kind: 'PAYABLE', via: 'NOTE' },
+    });
+  });
+
+  it('a mensagem diz com qual valor bateu', () => {
+    expect(boletoAmountMatchMessage({ kind: 'NET', via: 'NOTE' })).toBe(
+      'O valor do boleto bate com o valor líquido da nota.',
+    );
+    expect(boletoAmountMatchMessage({ kind: 'PAYABLE', via: 'SUM' })).toBe(
+      'O valor do boleto bate com a soma dos valores totais das notas.',
+    );
+    expect(boletoAmountMatchMessage({ kind: 'GROSS', via: 'INSTALLMENTS' })).toBe(
+      'Os boletos do envio, somados, batem com o valor bruto da nota.',
+    );
   });
 });
 

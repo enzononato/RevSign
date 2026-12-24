@@ -32,20 +32,26 @@ export const ZInvoiceSuggestionSchema = ZInvoiceAccountSuggestionSchema.extend({
   supplierName: z.string().trim().nullable().optional(),
   invoiceNumber: z.string().trim().nullable().optional(),
   totalAmount: z.number().finite().nullable().optional(),
+  grossAmount: z.number().finite().nullable().optional(),
+  netAmount: z.number().finite().nullable().optional(),
   accessKey: z.string().trim().nullable().optional(),
 });
 
 /**
  * Sugestão validada, no formato gravado em `RevalleInvoiceClassification.suggestion` e no cache. Os quatro dados da NF
- * estão sempre presentes (nulos quando vazios), e `totalAmount` é o valor em reais: a chave `supplierName` é o que
- * separa o cache desta versão do cache de antes dela.
+ * estão sempre presentes (nulos quando vazios), e os valores são em reais: a chave `supplierName` é o que separa o cache
+ * da Fase 8 do cache de antes dela, e `netAmount` (v.61, bruto e líquido) o da v.61 do cache de antes dela.
  */
 export type InvoiceSuggestion = z.infer<typeof ZInvoiceAccountSuggestionSchema> & {
   supplierName: string | null;
   invoiceNumber: string | null;
   totalAmount: number | null;
+  grossAmount: number | null;
+  netAmount: number | null;
   accessKey: string | null;
 };
+
+const toReais = (cents: number | null) => (cents === null ? null : cents / 100);
 
 /**
  * Soma dos caracteres dos códigos acima da qual a trava sai. Com `gemini-3.5-flash-lite`, 50 mil passaram e 65 mil deram
@@ -85,13 +91,15 @@ export const validateSuggestion = (raw: unknown, activeCodes: Set<string>): Invo
     return null;
   }
 
-  const { supplierName, invoiceNumber, totalAmountCents, accessKey } = normalizeInvoiceData(candidate);
+  const data = normalizeInvoiceData(candidate);
 
   return {
     ...parsed.data,
-    supplierName,
-    invoiceNumber,
-    totalAmount: totalAmountCents === null ? null : totalAmountCents / 100,
-    accessKey,
+    supplierName: data.supplierName,
+    invoiceNumber: data.invoiceNumber,
+    totalAmount: toReais(data.payableAmountCents),
+    grossAmount: toReais(data.grossAmountCents),
+    netAmount: toReais(data.netAmountCents),
+    accessKey: data.accessKey,
   };
 };

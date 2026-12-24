@@ -8,7 +8,14 @@ import { CPF_MASK, maskCpf } from './mask-cpf';
 export type InvoiceData = {
   supplierName: string | null;
   invoiceNumber: string | null;
+  /** O "valor da nota" que a tela, a planilha e a nota repetida usam: o líquido, senão o total, senão o bruto (v.61). */
   totalAmountCents: number | null;
+  /** v.61: o valor bruto (dos serviços ou dos produtos), antes das retenções. */
+  grossAmountCents: number | null;
+  /** v.61: o valor líquido, depois das retenções (ISS retido, IRRF, INSS, PIS/COFINS/CSLL). */
+  netAmountCents: number | null;
+  /** v.61: o que a IA leu como "valor total da nota" / "a pagar" (a chave `totalAmount` de antes). */
+  payableAmountCents: number | null;
   accessKey: string | null;
 };
 
@@ -16,11 +23,51 @@ export const EMPTY_INVOICE_DATA: InvoiceData = {
   supplierName: null,
   invoiceNumber: null,
   totalAmountCents: null,
+  grossAmountCents: null,
+  netAmountCents: null,
+  payableAmountCents: null,
   accessKey: null,
 };
 
 /** As colunas da linha da NF que espelham os dados lidos pela IA, todas vazias. Vão junto de toda gravação que apaga a sugestão. */
-export const NO_INVOICE_DATA_COLUMNS = { supplierName: null, invoiceNumber: null, totalAmountCents: null };
+export const NO_INVOICE_DATA_COLUMNS = {
+  supplierName: null,
+  invoiceNumber: null,
+  totalAmountCents: null,
+  grossAmountCents: null,
+  netAmountCents: null,
+  payableAmountCents: null,
+};
+
+/** Os valores que a nota mostra, para conferir o boleto (v.61). */
+export type InvoiceAmounts = {
+  grossAmountCents: number | null;
+  netAmountCents: number | null;
+  payableAmountCents: number | null;
+};
+
+/**
+ * A nota pode mostrar mais de um valor: o bruto, o líquido das retenções e o total. O que se paga é o líquido quando a
+ * nota tem retenção; sem ele, o total; o bruto só quando é o único lido.
+ */
+export const displayAmountCents = (amounts: InvoiceAmounts): number | null =>
+  amounts.netAmountCents ?? amounts.payableAmountCents ?? amounts.grossAmountCents;
+
+/**
+ * Os valores de uma linha gravada. A nota lida antes da v.61 só tem `totalAmountCents` (o "valor total" de então): ele
+ * vale como o total.
+ */
+export const invoiceAmountsOf = (row: InvoiceAmounts & { totalAmountCents: number | null }): InvoiceAmounts => {
+  if (row.grossAmountCents === null && row.netAmountCents === null && row.payableAmountCents === null) {
+    return { grossAmountCents: null, netAmountCents: null, payableAmountCents: row.totalAmountCents };
+  }
+
+  return {
+    grossAmountCents: row.grossAmountCents,
+    netAmountCents: row.netAmountCents,
+    payableAmountCents: row.payableAmountCents,
+  };
+};
 
 export const INVOICE_SUPPLIER_MAX_LENGTH = 200;
 export const INVOICE_NUMBER_MAX_LENGTH = 60;
@@ -90,7 +137,10 @@ const readAccessKey = (value: unknown) => {
   return isValidChaveDocumento(digits) ? digits : null;
 };
 
-/** Os quatro campos da resposta da IA (`supplierName`, `invoiceNumber`, `totalAmount` em reais, `accessKey`). */
+/**
+ * Os campos da resposta da IA (`supplierName`, `invoiceNumber`, `totalAmount`, `grossAmount` e `netAmount` em reais,
+ * `accessKey`). `totalAmountCents` sai dos três valores (`displayAmountCents`).
+ */
 export const normalizeInvoiceData = (raw: unknown): InvoiceData => {
   try {
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -98,11 +148,17 @@ export const normalizeInvoiceData = (raw: unknown): InvoiceData => {
     }
 
     const fields: Record<string, unknown> = { ...raw };
+    const amounts: InvoiceAmounts = {
+      grossAmountCents: readAmountCents(fields.grossAmount),
+      netAmountCents: readAmountCents(fields.netAmount),
+      payableAmountCents: readAmountCents(fields.totalAmount),
+    };
 
     return {
       supplierName: readSupplierName(fields.supplierName),
       invoiceNumber: readInvoiceNumber(fields.invoiceNumber),
-      totalAmountCents: readAmountCents(fields.totalAmount),
+      totalAmountCents: displayAmountCents(amounts),
+      ...amounts,
       accessKey: readAccessKey(fields.accessKey),
     };
   } catch {
