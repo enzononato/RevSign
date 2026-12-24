@@ -18,6 +18,22 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.59',
+    tag: 'v2.21.1-revalle.59',
+    date: '2026-12-24',
+    title: 'Pré-visualizar formulário',
+    changes: [
+      'Novo botão "Pré-visualizar" no construtor de formulários: mostra a página exatamente como o colaborador vê, mesmo antes de salvar.',
+      'Dá para ver na largura do celular ou na largura toda, passar por todas as telas (CPF e data, respostas, "li e concordo" e protocolo) e testar as perguntas obrigatórias.',
+      'Nada é gravado na pré-visualização: o CPF não é conferido no RH, a pessoa aparece como "Nome de exemplo" e, no termo com assinatura, um aviso mostra onde a pessoa assina.',
+      'O botão também aparece na página do formulário, ao lado de "Editar".',
+    ],
+    later: [
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+      'Forma de pagamento (PIX e boleto) na nota.',
+    ],
+  },
+  {
     version: 'v.58',
     tag: 'v2.21.1-revalle.58',
     date: '2026-12-23',

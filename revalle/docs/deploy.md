@@ -1129,6 +1129,17 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (pré-visualizar formulário, v.59)
+
+**Vá direto para a v.59** (ela traz a v.57 e a v.58). Sem migração nova (a dos formulários é a da v.57) e **sem variável
+nova**.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.59` → **Deploy**.
+3. Se ainda não fez: os passos da v.58 e da v.57 logo abaixo (dar o perfil "Criador de formulários" e conferir).
+4. **Conferir:** em **Formulários → Novo formulário**, escreva uma pergunta e clique em **Pré-visualizar**. A página do
+   formulário abre numa janela, na largura do celular, com a faixa "Pré-visualização — nenhuma resposta é gravada".
+
 ## Antes de atualizar (Formulários, correções da revisão, v.58)
 
 **Vá direto para a v.58** (não publique a v.57 antes): a v.58 traz a v.57 inteira, com as correções da revisão de

@@ -39,6 +39,16 @@ prazo.
 - Se o texto (título, apresentação, termo ou perguntas) mudar enquanto alguém está com a página aberta, o envio dessa
   pessoa é recusado com "O texto deste formulário mudou… Recarregue a página" (o registro é sempre do texto lido).
 
+## Pré-visualizar (v.59)
+
+**Pré-visualizar**, no construtor (antes ou depois de salvar) e na página do formulário (ao lado de **Editar**), abre a
+página pública numa janela, como o colaborador vê: na largura do celular (390 px) ou na **Largura total**. Dá para passar
+por todas as telas: CPF e data (qualquer CPF válido e data passam; **Usar dados de exemplo** preenche), as perguntas com
+"Nome de exemplo · Cargo · Setor · Unidade", o "li e concordo" e o protocolo de exemplo. No termo com assinatura, um aviso
+mostra onde a pessoa assina no RevSign. Nada vai para o servidor: nenhuma resposta é gravada, o RH não é consultado e
+nenhum documento é criado. A página é a mesma da `/f/<código>` (`public-form-flow.tsx`), aberta em `/f/pre-visualizar`
+num iframe, que recebe o formulário por mensagem da própria janela.
+
 ## O link
 
 Na página do formulário: o link `https://<RevSign>/f/<código>`, **Copiar**, **Abrir** e o **QR code** (dá para baixar em
