@@ -33,6 +33,7 @@ import {
   retryCreateOnStaleSocket,
   runBrowserScript,
   signIn,
+  TEST_PIX_KEY,
   trpcAs,
 } from './helpers.mjs';
 
@@ -349,10 +350,11 @@ uiTest('escaneado pede o tipo antes de enviar', async (t) => {
   );
   await waitSettled(env.id);
 
-  // A nota já tem a conta e o centro: só o tipo do escaneado segura o Enviar.
+  // A nota já tem a conta, o centro e a forma de pagamento (v.61): só o tipo do escaneado segura o Enviar.
   for (const [name, input] of [
     ['setChoice', { envelopeId: env.id, choice: { code: '2.1.03' } }],
     ['setCostCenter', { envelopeId: env.id, code: '101' }],
+    ['setPayment', { envelopeId: env.id, envelopeItemId: env.items['nf-s.pdf'], method: 'PIX', pixKey: TEST_PIX_KEY }],
   ]) {
     const res = await invoice('mutation', name, input);
 

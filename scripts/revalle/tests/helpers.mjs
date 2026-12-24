@@ -4,7 +4,7 @@
 // Uso: node --test --test-concurrency=1 scripts/revalle/tests/*.test.mjs (ver revalle/docs/testes.md)
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -733,8 +733,21 @@ export const hasPlaywrightImage = () =>
 // aparecer na linha de comando. `shotDir` (pasta já criada) recebe os prints. Devolve { status, stdout, stderr }.
 // Assíncrono de propósito: um `spawnSync` longo trava o processo, o `fetch` não vê o app fechar a conexão ociosa e o
 // próximo POST cai nesse socket morto ("other side closed").
+// v.61: num git worktree, o node_modules é feito de links para o do checkout principal (caminhos absolutos). Montado só o
+// worktree, o container não acha o Playwright; então o node_modules de verdade também é montado, no mesmo caminho.
+const linkedNodeModulesMount = (repo) => {
+  try {
+    const real = path.dirname(realpathSync(path.join(repo, 'node_modules', 'playwright')));
+
+    return real.startsWith(`${repo}${path.sep}`) ? [] : ['-v', `${real}:${real}:ro`];
+  } catch {
+    return [];
+  }
+};
+
 export const runBrowserScript = ({ script, payload, shotDir, timeout = 300_000 }) =>
   new Promise((resolve, reject) => {
+    const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
     const child = spawn(
       'docker',
       [
@@ -752,7 +765,8 @@ export const runBrowserScript = ({ script, payload, shotDir, timeout = 300_000 }
         'BROWSER_PAYLOAD',
         ...(shotDir ? ['-e', 'SHOT_DIR=/shots', '-v', `${path.resolve(shotDir)}:/shots`] : []),
         '-v',
-        `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')}:/repo:ro`,
+        `${repo}:/repo:ro`,
+        ...linkedNodeModulesMount(repo),
         '-w',
         '/repo',
         PLAYWRIGHT_IMAGE,

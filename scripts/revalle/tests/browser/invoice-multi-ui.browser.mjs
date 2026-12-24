@@ -1,10 +1,10 @@
 // REVALLE (Fase 9): chamado por `invoice-multi-ui.test.mjs` (ver `shared.mjs`). Confere, no navegador, o diálogo de envio
-// com várias notas: um bloco por arquivo, o aviso do boleto, o Enviar que só libera com conta e centro em todas as notas e
-// com o tipo de todo arquivo sem texto respondido, e o celular de 390 px sem rolagem lateral.
+// com várias notas: um bloco por arquivo, o aviso do boleto, o Enviar que só libera com conta, centro e forma de pagamento
+// (v.61) em todas as notas e com o tipo de todo arquivo sem texto respondido, e o celular de 390 px sem rolagem lateral.
 //
 // Entrada: a URL, o time, a sessão do dono, o rascunho (`draftId`), os arquivos dele (`items`: título → envelopeItemId),
 // a mensagem esperada do boleto (`boletoWarning`) e o caso (`case`: 'blocks', 'scanned' ou 'phone').
-import { finish, openAs, payload, report, section, shot } from './shared.mjs';
+import { finish, openAs, payload, payWithPix, report, section, shot } from './shared.mjs';
 
 const { baseUrl, teamUrl, ownerCookie, draftId, items, boletoWarning } = payload;
 
@@ -147,8 +147,23 @@ if (payload.case === 'blocks') {
     );
 
     await chooseCenter(page, blockOf(dialog, 'nf-b.pdf'));
+    report(await staysDisabled(page), 'com conta e centro, mas sem a forma de pagamento, Enviar continua desabilitado');
+
+    // v.61: PIX para todas de uma vez e a chave de cada nota.
+    await dialog.getByTestId('invoice-payment-all-pix').click();
+
+    for (const title of ['nf-a.pdf', 'nf-b.pdf', 'nf-c.pdf']) {
+      await blockOf(dialog, title).getByTestId('invoice-pix-key').waitFor();
+    }
+
+    report(true, '"Forma de pagamento de todas as notas" marca PIX nas três');
+
+    for (const title of ['nf-a.pdf', 'nf-b.pdf', 'nf-c.pdf']) {
+      await payWithPix(blockOf(dialog, title));
+    }
+
     await waitSubmit(page, true);
-    report(true, 'com conta e centro nas três notas, Enviar libera (o aviso do boleto não trava)');
+    report(true, 'com conta, centro e forma de pagamento nas três notas, Enviar libera (o aviso do boleto não trava)');
     await shot(page, 'f9-envio-1280-pronto');
     await context.close();
   });

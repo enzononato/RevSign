@@ -3,7 +3,7 @@
 //
 // Entrada: a URL, o time, as sessões do remetente e da Contabilidade, um rascunho de NF por largura e a NF enviada. v.41:
 // a Contabilidade só consulta (sem contador, sem cartão, sem botão de ação).
-import { finish, openAs, payload, report, section, shot } from './shared.mjs';
+import { finish, openAs, payload, payWithPix, report, section, shot } from './shared.mjs';
 
 const { baseUrl, teamUrl, senderCookie, accountantCookie, drafts, sentId } = payload;
 
@@ -129,6 +129,13 @@ for (const viewport of VIEWPORTS) {
       await chooseCenter(page, panel);
     }
 
+    // v.61: com a conta e o centro, falta a forma de pagamento.
+    report(
+      await waitSubmit(submit, false),
+      `${width} px: com a conta e o centro, sem a forma de pagamento, Enviar continua desabilitado`,
+    );
+    await payWithPix(panel);
+
     // Fase 8: a nota fictícia repete notas enviadas por execuções anteriores, então o alerta de nota duplicada aparece e o
     // Enviar espera pela confirmação, como para a pessoa. Quem decide se o alerta tem de existir é o estado do servidor, lido
     // depois que a sugestão assentou (a chave da IA chega junto com ela); a tela é que espera por ele, sem um `isVisible()`
@@ -140,14 +147,14 @@ for (const viewport of VIEWPORTS) {
       await acknowledge.waitFor();
       report(
         await waitSubmit(submit, false),
-        `${width} px: com a conta e o centro, o alerta de nota duplicada ainda segura o Enviar`,
+        `${width} px: com conta, centro e pagamento, o alerta de nota duplicada ainda segura o Enviar`,
       );
       await acknowledge.click();
     } else {
       report((await acknowledge.count()) === 0, `${width} px: sem duplicada no servidor, a tela não mostra o alerta`);
     }
 
-    report(!(await waitSubmit(submit, true)), `${width} px: com a conta e o centro, Enviar habilita`);
+    report(!(await waitSubmit(submit, true)), `${width} px: com conta, centro e forma de pagamento, Enviar habilita`);
     await assertFits(panel, width, `${width} px, bloco da NF preenchido`);
     await submit.scrollIntoViewIfNeeded();
     await shot(page, `${width}-03-envio-pronto`);

@@ -64,3 +64,15 @@ export const finish = async () => {
 
   process.exit(failures.length > 0 ? 1 : 0);
 };
+
+// v.61: a forma de pagamento de uma nota como a pessoa preenche (PIX e uma chave válida, um CNPJ fictício). `scope` é o
+// diálogo (uma nota só) ou o bloco da nota. Espera o servidor aceitar: o aviso do que falta some.
+export const payWithPix = async (scope, key = '11222333000181') => {
+  await scope.getByTestId('invoice-payment-method-pix').click();
+
+  const input = scope.getByTestId('invoice-pix-key');
+
+  await input.fill(key);
+  await input.blur();
+  await scope.getByTestId('invoice-payment-problem').waitFor({ state: 'detached', timeout: 20_000 });
+};
