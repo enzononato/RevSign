@@ -49,6 +49,33 @@ mostra onde a pessoa assina no RevSign. Nada vai para o servidor: nenhuma respos
 nenhum documento é criado. A página é a mesma da `/f/<código>` (`public-form-flow.tsx`), aberta em `/f/pre-visualizar`
 num iframe, que recebe o formulário por mensagem da própria janela.
 
+## Código no e-mail pessoal (v.60)
+
+CPF e data de nascimento não são segredo (RH, gestor e holerite têm os dois). Nos termos, a página pede também um
+**código de 6 números no e-mail pessoal**, para mostrar que quem assina tem a caixa de e-mail da pessoa (se ela contestar,
+a empresa é que prova).
+
+- **Onde liga:** no construtor, **Confirmação por e-mail**. Vem ligado nos termos novos ("li e concordo" e com
+  assinatura) e desligado no formulário comum. Os termos de antes da v.60 ficam desligados até alguém ligar em
+  **Editar** (dá para mudar com respostas; vale para as próximas).
+- **Na página:** depois do CPF e da data, aparece o e-mail do Sólides **mascarado** (`jo****@gmail.com`) e a pergunta
+  "Este e-mail é seu?". **Sim, é meu** manda o código para ele. **Não é meu e-mail** pede o e-mail da pessoa e manda o
+  código para o digitado. Sem e-mail no Sólides, a página já pede o e-mail. O código vale 10 minutos, 5 tentativas;
+  reenviar só depois de 60 segundos; no máximo 6 códigos por hora por CPF. Antes do código, nem o protocolo nem o
+  endereço de assinar aparecem.
+- **E-mail trocado (opção A, decisão do Enzo em 24/12):** quem informa outro e-mail responde e assina **na hora**, sem
+  esperar o RH. O controle: a resposta fica marcada **"e-mail informado pela pessoa, não confirmado pelo RH"** (nos
+  resultados, na planilha e impresso no termo assinado), o e-mail do Sólides recebe **"Informaram um novo e-mail no seu
+  CPF"** e o admin acompanha em **Admin → Pessoas → E-mails pessoais informados** (busca, "confirmado pelo código" e
+  planilha). Não há fila de aprovação.
+- **Aviso depois:** "Você aceitou/assinou o termo X … Não foi você? Avise o RH" vai ao e-mail que recebeu o código e ao do
+  Sólides, quando é outro. No termo com assinatura, sai quando o documento é selado.
+- **Onde fica o e-mail do Sólides:** na tabela `RevalleHrPersonalEmail`, trocada inteira pela sincronização de toda
+  hora. Só o código dos termos lê; nunca serve para entrar, cadastrar ou reconhecer conta, e nunca vai inteiro para o
+  navegador. `RevalleHrPerson.email` continua só com o e-mail da empresa. O destinatário do documento continua o da v.58
+  (e-mail da empresa ou o sintético): o e-mail pessoal só recebe o código e os avisos.
+- **Para depois:** escrever o e-mail novo no Sólides (hoje o RevSign só lê).
+
 ## O link
 
 Na página do formulário: o link `https://<RevSign>/f/<código>`, **Copiar**, **Abrir** e o **QR code** (dá para baixar em

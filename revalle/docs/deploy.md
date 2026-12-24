@@ -1129,6 +1129,32 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (código no e-mail pessoal e documentos por revenda, v.60)
+
+**Vá direto para a v.60** (ela traz a v.57, a v.58 e a v.59). **Migração nova, só de acréscimo**
+(`20261224120000_revalle_v60_email_pessoal`: duas tabelas, `RevalleHrPersonalEmail` e `RevalleFormEmailCheck`, e colunas
+opcionais em `RevalleForm` e `RevalleFormResponse`; roda sozinha na subida). **Sem variável nova.** Os e-mails saem pelo
+mesmo SMTP de sempre.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.60` → **Deploy**.
+3. **E-mail pessoal do Sólides:** a sincronização de toda hora passa a guardar o e-mail do Sólides numa tabela própria
+   (só para o código dos termos; nunca para entrar ou cadastrar). Para não esperar a próxima hora: **Admin → Pessoas →
+   Atualizar agora**. Sem o Sólides ligado (`NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN` vazio, base antiga), ninguém tem
+   e-mail do Sólides: todo mundo digita o e-mail e a resposta fica marcada "informado pela pessoa".
+4. **Termos que já existem ficam sem o código.** Para ligar: abra o termo → **Editar** → **Confirmação por e-mail** →
+   marque e **Salvar** (dá para mudar mesmo com respostas; vale para as próximas). Os termos novos já vêm com ele ligado.
+5. **Conferir:**
+   - abra o link de um termo com o código, informe CPF e data: aparece "Confirme que é você" com o e-mail mascarado; o
+     código chega no e-mail; a resposta aparece nos resultados com "Código em jo****@…";
+   - **Admin → Pessoas → E-mails pessoais informados → Ver a lista** abre (vazia no começo);
+   - **Admin → Documentos:** a caixa **Revenda** (era "Unidade") filtra a lista e a contagem; links antigos com
+     `?unidade=<id>` continuam valendo e **Baixar a lista** leva o `revenda=`;
+   - quem está em 2 ou mais unidades vê **Revenda** no topo da página **Documentos** e troca de unidade sem perder a
+     busca. Quem está em uma unidade só não vê a caixa.
+6. **Voltar para a v.59:** pode (a migração só acrescentou; a v.59 ignora as tabelas e colunas novas). Os termos com o
+   código voltam a não pedir o código.
+
 ## Antes de atualizar (pré-visualizar formulário, v.59)
 
 **Vá direto para a v.59** (ela traz a v.57 e a v.58). Sem migração nova (a dos formulários é a da v.57) e **sem variável

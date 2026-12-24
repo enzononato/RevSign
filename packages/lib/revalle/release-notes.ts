@@ -18,6 +18,23 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.60',
+    tag: 'v2.21.1-revalle.60',
+    date: '2026-12-24',
+    title: 'Código no e-mail pessoal e documentos por revenda',
+    changes: [
+      'Nos termos da aba Formulários, depois do CPF e da data de nascimento, a pessoa recebe um código de 6 números no e-mail pessoal do Sólides (a tela mostra o e-mail mascarado e pergunta se é dela). Vem ligado nos termos novos; quem cria pode desligar.',
+      'Quem diz "não é meu e-mail" informa outro e assina na hora: a resposta fica marcada "e-mail informado pela pessoa, não confirmado pelo RH", o e-mail do Sólides recebe um aviso e, depois de assinar, chega o aviso "Não foi você? Avise o RH".',
+      'Em Admin → Pessoas, a lista "E-mails pessoais informados" (com busca e planilha) mostra quem informou outro e-mail, para acompanhar e atualizar o Sólides.',
+      'Documentos por revenda: em Admin → Documentos, o filtro "Unidade" agora se chama Revenda ("Todas as revendas" ou Juazeiro, Petrolina…) e vale para a lista, a contagem e a planilha. Na página Documentos, quem trabalha em mais de uma unidade escolhe a Revenda no topo e vai direto para o seu time naquela unidade, mantendo a busca e os filtros.',
+      'Ninguém passa a ver mais do que já via.',
+    ],
+    later: [
+      'Atualizar o e-mail no Sólides direto pelo RevSign (hoje o RevSign só lê o Sólides).',
+      'Pesquisa anônima, perguntas condicionais e anexos nos formulários.',
+    ],
+  },
+  {
     version: 'v.59',
     tag: 'v2.21.1-revalle.59',
     date: '2026-12-24',
