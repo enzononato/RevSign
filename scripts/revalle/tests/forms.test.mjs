@@ -22,6 +22,14 @@
 //   - "não é meu": o código vai ao e-mail digitado, a resposta fica marcada INFORMED e o e-mail do Sólides recebe o
 //     aviso; o e-mail digitado aparece na lista do admin (e só para o admin);
 //   - sem e-mail no Sólides: digita o e-mail; termo com assinatura com destinatário da v.58, aviso depois de assinar.
+// v.63 (times que acompanham, opção B, e o link a quem falta):
+//   - quem está no Departamento Pessoal de Juazeiro (sem o perfil) vê o formulário que o DP acompanha, só com as respostas
+//     e o "quem falta" de Juazeiro; planilha só de Juazeiro; editar, encerrar, apagar e mudar os times: 403; o
+//     construtor manda para o início; quem está noutro time: 404;
+//   - "Reenviar o link" (quem acompanha, dentro das revendas dele): o link chega ao e-mail do Sólides (Mailpit), sem
+//     código; 1 por pessoa em 24 h, de quem quer que seja; pessoa de outra revenda: 404; sem e-mail: 400;
+//   - "Avisar quem falta": plano com quem fica de fora, um lote por vez (409 também para o dono) e o primeiro e-mail
+//     sai na varredura do minuto.
 //
 // Pessoas fictícias de revalle/colaboradores/dev-seed.sql. Sessão do admin: REVSIGN_ADMIN_* (bootstrap-creds.mjs). Nunca
 // imprime CPF, senha nem token.
@@ -37,8 +45,10 @@ import {
   db,
   emailCodeOf,
   fetchIdempotent,
+  hasPlaywrightImage,
   mailIdsTo,
   postSignup,
+  runBrowserScript,
   SIGNUP_COLABORADOR,
   signIn,
   trpc,
@@ -49,6 +59,13 @@ import {
 assertNoPaidGeminiCalls();
 
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// v.63: a máscara do e-mail na página (3 primeiras + 2 últimas, um * por letra escondida, até 8; o domínio inteiro).
+const maskedLocal = (email) => {
+  const [local, domain] = email.toLowerCase().split('@');
+
+  return `${local.slice(0, 3)}${'*'.repeat(Math.min(8, local.length - 5))}${local.slice(-2)}@${domain}`;
+};
 const password = `Formularios-${RUN}-Senha1`;
 const admin = { email: process.env.REVSIGN_ADMIN_EMAIL, password: process.env.REVSIGN_ADMIN_PASSWORD };
 
@@ -715,7 +732,7 @@ sessionTest('código no e-mail: "sim, é meu" vai ao e-mail do Sólides e libera
   const step = data(await verify(created.code, MARIA));
 
   assert.equal(step.status, 'EMAIL');
-  assert.equal(step.maskedEmail, `fo****@pessoal.test`);
+  assert.equal(step.maskedEmail, maskedLocal(personal));
   assert.ok(!JSON.stringify(step).includes(personal), 'o e-mail inteiro não vai para o navegador');
 
   // O passe do código não responde.
@@ -725,7 +742,7 @@ sessionTest('código no e-mail: "sim, é meu" vai ao e-mail do Sólides e libera
 
   const { sent, otp } = await sendAndReadCode(created.code, step.pass, { target: 'SOLIDES' }, personal);
 
-  assert.equal(sent.sentTo, 'fo****@pessoal.test');
+  assert.equal(sent.sentTo, maskedLocal(personal));
   assert.match(otp ?? '', /^\d{6}$/);
 
   const tooSoon = await pub('sendCode', { code: created.code, pass: step.pass, choice: { target: 'SOLIDES' } });
@@ -767,7 +784,7 @@ sessionTest('código no e-mail: "sim, é meu" vai ao e-mail do Sólides e libera
 
   const results = data(await as(fx.a.cookie, 'query', 'results', { formId: created.id }));
 
-  assert.deepEqual(results.rows[0].codeEmail, { masked: 'fo****@pessoal.test', informed: false });
+  assert.deepEqual(results.rows[0].codeEmail, { masked: maskedLocal(personal), informed: false });
 
   // Formulário comum: o código vem desligado.
   const plain = await createForm(fx.a.cookie, {
@@ -810,7 +827,7 @@ sessionTest('código no e-mail: "não é meu" marca o e-mail informado, avisa o 
     what: 'o aviso ao e-mail do Sólides',
   });
 
-  assert.ok(alert.Text.includes('fo****@outro.test'), 'o aviso mostra o e-mail novo mascarado');
+  assert.ok(alert.Text.includes(maskedLocal(typed)), 'o aviso mostra o e-mail novo mascarado');
   assert.ok(!alert.Text.includes(typed));
 
   const answered = await submit(created.code, { pass: data(confirmed).pass, accepted: true });
@@ -904,12 +921,319 @@ sessionTest(
       timeoutMs: 120_000,
     });
 
-    assert.ok(notice.Text.includes('Não foi você? Avise o RH'), notice.Text);
+    assert.ok(notice.Text.includes('Não foi você? Avise o DP'), notice.Text);
     assert.equal(
       db(
         `select count(*) from "RevalleFormResponse" where "envelopeId" = '${envelopeId}' and "signedNoticeAt" is not null`,
       ),
       '1',
     );
+  },
+);
+
+// --- v.63: times que acompanham e o link a quem falta -------------------------------------------------------------
+
+const ACEITE_JZ = { cpf: '41000000222', name: 'Teste Aceite F4 2' }; // ativa, Juazeiro
+const CADASTRO_JZ = { cpf: '11144477735', name: 'Teste Cadastro' }; // ativa, Juazeiro
+const DONO_JZ = { cpf: '45000000110', name: 'Teste Dono Anterior' }; // ativo, Juazeiro
+const DONO_PE = { cpf: '45000000200', name: 'Teste Dono Novo' }; // ativo, Petrolina
+
+const unitOrgId = (name) =>
+  db(
+    `select u."organisationId" from "RevalleUnit" u join "Organisation" o on o.id = u."organisationId" where o.name = '${name}'`,
+  );
+
+const putInUnitTeam = async (userId, orgId, teamName) => {
+  const teamId = Number(db(`select id from "Team" where "organisationId" = '${orgId}' and name = '${teamName}'`));
+  const res = await trpcAs(fx.adminCookie, 'mutation', 'revalle.people.save', {
+    userId,
+    primaryOrganisationId: orgId,
+    units: [{ organisationId: orgId, teams: [{ teamId }] }],
+    isFinanceMember: false,
+    isAccountingMember: false,
+    scopeOrganisationIds: [],
+  });
+
+  assert.equal(res.status, 200, res.text);
+};
+
+const answerForm = async (code, person) => {
+  const ok = await verify(code, person);
+
+  assert.equal(data(ok)?.status, 'OK', ok.text);
+
+  const sent = await submit(code, { pass: data(ok).pass, answers: { q1: 'ok' } });
+
+  assert.equal(sent.status, 200, sent.text);
+
+  return data(sent).protocol;
+};
+
+const trackingSetup = async () => {
+  if (fx.tracking) {
+    return fx.tracking;
+  }
+
+  db(`delete from "RateLimit" where action like 'revalle.form%'`);
+
+  const juazeiro = unitOrgId('Juazeiro');
+  const dpTeamId = db(`select id from "RevalleStandardTeam" where name = 'Departamento Pessoal'`);
+
+  assert.ok(juazeiro && dpTeamId, 'unidade Juazeiro e time padrão Departamento Pessoal (bootstrap-creds.mjs)');
+
+  const dp = await createConfirmedAccount({ email: `forms-dp-${RUN}@revalle.com.br`, name: 'Acompanha DP', password });
+  const fin = await createConfirmedAccount({ email: `forms-fin-${RUN}@revalle.com.br`, name: 'Outro Time', password });
+
+  fx.accounts.push(dp.id, fin.id);
+  await putInUnitTeam(dp.id, juazeiro, 'Departamento Pessoal');
+  await putInUnitTeam(fin.id, juazeiro, 'Financeiro');
+
+  const res = await as(fx.a.cookie, 'mutation', 'save', {
+    definition: {
+      kind: 'FORM',
+      title: `Acompanhado pelo DP ${RUN}`,
+      intro: '',
+      questions: [{ id: 'q1', label: 'Comentário', type: 'SHORT_TEXT', required: false }],
+      audience: { mode: 'ALL' },
+      closesAt: null,
+    },
+    trackingTeamIds: [dpTeamId],
+  });
+
+  assert.equal(res.status, 200, res.text);
+
+  const form = data(res);
+  const mariaProtocol = await answerForm(form.code, MARIA); // Juazeiro
+  const joaoProtocol = await answerForm(form.code, JOAO); // Petrolina
+
+  fx.tracking = { form, dp, fin, dpTeamId, mariaProtocol, joaoProtocol };
+
+  return fx.tracking;
+};
+
+sessionTest('v.63: o DP de Juazeiro acompanha só para ler, só com Juazeiro; outro time não vê', async () => {
+  const { form, dp, fin, dpTeamId, mariaProtocol, joaoProtocol } = await trackingSetup();
+
+  // O dono vê tudo e os times.
+  const asOwner = data(await as(fx.a.cookie, 'query', 'get', { formId: form.id }));
+
+  assert.equal(asOwner.canManage, true);
+  assert.deepEqual(
+    asOwner.trackingTeams.map((team) => team.id),
+    [dpTeamId],
+  );
+  assert.equal(data(await as(fx.a.cookie, 'query', 'results', { formId: form.id })).total, 2);
+
+  // Quem acompanha: na lista, na página, só Juazeiro.
+  const list = data(await as(dp.cookie, 'query', 'list', undefined));
+  const row = list.find((item) => item.id === form.id);
+
+  assert.ok(row, 'o formulário está na lista de quem acompanha');
+  assert.equal(row.access, 'TRACKER');
+  assert.equal(row.responseCount, 1);
+
+  const asTracker = data(await as(dp.cookie, 'query', 'get', { formId: form.id }));
+
+  assert.equal(asTracker.canManage, false);
+  assert.deepEqual(asTracker.scopeUnits, ['Juazeiro']);
+  assert.equal(asTracker.responseCount, 1);
+
+  const results = data(await as(dp.cookie, 'query', 'results', { formId: form.id }));
+
+  assert.deepEqual(
+    results.rows.map((item) => item.protocol),
+    [mariaProtocol],
+  );
+
+  const missing = data(await as(dp.cookie, 'query', 'missing', { formId: form.id }));
+
+  assert.ok(missing.rows.length > 0);
+  assert.ok(
+    missing.rows.every((item) => item.unit === 'Juazeiro'),
+    missing.rows.map((item) => item.unit).join(', '),
+  );
+  assert.ok(missing.rows.some((item) => item.name === ACEITE_JZ.name));
+  assert.ok(
+    missing.rows.every((item) => !('cpf' in item)),
+    '"quem falta" sem CPF',
+  );
+
+  const csv = await get(`/formularios/${form.id}/csv`, dp.cookie);
+
+  assert.equal(csv.status, 200);
+  assert.ok(csv.bytes.toString('utf8').includes(mariaProtocol));
+  assert.ok(!csv.bytes.toString('utf8').includes(joaoProtocol), 'a planilha não traz Petrolina');
+
+  assert.equal((await get('/formularios', dp.cookie)).status, 200, 'a aba aparece sem o perfil');
+  assert.equal((await get(`/formularios/${form.id}`, dp.cookie)).status, 200);
+  assert.ok([301, 302, 303].includes((await get(`/formularios/${form.id}/editar`, dp.cookie)).status));
+
+  // Só ler: mudar é do dono e do admin.
+  const definition = {
+    kind: asOwner.kind,
+    title: 'mudado',
+    intro: asOwner.intro,
+    questions: asOwner.questions,
+    audience: asOwner.audience,
+    closesAt: null,
+  };
+
+  for (const [procedure, input] of [
+    ['save', { id: form.id, definition, trackingTeamIds: [] }],
+    ['setClosed', { formId: form.id, closed: true }],
+    ['delete', { formId: form.id }],
+    ['setTrackingTeams', { formId: form.id, standardTeamIds: [] }],
+  ]) {
+    const denied = await as(dp.cookie, 'mutation', procedure, input);
+
+    assert.equal(denied.status, 403, `${procedure}: ${denied.text}`);
+  }
+
+  assert.equal(db(`select count(*) from "RevalleFormTeam" where "formId" = '${form.id}'`), '1');
+  assert.equal(db(`select "closedAt" is null from "RevalleForm" where id = '${form.id}'`), 't');
+
+  // Outro time (Financeiro de Juazeiro), sem o perfil: não vê.
+  for (const procedure of ['get', 'results', 'missing']) {
+    assert.equal((await as(fin.cookie, 'query', procedure, { formId: form.id })).status, 404, procedure);
+  }
+
+  assert.equal((await get(`/formularios/${form.id}/csv`, fin.cookie)).status, 404);
+  assert.ok(!(data(await as(fin.cookie, 'query', 'list', undefined)) ?? []).some((item) => item.id === form.id));
+});
+
+sessionTest('v.63: "Reenviar o link" e "Avisar quem falta" (quem acompanha, dentro das revendas dele)', async () => {
+  const { form, dp, fin } = await trackingSetup();
+
+  const aceiteEmail = `forms-link-aceite-${RUN}@pessoal.test`;
+  const donoJzEmail = `forms-link-donojz-${RUN}@pessoal.test`;
+
+  setSolidesEmail(ACEITE_JZ, aceiteEmail);
+  setSolidesEmail(DONO_JZ, donoJzEmail);
+  setSolidesEmail(DONO_PE, `forms-link-donope-${RUN}@pessoal.test`);
+  setSolidesEmail(CADASTRO_JZ, null);
+
+  try {
+    const missing = data(await as(dp.cookie, 'query', 'missing', { formId: form.id }));
+    const byName = (rows, name) => rows.find((item) => item.name === name);
+    const aceite = byName(missing.rows, ACEITE_JZ.name);
+    const cadastro = byName(missing.rows, CADASTRO_JZ.name);
+
+    assert.equal(aceite.emailMasked, maskedLocal(aceiteEmail));
+    assert.ok(!JSON.stringify(missing).includes(aceiteEmail), 'o e-mail inteiro não vai para a tela');
+    assert.equal(cadastro.emailMasked, null);
+
+    // Uma pessoa, na hora: chega o link, sem código.
+    const seen = await mailIdsTo(aceiteEmail);
+    const sent = await as(dp.cookie, 'mutation', 'linkSend', { formId: form.id, ref: aceite.ref });
+
+    assert.equal(sent.status, 200, sent.text);
+    assert.equal(data(sent).sentTo, maskedLocal(aceiteEmail));
+
+    const mail = await waitNewMail(aceiteEmail, seen, { what: 'o link do formulário' });
+
+    assert.ok(mail.Subject.includes(`Acompanhado pelo DP ${RUN}`), mail.Subject);
+    assert.ok(mail.Text.includes(`/f/${form.code}`), 'o e-mail traz o link');
+    assert.ok(mail.Text.includes('Se não foi você quem pediu, ignore'), mail.Text);
+    assert.equal(emailCodeOf(mail), undefined, 'nunca o código');
+    assert.equal(
+      db(
+        `select count(*) from "RevalleFormLinkNotice" where "formId" = '${form.id}' and cpf = '${ACEITE_JZ.cpf}' and status = 'SENT' and "sentById" = ${dp.id}`,
+      ),
+      '1',
+      'fica registrado quem mandou',
+    );
+
+    // 24 h por pessoa, venha de quem vier (o dono também não manda de novo).
+    const ownerMissing = data(await as(fx.a.cookie, 'query', 'missing', { formId: form.id }));
+    const again = await as(fx.a.cookie, 'mutation', 'linkSend', {
+      formId: form.id,
+      ref: byName(ownerMissing.rows, ACEITE_JZ.name).ref,
+    });
+
+    assert.equal(again.status, 429, again.text);
+    assert.ok(byName(ownerMissing.rows, ACEITE_JZ.name).notifiedAt, '"Avisado em" na linha');
+
+    // Fora das revendas de quem acompanha: 404. Sem e-mail: 400. Outro time: 404.
+    const petrolina = await as(dp.cookie, 'mutation', 'linkSend', {
+      formId: form.id,
+      ref: byName(ownerMissing.rows, DONO_PE.name).ref,
+    });
+
+    assert.equal(petrolina.status, 404, petrolina.text);
+    assert.equal((await as(dp.cookie, 'mutation', 'linkSend', { formId: form.id, ref: cadastro.ref })).status, 400);
+    assert.equal((await as(fin.cookie, 'mutation', 'linkSend', { formId: form.id, ref: aceite.ref })).status, 404);
+
+    // Em lote: o plano diz quem fica de fora; um lote por vez, para todos.
+    const plan = data(await as(dp.cookie, 'query', 'linkBulkPlan', { formId: form.id }));
+
+    assert.ok(plan.count >= 1, JSON.stringify(plan)); // ao menos o Dono Anterior
+    assert.ok(plan.withoutEmail >= 1, 'quem está sem e-mail no Sólides fica de fora');
+    assert.ok(plan.recent >= 1, 'quem recebeu há pouco fica de fora');
+    assert.ok(plan.secondsBetween > 0);
+
+    const seenDono = await mailIdsTo(donoJzEmail);
+    const started = await as(dp.cookie, 'mutation', 'linkBulkStart', { formId: form.id });
+
+    assert.equal(started.status, 200, started.text);
+    assert.equal(data(started).running, true);
+    assert.equal(data(started).total, plan.count);
+    assert.equal(
+      db(`select count(*) from "RevalleFormLinkNotice" where "formId" = '${form.id}' and cpf = '${DONO_PE.cpf}'`),
+      '0',
+      'o lote de quem acompanha não leva Petrolina',
+    );
+
+    assert.equal((await as(dp.cookie, 'mutation', 'linkBulkStart', { formId: form.id })).status, 409);
+    assert.equal((await as(fx.a.cookie, 'mutation', 'linkBulkStart', { formId: form.id })).status, 409);
+    assert.equal((await as(fin.cookie, 'mutation', 'linkBulkStart', { formId: form.id })).status, 404);
+
+    // A varredura de cada minuto manda aos poucos (1 por minuto sem limite do SMTP).
+    const bulkStatus = async () => data(await as(dp.cookie, 'query', 'linkBulkStatus', { formId: form.id }));
+    const deadline = performance.now() + 150_000;
+    let status = await bulkStatus();
+
+    while (status.sent < 1 && performance.now() < deadline) {
+      await sleep(3000);
+      status = await bulkStatus();
+    }
+
+    assert.ok(status.sent >= 1, `o primeiro e-mail do lote não saiu: ${JSON.stringify(status)}`);
+
+    if (plan.count === 1) {
+      await waitNewMail(donoJzEmail, seenDono, { what: 'o link do "Avisar quem falta"', timeoutMs: 30_000 });
+
+      for (let i = 0; i < 15 && status.running; i += 1) {
+        await sleep(2000);
+        status = await bulkStatus();
+      }
+
+      assert.equal(status.running, false, JSON.stringify(status));
+    }
+  } finally {
+    for (const person of [ACEITE_JZ, DONO_JZ, DONO_PE, CADASTRO_JZ]) {
+      setSolidesEmail(person, null);
+    }
+  }
+});
+
+sessionTest(
+  'v.63: no navegador, o campo do construtor e a página de quem acompanha (computador e 390 px)',
+  async (t) => {
+    if (!hasPlaywrightImage()) {
+      t.skip('sem a imagem do Playwright no Docker');
+
+      return;
+    }
+
+    const { form, dp } = await trackingSetup();
+    const shotDir = process.env.REVSIGN_V63_SHOTS;
+    const result = await runBrowserScript({
+      script: 'forms-tracking-ui.browser.mjs',
+      payload: { baseUrl: BASE_URL, ownerCookie: fx.a.cookie, trackerCookie: dp.cookie, formId: form.id },
+      shotDir,
+    });
+
+    console.log(result.stdout);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr.slice(-2000)}`);
   },
 );
