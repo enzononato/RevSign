@@ -86,6 +86,9 @@ model User {
   revalleContentGrant     RevalleContentGrant? // REVALLE: back-relation (v.33, ver o conteúdo de todos os documentos)
   revalleFormCreator      RevalleFormCreator? // REVALLE: back-relation (v.57, perfil Criador de formulários)
   revalleReleaseSeen      RevalleReleaseSeen? // REVALLE: back-relation (v.65, última versão vista em Novidades)
+  revalleHelpAiUser       RevalleHelpAiUser? // REVALLE: back-relation (v.67, perfil "Usar a IA de ajuda")
+  revalleMcpConnections   RevalleMcpConnection[] // REVALLE: back-relation (v.67, Claude e ChatGPT ligados à Ajuda)
+  revalleMcpAuthCodes     RevalleMcpAuthCode[] // REVALLE: back-relation (v.67)
 
   @@index([email])
 }
@@ -2602,4 +2605,75 @@ model RevalleReleaseSeen {
   seenAt                 DateTime?
   bannerDismissedVersion String?
   bannerDismissedAt      DateTime?
+}
+
+/// REVALLE (v.67): perfil "Usar a IA de ajuda", marcado pelo admin em Pessoas → Editar. Quem tem pode ligar o Claude ou o
+/// ChatGPT à Ajuda do RevSign (servidor MCP, só leitura do manual). O admin do sistema não precisa do perfil.
+model RevalleHelpAiUser {
+  userId    Int      @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedById Int?
+  createdAt DateTime @default(now())
+}
+
+/// REVALLE (v.67): uma ligação do Claude ou do ChatGPT à Ajuda, autorizada pela pessoa na tela de consentimento. É também o
+/// registro de quem conectou e desconectou: a faxina apaga os tokens, nunca esta linha. `revokedReason`: USER (a pessoa
+/// desconectou), CLIENT (o aplicativo revogou), REPLACED (conectou de novo), ACCESS (perdeu o acesso), CODE_REUSE e
+/// TOKEN_REUSE (reuso de código ou de token), EXPIRED.
+model RevalleMcpConnection {
+  id            String    @id @default(cuid())
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId      String
+  clientName    String
+  redirectHost  String
+  scope         String
+  resource      String
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  revokedReason String?
+
+  tokens    RevalleMcpToken[]
+  authCodes RevalleMcpAuthCode[]
+
+  @@index([userId, revokedAt])
+}
+
+/// REVALLE (v.67): código de autorização do OAuth da Ajuda. Uso único, curto e amarrado a cliente, endereço de volta e PKCE.
+/// Só o hash é guardado. `connectionId` é preenchido no uso, para o reuso do código revogar o que ele gerou.
+model RevalleMcpAuthCode {
+  codeHash      String                @id
+  userId        Int
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId      String
+  clientName    String
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  resource      String
+  createdAt     DateTime              @default(now())
+  expiresAt     DateTime
+  usedAt        DateTime?
+  connectionId  String?
+  connection    RevalleMcpConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// REVALLE (v.67): token do OAuth da Ajuda (`kind`: ACCESS ou REFRESH), só o hash. `usedAt` marca o refresh já trocado: se
+/// ele aparecer de novo, a ligação inteira é revogada.
+model RevalleMcpToken {
+  tokenHash    String               @id
+  kind         String
+  connectionId String
+  connection   RevalleMcpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime             @default(now())
+  expiresAt    DateTime
+  usedAt       DateTime?
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }

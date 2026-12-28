@@ -37,6 +37,7 @@ import { REVALLE_COLLABORATOR_CONTRACT_BUILD_JOB_DEFINITION } from './definition
 import { REVALLE_COLLABORATOR_SEND_SWEEP_JOB_DEFINITION } from './definitions/internal/revalle-collaborator-send-sweep'; // REVALLE: contrato para colaboradores (v.21)
 import { REVALLE_CONFIRMATION_RESEND_SWEEP_JOB_DEFINITION } from './definitions/internal/revalle-confirmation-resend-sweep'; // REVALLE: reenvio da confirmação (v.56)
 import { REVALLE_FAROL_MONTHLY_JOB_DEFINITION } from './definitions/internal/revalle-farol-monthly'; // REVALLE: farol mensal (v.30)
+import { REVALLE_HELP_AI_CLEANUP_JOB_DEFINITION } from './definitions/internal/revalle-help-ai-cleanup'; // REVALLE: Ajuda por IA (v.67)
 import { REVALLE_HR_INACTIVATION_SWEEP_JOB_DEFINITION } from './definitions/internal/revalle-hr-inactivation-sweep'; // REVALLE: inativação pela folha (v.26)
 import { REVALLE_HR_SOLIDES_SYNC_JOB_DEFINITION } from './definitions/internal/revalle-hr-solides-sync'; // REVALLE: cópia do Sólides (v.55)
 import { REVALLE_INVOICE_CHECK_JOB_DEFINITION } from './definitions/internal/revalle-invoice-check'; // REVALLE: conferência da nota fiscal (v.29)
@@ -108,6 +109,7 @@ export const jobsClient = new JobClient([
   REVALLE_FAROL_MONTHLY_JOB_DEFINITION, // REVALLE: farol mensal (v.30), dia 1 às 06:00
   REVALLE_HR_SOLIDES_SYNC_JOB_DEFINITION, // REVALLE: cópia do Sólides (v.55), de hora em hora
   REVALLE_CONFIRMATION_RESEND_SWEEP_JOB_DEFINITION, // REVALLE: "Reenviar para todos" da confirmação (v.56), a cada minuto
+  REVALLE_HELP_AI_CLEANUP_JOB_DEFINITION, // REVALLE: faxina dos tokens da Ajuda por IA (v.67), toda noite às 03:40
 ] as const);
 
 export const jobs = jobsClient;

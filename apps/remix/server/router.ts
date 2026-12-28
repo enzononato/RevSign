@@ -29,6 +29,7 @@ import type { Logger } from 'pino';
 import { aiRoute } from './api/ai/route';
 import { downloadRoute } from './api/download/download';
 import { filesRoute } from './api/files/files';
+import { helpMcpRoute } from './api/mcp/route'; // REVALLE: v.67
 import { type AppContext, appContext } from './context';
 import { csrfMiddleware } from './csrf-middleware';
 import { appMiddleware } from './middleware';
@@ -133,6 +134,9 @@ app.route('/api/ai', aiRoute);
 
 // CSC OAuth routes (mounted from @documenso/ee).
 app.route('/api/csc', csc);
+
+// REVALLE (v.67): servidor MCP da Ajuda e o OAuth dele. Sem CORS e sem csrf: nenhuma destas rotas lê cookie ou sessão.
+app.route('/', helpMcpRoute);
 
 // API servers.
 app.route('/api/v1', tsRestHonoApp);

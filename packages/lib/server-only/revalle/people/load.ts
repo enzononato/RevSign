@@ -125,6 +125,7 @@ const personSelect = {
   revalleFinanceMember: { select: { userId: true } },
   revalleAccountingMember: { select: { userId: true } },
   revalleFormCreator: { select: { userId: true } }, // v.57
+  revalleHelpAiUser: { select: { userId: true } }, // v.67
   revalleUnitScopes: { select: { organisationId: true } },
   revalleVisibility: { select: { ownOnly: true } },
   revalleOwnerCheck: { select: { createdAt: true } }, // v.52
@@ -167,6 +168,8 @@ export type PersonView = {
   isAccountingMember: boolean;
   /** v.57: perfil "Criador de formulários". */
   isFormCreator: boolean;
+  /** v.67: perfil "Usar a IA de ajuda". */
+  isHelpAiUser: boolean;
   scopeOrganisationIds: string[];
   origin: {
     source: 'SELF' | 'ADMIN' | 'HR_SYNC' | null;
@@ -393,6 +396,7 @@ const buildPerson = ({
     isFinanceMember,
     isAccountingMember,
     isFormCreator: record.revalleFormCreator !== null,
+    isHelpAiUser: record.revalleHelpAiUser !== null,
     scopeOrganisationIds: record.revalleUnitScopes
       .map((scope) => scope.organisationId)
       .filter((organisationId) => unitById.has(organisationId)),

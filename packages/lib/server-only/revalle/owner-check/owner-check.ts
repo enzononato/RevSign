@@ -21,6 +21,7 @@ import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { isRevalleIdentityCheckDisabled, logRevalleBaseUnavailable } from '../gate/get-gate-state';
+import { revokeUserHelpAiConnections } from '../help-ai/connections';
 import { ownerFlagBlock } from './eligibility';
 import { notifyOwnerCheck } from './notify';
 import { ownerCpfKey } from './state';
@@ -107,6 +108,9 @@ export const flagOwnerChange = async ({
       await tx.passwordResetToken.deleteMany({ where: { userId } });
       await tx.passkey.deleteMany({ where: { userId } });
       await tx.apiToken.deleteMany({ where: { userId } });
+      // v.67: a pessoa nova não herda o Claude ou o ChatGPT ligados à Ajuda, nem o perfil que deixava ligar.
+      await tx.revalleHelpAiUser.deleteMany({ where: { userId } });
+      await revokeUserHelpAiConnections(tx, userId, 'ACCESS');
 
       // O termo aceito fica. Linha antiga, de antes de o portão gravar o e-mail, é achada pelo e-mail do destinatário.
       const reset = await tx.revalleRecipientGate.updateMany({

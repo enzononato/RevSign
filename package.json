@@ -164,6 +164,9 @@
     "zod": "$zod",
     "fumadocs-mdx": {
       "zod": "^4.3.5"
+    },
+    "@modelcontextprotocol/server": {
+      "zod": "^4.3.5"
     }
   }
 }

@@ -40,6 +40,8 @@ const ZPersonSchema = z.object({
   isAccountingMember: z.boolean(),
   /** v.57: perfil "Criador de formulários" (marcado na hora, fora do Salvar). */
   isFormCreator: z.boolean(),
+  /** v.67: perfil "Usar a IA de ajuda" (marcado na hora, fora do Salvar). */
+  isHelpAiUser: z.boolean(),
   scopeOrganisationIds: z.array(z.string()),
   origin: z.object({
     source: z.enum(['SELF', 'ADMIN', 'HR_SYNC']).nullable(),

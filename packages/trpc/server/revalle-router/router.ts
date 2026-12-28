@@ -11,6 +11,7 @@ import { contentRouter } from './content/router';
 import { farolRouter } from './farol/router';
 import { financeRouter } from './finance/router';
 import { formsRouter } from './forms/router';
+import { helpAiRouter } from './help-ai/router';
 import { invoiceRouter } from './invoice/router';
 import { ownerCheckRouter } from './owner-check/router';
 import { patrimonioTermosRouter } from './patrimonio-termos/router';
@@ -52,5 +53,6 @@ export const revalleRouter = router({
   content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
   textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
   forms: formsRouter, // v.57: aba Formulários (criador e admin) e a página pública /f/<código>
+  helpAi: helpAiRouter, // v.67: Claude e ChatGPT ligados à Ajuda (consentimento, conexões e o perfil)
   releaseNotes: releaseNotesRouter, // v.65: Novidades em destaque (selo "Novo" e aviso depois da atualização)
 });

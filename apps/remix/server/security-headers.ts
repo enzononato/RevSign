@@ -66,6 +66,9 @@ const generateNonce = () => {
   return btoa(binary);
 };
 
+// REVALLE (v.67): a tela que autoriza o Claude ou o ChatGPT nunca abre dentro de outra página (clickjacking).
+const REVALLE_CONSENT_PATH_REGEX = /^\/conectar-ia(\/|\.data|$)/;
+
 type CspPathKind = 'embed' | 'embed-auth' | 'frameable' | 'default';
 
 const buildCspHeader = ({ nonce, kind }: { nonce: string; kind: CspPathKind }) => {
@@ -114,7 +117,8 @@ const buildCspHeader = ({ nonce, kind }: { nonce: string; kind: CspPathKind }) =
 };
 
 const classifyPath = (path: string): CspPathKind => {
-  if (EMBED_AUTH_PATH_REGEX.test(path)) {
+  // REVALLE: v.67, mesma regra das telas de login do embed (`frame-ancestors 'none'`).
+  if (EMBED_AUTH_PATH_REGEX.test(path) || REVALLE_CONSENT_PATH_REGEX.test(path)) {
     return 'embed-auth';
   }
 
@@ -167,6 +171,13 @@ export const securityHeadersMiddleware = createMiddleware<HonoEnv>(async (c, nex
   const kind = classifyPath(path);
 
   c.res.headers.set('Content-Security-Policy', buildCspHeader({ nonce, kind }));
+
+  // REVALLE: v.67, navegador antigo sem `frame-ancestors`, e o pedido do aplicativo não vaza no Referer.
+  if (REVALLE_CONSENT_PATH_REGEX.test(path)) {
+    c.res.headers.set('X-Frame-Options', 'DENY');
+    c.res.headers.set('Referrer-Policy', 'no-referrer');
+    c.res.headers.set('Cache-Control', 'no-store');
+  }
 
   // Preserved from the per-route `headers()` export in
   // apps/remix/app/routes/embed+/_v0+/_layout.tsx, which has been removed.

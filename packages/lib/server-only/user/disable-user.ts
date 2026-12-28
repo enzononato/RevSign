@@ -1,6 +1,8 @@
 import { AppError } from '@documenso/lib/errors/app-error';
 import { prisma } from '@documenso/prisma';
 
+import { revokeUserHelpAiConnections } from '../revalle/help-ai/connections'; // REVALLE: v.67
+
 export type DisableUserOptions = {
   id: number;
 };
@@ -56,6 +58,9 @@ export const disableUser = async ({ id }: DisableUserOptions) => {
           expiry: new Date(),
         },
       });
+
+      // REVALLE: v.67, corta o Claude e o ChatGPT ligados à Ajuda.
+      await revokeUserHelpAiConnections(tx, id, 'ACCESS');
     });
   } catch (error) {
     console.error('Error disabling user', error);

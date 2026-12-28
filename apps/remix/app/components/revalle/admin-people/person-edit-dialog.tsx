@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { PersonContentPermission } from './person-content-permission'; // REVALLE: v.33
 import { PersonFormCreator } from './person-form-creator'; // REVALLE: v.57
+import { PersonHelpAi } from './person-help-ai'; // REVALLE: v.67
 import { PersonOwnerCheck } from './person-owner-check'; // REVALLE: v.52
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
 import { SentInvoicesQuestion } from './sent-invoices-question';
@@ -625,7 +626,7 @@ export const PersonEditDialog = ({
                       <Trans>Contabilidade</Trans>
                     </span>
                     <span className="block text-muted-foreground text-xs">
-                      <Trans>Valida e corrige o centro de custo.</Trans>
+                      <Trans>Consulta as notas fiscais, sem corrigir nem aprovar.</Trans>
                     </span>
                   </span>
                   <Switch id="person-accounting" checked={isAccounting} onCheckedChange={setIsAccounting} />
@@ -636,6 +637,13 @@ export const PersonEditDialog = ({
               <PersonFormCreator
                 userId={person.userId}
                 isFormCreator={person.isFormCreator}
+                isSystemAdmin={person.isSystemAdmin}
+              />
+
+              {/* REVALLE (v.67): "Usar a IA de ajuda" (vale na hora) */}
+              <PersonHelpAi
+                userId={person.userId}
+                isHelpAiUser={person.isHelpAiUser}
                 isSystemAdmin={person.isSystemAdmin}
               />
 
