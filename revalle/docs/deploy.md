@@ -1129,6 +1129,44 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (titular da chave PIX, chave por fornecedor e Novidades em destaque, v.65)
+
+**Vá direto para a v.65** (ela traz a v.64 e as anteriores; se a produção ainda está antes da v.64, siga também os passos
+da v.64 e das anteriores logo abaixo, mas faça um deploy só, com a tag `.65`). **Migração nova, só de acréscimo**
+(`20261228100000_revalle_v65_pix_fornecedor_novidades`: 5 colunas em `RevalleInvoiceFile` e as tabelas
+`RevalleSupplierPixKey` e `RevalleReleaseSeen`; roda sozinha na subida). **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.65` → **Deploy**.
+3. **O que muda para quem usa:**
+   - com a forma PIX, o envio e a página da nota avisam quando a chave **não é do fornecedor da nota** (o CNPJ vem da
+     chave de acesso): chave de outro CNPJ ou de CPF = alerta forte; de outra filial do mesmo fornecedor = aviso leve;
+     e-mail, telefone ou chave aleatória = "o sistema não consegue conferir o titular"; nota sem CNPJ lido (como a NFS-e
+     sem chave de acesso) = "confira o titular". O alerta **não impede o envio**;
+   - o Financeiro só aprova a nota de alerta forte marcando **Conferi o titular da chave PIX** (fica no histórico da nota
+     com quem e quando; o PDF assinado não muda). Isso vale também na correção de conta ou centro de uma nota só;
+   - ao aprovar uma nota PIX (sem alerta forte, ou com a conferência marcada), a chave fica guardada como a do
+     fornecedor. No próximo envio desse fornecedor aparece **Usar a chave PIX já aprovada deste fornecedor** (quem envia
+     vê só o final da chave). Se digitar outra, o Financeiro vê "Chave diferente da última aprovada para este fornecedor";
+   - **Admin → Contas contábeis → Chaves PIX por fornecedor**: a lista das chaves guardadas, com **Apagar**;
+   - **Novidades** entra no menu lateral (e no menu do celular) com o selo **Novo** até a pessoa abrir a página; no
+     primeiro acesso depois de cada atualização aparece um aviso curto no topo, que some ao fechar ou ao abrir a página.
+     Na primeira subida da v.65, **todos** veem o aviso uma vez.
+4. **Conferir:** num rascunho de nota com a forma PIX, digite um CNPJ de outra empresa e veja o alerta. Envie, abra no
+   Financeiro e veja que **Aprovar** só libera com a caixa marcada. Depois veja a chave em **Admin → Contas contábeis**.
+   Abra **Novidades** e veja o selo sumir.
+5. **Voltar para a v.64:** a tag basta (a v.64 ignora as colunas e as tabelas novas). Para tirá-las também (só se for
+   ficar na v.64), com o app parado:
+
+   ```sql
+   DROP TABLE IF EXISTS "RevalleReleaseSeen";
+   DROP TABLE IF EXISTS "RevalleSupplierPixKey";
+   ALTER TABLE "RevalleInvoiceFile" DROP COLUMN IF EXISTS "pixKeyFromSupplier",
+     DROP COLUMN IF EXISTS "pixHolderCheckedAt", DROP COLUMN IF EXISTS "pixHolderCheckedById",
+     DROP COLUMN IF EXISTS "pixHolderCheckedByName", DROP COLUMN IF EXISTS "pixHolderCheckedKey";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261228100000_revalle_v65_pix_fornecedor_novidades';
+   ```
+
 ## Antes de atualizar (revisão do aviso a quem falta nos formulários, v.64)
 
 **Vá direto para a v.64** (ela traz a v.63 e as anteriores; se a produção ainda está antes da v.63, siga também os passos

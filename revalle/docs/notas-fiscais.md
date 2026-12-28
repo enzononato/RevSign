@@ -1133,3 +1133,57 @@ dele. Regras puras em `packages/lib/revalle/invoice/{pix-key,payment,launch}.ts`
 `invoice-payment-launch.test.mjs` (API e navegador) e os testes Vitest de `pix-key`, `payment`, `launch`,
 `invoice-data`, `boleto-match` e `export-csv`. v.62: `pix-visibility.test.ts` (chave por perfil e por nota) e, em
 `invoice-unit-per-note.test.mjs`, a chave por revenda no envio com duas revendas.
+
+## 14. Titular da chave PIX e chave por fornecedor (v.65)
+
+O fornecedor da nota é o CNPJ do emitente lido da chave de acesso (a do texto do PDF ou a lida pela IA). Emitente pessoa
+física (`000` + CPF) ou nota sem chave de acesso de 44 dígitos (como a NFS-e) ficam **sem CNPJ lido**. As regras estão em
+`packages/lib/revalle/invoice/pix-holder.ts`; a conferência no servidor, em
+`packages/lib/server-only/revalle/invoice/supplier-pix.ts`.
+
+### O alerta
+
+| Chave PIX | Resultado | Nível |
+|---|---|---|
+| CNPJ igual ao do fornecedor | (sem alerta) | — |
+| CNPJ com a mesma raiz (8 primeiros dígitos) | "Chave de outra filial do mesmo fornecedor (CNPJ …)." | leve |
+| CNPJ de outra raiz | "A chave PIX é de outro CNPJ (…) e a nota é do fornecedor …" | **forte** |
+| CPF | "Chave de pessoa física (CPF …) numa nota de empresa (fornecedor …)." | **forte** |
+| E-mail, telefone ou aleatória | "O sistema não consegue conferir o titular desta chave (…)." | informa |
+| Fornecedor sem CNPJ lido | "Fornecedor sem CNPJ lido; confira o titular da chave PIX." | informa |
+
+- Aparece para quem envia, no diálogo de envio (sem barrar o envio), e para o Financeiro na página da nota e nos diálogos
+  de aprovação e correção.
+- A mensagem é montada com a chave que a pessoa pode ver: para quem vê a chave mascarada (v.62), o CNPJ da chave sai
+  mascarado também.
+- **Alerta forte:** aprovar (e "Definir e aprovar", e a correção de conta ou centro de uma nota só) exige a caixa
+  **Conferi o titular da chave PIX** (`pixHolderChecked`; sem ela, 400 `PIX_HOLDER_CHECK_REQUIRED`). A conferência fica
+  na nota (`pixHolderChecked{At,ById,ByName,Key}`) e no histórico (`REVALLE_INVOICE_PIX_HOLDER_CHECKED`, fora do PDF). Ela
+  vale para a chave conferida: se a chave mudar, a próxima aprovação pede de novo. Se a forma ou a chave mudar no meio
+  da aprovação, ela é recusada e a página pede para atualizar.
+
+### A chave guardada por fornecedor
+
+- Guardada **só quando o Financeiro aprova** uma nota PIX com CNPJ lido, e só se o alerta não for forte ou se a
+  conferência foi marcada. Uma chave por CNPJ (`RevalleSupplierPixKey`): a mais recente aprovada vale. O envio nunca
+  guarda nada; a correção de conta ou centro também não.
+- No rascunho de uma nota desse fornecedor, o diálogo de envio oferece **Usar a chave PIX já aprovada deste fornecedor
+  (CNPJ ••••0181, aprovada em dd/mm)**. O servidor copia a chave (`useSupplierPixKey`); quem envia vê a chave mascarada,
+  mesmo no rascunho (`pixKeyFromSupplier`). O admin e o Financeiro da revenda veem inteira. **Digitar outra chave** desfaz
+  a cópia.
+- Com uma chave diferente da guardada, o Financeiro vê "Chave diferente da última aprovada para este fornecedor".
+- **Admin → Contas contábeis → Chaves PIX por fornecedor:** a lista (até 500, da aprovação mais recente), com a chave
+  inteira, a nota de origem e quem aprovou, e **Apagar**.
+
+### Limites conhecidos
+
+- NFS-e sem chave de acesso não tem CNPJ lido: só o aviso "confira o titular", sem exigir a conferência.
+- Mudar a chave **depois** da aprovação (editor de pagamento do Financeiro) não pede a conferência; a mudança fica no
+  histórico (`REVALLE_INVOICE_PAYMENT_CHANGED`).
+
+### Testes
+
+`invoice-pix-holder.test.mjs` (os quatro casos no rascunho, a recusa sem a conferência, o histórico, a chave guardada,
+"usar a chave aprovada" mascarada, a filial, o admin e as Novidades) e o Vitest de `pix-holder.test.ts`,
+`pix-visibility.test.ts` e `release-notes.test.ts`. O `trpcAs` dos testes manda `pixHolderChecked: true` na aprovação e na
+correção quando o teste não diz nada (o `TEST_PIX_KEY` é de outro CNPJ que os emitentes sorteados).
