@@ -100,3 +100,33 @@ describe('v.62: a chave PIX no estado da nota (revalle.invoice.get)', () => {
     expect(findEnvelope).not.toHaveBeenCalled();
   });
 });
+
+describe('v.65: a chave que veio da chave aprovada do fornecedor', () => {
+  const fromSupplier = {
+    documents: [
+      {
+        envelopeItemId: 'item-al',
+        payment: { method: 'PIX', pixKey: KEY, pixKeyType: 'CNPJ', pixKeyFromSupplier: true },
+      },
+      note('item-se'),
+    ],
+  };
+
+  it('no rascunho, quem envia vê mascarada a chave do fornecedor e inteira a que digitou', async () => {
+    as({ status: 'DRAFT' });
+
+    expect(keys(await withPixKeyVisibility(fromSupplier as never, { envelopeId: 'env', userId: 7 }))).toEqual([
+      MASKED,
+      KEY,
+    ]);
+  });
+
+  it('no rascunho, o admin vê a chave do fornecedor inteira', async () => {
+    as({ status: 'DRAFT', roles: ['USER', 'ADMIN'] });
+
+    expect(keys(await withPixKeyVisibility(fromSupplier as never, { envelopeId: 'env', userId: 7 }))).toEqual([
+      KEY,
+      KEY,
+    ]);
+  });
+});

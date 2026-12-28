@@ -459,7 +459,18 @@ export const createConfirmedAccount = async ({ email, name, password, unitChoice
 };
 
 // tRPC autenticado por sessão. `kind`: 'query' (GET com input na URL) ou 'mutation' (POST). `extraHeaders` (ex.: x-team-id).
-export const trpcAs = async (cookie, kind, procedure, input, extraHeaders = {}) => {
+// v.65: a chave PIX padrão dos testes (`TEST_PIX_KEY`, um CNPJ fixo) é de outro CNPJ que o emitente das notas fictícias,
+// então aprovar (ou corrigir, que aprova) pede "Conferi o titular da chave PIX". As suítes de antes da v.65 aprovam como
+// se tivessem marcado; quem testa a conferência manda `pixHolderChecked` (true ou false) de propósito.
+const PIX_HOLDER_CHECKED_PROCEDURES = new Set(['revalle.finance.approve', 'revalle.finance.correct']);
+
+const withPixHolderChecked = (procedure, input) =>
+  PIX_HOLDER_CHECKED_PROCEDURES.has(procedure) && input && typeof input === 'object' && !('pixHolderChecked' in input)
+    ? { ...input, pixHolderChecked: true }
+    : input;
+
+export const trpcAs = async (cookie, kind, procedure, rawInput, extraHeaders = {}) => {
+  const input = kind === 'mutation' ? withPixHolderChecked(procedure, rawInput) : rawInput;
   const origin = new URL(BASE_URL).origin;
   const headers = { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', ...extraHeaders };
 
