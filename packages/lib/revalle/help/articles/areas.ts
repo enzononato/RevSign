@@ -312,7 +312,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
         question: 'Um time inteiro pode criar formulários?',
         answer:
           'Não. O perfil "Criador de formulários" é dado a cada pessoa pelo administrador. O time pode acompanhar um ' +
-          'formulário, mas só para ver. Se várias pessoas precisam criar, peça o perfil para cada uma.',
+          'formulário e avisar quem falta, mas não edita. Se várias pessoas precisam criar, peça o perfil para cada uma.',
       },
       {
         question: 'Eu que tenho que criar e depois mandar o acesso para o time?',
@@ -541,8 +541,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     audience: 'Quem criou o formulário e administradores.',
     profiles: ['CRIADOR_FORMULARIOS'],
     summary:
-      'Marque o time em "Times que acompanham". Quem está nele passa a ver o formulário na aba "Formulários", só para ' +
-      'acompanhar.',
+      'Marque o time em "Times que acompanham". Quem está nele passa a ver o formulário na aba "Formulários" e pode ' +
+      'avisar quem falta, mas não edita.',
     keywords: ['compartilhar respostas', 'liberar', 'equipe', 'permissão', 'DP', 'setor', 'ver junto'],
     steps: [
       'Abra "Formulários" e clique no formulário.',
