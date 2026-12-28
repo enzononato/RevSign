@@ -15,6 +15,7 @@ import {
   completeWithCode,
   createEnvelope,
   db,
+  dbWithoutProofLock,
   distribute,
   downloadItem,
   drawingPng,
@@ -427,7 +428,7 @@ test('sem prova (documento anterior à Fase 4): a reselagem não inventa carimbo
   assert.equal((await completeWithCode({ token: recipient.token, documentId, email })).status, 200);
   assert.equal(await waitStatus(created.id, 'COMPLETED'), 'COMPLETED');
 
-  db(`delete from "RevalleSignatureProof" where "recipientId" = ${recipient.id}`);
+  dbWithoutProofLock(`delete from "RevalleSignatureProof" where "recipientId" = ${recipient.id}`);
   await adminReseal(created.envelope);
 
   const pdf = extract(await fetchPdfs(created.envelope));

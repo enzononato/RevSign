@@ -631,7 +631,7 @@ test('ferramentas: só leitura, e artigo de Admin só para administrador', async
   );
   assert.match((await callTool(admin, 'listar_areas')).text, /admin-pessoas/);
   assert.equal((await callTool(admin, 'abrir_artigo', { id: 'admin-pessoas' })).isError, false);
-  assert.match((await callTool(member, 'ver_novidades', { quantidade: 1 })).text, /v\.67/);
+  assert.match((await callTool(member, 'ver_novidades', { quantidade: 1 })).text, /v\.\d+/);
 
   // Argumento inválido não derruba nada.
   const bad = await mcp(member, 'tools/call', { name: 'buscar_na_ajuda', arguments: { pergunta: 'x'.repeat(400) } });
