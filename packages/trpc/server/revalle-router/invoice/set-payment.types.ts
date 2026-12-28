@@ -28,6 +28,11 @@ export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.ext
    * chave guardada; a tela nunca recebe a chave inteira.
    */
   useSupplierPixKey: z.boolean().optional(),
+  /**
+   * v.66: "Conferi o titular da chave PIX" na troca da chave de uma nota já aprovada (depois do envio, pelo Financeiro),
+   * exigido quando a chave é de outro titular (sem ele, 400 `PIX_HOLDER_CHECK_REQUIRED`).
+   */
+  pixHolderChecked: z.boolean().optional(),
 });
 
 export const ZSetInvoicePaymentResponseSchema = ZInvoiceStateSchema;

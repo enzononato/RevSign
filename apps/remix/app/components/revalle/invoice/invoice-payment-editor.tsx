@@ -7,7 +7,9 @@ import {
   invoicePaymentProblem,
   isIsoDay,
 } from '@documenso/lib/revalle/invoice/payment';
+import { isStrongPixHolder, pixHolderCode, supplierLabel } from '@documenso/lib/revalle/invoice/pix-holder';
 import {
+  formatPixKey,
   PIX_KEY_INPUT_MAX_LENGTH,
   PIX_KEY_TYPE_LABELS,
   type PixKeyType,
@@ -31,6 +33,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useId, useState } from 'react';
 
 import { type InvoiceBoletoOption, InvoiceBoletoPick, shouldOfferBoletoPick } from './invoice-boleto-pick';
+import { InvoicePixHolderAlert, InvoicePixHolderCheckbox } from './invoice-pix-holder';
 
 export type InvoicePaymentEditorPayment = {
   method: InvoicePaymentMethod | null;
@@ -43,6 +46,13 @@ export type InvoicePaymentEditorPayment = {
   boletoItemIds: string[];
   pickedBoletoItemIds: string[];
   suggestedDueDate: string | null;
+  /** v.66: o fornecedor lido da nota, para o alerta do titular da chave digitada. */
+  supplierCnpj: string | null;
+  supplierName: string | null;
+  /** v.66: a nota já aprovada pede "Conferi o titular da chave PIX" na chave de outro titular. */
+  isApproved: boolean;
+  /** v.66: a conferência gravada vale para a chave atual (`checkedAt` só vem quando vale). */
+  pixHolder: { checkedAt: Date | null } | null;
 };
 
 export type InvoicePaymentEditorProps = {
@@ -81,6 +91,8 @@ export const InvoicePaymentEditor = ({
   const [dueDate, setDueDate] = useState(payment.dueDate ?? payment.suggestedDueDate ?? '');
   const [inPdf, setInPdf] = useState(payment.boletoInInvoicePdf);
   const [pickedBoleto, setPickedBoleto] = useState<string | null>(payment.pickedBoletoItemIds[0] ?? null);
+  // v.66: "Conferi o titular da chave PIX" (trocar a chave digitada desmarca).
+  const [pixChecked, setPixChecked] = useState(false);
 
   const open = () => {
     setMethod(payment.method);
@@ -89,11 +101,25 @@ export const InvoicePaymentEditor = ({
     setDueDate(payment.dueDate ?? payment.suggestedDueDate ?? '');
     setInPdf(payment.boletoInInvoicePdf);
     setPickedBoleto(payment.pickedBoletoItemIds[0] ?? null);
+    setPixChecked(false);
     setIsOpen(true);
   };
 
   const preferred: PixKeyType | null = isPhone ? 'PHONE' : null;
   const parsed = pixText.trim() ? parsePixKey(pixText, preferred) : null;
+  // v.66: o titular da chave digitada comparado com o fornecedor da nota; na nota já aprovada, a chave de outro titular
+  // (outro CNPJ ou CPF) sem conferência desta chave pede a marca para salvar. O servidor confere de novo.
+  const typedKeyLabel = parsed?.ok ? formatPixKey(parsed.type, parsed.value) : null;
+  const holderCode =
+    method === 'PIX' && parsed?.ok
+      ? pixHolderCode({ pixKeyType: parsed.type, pixKey: parsed.value, supplierCnpj: payment.supplierCnpj })
+      : null;
+  const isSameCheckedKey =
+    parsed?.ok === true &&
+    parsed.type === payment.pixKeyType &&
+    typedKeyLabel === payment.pixKey &&
+    Boolean(payment.pixHolder?.checkedAt);
+  const needsPixCheck = payment.isApproved && isStrongPixHolder(holderCode) && !isSameCheckedKey;
   // v.62: o boleto é desta nota: o ligado pelo valor, ou o escolhido aqui. O servidor confere de novo ao salvar.
   const offerPick = shouldOfferBoletoPick({
     method,
@@ -130,6 +156,7 @@ export const InvoicePaymentEditor = ({
               method,
               pixKey: parsed?.ok ? parsed.value : pixText,
               pixKeyType: parsed?.ok ? parsed.type : null,
+              ...(needsPixCheck ? { pixHolderChecked: pixChecked } : {}),
             }
           : {
               envelopeId,
@@ -182,7 +209,10 @@ export const InvoicePaymentEditor = ({
                   aria-checked={method === option}
                   variant={method === option ? 'default' : 'outline'}
                   className="h-11"
-                  onClick={() => setMethod(option)}
+                  onClick={() => {
+                    setMethod(option);
+                    setPixChecked(false);
+                  }}
                   data-testid={`invoice-payment-edit-${option.toLowerCase()}`}
                 >
                   {INVOICE_PAYMENT_METHOD_LABELS[option]}
@@ -202,7 +232,10 @@ export const InvoicePaymentEditor = ({
                   autoComplete="off"
                   spellCheck={false}
                   placeholder={t`CPF, CNPJ, e-mail, telefone ou chave aleatória`}
-                  onChange={(event) => setPixText(event.target.value)}
+                  onChange={(event) => {
+                    setPixText(event.target.value);
+                    setPixChecked(false);
+                  }}
                   data-testid="invoice-payment-edit-pix-key"
                 />
                 {parsed?.ok && (
@@ -212,9 +245,32 @@ export const InvoicePaymentEditor = ({
                 )}
                 {parsed?.ok && parsed.canBePhone && (
                   <label className="flex min-h-11 items-center gap-2 text-sm">
-                    <Checkbox checked={isPhone} onCheckedChange={(checked) => setIsPhone(checked === true)} />
+                    <Checkbox
+                      checked={isPhone}
+                      onCheckedChange={(checked) => {
+                        setIsPhone(checked === true);
+                        setPixChecked(false);
+                      }}
+                    />
                     <Trans>Estes números são um celular, não um CPF</Trans>
                   </label>
+                )}
+                {holderCode && parsed?.ok && typedKeyLabel && (
+                  <InvoicePixHolderAlert
+                    code={holderCode}
+                    pixKeyType={parsed.type}
+                    keyLabel={typedKeyLabel}
+                    supplier={supplierLabel(payment.supplierName, payment.supplierCnpj)}
+                    testId="invoice-payment-edit-pix-holder"
+                  />
+                )}
+                {needsPixCheck && (
+                  <InvoicePixHolderCheckbox
+                    checked={pixChecked}
+                    disabled={setPayment.isPending}
+                    onCheckedChange={setPixChecked}
+                    testId="invoice-payment-edit-pix-holder-check"
+                  />
                 )}
               </div>
             )}
@@ -274,7 +330,7 @@ export const InvoicePaymentEditor = ({
               type="button"
               className="h-11"
               loading={setPayment.isPending}
-              disabled={problem !== null}
+              disabled={problem !== null || (needsPixCheck && !pixChecked)}
               onClick={() => void onSave()}
               data-testid="invoice-payment-edit-save"
             >

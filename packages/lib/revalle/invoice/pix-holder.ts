@@ -35,8 +35,9 @@ export const PIX_HOLDER_LEVELS: Record<PixHolderCode, PixHolderLevel> = {
   NO_SUPPLIER_CNPJ: 'INFO',
 };
 
+/** v.65 (texto da v.66, que vale também na troca da chave da nota aprovada). */
 export const PIX_HOLDER_CHECK_REQUIRED_MESSAGE =
-  'A chave PIX desta nota é de outro titular: marque "Conferi o titular da chave PIX" para aprovar.';
+  'A chave PIX desta nota é de outro titular: marque "Conferi o titular da chave PIX" para continuar.';
 
 /**
  * O CNPJ do fornecedor que o sistema já lê da nota: o emitente na chave de acesso (a do texto ou, sem ela, a que a IA

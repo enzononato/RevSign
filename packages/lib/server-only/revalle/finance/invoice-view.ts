@@ -366,6 +366,11 @@ export type InvoiceViewPayment = {
    * chave desta nota é outra.
    */
   supplierKey: { hint: string; approvedAt: Date; differs: boolean; isFromThisNote: boolean } | null;
+  /**
+   * v.66: a nota já foi aprovada pelo Financeiro: trocar a chave por uma de outro titular pede "Conferi o titular da
+   * chave PIX" no editor (o servidor confere de novo).
+   */
+  isApproved: boolean;
 };
 
 export type InvoiceViewLaunch = {
@@ -815,6 +820,7 @@ const toViewPayment = ({
     supplierName: file.supplierName,
     pixHolder: pixHolderOf(file),
     supplierKey,
+    isApproved: file.approvedAt !== null,
   };
 };
 

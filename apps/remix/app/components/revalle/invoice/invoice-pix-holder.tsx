@@ -122,16 +122,25 @@ export type InvoicePixHolderCheckboxProps = {
   checked: boolean;
   disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
+  testId?: string;
 };
 
-/** v.65: "Conferi o titular da chave PIX", exigido para aprovar com o alerta forte. */
-export const InvoicePixHolderCheckbox = ({ checked, disabled, onCheckedChange }: InvoicePixHolderCheckboxProps) => (
+/**
+ * v.65: "Conferi o titular da chave PIX", exigido para aprovar com o alerta forte (v.66: também para trocar a chave da
+ * nota já aprovada).
+ */
+export const InvoicePixHolderCheckbox = ({
+  checked,
+  disabled,
+  onCheckedChange,
+  testId = 'finance-pix-holder-check',
+}: InvoicePixHolderCheckboxProps) => (
   <label className="flex min-h-11 items-center gap-2 font-semibold text-sm">
     <Checkbox
       checked={checked}
       disabled={disabled}
       onCheckedChange={(value) => onCheckedChange(value === true)}
-      data-testid="finance-pix-holder-check"
+      data-testid={testId}
     />
     <Trans>Conferi o titular da chave PIX</Trans>
   </label>

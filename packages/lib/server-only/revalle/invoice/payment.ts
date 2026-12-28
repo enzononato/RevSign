@@ -18,7 +18,7 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { invoiceAuditDocument, isDraftFinanceStatusLocked } from './classify';
 import { type LoadedInvoiceFile, loadInvoiceFiles, lockInvoiceEnvelope } from './invoice-files';
-import { findSupplierPixKeyForFile } from './supplier-pix';
+import { assertPixHolderChecked, findSupplierPixKeyForFile, recordPixHolderCheck } from './supplier-pix';
 
 const AFTER_SEND_MESSAGE = 'Depois do envio, a forma de pagamento da nota não muda.';
 
@@ -49,6 +49,11 @@ export type SetInvoicePaymentInput = {
    * CNPJ lido da nota) e quem envia não a vê inteira. Só no rascunho, com a nota (`envelopeItemId`); vale a forma PIX.
    */
   useSupplierPixKey?: boolean;
+  /**
+   * v.66: "Conferi o titular da chave PIX" na troca da forma de uma nota JÁ APROVADA (depois do envio, pelo Financeiro):
+   * exigido quando a chave gravada é de outro titular sem conferência desta chave.
+   */
+  pixHolderChecked?: boolean;
 };
 
 /** A gravação de uma nota: a forma escolhida apaga o dado da outra forma (Boleto apaga a chave; PIX, o vencimento). */
@@ -282,6 +287,9 @@ export const assertInvoicePaymentBeforeSend = async (
 
 const AFTER_SEND_OWNER_MESSAGE = 'Depois do envio, a forma de pagamento da nota só muda pelo Financeiro.';
 
+const SUPPLIER_KEY_AFTER_SEND_MESSAGE =
+  'Depois do envio, a chave PIX guardada do fornecedor não é copiada: digite a chave da nota.';
+
 export type SetSentInvoicePaymentInput = SetInvoicePaymentInput & {
   user: { id: number; name: string | null; email: string };
   requestMetadata: ApiRequestMetadata;
@@ -305,6 +313,11 @@ export const setSentInvoicePayment = async (input: SetSentInvoicePaymentInput): 
 
   if (method === null) {
     throw invalid(PAYMENT_METHOD_REQUIRED_MESSAGE);
+  }
+
+  // v.66: "Usar a chave PIX já aprovada" é só do rascunho (antes, depois do envio, era ignorado sem aviso).
+  if (input.useSupplierPixKey) {
+    throw invalid(SUPPLIER_KEY_AFTER_SEND_MESSAGE);
   }
 
   const data = paymentData(input);
@@ -357,6 +370,18 @@ export const setSentInvoicePayment = async (input: SetSentInvoicePaymentInput): 
       });
     }
 
+    // v.66: a nota JÁ APROVADA que fica com a chave de outro titular (outro CNPJ ou CPF) sem conferência desta chave pede
+    // "Conferi o titular da chave PIX", como a aprovação (sem a marca, 400 e a transação desfaz a troca). Lida depois da
+    // gravação, com o envio travado: a aprovação trava a mesma linha e grava só se a chave for a que ela leu, então uma
+    // troca no meio da aprovação não escapa. A nota ainda não aprovada não pede aqui: a aprovação confere. A troca nunca
+    // guarda a chave do fornecedor (só a aprovação).
+    const updated = after.find((row) => row.id === file.id);
+    const mustCheck = updated !== undefined && updated.approvedAt !== null;
+
+    if (mustCheck) {
+      assertPixHolderChecked(updated, input.pixHolderChecked);
+    }
+
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
         type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PAYMENT_CHANGED,
@@ -370,6 +395,17 @@ export const setSentInvoicePayment = async (input: SetSentInvoicePaymentInput): 
         requestMetadata: requestMetadata.requestMetadata,
       }),
     });
+
+    if (mustCheck) {
+      await recordPixHolderCheck(tx, {
+        envelopeId,
+        file: updated,
+        document: invoiceAuditDocument(updated, invoicePositions(after)),
+        user,
+        requestMetadata,
+        now: new Date(),
+      });
+    }
   });
 };
 

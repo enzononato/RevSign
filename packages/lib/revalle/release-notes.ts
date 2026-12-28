@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.66',
+    tag: 'v2.21.1-revalle.66',
+    date: '2026-12-28',
+    title: 'Conferência do titular também na troca da chave PIX',
+    changes: [
+      'Na nota já aprovada, trocar a chave PIX por uma de outro CNPJ ou de um CPF passa a pedir "Conferi o titular da chave PIX", como na aprovação. A marcação fica no histórico da nota, com quem marcou e quando.',
+      'O editor da forma de pagamento mostra o alerta do titular da chave digitada. Trocar a chave desmarca a caixa.',
+      'Na nota ainda não aprovada, a troca continua livre: a conferência é pedida na aprovação.',
+      'A troca da chave não muda a chave guardada do fornecedor: ela continua sendo gravada só na aprovação.',
+    ],
+    later: ['Formas de pagamento "A definir" e "Transferência".'],
+  },
+  {
     version: 'v.65',
     tag: 'v2.21.1-revalle.65',
     date: '2026-12-28',
