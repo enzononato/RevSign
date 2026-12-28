@@ -142,6 +142,8 @@ const useShellNavLinks = (): ShellNavLink[] => {
         isActive: startsWithSegment(pathname, '/novidades'),
         counter: 'novidades',
       },
+      // REVALLE (v.67): o manual de uso, com busca, para qualquer pessoa com conta.
+      { href: '/ajuda', label: msg`Ajuda`, isActive: startsWithSegment(pathname, '/ajuda') },
       { href: '/settings/profile', label: msg`Settings`, isActive: SETTINGS_PATH.test(pathname) },
     );
 

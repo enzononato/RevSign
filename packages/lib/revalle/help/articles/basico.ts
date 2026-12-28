@@ -1,0 +1,778 @@
+import type { HelpArticle } from '../types';
+
+/** REVALLE (v.67): conta e acesso, assinar, enviar e acompanhar, revendas e times. */
+export const BASICO_ARTICLES: HelpArticle[] = [
+  {
+    id: 'criar-conta',
+    title: 'Criar a sua conta no RevSign',
+    area: 'CONTA',
+    audience: 'Colaboradores com e-mail da empresa.',
+    summary:
+      'Cadastre-se com o e-mail da empresa, o CPF e a data de nascimento. A conta só funciona depois que você confirma o e-mail.',
+    keywords: ['cadastro', 'cadastrar', 'inscrever', 'registrar', 'primeiro acesso', 'conta nova', 'confirmar e-mail'],
+    steps: [
+      'Na tela de entrada, clique em "Inscreva-se".',
+      'Preencha "Nome completo" e "Endereço de E-mail". Use o e-mail da empresa.',
+      'Preencha "CPF" e "Data de nascimento". Eles são conferidos com o cadastro de colaboradores.',
+      'Crie uma senha. Se quiser, deixe a sua assinatura pronta em "Assine Aqui".',
+      'Clique em "Criar conta".',
+      'Abra o e-mail de confirmação e clique no link.',
+      'Na tela "Suas unidades", confira a sua unidade, escolha o time e clique em "Salvar".',
+    ],
+    notes: [
+      'A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula, número e símbolo.',
+      'O link de confirmação vale 24 horas. Use sempre o do e-mail mais recente.',
+      'Dá para pedir outro e-mail de confirmação a cada 2 minutos.',
+      'Quem abre o link de um documento e ainda não tem conta cai no cadastro com o e-mail já preenchido.',
+    ],
+    limits: [
+      'Não dá para criar conta com e-mail pessoal ou de outra empresa.',
+      'Não dá para criar conta se o CPF e a data de nascimento não conferem com o cadastro de colaboradores.',
+      'Um CPF já ligado a outro e-mail não pode ser usado. Nesse caso, fale com o administrador.',
+    ],
+    questions: [
+      {
+        question: 'Não recebi o e-mail de confirmação. E agora?',
+        answer:
+          'Confira as pastas Spam, Lixo eletrônico e Promoções. Se não estiver lá, entre com o e-mail e a senha para pedir outro, ou cadastre-se de novo com o mesmo e-mail.',
+      },
+      {
+        question: 'Apareceu "CPF ou data de nascimento não conferem". O que eu faço?',
+        answer:
+          'Confira os números e tente de novo. Se estiver tudo certo, peça para conferir os seus dados no cadastro de colaboradores.',
+      },
+    ],
+    link: { label: 'Criar conta', to: '/signup' },
+  },
+  {
+    id: 'entrar-e-esqueci-a-senha',
+    title: 'Entrar no RevSign e recuperar a senha',
+    area: 'CONTA',
+    audience: 'Quem já tem conta.',
+    summary: 'Entre com o e-mail da empresa e a senha. Se esqueceu a senha, peça um link por e-mail e crie outra.',
+    keywords: ['login', 'logar', 'acessar', 'senha esquecida', 'perdi a senha', 'redefinir', 'não consigo entrar'],
+    steps: [
+      'Na tela de entrada, preencha "E-mail" e "Senha" e clique em "Entrar".',
+      'Se você usa app autenticador, digite também o código que ele mostra.',
+      'Se esqueceu a senha, clique em "Esqueceu sua senha?".',
+      'Digite o seu e-mail e clique em "Redefinir Senha".',
+      'Abra o e-mail que chegou e clique no link.',
+      'Digite a senha nova em "Senha" e em "Repetir Senha" e clique em "Redefinir Senha".',
+    ],
+    notes: [
+      'O link para criar outra senha vale 1 hora.',
+      'Depois de criar a senha nova, você precisa entrar de novo nos aparelhos em que estava conectado.',
+      'Sem o celular do app autenticador, clique em "Usar Código de Backup" e digite um dos seus códigos de recuperação.',
+    ],
+    limits: [
+      'A senha nova não pode ser igual à antiga.',
+      'O RevSign não mostra a senha atual: só dá para criar outra.',
+      'Uma conta sem e-mail confirmado não entra. Confirme o e-mail primeiro.',
+    ],
+    questions: [
+      {
+        question: 'Apareceu que a minha conta foi desativada. O que eu faço?',
+        answer: 'Fale com o TI. Uma conta desativada não entra, mesmo com a senha certa.',
+      },
+    ],
+    link: { label: 'Entrar', to: '/signin' },
+  },
+  {
+    id: 'trocar-senha',
+    title: 'Trocar a sua senha',
+    area: 'CONTA',
+    audience: 'Quem já está dentro da conta e sabe a senha atual.',
+    summary: 'Em Configurações, abra "Segurança", digite a senha atual e a senha nova.',
+    keywords: ['mudar senha', 'alterar senha', 'atualizar senha', 'segurança'],
+    steps: [
+      'No menu, clique em "Configurações".',
+      'Clique em "Segurança".',
+      'Preencha "Senha Atual".',
+      'Preencha "Nova Senha" e "Repetir Senha".',
+      'Clique em "Atualizar senha".',
+    ],
+    notes: [
+      'A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula, número e símbolo.',
+      'Se você não lembra a senha atual, saia da conta e use "Esqueceu sua senha?" na tela de entrada.',
+    ],
+    limits: ['A senha nova não pode ser igual à antiga.', 'Não dá para trocar por aqui sem saber a senha atual.'],
+    link: { label: 'Segurança', to: '/settings/security' },
+  },
+  {
+    id: 'app-autenticador',
+    title: 'Usar um app autenticador',
+    area: 'CONTA',
+    audience: 'Quem quer mais segurança na conta ou assinar sem esperar o código por e-mail.',
+    summary:
+      'Ligue a autenticação de dois fatores em Configurações, "Segurança". O código do app passa a ser pedido ao entrar e também serve para concluir assinaturas.',
+    keywords: [
+      '2FA',
+      'dois fatores',
+      'duas etapas',
+      'Google Authenticator',
+      'Microsoft Authenticator',
+      'QR code',
+      'códigos de backup',
+      'códigos de recuperação',
+      'troquei de celular',
+    ],
+    steps: [
+      'Instale um app autenticador no celular, como o Google Authenticator ou o Microsoft Authenticator.',
+      'No RevSign, abra "Configurações" e clique em "Segurança".',
+      'Em "Autenticação de dois fatores", clique em "Ativar 2FA".',
+      'Leia o QR code com o app.',
+      'Digite o código que o app mostra e clique em "Ativar 2FA".',
+      'Clique em "Baixar" e guarde os códigos de recuperação num lugar seguro.',
+    ],
+    notes: [
+      'Para ver os códigos de recuperação de novo, clique em "Visualizar Códigos", na mesma tela.',
+      'Para desligar, clique em "Desativar 2FA" e informe um código do app ou um código de recuperação.',
+      'Ao assinar com a sua conta, dá para trocar o app pelo e-mail em "Prefiro receber o código por e-mail".',
+    ],
+    limits: [
+      'Para assinar, só vale o autenticador da conta do e-mail que recebeu o documento.',
+      'Sem o app e sem os códigos de recuperação, você não consegue entrar nem desligar sozinho. Fale com o TI.',
+    ],
+    questions: [
+      {
+        question: 'Troquei de celular. O que eu faço?',
+        answer:
+          'Entre com um código de recuperação, clique em "Desativar 2FA" e ative de novo com o celular novo. Se não tem os códigos, fale com o TI.',
+      },
+      {
+        question: 'Sou obrigado a usar o app autenticador?',
+        answer: 'Não. Sem ele, você conclui as assinaturas com o código enviado por e-mail.',
+      },
+    ],
+    link: { label: 'Segurança', to: '/settings/security' },
+  },
+  {
+    id: 'suas-unidades',
+    title: 'A tela "Suas unidades"',
+    area: 'CONTA',
+    audience: 'Colaboradores no primeiro acesso.',
+    summary:
+      'No primeiro acesso, você diz em que unidade trabalha e qual é o seu time. Depois de salvar, só o TI muda.',
+    keywords: ['escolher revenda', 'escolher time', 'setor', 'filial', 'mudei de setor', 'mudar de unidade', 'lotação'],
+    steps: [
+      'Entre na sua conta. A tela "Suas unidades" abre sozinha.',
+      'Confira a "Unidade principal". Ela pode vir preenchida com a do RH.',
+      'Escolha o seu time na lista.',
+      'Se você trabalha em mais de um lugar, marque também em "Outras unidades".',
+      'Confira o resumo em "Ao salvar, você fica em:" e clique em "Salvar".',
+    ],
+    notes: [
+      'O time é um só e vale em todas as suas unidades.',
+      'Para ver o que está salvo, abra "Configurações" e "Perfil", no quadro "Suas unidades".',
+      'Quando você troca de time, os documentos que enviou vão junto, dentro da mesma unidade.',
+    ],
+    limits: [
+      'Depois de salvar, você não consegue mudar a unidade nem o time. Fale com o TI.',
+      'Não dá para ficar em dois times.',
+      'Quem tem conta com e-mail de fora da empresa não passa por essa tela.',
+    ],
+    questions: [
+      {
+        question: 'Escolhi o time errado. Como arrumo?',
+        answer: 'Peça ao TI. Só o administrador muda a unidade e o time depois de salvos.',
+      },
+      {
+        question: 'A tela apareceu e eu só queria assinar um documento. Preciso preencher?',
+        answer: 'Não para assinar: o link do e-mail do documento e a "Caixa de entrada" abrem sem essa etapa.',
+      },
+    ],
+    link: { label: 'Seu perfil', to: '/settings/profile' },
+  },
+  {
+    id: 'confirme-seus-dados',
+    title: 'A tela "Confirme seus dados"',
+    area: 'CONTA',
+    audience: 'Quem passou a usar um e-mail da empresa que era de outra pessoa.',
+    summary:
+      'Essa tela aparece quando o administrador avisa que o e-mail mudou de dono. Informe o seu CPF e a sua data de nascimento para a conta ficar no seu nome.',
+    keywords: [
+      'e-mail mudou de dono',
+      'nome errado na conta',
+      'nome de outra pessoa',
+      'herdei o e-mail',
+      'substituição',
+    ],
+    steps: [
+      'Crie a sua senha em "Esqueceu sua senha?", na tela de entrada. A senha da pessoa anterior não vale mais.',
+      'Entre com o e-mail e a senha nova. A tela "Confirme seus dados" abre sozinha.',
+      'Preencha "CPF" e "Data de nascimento".',
+      'Clique em "Confirmar".',
+      'Na tela "Suas unidades", escolha o seu time e clique em "Salvar".',
+    ],
+    notes: [
+      'O nome da conta passa a ser o seu, como está no RH.',
+      'Os documentos já assinados antes não mudam.',
+      'Se a conta não é sua, clique em "Não é você? Sair".',
+    ],
+    limits: [
+      'Não dá para usar o RevSign com essa conta antes de confirmar os dados.',
+      'Só o administrador marca que um e-mail mudou de dono.',
+    ],
+    questions: [
+      {
+        question: 'Recebi o e-mail de um colega que saiu, e a conta está no nome dele. O que eu faço?',
+        answer: 'Não assine nada ainda. Peça ao administrador para marcar que o e-mail mudou de dono.',
+      },
+    ],
+    link: { label: 'Seu perfil', to: '/settings/profile' },
+  },
+  {
+    id: 'novidades',
+    title: 'Ver o que mudou no RevSign',
+    area: 'CONTA',
+    audience: 'Todos que têm conta.',
+    summary: 'A página "Novidades", no menu, conta o que mudou em cada versão, da mais recente para a mais antiga.',
+    keywords: ['atualização', 'versão nova', 'mudanças', 'selo novo', 'aviso no topo'],
+    steps: ['No menu, clique em "Novidades".', 'Leia o que mudou. A versão mais recente vem primeiro.'],
+    notes: [
+      'O selo "Novo" fica no menu até você abrir a página depois de uma atualização.',
+      'Depois de cada atualização, um aviso curto aparece no topo. Clique em "Ver as novidades" ou feche no X.',
+    ],
+    limits: ['A página é só para leitura. Para pedir uma melhoria, fale com o TI.'],
+    link: { label: 'Novidades', to: '/novidades' },
+  },
+  {
+    id: 'assinar-documento',
+    title: 'Assinar um documento que você recebeu',
+    area: 'ASSINAR',
+    audience: 'Quem recebeu um documento para assinar ou aprovar.',
+    summary:
+      'Abra o link do e-mail, aceite o termo, leia o documento e conclua com um código. Com e-mail da empresa, é preciso entrar na sua conta.',
+    keywords: [
+      'assinatura',
+      'assinar pelo celular',
+      'código de 6 dígitos',
+      'aprovar',
+      'link do e-mail',
+      'termo',
+      'documento pendente',
+      'carimbo',
+    ],
+    steps: [
+      'Abra o link do e-mail. Se você tem conta, também pode ir em "Caixa de entrada" e clicar em "Assinar".',
+      'Com e-mail da empresa, entre na sua conta. Se não tem, crie uma: depois você volta ao documento.',
+      'Leia o termo, marque "Li e concordo" e clique em "Continuar".',
+      'Se a tela pedir, preencha "CPF" e "Data de nascimento", clique em "Confirmar" e depois em "Sim, sou eu".',
+      'Leia o documento. Se quiser desenhar ou digitar a assinatura, clique no campo de assinatura. É opcional.',
+      'Clique em "Concluir" e depois em "Assinar". Para aprovar, o botão é "Aprovar".',
+      'Clique em "Enviar código para meu e-mail" e digite o código de 6 dígitos que chegar.',
+      'Clique em "Confirmar e concluir".',
+    ],
+    notes: [
+      'Desenhar a assinatura é opcional. Sem o desenho, clique direto em "Concluir": a assinatura fica registrada pelo carimbo.',
+      'O código por e-mail vale 5 minutos. Se passar, clique em "Reenviar código".',
+      'Se o botão "Próximo campo" aparecer, ainda falta preencher algo. Ele leva ao campo que falta.',
+      'Com o app autenticador ligado, você digita o código do app no lugar do código por e-mail.',
+      'Se o navegador pedir a sua localização, você pode recusar. É opcional.',
+      'Com e-mail da empresa, o CPF e a data costumam ser pedidos só na primeira vez. Com e-mail de fora, em todo documento.',
+    ],
+    limits: [
+      'Com e-mail da empresa, não dá para assinar sem conta nem com a conta de outra pessoa.',
+      'Depois de concluir, não dá para desfazer a assinatura.',
+      'Se o prazo acabou ou o documento foi cancelado, não dá mais para assinar. Fale com quem enviou.',
+      'Depois de muitos erros, o link é bloqueado por segurança. Quem enviou e o TI são avisados.',
+    ],
+    questions: [
+      {
+        question: 'Preciso ter conta para assinar?',
+        answer:
+          'Com e-mail da empresa, sim. Com e-mail de fora, não: a pessoa assina pelo link e confirma CPF e data de nascimento.',
+      },
+      {
+        question: 'Apareceu "Este documento é para outra conta". O que é isso?',
+        answer:
+          'Você está conectado com outro e-mail. Clique em "Sair e entrar com" o e-mail do documento e entre na conta certa.',
+      },
+      {
+        question: 'Apareceu "Aguarde sua vez". Deu erro?',
+        answer: 'Não. O documento tem ordem de assinatura. Quando chegar a sua vez, você recebe um e-mail.',
+      },
+      {
+        question: 'O código não chegou. O que eu faço?',
+        answer: 'Olhe o Spam e o Lixo eletrônico. Depois clique em "Reenviar código" e use o código mais novo.',
+      },
+      {
+        question: 'Meu link foi bloqueado. Como desbloqueio?',
+        answer: 'Você não desbloqueia sozinho. Fale com o TI, que confere e libera o link.',
+      },
+    ],
+    link: { label: 'Caixa de entrada', to: '/inbox' },
+  },
+  {
+    id: 'recusar-documento',
+    title: 'Recusar um documento',
+    area: 'ASSINAR',
+    audience: 'Quem recebeu um documento e não concorda com ele.',
+    summary: 'Na tela de assinatura, use "Recusar documento" e conte o motivo. Quem enviou é avisado.',
+    keywords: ['rejeitar', 'não quero assinar', 'documento errado', 'não concordo', 'negar'],
+    steps: [
+      'Abra o documento pelo link do e-mail ou pela "Caixa de entrada".',
+      'Passe pelo termo e, se a tela pedir, confirme o CPF e a data de nascimento.',
+      'No computador, clique em "Recusar documento", em "Ações". No celular, toque em "Ações" e em "Recusar".',
+      'Conte por que você está recusando. Isso ajuda quem enviou a corrigir.',
+      'Clique em "Recusar documento".',
+    ],
+    notes: [
+      'O motivo aparece para quem enviou, na página do documento.',
+      'A recusa para o documento inteiro: os outros também não conseguem mais assinar.',
+    ],
+    limits: [
+      'Não dá para desfazer a recusa. Se foi engano, peça a quem enviou para mandar o documento de novo.',
+      'Não dá para recusar depois de já ter assinado.',
+    ],
+    questions: [
+      {
+        question: 'O documento tem um erro. Recuso ou espero?',
+        answer:
+          'Fale com quem enviou. Se for mesmo preciso corrigir, a pessoa cancela ou você recusa, e ela manda outro.',
+      },
+    ],
+    link: { label: 'Caixa de entrada', to: '/inbox' },
+  },
+  {
+    id: 'baixar-documento-assinado',
+    title: 'Baixar o documento assinado',
+    area: 'ASSINAR',
+    audience: 'Quem enviou, assinou ou recebeu um documento.',
+    summary:
+      'Quando todos assinam, o PDF final fica pronto. Baixe em "Documentos", na "Caixa de entrada" ou pelo link do e-mail.',
+    keywords: ['PDF assinado', 'cópia', 'salvar', 'imprimir', 'certificado de assinatura', 'download', 'via assinada'],
+    steps: [
+      'Se você enviou, abra "Documentos" e clique no documento. Se você recebeu, abra a "Caixa de entrada".',
+      'Clique em "Baixar".',
+      'Na janela "Baixar Arquivos", clique em "Assinado" para o PDF final.',
+      'Se o envio tem vários arquivos, baixe um por um.',
+    ],
+    notes: [
+      'O botão "Original" baixa o arquivo como foi enviado, sem as assinaturas.',
+      'O PDF assinado traz o carimbo de cada assinatura e, no fim, o certificado de assinatura.',
+      'Quem assinou sem conta baixa pelo link do e-mail.',
+      'Enquanto falta alguém, quem enviou pode baixar o "Parcial". Ele ainda não é o documento final.',
+    ],
+    limits: [
+      'O botão "Assinado" só aparece quando o documento está concluído.',
+      'A nota fiscal só fica pronta depois da aprovação do Financeiro.',
+      'Se quem enviou escolheu "Só gerar os links", quem assinou não recebe o PDF final por e-mail.',
+    ],
+    questions: [
+      {
+        question: 'Já assinei e não recebi o PDF. Por quê?',
+        answer:
+          'O PDF final só sai depois que todos assinam. Na nota fiscal, também depois da aprovação do Financeiro.',
+      },
+    ],
+    link: { label: 'Caixa de entrada', to: '/inbox' },
+  },
+  {
+    id: 'verificar-documento',
+    title: 'Conferir se um documento é verdadeiro',
+    area: 'ASSINAR',
+    audience: 'Qualquer pessoa, com ou sem conta.',
+    summary:
+      'Digite o código do carimbo na página "Verificar documento". Ela mostra quem assinou, quando, e se o seu PDF é igual ao assinado.',
+    keywords: [
+      'autenticidade',
+      'validar',
+      'código de verificação',
+      'falso',
+      'adulterado',
+      'conferir assinatura',
+      'prova',
+    ],
+    steps: [
+      'No menu, clique em "Verificar documento".',
+      'Digite o código que aparece no carimbo da assinatura, no formato XXXX-XXXX.',
+      'Clique em "Verificar".',
+      'Confira o título, a situação e os nomes em "Participantes".',
+      'Para conferir o arquivo que você tem, vá em "Conferir um arquivo" e clique em "Escolher PDF".',
+    ],
+    notes: [
+      'O arquivo não sai do seu aparelho. A conferência é feita no navegador.',
+      'Se o arquivo é o certo, aparece "Este arquivo confere com a versão selada".',
+      'Se aparecer "Este arquivo é diferente do documento assinado", não confie nele: peça outra cópia.',
+      'O botão "Copiar link desta verificação" serve para mandar o resultado a outra pessoa.',
+      'Nota fiscal cancelada pelo Financeiro continua aparecendo, com o aviso de que foi cancelada e não vale mais.',
+    ],
+    limits: [
+      'A página não mostra o conteúdo do documento, os e-mails nem o CPF inteiro.',
+      'Documento excluído ou cancelado por quem enviou aparece como "Código não encontrado".',
+      '"Conferir um arquivo" só aparece quando já existe o PDF final.',
+    ],
+    questions: [
+      {
+        question: 'Onde fica o código?',
+        answer:
+          'No carimbo de cada assinatura, na linha "Código de verificação". Serve o de qualquer pessoa que assinou.',
+      },
+      {
+        question: 'Alguém de fora da empresa consegue conferir?',
+        answer: 'Sim. A página é pública e não pede conta.',
+      },
+    ],
+    link: { label: 'Verificar documento', to: '/verificar' },
+  },
+  {
+    id: 'enviar-documento',
+    title: 'Enviar um documento para assinatura',
+    area: 'ENVIAR',
+    audience: 'Colaboradores com conta e time.',
+    summary:
+      'Suba o PDF em "Documentos", informe o e-mail de quem assina, ponha os campos de assinatura e clique em "Enviar Documento".',
+    keywords: [
+      'mandar',
+      'subir arquivo',
+      'pedir assinatura',
+      'contrato',
+      'PDF',
+      'destinatário',
+      'signatário',
+      'link de assinatura',
+      'WhatsApp',
+      'ordem de assinatura',
+    ],
+    steps: [
+      'No menu, clique em "Documentos".',
+      'Clique em "Enviar Documento" e escolha o PDF. O arquivo abre no editor.',
+      'Em "Destinatários", digite o e-mail de quem vai assinar. Para pôr mais gente, clique em "Adicionar Signatário".',
+      'Escolha o papel de cada pessoa, como "Precisa assinar" ou "Recebe cópia".',
+      'Clique em "Adicionar Campos".',
+      'Em "Destinatário Selecionado", escolha a pessoa. Arraste "Assinatura" até o lugar certo da página.',
+      'Repita para cada pessoa que assina e para cada arquivo.',
+      'Clique em "Enviar Documento".',
+      'Escolha "Apenas assinar" ou "Nota fiscal".',
+      'Escolha "Enviar por e-mail (recomendado)" e clique em "Enviar", ou "Só gerar os links" e clique em "Gerar Links".',
+    ],
+    notes: [
+      'O rascunho novo já traz você como primeiro signatário. Se você não assina, troque o e-mail ou remova a linha.',
+      '"Precisa assinar" pede uma assinatura. "Precisa aprovar" pede só a aprovação.',
+      '"Precisa visualizar" pede só para marcar como visto. "Recebe cópia" não precisa fazer nada.',
+      'Para assinar em ordem, marque "Ativar ordem de assinatura". Cada pessoa só assina na sua vez.',
+      'Com "Só gerar os links", nenhum e-mail sai: você copia o link de cada pessoa e manda como quiser.',
+      'O nome de quem assina vem da conta ou do RH. Você informa só o e-mail.',
+    ],
+    limits: [
+      'Quem está como "Precisa assinar" tem de ter um campo de assinatura em cada arquivo. Sem isso, o envio não sai.',
+      'Só existe o campo de assinatura. Para escrever na página, use a caixa "Texto".',
+      'Um envio aceita vários arquivos, mas há um limite. A tela avisa quando passa.',
+      'Depois de enviar, não dá para trocar o arquivo. Cancele e envie outro.',
+      'Quem ainda não tem time assina, mas não envia.',
+    ],
+    questions: [
+      {
+        question: 'Posso mandar o link pelo WhatsApp?',
+        answer:
+          'Sim. Escolha "Só gerar os links" e copie o link de cada pessoa. Cada link é pessoal: não mande o de um para o outro.',
+      },
+      {
+        question: 'Comecei e não terminei. Perdi tudo?',
+        answer: 'Não. O documento fica como "Rascunho" em "Documentos". Abra e clique em "Editar" para continuar.',
+      },
+      {
+        question: 'Posso mandar vários arquivos juntos?',
+        answer: 'Sim. Escolha todos ao subir ou acrescente outros no editor, antes de enviar.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'apenas-assinar-ou-nota-fiscal',
+    title: '"Apenas assinar" ou "Nota fiscal": qual escolher no envio',
+    area: 'ENVIAR',
+    audience: 'Quem envia documentos.',
+    summary:
+      'Escolha "Nota fiscal" quando o arquivo é uma nota que o Financeiro precisa aprovar. Para o resto, escolha "Apenas assinar".',
+    keywords: ['NF', 'tipo de envio', 'conta contábil', 'centro de custo', 'Financeiro', 'boleto', 'contrato'],
+    steps: [
+      'No editor, clique em "Enviar Documento".',
+      'No alto da janela, marque "Apenas assinar" ou "Nota fiscal".',
+      'Em "Nota fiscal", preencha o que a tela pede, como a conta contábil, o centro de custo e a forma de pagamento.',
+      'Escolha como o convite chega e envie.',
+    ],
+    notes: [
+      '"Apenas assinar" vai direto para quem assina e termina quando todos assinam.',
+      '"Nota fiscal" passa também pela aprovação do Financeiro, depois das assinaturas.',
+      'Quem trabalha em mais de uma unidade pode usar "Trocar a unidade" no envio da nota. O rascunho vai junto.',
+    ],
+    limits: [
+      'Nota fiscal só vai para e-mails da empresa.',
+      'Nota fiscal só sai pelo time de uma unidade.',
+      'O envio da nota não sai enquanto faltar algum dado obrigatório.',
+    ],
+    questions: [
+      {
+        question: 'Vou mandar um contrato. Qual eu escolho?',
+        answer: '"Apenas assinar". O contrato não passa pelo Financeiro.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'caixa-de-texto',
+    title: 'Escrever um texto no PDF',
+    area: 'ENVIAR',
+    audience: 'Quem envia documentos.',
+    summary: 'No editor, arraste o botão "Texto" para a página e escreva até 96 letras. O texto sai no PDF final.',
+    keywords: ['caixa de texto', 'observação', 'anotação', 'escrever no documento', 'digitar no PDF', 'comentário'],
+    steps: [
+      'No editor, vá para o passo "Adicionar Campos".',
+      'Arraste o botão "Texto" até o lugar da página.',
+      'Escreva. A linha quebra sozinha, e o contador mostra quantas letras você já usou.',
+      'Para mover, arraste a caixa. Para mudar o tamanho, clique nela e puxe as alças.',
+      'Para tirar, clique na caixa e depois na lixeira.',
+    ],
+    notes: [
+      'Quem assina vê o texto na página, no mesmo lugar em que ele sai no PDF final.',
+      'Se o texto for grande para a caixa, a letra diminui.',
+      'Cada arquivo pode ter até 20 caixas de texto.',
+    ],
+    limits: [
+      'Cada caixa aceita até 96 letras.',
+      'Não dá para criar parágrafos: a tecla Enter termina a escrita.',
+      'Depois do envio, não dá para mudar nem tirar o texto.',
+      'Trocar o PDF do rascunho apaga as caixas daquele arquivo.',
+      'Quem assina não escreve na caixa. Ela é só de quem envia.',
+    ],
+    questions: [
+      {
+        question: 'O texto muda o arquivo original?',
+        answer: 'Não. Ele sai só no PDF final. O original fica como você enviou.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'acompanhar-documento',
+    title: 'Acompanhar um documento enviado',
+    area: 'ENVIAR',
+    audience: 'Quem enviou o documento e quem cuida do time.',
+    summary: 'Abra o documento em "Documentos". Em "Destinatários", você vê se cada pessoa recebeu, abriu e assinou.',
+    keywords: [
+      'quem assinou',
+      'quem falta',
+      'status',
+      'situação',
+      'comprovante de envio',
+      'histórico',
+      'já abriu',
+      'andamento',
+    ],
+    steps: [
+      'No menu, clique em "Documentos".',
+      'Procure pelo nome em "Pesquisar documentos..." ou use os filtros "Status", "Remetente" e "Período".',
+      'Clique no documento.',
+      'No quadro "Destinatários", veja os passos de cada pessoa: "Enviado", "Visualizado" e "Assinado".',
+      'Em "Atividade recente", clique em "Baixar comprovante" para guardar a prova do envio.',
+      'Para ver tudo o que aconteceu, abra o menu de três pontos e clique em "Logs de Auditoria".',
+    ],
+    notes: [
+      '"Enviado" quer dizer que o RevSign mandou o e-mail. "Visualizado" quer dizer que a pessoa abriu o link.',
+      'O documento passa por "Rascunho", "Pendente" e "Concluído". Também pode ficar "Recusado" ou "Cancelado".',
+      'Se alguém recusou, passe o mouse em "Recusado" para ler o motivo.',
+      'Na nota fiscal, "Aguardando aprovação do Financeiro" quer dizer que todos já assinaram.',
+    ],
+    limits: [
+      '"Enviado" não garante que a pessoa leu o e-mail.',
+      'Com "Só gerar os links", o passo "Enviado" não é marcado, porque nenhum e-mail saiu.',
+      'Você só vê os documentos que o seu papel no time permite.',
+    ],
+    questions: [
+      {
+        question: 'A pessoa diz que não recebeu. Como eu provo que enviei?',
+        answer: 'Abra o documento e clique em "Baixar comprovante". Ele mostra para quem e quando o e-mail saiu.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'reenviar-e-lembretes',
+    title: 'Reenviar um documento e mandar lembretes',
+    area: 'ENVIAR',
+    audience: 'Quem enviou o documento.',
+    summary:
+      'Use "Reenviar" para mandar o e-mail de novo a quem ainda não assinou. O RevSign também manda lembretes sozinho.',
+    keywords: ['cobrar', 'lembrar', 'mandar de novo', 'não recebeu', 'e-mail errado', 'prazo vencido', 'copiar link'],
+    steps: [
+      'Em "Documentos", abra o documento.',
+      'Clique no menu de três pontos e em "Reenviar".',
+      'Marque as pessoas que vão receber.',
+      'Clique em "Enviar lembrete".',
+    ],
+    notes: [
+      'No padrão, o primeiro lembrete automático sai 5 dias depois do envio e os outros a cada 2 dias, até 5 lembretes.',
+      'O reenvio também renova o prazo para assinar. No padrão, o prazo é de 3 meses.',
+      'Para mandar o link por outro caminho, use o ícone de copiar ao lado da pessoa, no quadro "Destinatários".',
+      'Se o e-mail está errado, clique no lápis "Modificar destinatários", corrija e depois reenvie.',
+      'Ao trocar o e-mail de alguém, o link antigo para de funcionar.',
+    ],
+    limits: [
+      'Só dá para reenviar documento pendente, e só para quem ainda não assinou.',
+      'Se o envio foi "Só gerar os links", o reenvio e os lembretes não mandam e-mail. Copie o link e mande você.',
+      'Não dá para trocar o e-mail de quem já assinou.',
+    ],
+    questions: [
+      {
+        question: 'Mandei para o e-mail errado. Preciso cancelar?',
+        answer:
+          'Não, se a pessoa ainda não assinou. Troque o e-mail em "Modificar destinatários" e clique em "Reenviar".',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'pessoa-de-fora-assina',
+    title: 'Mandar para um e-mail de fora da empresa',
+    area: 'ENVIAR',
+    audience: 'Quem envia documentos.',
+    summary:
+      'Dá para mandar a um e-mail pessoal, mas quem assina precisa estar no cadastro de colaboradores. Cliente ou fornecedor não consegue assinar.',
+    keywords: ['e-mail pessoal', 'Gmail', 'Hotmail', 'fornecedor', 'cliente', 'terceiro', 'externo', 'sem conta'],
+    steps: [
+      'No editor, digite o e-mail pessoal em "Destinatários".',
+      'Leia o aviso que aparece embaixo do e-mail.',
+      'Ponha o campo de assinatura e envie com "Apenas assinar".',
+      'Avise a pessoa: ela vai informar o CPF, a data de nascimento e o código que chega no e-mail.',
+    ],
+    notes: [
+      'A pessoa assina pelo link, sem criar conta.',
+      'O CPF e a data de nascimento são pedidos em todo documento, não só no primeiro.',
+      'Quem só visualiza ou recebe cópia não passa pela conferência de CPF.',
+    ],
+    limits: [
+      'Quem não está no cadastro de colaboradores não consegue assinar nem aprovar.',
+      'Nota fiscal não vai para e-mail de fora da empresa.',
+      'Não dá para criar conta com e-mail de fora da empresa.',
+    ],
+    questions: [
+      {
+        question: 'Um fornecedor pode assinar pelo RevSign?',
+        answer:
+          'Não, se ele não está no cadastro de colaboradores. Ele pode só receber uma cópia, com o papel "Recebe cópia".',
+      },
+      {
+        question: 'O colaborador não tem e-mail da empresa. Ele consegue assinar?',
+        answer: 'Sim. Mande para o e-mail pessoal. Ele assina pelo link, com CPF, data de nascimento e código.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'cancelar-ou-excluir-documento',
+    title: 'Cancelar ou excluir um documento',
+    area: 'ENVIAR',
+    audience: 'Quem enviou o documento e o Gerente do time.',
+    summary:
+      'Cancelar para as assinaturas e guarda o registro. Excluir tira o documento da lista e, se ele não estava concluído, apaga de vez.',
+    keywords: ['apagar', 'deletar', 'remover', 'desistir', 'enviei errado', 'anular', 'parar assinatura'],
+    steps: [
+      'No menu, clique em "Documentos" e ache o documento na lista.',
+      'Clique no menu de três pontos, na linha dele.',
+      'Para parar as assinaturas, clique em "Cancelar", escreva o motivo se quiser e clique em "Cancelar documento".',
+      'Para apagar, clique em "Excluir". Se ele já foi enviado, digite "excluir" para confirmar.',
+      'Clique em "Excluir" de novo.',
+    ],
+    notes: [
+      'O documento cancelado continua na lista, como "Cancelado". Prefira cancelar quando quiser guardar o registro.',
+      'Ao cancelar, quem recebeu o convite por e-mail é avisado.',
+      'Se o documento já estava concluído, quem assinou continua com a cópia dele.',
+      '"Cancelar" fica na lista de "Documentos", não na página do documento.',
+    ],
+    limits: [
+      'Só dá para cancelar documento pendente.',
+      'Só quem enviou, o Gerente ou o Administrador do time cancela.',
+      'Não dá para desfazer o cancelamento nem a exclusão.',
+      'Os termos de equipamento do Patrimônio não podem ser excluídos por aqui.',
+      'Depois de excluído ou cancelado por aqui, o código do documento deixa de ser encontrado em "Verificar documento".',
+    ],
+    questions: [
+      {
+        question: 'Enviei o arquivo errado. O que eu faço?',
+        answer:
+          'Cancele o documento e envie outro com o arquivo certo. Depois do envio, o arquivo não pode ser trocado.',
+      },
+      {
+        question: 'Já está todo assinado. Posso cancelar?',
+        answer: 'Não. Só documento pendente pode ser cancelado. Nota fiscal tem regra própria, com o Financeiro.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'revendas-e-times',
+    title: 'Revendas e times: o que são e como trocar',
+    area: 'TIMES',
+    audience: 'Todos os colaboradores com conta.',
+    summary:
+      'A revenda, ou unidade, é o lugar onde você trabalha. O time é o seu setor. Quem está em mais de uma revenda troca no alto de "Documentos".',
+    keywords: ['unidade', 'filial', 'setor', 'mudar de revenda', 'equipe', 'organização', 'Juazeiro', 'Petrolina'],
+    steps: [
+      'No menu, clique em "Documentos".',
+      'No alto da página, abra a lista "Revenda".',
+      'Escolha a outra revenda. Abre o seu time naquela revenda, com a mesma busca e os mesmos filtros.',
+      'No computador, também dá para clicar no seu nome, no menu, e escolher a unidade e o time.',
+    ],
+    notes: [
+      'As telas usam "revenda" e "unidade" para a mesma coisa. "Equipe" e "time" também são a mesma coisa.',
+      'Os times são os mesmos em todas as revendas, e cada pessoa fica num time só.',
+      'O documento fica no time pelo qual foi enviado. Confira a revenda antes de enviar.',
+    ],
+    limits: [
+      'A lista "Revenda" só aparece para quem está em duas ou mais revendas.',
+      'A página mostra uma revenda por vez. Não junta todas na mesma lista.',
+      'Você não muda o seu time nem entra em outra revenda sozinho. Fale com o TI.',
+      'Só o administrador do sistema cria times e unidades.',
+    ],
+    questions: [
+      {
+        question: 'Não acho um documento que enviei. Onde ele está?',
+        answer:
+          'Se você trabalha em mais de uma revenda, troque a "Revenda" no alto da página. Veja também os filtros.',
+      },
+      {
+        question: 'Estar no time Financeiro me deixa aprovar notas?',
+        answer: 'Não. Aprovar notas depende do perfil Financeiro, que o administrador dá.',
+      },
+    ],
+    link: { label: 'Documentos', to: '/dashboard' },
+  },
+  {
+    id: 'quem-ve-o-que',
+    title: 'Quem vê os documentos',
+    area: 'TIMES',
+    audience: 'Todos os colaboradores com conta.',
+    summary: 'O Membro vê só o que enviou ou recebeu. O Gerente vê todos os documentos do time.',
+    keywords: ['permissão', 'acesso', 'privacidade', 'sigilo', 'chefe', 'colega', 'papel', 'visibilidade'],
+    steps: [
+      'No computador, abra "Documentos" e clique no seu nome, no menu, para ver em que unidade e time você está.',
+      'Se você é "Membro", a lista traz só os documentos que você enviou ou recebeu naquele time.',
+      'Se você é "Gerente", a lista traz os documentos de todo o time.',
+      'Para ver tudo o que mandaram para você assinar, abra a "Caixa de entrada".',
+    ],
+    notes: [
+      'O Financeiro e a Contabilidade veem as notas fiscais das unidades que acompanham.',
+      'O Financeiro confere e aprova as notas. A Contabilidade só consulta.',
+      'O administrador do sistema acompanha a lista de todos os documentos. Abrir o conteúdo pode depender de uma permissão.',
+      'Quem recebe um documento sempre vê esse documento, mesmo sendo de outro time.',
+    ],
+    limits: [
+      'O Membro não vê os documentos dos colegas.',
+      'Quem não está no time não vê os documentos do time, a não ser os que enviou ou recebeu.',
+      'Só o administrador do sistema muda o papel de uma pessoa.',
+    ],
+    questions: [
+      {
+        question: 'Meu colega consegue ver o que eu enviei?',
+        answer: 'Só se ele também recebeu o documento ou se é Gerente do time.',
+      },
+      {
+        question: 'Sou chefe do setor e só vejo os meus documentos. Por quê?',
+        answer: 'Você está como Membro. Peça ao TI para mudar o seu papel para Gerente do time.',
+      },
+    ],
+    link: { label: 'Caixa de entrada', to: '/inbox' },
+  },
+];
