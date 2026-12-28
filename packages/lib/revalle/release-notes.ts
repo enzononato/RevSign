@@ -18,6 +18,19 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.67',
+    tag: 'v2.21.1-revalle.67',
+    date: '2026-12-28',
+    title: 'Ajuda no RevSign, no Claude e no ChatGPT',
+    changes: [
+      'O menu ganhou "Ajuda": o manual do RevSign, com busca, passo a passo e o que não dá para fazer em cada função. Vale para qualquer pessoa com conta.',
+      'Os artigos de administração aparecem só para administradores. Os do Financeiro, da Contabilidade e dos formulários avisam o perfil necessário.',
+      'Administradores podem ligar o Claude ou o ChatGPT à Ajuda e perguntar por lá como usar o RevSign. A IA lê só o manual e as Novidades: não vê documentos, notas nem pessoas, e não faz nada no RevSign.',
+      'Para liberar a IA a outra pessoa, o administrador liga "Usar a IA de ajuda" em Pessoas → Editar. Cada pessoa vê e desliga as próprias conexões na página Ajuda.',
+    ],
+    later: ['Botão de ajuda dentro de cada tela.'],
+  },
+  {
     version: 'v.66',
     tag: 'v2.21.1-revalle.66',
     date: '2026-12-28',

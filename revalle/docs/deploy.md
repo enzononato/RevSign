@@ -1129,6 +1129,47 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (Ajuda e servidor MCP, v.67)
+
+**Migração nova, só de acréscimo** (`20261228200000_revalle_v67_ajuda_mcp`: tabelas `RevalleHelpAiUser`,
+`RevalleMcpConnection`, `RevalleMcpAuthCode` e `RevalleMcpToken`; roda sozinha na subida). **Sem variável nova.** Se a
+produção ainda está antes da v.66, siga também os passos das versões anteriores, com um deploy só.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Conferir `NEXT_PUBLIC_WEBAPP_URL`:** é o endereço público do RevSign, com `https://` e **sem barra no fim**. O endereço
+   que as pessoas colam no Claude e no ChatGPT sai dela (`<endereço>/api/mcp`), e os dois comparam letra por letra.
+3. **Proxy (EasyPanel):** o domínio do RevSign tem de passar para o app, sem senha, sem regra e sem cache, também
+   `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/api/mcp`,
+   `/.well-known/oauth-authorization-server` e `/api/mcp`. Com o domínio inteiro apontado para o app não há nada a mudar. O
+   Claude e o ChatGPT chamam da internet: se houver firewall ou bloqueio por país, libere as faixas publicadas pela
+   Anthropic e pela OpenAI.
+4. **Saída para a internet:** o app busca, por https, o documento público do aplicativo em `claude.ai` e `chatgpt.com`. Sem
+   essa saída, a tela de autorização mostra "Pedido de conexão inválido".
+5. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.67` → **Deploy**.
+6. **O que muda para quem usa:** item **Ajuda** no menu (qualquer conta); administradores veem na Ajuda a parte **Usar no
+   Claude ou no ChatGPT**; em **Pessoas → Editar** há o perfil **Usar a IA de ajuda**, desligado para todos.
+7. **Conferir**, trocando o endereço pelo do RevSign:
+
+   ```bash
+   curl -s https://<endereço>/.well-known/oauth-protected-resource/api/mcp   # "resource" igual a https://<endereço>/api/mcp
+   curl -s https://<endereço>/.well-known/oauth-authorization-server         # "issuer" igual a https://<endereço>
+   curl -si -X POST https://<endereço>/api/mcp | grep -i 'HTTP/\|www-authenticate'   # 401 com resource_metadata
+   ```
+
+   Depois conecte uma conta de administrador no Claude e faça uma pergunta (passo a passo em `ajuda-e-mcp.md`).
+8. **Desligar só a IA, sem voltar a versão:** bloqueie `/api/mcp` no proxy. Para cortar todas as conexões, com o banco:
+   `UPDATE "RevalleMcpConnection" SET "revokedAt" = now(), "revokedReason" = 'ACCESS' WHERE "revokedAt" IS NULL;`
+9. **Voltar para a v.66:** a tag basta (a v.66 ignora as tabelas novas). Para tirá-las também (só se for ficar na v.66), com
+   o app parado:
+
+   ```sql
+   DROP TABLE IF EXISTS "RevalleMcpToken";
+   DROP TABLE IF EXISTS "RevalleMcpAuthCode";
+   DROP TABLE IF EXISTS "RevalleMcpConnection";
+   DROP TABLE IF EXISTS "RevalleHelpAiUser";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261228200000_revalle_v67_ajuda_mcp';
+   ```
+
 ## Antes de atualizar (conferência do titular na troca da chave PIX, v.66)
 
 **Vá direto da v.64 para a v.66** (ela traz a v.65; siga também os passos da v.65 logo abaixo, mas faça um deploy só,
