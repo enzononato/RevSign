@@ -96,6 +96,11 @@ Conexões ociosas: o app fecha conexões keep-alive paradas. Depois de uma esper
 
 `invoice-legacy-rebuild.test.mjs` (Fase 9) refaz as linhas por arquivo de NFs antigas (de antes da Fase 9) com vários arquivos: na leitura, na varredura da subida e no "Enviar de novo" de um rascunho antigo (`allowDraft`), com os arquivos iguais e trocados. Precisa de `REVSIGN_USER_*` e `REVSIGN_ADMIN_*`; o caso da varredura precisa de `REVSIGN_RESTART_CMD` (o comando que reinicia o app), sem ela é pulado. Sem IA.
 
+`document-deletion.test.mjs` (v.69) cobre quem exclui o quê (por papel e situação, API v1 e v2, lote, Admin), a corrida entre
+assinar e excluir, conta, time e organização, o gatilho do banco, arquivar e desarquivar, e as telas (com `REVSIGN_F9_SHOTS`).
+**O banco recusa apagar documento assinado**, também por SQL: a faxina de um teste que precisa disso usa
+`dbWithoutProofLock(sql)` (`helpers.mjs`), que desliga o gatilho só naquela transação. Não use em outro lugar.
+
 ## Relógio da máquina (WSL2)
 
 No WSL2 o relógio pode **saltar** enquanto a suíte roda. Na máquina de desenvolvimento, em 04/11/2026, a cada 32 s ele voltava de 9 a 12 s e adiantava de novo, quase sempre em menos de 1 s (em 2 de 68 ciclos, depois de 15 s). A hora do Windows estava 11,7 s atrasada: o `systemd-timesyncd` acerta o relógio pelo NTP, e algo o devolve à hora do Windows (provavelmente a sincronização do Hyper-V). App, banco, Mailpit e testes dividem esse relógio.

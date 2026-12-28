@@ -23,6 +23,37 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.69',
+    tag: 'v2.21.1-revalle.69',
+    date: '2026-12-28',
+    title: 'Documento assinado nunca é excluído',
+    changes: [
+      'Documento com alguma assinatura não pode mais ser excluído por ninguém, nem pelo administrador do sistema.',
+      'Sem assinatura, só exclui quem enviou, ou o Gerente ou Administrador do time. Quem só recebeu não apaga mais o documento dos outros.',
+      'Botão "Arquivar": tira o documento só da sua lista, em "Documentos" e na "Caixa de entrada". Ele fica no filtro "Arquivados" e pode voltar.',
+      'Ao excluir vários de uma vez, a tela diz quantos ficaram e por quê.',
+      'Conta, time ou organização com documento assinado: os documentos são transferidos ou a exclusão é recusada, com o motivo na tela.',
+    ],
+    later: ['Prazo de guarda dos documentos, que depende de decisão da empresa.'],
+    help: {
+      articles: [
+        'arquivar-documento',
+        'cancelar-ou-excluir-documento',
+        'quem-ve-o-que',
+        'lista-de-documentos',
+        'acoes-em-varios-documentos',
+        'caixa-de-entrada',
+        'admin-documentos',
+        'admin-excluir-documento',
+        'admin-excluir-conta',
+        'admin-organizacoes',
+        'sair-da-unidade-ou-excluir-conta',
+        'cancelar-nota-fiscal',
+        'quem-ve-as-notas-fiscais',
+      ],
+    },
+  },
+  {
     version: 'v.68',
     tag: 'v2.21.1-revalle.68',
     date: '2026-12-28',

@@ -1129,6 +1129,83 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (documento assinado nunca é excluído, v.69)
+
+**Migração nova, só de acréscimo** (`20261229000000_revalle_v69_exclusao`; roda sozinha na subida): a tabela
+`RevalleArchivedDocument` (o que cada pessoa arquivou), as funções `revalle_*` e o gatilho `revalle_protect_signed` em
+`Envelope`, `Recipient`, `EnvelopeItem`, `DocumentAuditLog`, `Signature` e `RevalleSignatureProof`. Nenhum documento muda.
+**Sem variável nova.** Se a produção ainda está antes da v.68, siga também as seções dela, com um deploy só.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.69` → **Deploy**.
+3. **Conferir o gatilho** no banco (têm de vir 6 linhas, todas com `O`):
+
+   ```sql
+   SELECT tgrelid::regclass, tgenabled FROM pg_trigger WHERE tgname = 'revalle_protect_signed';
+   ```
+
+4. **Conferir na tela:** num documento assinado, o menu "…" mostra **Arquivar** e não mostra **Excluir**. Em **Admin →
+   Documentos**, a situação **Assinado e excluído (antes da trava)** lista os que alguém excluiu antes desta versão. É só
+   consulta: nada é restaurado.
+5. **O que muda para quem usa:** ninguém exclui documento assinado, nem o administrador. Sem assinatura, exclui quem enviou, ou
+   o Gerente ou Administrador do time. O "Ocultar" antigo virou **Arquivar**, e o que estava oculto aparece em **Arquivados**.
+   Integração pela API que exclui documento recebe `409` no assinado e `403` sem permissão.
+6. **Voltar para a v.68:** a tag basta. O gatilho continua no banco e protege: na v.68, excluir um pendente que já tem
+   assinatura dá erro, e nada é apagado. O que foi arquivado volta a aparecer nas listas. O que a v.68 faz por conta dela
+   (tirar das listas o concluído que alguém "exclui") volta a acontecer, sem apagar nada. Para tirar também do banco (só se for
+   ficar na v.68), com o app parado:
+
+   ```sql
+   DROP FUNCTION IF EXISTS revalle_protect_signed_envelope() CASCADE;
+   DROP FUNCTION IF EXISTS revalle_protect_signed_recipient() CASCADE;
+   DROP FUNCTION IF EXISTS revalle_protect_signed_child() CASCADE;
+   DROP FUNCTION IF EXISTS revalle_protect_signed_proof() CASCADE;
+   DROP FUNCTION IF EXISTS revalle_refuse_signed_delete(TEXT, TEXT);
+   DROP FUNCTION IF EXISTS revalle_document_is_signed(TEXT);
+   DROP TABLE IF EXISTS "RevalleArchivedDocument";
+   DELETE FROM "_prisma_migrations" WHERE migration_name = '20261229000000_revalle_v69_exclusao';
+   ```
+
+### Caso legal: apagar um documento assinado (só a TI, direto no banco)
+
+O sistema não tem botão para isso, de propósito. Só com pedido por escrito do Jurídico ou ordem judicial, guardado fora do
+RevSign com o motivo, quem autorizou e o código do documento. O pedido de um titular de dados não basta sozinho: quem decide é
+o Jurídico.
+
+1. Faça um backup e anote o `id` do documento (`envelope_…`), o título e os códigos de verificação.
+2. No `psql`, troque o `id` nas **duas** linhas e rode tudo numa transação só. O gatilho é desligado apenas dentro dela; durante
+   esse instante, as outras gravações nessas tabelas esperam:
+
+   ```sql
+   BEGIN;
+   ALTER TABLE "Envelope" DISABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "Recipient" DISABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "EnvelopeItem" DISABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "DocumentAuditLog" DISABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "Signature" DISABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "RevalleSignatureProof" DISABLE TRIGGER "revalle_protect_signed";
+
+   CREATE TEMP TABLE pdf_do_caso ON COMMIT DROP AS
+     SELECT "documentDataId" AS id FROM "EnvelopeItem" WHERE "envelopeId" = 'envelope_TROCAR';
+   DELETE FROM "Envelope" WHERE id = 'envelope_TROCAR';          -- tem de responder DELETE 1
+   DELETE FROM "DocumentData" WHERE id IN (SELECT id FROM pdf_do_caso);
+
+   ALTER TABLE "Envelope" ENABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "Recipient" ENABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "EnvelopeItem" ENABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "DocumentAuditLog" ENABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "Signature" ENABLE TRIGGER "revalle_protect_signed";
+   ALTER TABLE "RevalleSignatureProof" ENABLE TRIGGER "revalle_protect_signed";
+   COMMIT;                                                        -- ou ROLLBACK, se não veio DELETE 1
+   ```
+
+3. Rode de novo a consulta do passo 3 do deploy: as 6 linhas têm de estar com `O`.
+4. O documento continua nos **backups** até eles vencerem, e nas cópias que as pessoas baixaram ou receberam por e-mail. Diga
+   isso no registro do caso.
+
+O gatilho não cobre `TRUNCATE` nem `UPDATE` feito direto no banco, e o dono do banco consegue desligá-lo. Ele protege do
+sistema e do engano, não de quem tem a senha do banco.
+
 ## Antes de atualizar (manual completo, v.68)
 
 Só conteúdo da Ajuda: **sem migração e sem variável nova**. Troque a tag do `revsign` e do `revsign-backup` para

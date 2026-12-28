@@ -71,7 +71,7 @@ export const HELP_ROUTE_COVERAGE: Record<string, HelpRouteCoverage> = {
   'ajuda._index': articles('usar-a-ajuda', 'ajuda-no-claude-ou-chatgpt'),
   'confirme-seus-dados': articles('confirme-seus-dados'),
   dashboard: articles('menu-e-pagina-inicial'),
-  inbox: articles('caixa-de-entrada', 'aceitar-convite'),
+  inbox: articles('caixa-de-entrada', 'arquivar-documento', 'aceitar-convite'),
   novidades: articles('novidades'),
   'suas-unidades': articles('suas-unidades'),
 
@@ -191,6 +191,7 @@ export const HELP_ROUTE_COVERAGE: Record<string, HelpRouteCoverage> = {
     'acoes-em-varios-documentos',
     'duplicar-ou-renomear-documento',
     'cancelar-ou-excluir-documento',
+    'arquivar-documento',
   ),
   't.$teamUrl+/documents.f.$folderId._index': articles('pastas-de-documentos'),
   't.$teamUrl+/documents.folders._index': articles('pastas-de-documentos'),

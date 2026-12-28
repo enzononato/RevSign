@@ -496,6 +496,7 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'Dá para cancelar antes ou depois da aprovação.',
+      'Nota com alguma assinatura não é excluída por ninguém: cancele. A cancelada continua guardada.',
       'Ninguém mais consegue assinar. O PDF e o histórico ficam guardados.',
       'Quem enviou recebe um e-mail com o motivo.',
       'Para achar as canceladas, use o filtro "Financeiro" e escolha "Canceladas".',
@@ -759,7 +760,7 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
     questions: [
       {
         question: 'Por que aparece "Nota fiscal não encontrada"?',
-        answer: 'Ou você não tem acesso a essa nota, ou ela foi apagada por quem enviou.',
+        answer: 'Ou você não tem acesso a essa nota, ou ela foi excluída antes de alguém assinar.',
       },
       {
         question: 'Por que a chave PIX aparece com pontinhos?',

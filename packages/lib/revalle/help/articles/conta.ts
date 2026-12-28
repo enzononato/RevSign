@@ -163,6 +163,7 @@ export const CONTA_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'Ao sair de uma unidade, os documentos que você enviou por ela passam para o responsável pela unidade.',
+      'Ao excluir a conta, os documentos enviados nos times também ficam com a unidade. Documento assinado não é apagado.',
       'Para só desconectar deste aparelho, clique no seu nome, no menu, e em "Sair".',
     ],
     limits: [
@@ -171,6 +172,7 @@ export const CONTA_ARTICLES: HelpArticle[] = [
       'Quem é o responsável por uma organização não consegue sair dela.',
       'Com o app autenticador ligado, a tela não deixa excluir a conta. É preciso desativar antes.',
       'Não dá para excluir a conta de quem é responsável por uma unidade que tem documentos.',
+      'Se o seu espaço pessoal tem documento assinado, a exclusão da conta é recusada, e a tela diz o motivo.',
     ],
     questions: [
       {

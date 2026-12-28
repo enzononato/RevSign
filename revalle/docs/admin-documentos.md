@@ -23,8 +23,23 @@ da criação. Rascunhos e excluídos ficam fora até você escolher em **Situaç
   planilha. É a unidade do time do envio (a coluna "Unidade · time"), não a revenda de cada nota, que fica nas Notas fiscais.
 - A busca por código continua: `user:123`, `team:123`, `recipient:123`, `envelope_…`, `document_…` ou só o número. Por
   código, o documento aparece em qualquer situação, menos na busca só pelo número, que segue o filtro.
+- **Assinado e excluído (antes da trava)** (v.69), em **Situação**: os documentos com assinatura que alguém excluiu antes da
+  v.69. Só leitura: não restaura nada. As versões de nota substituídas ficam fora, porque saíram pela troca de versão.
+- O que uma pessoa arquiva continua aqui: arquivar vale só para a lista dela.
 - A primeira página se atualiza a cada 30 segundos, com a aba visível.
 - **Baixar a lista** gera a planilha `.csv` com os filtros da tela (até 10.000 documentos).
+
+## Excluir (v.69)
+
+- **Documento assinado não é excluído por ninguém**, nem pelo administrador do sistema, por tela, lote ou API. Conta como
+  assinado o concluído e o que tem alguém que já assinou, aprovou ou marcou como visto (a cópia não conta), em qualquer
+  situação. Na página do documento, um aviso fica no lugar do botão.
+- **Sem assinatura:** exclui quem enviou, o Gerente ou Administrador do time do documento e, por **Admin → Documentos**, o
+  administrador do sistema. Quem só recebeu não exclui, mesmo sendo Membro do time: arquiva para si.
+- **Conta, time e organização:** a exclusão que levaria um documento assinado é recusada, com a quantidade na mensagem. Na
+  conta, o que a pessoa enviou pelos times passa para quem criou a organização. No time, dá para transferir os documentos para
+  outro time.
+- O banco repete a trava (gatilho `revalle_protect_signed`). Para um caso legal, veja `deploy.md`, "Caso legal".
 
 ## O conteúdo (PDF): quem tem a permissão
 

@@ -1455,6 +1455,9 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'Rascunhos e excluídos só aparecem quando você escolhe em "Situação".',
+      'A situação "Assinado e excluído (antes da trava)" mostra os documentos assinados que alguém excluiu antes de o ' +
+        'RevSign passar a impedir. É só consulta.',
+      'O que uma pessoa arquiva continua nesta lista: arquivar vale só para a lista dela.',
       'Os tipos são "Nota fiscal", "Apenas assinar", "Contrato para colaboradores", "Patrimônio" e "Termo de ' +
         'formulário".',
       'O filtro "Revenda" usa a unidade por onde o documento foi enviado.',
@@ -1462,6 +1465,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     ],
     limits: [
       'Ver a lista não dá direito de abrir o PDF: isso depende da permissão "Ver o conteúdo de todos os documentos".',
+      'Não dá para restaurar documento excluído por aqui.',
       'A planilha traz até 10.000 documentos. Se precisar de mais, baixe por período.',
       'Documento comum não muda de unidade. Só a nota fiscal tem "Mudar de unidade", na página dela.',
     ],

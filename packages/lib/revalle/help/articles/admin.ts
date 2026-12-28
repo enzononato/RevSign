@@ -334,13 +334,15 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'Os documentos que a pessoa enviou pelas unidades não são apagados: passam para o dono da unidade.',
-      'O texto da tela fala em apagar todo o conteúdo, mas os documentos das unidades ficam.',
-      'Os documentos do espaço pessoal ficam guardados, mas sem dono, e ninguém os vê nos times. Se importam, coloque a ' +
-        'pessoa numa unidade antes, para eles irem ao time dela.',
+      'Se o espaço pessoal dela tem documento assinado, a exclusão é recusada, e a mensagem diz quantos são. Desative a ' +
+        'conta em vez de excluir.',
+      'Documento do espaço pessoal que ninguém assinou não fica com a unidade. Se importa, coloque a pessoa numa unidade ' +
+        'antes, para ele ir ao time dela.',
     ],
     limits: [
       'Não dá para desfazer.',
       'Não dá para excluir quem criou uma unidade que tem documentos, modelos ou pastas.',
+      'Não dá para excluir conta que tem documento assinado em organização própria.',
       'Só um dono da permissão de ver o conteúdo pode excluir a conta de outro dono.',
     ],
     questions: [
@@ -394,14 +396,21 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
   },
   {
     id: 'admin-excluir-documento',
-    title: 'Excluir um documento de vez pelo Admin',
+    title: 'Excluir pelo Admin um documento que ninguém assinou',
     area: 'ADMIN',
     audience: ADMIN_AUDIENCE,
     adminOnly: true,
     summary:
-      'No fim da página do documento, em "Admin", "Excluir Documento" apaga o documento para sempre, com motivo. Use só ' +
-      'quando ele não puder ficar guardado.',
-    keywords: ['apagar documento', 'remover arquivo', 'documento enviado por engano', 'irreversível', 'motivo'],
+      'No fim da página do documento, em "Admin", "Excluir Documento" apaga para sempre um documento que ninguém assinou. ' +
+      'Com alguma assinatura, o botão não aparece: nem o administrador exclui.',
+    keywords: [
+      'apagar documento',
+      'remover arquivo',
+      'documento enviado por engano',
+      'irreversível',
+      'motivo',
+      'documento assinado não é excluído',
+    ],
     steps: [
       'Peça primeiro para quem enviou cancelar ou excluir pela tela normal.',
       'Se não for possível, abra "Admin", depois "Documentos", e clique no documento.',
@@ -409,14 +418,27 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       'Escreva o motivo e confirme em "Excluir documento".',
     ],
     notes: [
+      'Se alguém já assinou, aprovou ou marcou como visto, aparece o aviso "Documento assinado não é excluído" no lugar do ' +
+        'botão.',
+      'O documento assinado que ainda está pendente e não vale mais pode ser cancelado por quem enviou ou por um Gerente do ' +
+        'time.',
       'Quem enviou recebe um e-mail com o motivo.',
       'Se o documento ainda esperava assinatura, quem já tinha recebido o convite é avisado do cancelamento.',
       'Na dúvida, baixe uma cópia antes.',
     ],
     limits: [
-      'Não dá para desfazer: o documento, os arquivos e as assinaturas são apagados.',
+      'Não dá para excluir documento assinado. Não existe exceção na tela.',
+      'Não dá para desfazer: o documento e os arquivos são apagados.',
       'Não dá para excluir termo do Patrimônio.',
       'A tela só deixa excluir depois que você escreve o motivo.',
+    ],
+    questions: [
+      {
+        question: 'Preciso apagar um documento assinado. Como faço?',
+        answer:
+          'Pelo sistema não dá, para ninguém. Quem não quer mais ver o documento pode arquivar. Se houver uma ordem legal, ' +
+          'fale com o suporte técnico.',
+      },
     ],
     link: { label: 'Abrir Documentos do Admin', to: '/admin/documents' },
   },
@@ -572,7 +594,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     limits: [
       'Não tire membros por aqui. Os documentos que a pessoa enviou passam para o dono da organização, o que não acontece ' +
         'em "Pessoas".',
-      'Excluir uma organização não tem volta. Uma unidade com documentos não pode ser excluída.',
+      'Excluir uma organização não tem volta. Uma unidade com documentos, ou uma organização com documento assinado, não ' +
+        'pode ser excluída.',
       'Mudanças de limite no pacote padrão não duram: voltam ao normal quando o sistema reinicia.',
     ],
     questions: [

@@ -408,6 +408,9 @@ Desde a Fase 6 também aparecem:
 - a **versão substituída** (o Financeiro corrigiu a conta ou o centro), para quem enviou, quem
   assina, o Financeiro e a Contabilidade, mesmo que o documento tenha sumido das listas comuns do RevSign.
 
+**NF com assinatura não é excluída** (v.69): o caminho é **Cancelar nota**, com o Financeiro. O que segue vale para a NF
+excluída sem assinatura, ou antes da v.69.
+
 **NF excluída pelo remetente:** some para quem enviou e para quem assinou, mas o administrador continua vendo (a
 contabilidade pode já ter lançado a nota). Na tela ela aparece com a marca **excluído pelo remetente**; na planilha, a
 coluna `status` diz `excluído pelo remetente`.

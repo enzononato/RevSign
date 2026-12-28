@@ -21,7 +21,8 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Quando o documento estiver concluído, clique em "Baixar".',
     ],
     notes: [
-      'O filtro "Status" tem "Pendente", "Concluído", "Recusado" e "Cancelado".',
+      'O filtro "Status" tem "Pendente", "Concluído", "Recusado", "Cancelado" e "Arquivados".',
+      'Para tirar da lista um documento que já não espera você, clique em "Arquivar", na linha dele. Ele fica em "Arquivados".',
       'Depois que você assina, o botão vira "Visualizar" e mostra como está o documento.',
       '"Pendente" também mostra documento que você já assinou e que espera outra pessoa.',
     ],
@@ -175,8 +176,9 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'A linha embaixo do título da página diz quantos documentos esperam assinaturas, quantos esperam você e quantos são rascunhos.',
-      'O filtro "Status" tem "Caixa de entrada", "Pendente", "Concluído", "Cancelado", "Rascunho", "Recusado" e "Expirada".',
+      'O filtro "Status" tem "Caixa de entrada", "Pendente", "Concluído", "Cancelado", "Rascunho", "Recusado", "Expirada" e "Arquivados".',
       '"Expirada" mostra os documentos em que o prazo de alguém acabou.',
+      '"Arquivados" mostra o que você tirou da sua lista. Só você deixa de ver, e dá para desarquivar.',
       'O menu de três pontos tem ações como "Editar", "Renomear", "Baixar", "Duplicar", "Mover para Pasta", "Links de Assinatura" e "Reenviar".',
       'Quem trabalha em mais de uma unidade escolhe a "Revenda" no alto da página.',
     ],
@@ -189,7 +191,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       {
         question: 'Meu documento sumiu da lista. Onde ele está?',
         answer:
-          'Clique em "Limpar filtros" e olhe dentro das pastas. Se você está em mais de uma unidade, troque a "Revenda" no alto da página.',
+          'Clique em "Limpar filtros" e olhe dentro das pastas. Veja também o filtro "Status" em "Arquivados". Se você está em mais de uma unidade, troque a "Revenda" no alto da página.',
       },
     ],
     link: DOCUMENTOS,
@@ -284,15 +286,15 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
   },
   {
     id: 'acoes-em-varios-documentos',
-    title: 'Mover, baixar, cancelar ou excluir vários documentos',
+    title: 'Mover, baixar, arquivar, cancelar ou excluir vários documentos',
     area: 'ENVIAR',
     audience: 'Quem tem conta e time.',
     summary:
-      'Em "Documentos", marque as caixas dos documentos. Uma barra aparece com "Mover", "Baixar", "Cancelar" e "Excluir".',
+      'Em "Documentos", marque as caixas dos documentos. Uma barra aparece com "Mover", "Baixar", "Arquivar", "Cancelar" e "Excluir".',
     keywords: ['em lote', 'em massa', 'selecionar tudo', 'todos de uma vez', 'marcar', 'baixar todos'],
     steps: [
       'Em "Documentos", marque a caixa de cada documento. "Selecionar tudo" marca os da página.',
-      'Na barra que aparece, clique em "Mover", "Baixar", "Cancelar" ou "Excluir".',
+      'Na barra que aparece, clique em "Mover", "Baixar", "Arquivar", "Cancelar" ou "Excluir".',
       'Em "Baixar", escolha a versão de cada documento e clique em "Baixar".',
       'Em "Cancelar", escreva o motivo se quiser e clique em "Cancelar documentos".',
       'Em "Excluir", confira a lista antes de confirmar.',
@@ -300,13 +302,15 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'A seleção continua quando você muda de página ou de filtro. Confira a quantidade antes de agir.',
-      'Se algum documento não puder ser cancelado ou excluído, a tela avisa quantos ficaram de fora.',
+      'Em "Excluir", o que pode é excluído. A tela diz quantos ficaram e por quê: já têm assinatura, ou você não pode excluir.',
+      'Em "Arquivar", ficam de fora os rascunhos e os que esperam você.',
+      'No filtro "Arquivados", o botão da barra vira "Desarquivar".',
       '"Cancelar" só vale para documentos pendentes.',
-      '"Excluir" apaga de vez rascunhos e pendentes, mesmo com assinaturas já feitas. Veja o artigo "Cancelar ou excluir um documento".',
+      'Documento com alguma assinatura nunca é excluído. Veja o artigo "Cancelar ou excluir um documento".',
     ],
     limits: [
-      'Dá para baixar até 50 documentos por vez, e mover, cancelar ou excluir até 100.',
-      'Só quem enviou, o Gerente ou o Administrador do time cancela.',
+      'Dá para baixar até 50 documentos por vez, e mover, arquivar, cancelar ou excluir até 100.',
+      'Só quem enviou, o Gerente ou o Administrador do time cancela ou exclui.',
       'Não dá para desfazer o cancelamento nem a exclusão.',
       'Não dá para reenviar vários documentos de uma vez. Reenvie um por um.',
     ],

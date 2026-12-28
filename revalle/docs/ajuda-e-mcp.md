@@ -91,7 +91,8 @@ Função que a pessoa vê → artigo. Mudou, criou ou tirou função? Atualize o
 | Duplicar, renomear | Menu do documento | `duplicar-ou-renomear-documento` |
 | Situação, comprovante de envio | Página do documento | `acompanhar-documento` |
 | Reenviar, copiar link | Página do documento | `reenviar-e-lembretes` |
-| Cancelar, excluir, ocultar | Menu do documento | `cancelar-ou-excluir-documento` |
+| Cancelar, excluir | Menu do documento | `cancelar-ou-excluir-documento` |
+| Arquivar, desarquivar, filtro Arquivados | Documentos, Caixa de entrada | `arquivar-documento` |
 | Baixar | Lista, página, assinatura | `baixar-documento-assinado` |
 | Certificado e Logs de Auditoria | Logs de Auditoria | `certificado-e-historico-do-documento` |
 | E-mails do documento | Caixa de e-mail | `emails-do-documento` |
