@@ -1,4 +1,4 @@
-# Ajuda (manual) e servidor MCP (v.67)
+# Ajuda (manual) e servidor MCP (v.67, manual completo na v.68)
 
 O manual do RevSign é um conteúdo só, usado em dois lugares: a página **Ajuda** (`/ajuda`) e o servidor **MCP**, que deixa a
 pessoa perguntar no Claude ou no ChatGPT. O servidor MCP só lê o manual e as Novidades. Ele não vê documentos, notas,
@@ -8,13 +8,24 @@ pessoas nem configurações, e não faz nada no RevSign.
 
 **Regra: mudou uma função, atualize o artigo dela na mesma versão.** Um manual errado é pior que nenhum.
 
-- Artigos: `packages/lib/revalle/help/articles/{basico,notas,areas,ajuda}.ts`. Campos em `help/types.ts`.
+- Artigos: `packages/lib/revalle/help/articles/{basico,conta,documentos,notas,areas,admin,ajuda}.ts`. Campos em `help/types.ts`.
 - A cada versão, junto com `release-notes.ts`:
   1. liste as telas, botões, prazos e permissões que mudaram;
   2. procure o nome antigo nos artigos (`grep -rn "nome do botão" packages/lib/revalle/help`);
   3. corrija passo, limite e pergunta; função nova ganha artigo novo;
   4. confira cada frase **na tela ou no código** (nome exato do botão, caminho do menu, quem pode). Não copie dos docs;
-  5. rode `cd packages/lib && npx vitest run revalle/help`.
+  5. declare em `help`, na entrada da versão em `release-notes.ts`, os artigos criados ou alterados. Se nenhum mudou, escreva
+     por quê: `help: { none: 'Só correção interna: nenhuma tela mudou.' }`;
+  6. rota nova de quem está logado entra em `help/coverage.ts`, com os artigos ou o motivo de não ter;
+  7. atualize a tabela de cobertura abaixo e rode `cd packages/lib && npx vitest run revalle/help`.
+
+**O teste falha** se a versão (da v.68 em diante) não declarar `help`, se um id não existir, ou se surgir rota logada fora de
+`coverage.ts`. Não contorne com um motivo vago: o Enzo quer o manual completo e atualizado em toda alteração.
+
+- **Confira no código antes de escrever.** O manual só afirma o que o sistema faz naquela versão. "Só X pode" e "não dá para"
+  se conferem na checagem do **servidor** (a rota ou o `server-only`), não só no botão da tela.
+- **Nome de botão:** o texto final é o de `packages/lib/translations/revalle/pt-BR.po`; o `pt-BR/web.po` só vale quando o termo
+  não está lá (o build aplica o primeiro por cima). Ex.: "Team Settings" aparece como "Time".
 - Escreva para quem não é técnico: frases curtas, passos na ordem, e sempre o que **não** dá para fazer (`limits`).
 - `id` é o endereço do artigo e o que a IA guarda: não mude depois de publicado.
 - `adminOnly: true` esconde o artigo de quem não é administrador, na página e no MCP. Todo artigo da área `ADMIN` tem.
@@ -26,6 +37,156 @@ pessoas nem configurações, e não faz nada no RevSign.
 
 O teste confere ids, campos, telas que existem e se a busca acha o artigo certo para perguntas reais. Quando alguém disser
 "procurei e não achei", acrescente a pergunta ao teste e as palavras em `keywords`.
+
+## Cobertura do manual (v.68)
+
+Função que a pessoa vê → artigo. Mudou, criou ou tirou função? Atualize o artigo, esta tabela e, se for rota,
+`packages/lib/revalle/help/coverage.ts` (o teste confere as rotas).
+
+### Conta, menu e times
+
+| Função | Onde | Artigo |
+|---|---|---|
+| Criar conta, confirmar e-mail | Cadastro | `criar-conta` |
+| Entrar, esqueci a senha | Entrada | `entrar-e-esqueci-a-senha` |
+| Trocar a senha | Configurações → Segurança | `trocar-senha` |
+| App autenticador, códigos de recuperação | Configurações → Segurança | `app-autenticador` |
+| Passkeys | Configurações → Segurança | `passkeys` |
+| Sessões, atividade, contas vinculadas | Configurações → Segurança | `sessoes-e-atividade` |
+| Nome, foto, assinatura | Configurações → Perfil | `meu-perfil` |
+| Sair da unidade, excluir a conta | Configurações → Organizações e Perfil | `sair-da-unidade-ou-excluir-conta` |
+| Convite para organização | Caixa de entrada, e-mail | `aceitar-convite` |
+| Telas do primeiro acesso | Depois de entrar | `suas-unidades`, `confirme-seus-dados` |
+| Menu, página inicial, sair | Menu | `menu-e-pagina-inicial` |
+| Pesquisar (Ctrl K) | Menu | `pesquisar-no-revsign`, `admin-pesquisa-geral` |
+| Tema claro e escuro | Pesquisar, menu do celular | `tema-claro-ou-escuro` |
+| Novidades, Ajuda, IA | Menu | `novidades`, `usar-a-ajuda`, `ajuda-no-claude-ou-chatgpt` |
+| Trocar de revenda ou time, papéis | Menu, Documentos | `revendas-e-times`, `quem-ve-o-que`, `gerente-do-time` |
+| Validade e lembretes do time | Configurações → Time | `prazo-e-lembretes-do-time` |
+| Análises do time | Menu do nome | `analises-do-time` |
+| Configurações da unidade, membros, grupos | Configurações → Unidade | `admin-configuracoes-da-unidade` |
+| Tokens de API e webhooks | Configurações → Time | `admin-tokens-e-webhooks` |
+
+### Assinar, enviar e acompanhar
+
+| Função | Onde | Artigo |
+|---|---|---|
+| Ver o que falta assinar | Caixa de entrada | `caixa-de-entrada` |
+| Assinar, aprovar | Tela de assinatura | `assinar-documento`, `desenhar-ou-digitar-assinatura` |
+| Recusar | Tela de assinatura | `recusar-documento` |
+| Avisos de prazo, vez, conta errada, bloqueio | Ao abrir o link | `avisos-ao-abrir-para-assinar` |
+| Assinar sendo de fora | Link do e-mail | `pessoa-de-fora-assina` |
+| Política de privacidade | `/privacidade` | `dados-guardados-na-assinatura` |
+| Verificar documento | `/verificar` | `verificar-documento` |
+| Busca, filtros, menu de três pontos | Documentos | `lista-de-documentos` |
+| Enviar Documento, arrastar, tipos e limites | Documentos, editor | `enviar-documento`, `arquivos-aceitos` |
+| "Apenas assinar" ou "Nota fiscal" | Janela de envio | `apenas-assinar-ou-nota-fiscal` |
+| Caixa de texto | Editor | `caixa-de-texto` |
+| Papel, ordem, grupo, próximo signatário | Editor | `papeis-e-ordem-de-assinatura` |
+| Trocar pessoa depois do envio | Página do documento | `mudar-destinatario-depois-do-envio` |
+| Validade, lembretes, e-mails, visibilidade | Configurações do Documento | `configuracoes-do-documento` |
+| Anexos (links) | Editor | `anexos-do-documento` |
+| Pastas | Documentos | `pastas-de-documentos` |
+| Ações em lote | Barra da lista | `acoes-em-varios-documentos` |
+| Duplicar, renomear | Menu do documento | `duplicar-ou-renomear-documento` |
+| Situação, comprovante de envio | Página do documento | `acompanhar-documento` |
+| Reenviar, copiar link | Página do documento | `reenviar-e-lembretes` |
+| Cancelar, excluir, ocultar | Menu do documento | `cancelar-ou-excluir-documento` |
+| Baixar | Lista, página, assinatura | `baixar-documento-assinado` |
+| Certificado e Logs de Auditoria | Logs de Auditoria | `certificado-e-historico-do-documento` |
+| E-mails do documento | Caixa de e-mail | `emails-do-documento` |
+
+### Notas fiscais
+
+| Função | Onde | Artigo |
+|---|---|---|
+| Situações da nota | Lista e página da nota | `caminho-da-nota-fiscal` |
+| Enviar nota, conta, centro, descrição | Janela de envio | `enviar-nota-fiscal`, `varias-notas-no-mesmo-envio` |
+| Sugestão da IA | Janela de envio | `leitura-automatica-da-nota` |
+| Unidade da nota no envio | Janela de envio | `escolher-unidade-da-nota` |
+| Boleto, PIX, chave, titular | Janela de envio | `pagar-nota-com-boleto`, `pagar-nota-com-pix` |
+| Conta e centro no PDF | Editor | `caixa-conta-e-centro-no-pdf` |
+| Marcar como nota fiscal | Página do documento | `marcar-documento-como-nota` |
+| Quadros, PDF, versões | Página da nota | `pagina-da-nota-fiscal` |
+| Aprovar; corrigir; cancelar | Página da nota | `aprovar-nota-fiscal`, `corrigir-conta-ou-centro`, `cancelar-nota-fiscal` |
+| Mudar o pagamento | Página da nota | `mudar-forma-de-pagamento` |
+| Nota repetida, Receita | Envio e página da nota | `avisos-da-nota-fiscal` |
+| Lançar, lote, prova, desfazer | Fila A lançar, página da nota | `lancar-nota-fiscal` |
+| Filas e número no menu | Notas fiscais | `filas-do-financeiro`, `boletos-por-vencimento` |
+| Busca, filtros, planilha | Notas fiscais | `buscar-e-exportar-notas` |
+| Recusada, duplicar | Página do documento | `nota-fiscal-recusada` |
+| Quem vê, chave PIX | Geral | `quem-ve-as-notas-fiscais` |
+| E-mails da nota | Geral | `emails-da-nota-fiscal` |
+| Mudar de unidade (admin) | Página da nota | `admin-mudar-unidade-da-nota` |
+| Contas, Prompt, chaves guardadas | Admin → Contas contábeis | `admin-contas-contabeis` |
+| Voltar notas antigas para "A lançar" | Admin → Contas contábeis | `admin-notas-antigas-a-lancar` |
+
+### Contratos, termos de equipamento e formulários
+
+| Função | Onde | Artigo |
+|---|---|---|
+| Criar contrato, representante, quadros | Novo contrato | `criar-contrato-colaboradores` |
+| Lista de pessoas e erros | Novo contrato | `lista-do-contrato-colaboradores` |
+| Campos do Word, exemplo | Novo contrato | `contrato-em-word` |
+| Situações, busca, Baixar situação | Página do contrato | `acompanhar-contrato-colaboradores` |
+| Ver histórico (cada linha) | Página do contrato | `historico-da-pessoa-no-contrato` |
+| Reenviar, trocar e-mail | Página do contrato | `reenviar-contrato-ou-trocar-email` |
+| Pausar e retomar | Página do contrato | `pausar-envio-contrato` |
+| Assinados, .zip | Página do contrato | `baixar-contratos-assinados` |
+| Escolher times | Página do contrato | `times-que-acompanham-contrato` |
+| Encerrar | Página do contrato | `encerrar-contrato-colaboradores` |
+| Lado do colaborador | Link do e-mail | `assinar-contrato-colaborador` |
+| Termos, filtros, planilha | Termos de equipamento | `termos-de-equipamento` |
+| Criar formulário ou termo | Formulários | `criar-formulario`, `tipos-de-pergunta-formulario` |
+| Quem responde | Criar e editar | `quem-pode-responder-formulario` |
+| Termo com assinatura | Criar | `termo-com-assinatura-formulario` |
+| Código por e-mail | Criar e editar | `codigo-por-email-formulario` |
+| Pré-visualizar | Criar, editar, página | `pre-visualizar-formulario` |
+| Link e QR code | Página do formulário | `divulgar-formulario` |
+| Respostas, planilha, assinado | Página do formulário | `acompanhar-respostas-formulario` |
+| Quem falta, avisar | Página do formulário | `avisar-quem-falta-formulario` |
+| Times que acompanham | Página do formulário | `times-que-acompanham-formulario` |
+| Editar, encerrar, reabrir, apagar | Página do formulário | `editar-encerrar-formulario` |
+| Página pública | Link `/f/...` | `responder-formulario` |
+
+### Administração
+
+| Função | Onde | Artigo |
+|---|---|---|
+| Editar pessoa, time na linha | Pessoas | `admin-pessoas` |
+| Filtros, selos, avisos | Pessoas | `admin-filtros-de-pessoas` |
+| Perfis; IA de ajuda | Pessoas → Editar | `admin-perfis`, `admin-ia-de-ajuda` |
+| Trocar de unidade, levar as notas | Pessoas → Editar | `admin-pessoa-trocou-de-unidade` |
+| E-mail mudou de dono | Pessoas → Editar | `admin-email-mudou-de-dono` |
+| Contas sem confirmar; base do RH | Pessoas | `admin-contas-sem-confirmar`, `admin-base-do-rh` |
+| Botões do topo de Pessoas | Pessoas | `admin-organizar-pelo-rh`, `admin-levar-documentos`, `admin-reparar-mudanca` |
+| Unidades e times | Unidades e times | `admin-unidades-e-times`, `admin-criar-times-padrao`, `admin-juntar-time-antigo` |
+| Usuários | Usuários | `admin-criar-usuario`, `admin-corrigir-conta`, `admin-desativar-reativar-conta`, `admin-excluir-conta` |
+| Lista de documentos | Documentos | `admin-documentos` |
+| Destinatário, exclusão pelo Admin | Documento | `admin-corrigir-destinatario`, `admin-excluir-documento` |
+| Selar novamente | Documentos não selados | `admin-documentos-nao-selados` |
+| Ver o conteúdo, acessos | Pessoas, Acessos ao conteúdo | `admin-conteudo-dos-documentos` |
+| Aviso no topo; bloqueio de domínio | Configurações do Site | `admin-aviso-no-topo`, `admin-bloquear-dominio` |
+| Servidores de e-mail | Menu do Admin | `admin-servidores-de-email` |
+| Organizações, Reivindicações | Menu do Admin | `admin-organizacoes` |
+| Estatísticas e insights | Menu do Admin | `admin-estatisticas` |
+| Farol mensal; Verificações | Menu do Admin | `admin-farol-mensal`, `admin-verificacoes` |
+
+### Fora do manual, e por quê
+
+| O que | Motivo |
+|---|---|
+| Modelos, link direto, envio em massa por modelo, "Salvar como modelo" | Escondidos no RevSign. O manual ensina "Duplicar" |
+| Marca, e-mail, preferências, certificados, perfil público, suporte | Escondidos: o servidor manda para outra página |
+| SSO, domínios de e-mail da organização, faturamento | Dependem da cobrança ou da nuvem do Documenso |
+| Admin → Domínios de E-mail | Está no menu, mas depende de recurso de pacote; uso não confirmado |
+| Entrada com Google ou Microsoft | Depende da configuração do servidor |
+| Editor antigo ("Documento (Legado)") | Só para documentos criados nele |
+| "ID Externo", "URL de Redirecionamento", "Acesso ao documento", passo "Visualizar" do editor | Opções técnicas, sem uso no dia a dia |
+| Denunciar remetente | A página existe, mas nenhum e-mail leva a ela |
+| Tamanho máximo, arquivos por envio, aceitar Word, prazo e ritmo padrão dos lembretes | Configuráveis: o manual fala do limite, sem número |
+| Quem tem a permissão de ver o conteúdo, e se está em uso | Não dá para saber pelo código |
+| Número de tentativas, limites por hora | Detalhe de segurança |
 
 ## Quem pode usar no Claude ou no ChatGPT
 

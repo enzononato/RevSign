@@ -14,13 +14,15 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Na tela de entrada, clique em "Inscreva-se".',
       'Preencha "Nome completo" e "Endereço de E-mail". Use o e-mail da empresa.',
       'Preencha "CPF" e "Data de nascimento". Eles são conferidos com o cadastro de colaboradores.',
-      'Crie uma senha. Se quiser, deixe a sua assinatura pronta em "Assine Aqui".',
+      'Crie uma senha em "Senha".',
+      'Clique no quadro "Assine Aqui", faça a sua assinatura e clique em "Próximo". Ela é obrigatória no cadastro.',
       'Clique em "Criar conta".',
       'Abra o e-mail de confirmação e clique no link.',
       'Na tela "Suas unidades", confira a sua unidade, escolha o time e clique em "Salvar".',
     ],
     notes: [
       'A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula, número e símbolo.',
+      'A senha não pode ter o seu nome completo nem o começo do seu e-mail.',
       'O link de confirmação vale 24 horas. Use sempre o do e-mail mais recente.',
       'Dá para pedir outro e-mail de confirmação a cada 2 minutos.',
       'Quem abre o link de um documento e ainda não tem conta cai no cadastro com o e-mail já preenchido.',
@@ -63,6 +65,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'O link para criar outra senha vale 1 hora.',
       'Depois de criar a senha nova, você precisa entrar de novo nos aparelhos em que estava conectado.',
       'Sem o celular do app autenticador, clique em "Usar Código de Backup" e digite um dos seus códigos de recuperação.',
+      'Se você já criou uma passkey, clique em "Passkey" na tela de entrada e confirme no aparelho, sem digitar a senha.',
     ],
     limits: [
       'A senha nova não pode ser igual à antiga.',
@@ -90,8 +93,11 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Preencha "Senha Atual".',
       'Preencha "Nova Senha" e "Repetir Senha".',
       'Clique em "Atualizar senha".',
+      'Se você usa app autenticador, digite o código que ele mostra e clique de novo em "Atualizar senha".',
     ],
     notes: [
+      'Depois da troca, os outros aparelhos em que você estava conectado saem da conta. O que você está usando continua.',
+      'Você recebe um e-mail avisando que a senha mudou. Se não foi você, fale com o TI.',
       'A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, letra minúscula, número e símbolo.',
       'Se você não lembra a senha atual, saia da conta e use "Esqueceu sua senha?" na tela de entrada.',
     ],
@@ -125,7 +131,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Clique em "Baixar" e guarde os códigos de recuperação num lugar seguro.',
     ],
     notes: [
-      'Para ver os códigos de recuperação de novo, clique em "Visualizar Códigos", na mesma tela.',
+      'Para ver os códigos de recuperação de novo, clique em "Visualizar Códigos", na mesma tela, e informe um código do app.',
       'Para desligar, clique em "Desativar 2FA" e informe um código do app ou um código de recuperação.',
       'Ao assinar com a sua conta, dá para trocar o app pelo e-mail em "Prefiro receber o código por e-mail".',
     ],
@@ -165,6 +171,8 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'O time é um só e vale em todas as suas unidades.',
       'Para ver o que está salvo, abra "Configurações" e "Perfil", no quadro "Suas unidades".',
       'Quando você troca de time, os documentos que enviou vão junto, dentro da mesma unidade.',
+      'Quem é do Financeiro ou da Contabilidade também marca ali as unidades cujas notas fiscais acompanha.',
+      'Se os times da empresa mudarem, a tela pode aparecer de novo para você escolher o seu.',
     ],
     limits: [
       'Depois de salvar, você não consegue mudar a unidade nem o time. Fale com o TI.',
@@ -290,7 +298,8 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       },
       {
         question: 'Apareceu "Aguarde sua vez". Deu erro?',
-        answer: 'Não. O documento tem ordem de assinatura. Quando chegar a sua vez, você recebe um e-mail.',
+        answer:
+          'Não. O documento tem ordem de assinatura. Quando chegar a sua vez, você recebe um e-mail. Se quem enviou mandou só o link, é essa pessoa que avisa você.',
       },
       {
         question: 'O código não chegou. O que eu faço?',
@@ -308,7 +317,8 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     title: 'Recusar um documento',
     area: 'ASSINAR',
     audience: 'Quem recebeu um documento e não concorda com ele.',
-    summary: 'Na tela de assinatura, use "Recusar documento" e conte o motivo. Quem enviou é avisado.',
+    summary:
+      'Na tela de assinatura, use "Recusar documento" e conte o motivo. Se o documento veio por e-mail, quem enviou é avisado por e-mail logo depois da recusa.',
     keywords: ['rejeitar', 'não quero assinar', 'documento errado', 'não concordo', 'negar'],
     steps: [
       'Abra o documento pelo link do e-mail ou pela "Caixa de entrada".',
@@ -318,14 +328,21 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Clique em "Recusar documento".',
     ],
     notes: [
-      'O motivo aparece para quem enviou, na página do documento.',
+      'O motivo aparece para quem enviou, na página do documento. Escreva até 500 letras.',
+      'Se o documento foi enviado por e-mail, saem três avisos: quem enviou recebe a recusa com o motivo, você recebe a confirmação, e os outros que já tinham recebido o convite são avisados de que o documento foi cancelado.',
+      'Se quem enviou usou "Só gerar os links", nenhum e-mail de recusa sai. Avise a pessoa você mesmo.',
       'A recusa para o documento inteiro: os outros também não conseguem mais assinar.',
     ],
     limits: [
       'Não dá para desfazer a recusa. Se foi engano, peça a quem enviou para mandar o documento de novo.',
-      'Não dá para recusar depois de já ter assinado.',
+      'Não dá para recusar depois de já ter assinado, nem depois que o prazo acabou.',
     ],
     questions: [
+      {
+        question: 'Quando quem enviou fica sabendo da recusa?',
+        answer:
+          'Logo depois da recusa, por e-mail, se o envio foi por e-mail. Se foi "Só gerar os links", a recusa só aparece na página do documento.',
+      },
       {
         question: 'O documento tem um erro. Recuso ou espero?',
         answer:
@@ -351,11 +368,13 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     notes: [
       'O botão "Original" baixa o arquivo como foi enviado, sem as assinaturas.',
       'O PDF assinado traz o carimbo de cada assinatura e, no fim, o certificado de assinatura.',
+      'Se o envio foi por e-mail, o PDF assinado também chega anexado no e-mail "Assinatura concluída!".',
+      'Antes de todos assinarem, quem assina já pode baixar o arquivo original em "Ações", na tela de assinatura.',
       'Quem assinou sem conta baixa pelo link do e-mail.',
       'Enquanto falta alguém, quem enviou pode baixar o "Parcial". Ele ainda não é o documento final.',
     ],
     limits: [
-      'O botão "Assinado" só aparece quando o documento está concluído.',
+      'O botão "Assinado" só aparece quando o documento está concluído. Documento recusado ou cancelado só tem o "Original".',
       'A nota fiscal só fica pronta depois da aprovação do Financeiro.',
       'Se quem enviou escolheu "Só gerar os links", quem assinou não recebe o PDF final por e-mail.',
     ],
@@ -437,7 +456,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     ],
     steps: [
       'No menu, clique em "Documentos".',
-      'Clique em "Enviar Documento" e escolha o PDF. O arquivo abre no editor.',
+      'Clique em "Enviar Documento" e escolha o PDF, ou arraste o arquivo para a página. Ele abre no editor.',
       'Em "Destinatários", digite o e-mail de quem vai assinar. Para pôr mais gente, clique em "Adicionar Signatário".',
       'Escolha o papel de cada pessoa, como "Precisa assinar" ou "Recebe cópia".',
       'Clique em "Adicionar Campos".',
@@ -449,6 +468,8 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'O rascunho novo já traz você como primeiro signatário. Se você não assina, troque o e-mail ou remova a linha.',
+      'Para se incluir como signatário, clique em "Adicionar a Mim Mesmo".',
+      'O assunto do e-mail é montado sozinho, com o seu nome e o título do documento.',
       '"Precisa assinar" pede uma assinatura. "Precisa aprovar" pede só a aprovação.',
       '"Precisa visualizar" pede só para marcar como visto. "Recebe cópia" não precisa fazer nada.',
       'Para assinar em ordem, marque "Ativar ordem de assinatura". Cada pessoa só assina na sua vez.',
@@ -495,7 +516,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       '"Apenas assinar" vai direto para quem assina e termina quando todos assinam.',
-      '"Nota fiscal" passa também pela aprovação do Financeiro, depois das assinaturas.',
+      '"Nota fiscal" passa também pela aprovação do Financeiro, que pode sair antes ou depois das assinaturas.',
       'Quem trabalha em mais de uma unidade pode usar "Trocar a unidade" no envio da nota. O rascunho vai junto.',
     ],
     limits: [
@@ -566,13 +587,13 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Procure pelo nome em "Pesquisar documentos..." ou use os filtros "Status", "Remetente" e "Período".',
       'Clique no documento.',
       'No quadro "Destinatários", veja os passos de cada pessoa: "Enviado", "Visualizado" e "Assinado".',
-      'Em "Atividade recente", clique em "Baixar comprovante" para guardar a prova do envio.',
+      'Em "Comprovantes de envio", clique em "Baixar comprovante" para guardar a prova do envio.',
       'Para ver tudo o que aconteceu, abra o menu de três pontos e clique em "Logs de Auditoria".',
     ],
     notes: [
       '"Enviado" quer dizer que o RevSign mandou o e-mail. "Visualizado" quer dizer que a pessoa abriu o link.',
       'O documento passa por "Rascunho", "Pendente" e "Concluído". Também pode ficar "Recusado" ou "Cancelado".',
-      'Se alguém recusou, passe o mouse em "Recusado" para ler o motivo.',
+      'Se alguém recusou, passe o mouse em "Recusado" para ler o motivo. "Expirada" quer dizer que o prazo da pessoa acabou.',
       'Na nota fiscal, "Aguardando aprovação do Financeiro" quer dizer que todos já assinaram.',
     ],
     limits: [
@@ -592,7 +613,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     id: 'reenviar-e-lembretes',
     title: 'Reenviar um documento e mandar lembretes',
     area: 'ENVIAR',
-    audience: 'Quem enviou o documento.',
+    audience: 'Quem enviou o documento e quem consegue abri-lo pelo time.',
     summary:
       'Use "Reenviar" para mandar o e-mail de novo a quem ainda não assinou. O RevSign também manda lembretes sozinho.',
     keywords: ['cobrar', 'lembrar', 'mandar de novo', 'não recebeu', 'e-mail errado', 'prazo vencido', 'copiar link'],
@@ -603,8 +624,9 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Clique em "Enviar lembrete".',
     ],
     notes: [
-      'No padrão, o primeiro lembrete automático sai 5 dias depois do envio e os outros a cada 2 dias, até 5 lembretes.',
-      'O reenvio também renova o prazo para assinar. No padrão, o prazo é de 3 meses.',
+      'Os lembretes automáticos seguem o ritmo do time ou o que você escolheu nas configurações do documento.',
+      'Eles param depois de 5 lembretes ou de 30 dias do envio. Um reenvio seu recomeça a contagem.',
+      'O reenvio também renova o prazo para assinar, mesmo de quem já estava com o prazo vencido. O link continua o mesmo.',
       'Para mandar o link por outro caminho, use o ícone de copiar ao lado da pessoa, no quadro "Destinatários".',
       'Se o e-mail está errado, clique no lápis "Modificar destinatários", corrija e depois reenvie.',
       'Ao trocar o e-mail de alguém, o link antigo para de funcionar.',
@@ -664,26 +686,31 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     id: 'cancelar-ou-excluir-documento',
     title: 'Cancelar ou excluir um documento',
     area: 'ENVIAR',
-    audience: 'Quem enviou o documento e o Gerente do time.',
+    audience: 'Quem enviou o documento e quem consegue abri-lo pelo time.',
     summary:
-      'Cancelar para as assinaturas e guarda o registro. Excluir tira o documento da lista e, se ele não estava concluído, apaga de vez.',
+      'Cancelar para as assinaturas e guarda o registro. Excluir apaga de vez o documento que é rascunho ou está pendente, mesmo com assinaturas já feitas. Se ele já terminou, só sai das listas.',
     keywords: ['apagar', 'deletar', 'remover', 'desistir', 'enviei errado', 'anular', 'parar assinatura'],
     steps: [
       'No menu, clique em "Documentos" e ache o documento na lista.',
       'Clique no menu de três pontos, na linha dele.',
       'Para parar as assinaturas, clique em "Cancelar", escreva o motivo se quiser e clique em "Cancelar documento".',
-      'Para apagar, clique em "Excluir". Se ele já foi enviado, digite "excluir" para confirmar.',
+      'Para excluir, clique em "Excluir". Se ele já foi enviado, digite "excluir" para confirmar.',
       'Clique em "Excluir" de novo.',
     ],
     notes: [
       'O documento cancelado continua na lista, como "Cancelado". Prefira cancelar quando quiser guardar o registro.',
       'Ao cancelar, quem recebeu o convite por e-mail é avisado.',
-      'Se o documento já estava concluído, quem assinou continua com a cópia dele.',
+      'Ao excluir um documento pendente enviado por e-mail, quem recebeu o convite também é avisado.',
+      'Excluir um documento pendente apaga também as assinaturas que já foram feitas nele.',
+      'Documento concluído, recusado ou cancelado sai das listas ao ser excluído, mas continua guardado no sistema.',
+      'Pode excluir quem enviou e qualquer pessoa do time que consegue abrir o documento: o Gerente, o Administrador do time e também o Membro que recebeu o documento. Combine com quem enviou antes.',
+      'Quem só recebeu o documento e não o abre pelo time vê "Ocultar" no lugar de "Excluir". Isso só esconde o documento da própria lista.',
+      'Para cancelar ou excluir vários de uma vez, marque as caixas na lista e use a barra que aparece.',
       '"Cancelar" fica na lista de "Documentos", não na página do documento.',
     ],
     limits: [
       'Só dá para cancelar documento pendente.',
-      'Só quem enviou, o Gerente ou o Administrador do time cancela.',
+      'Só quem enviou, o Gerente ou o Administrador do time cancela. O Membro que só recebeu não cancela.',
       'Não dá para desfazer o cancelamento nem a exclusão.',
       'Os termos de equipamento do Patrimônio não podem ser excluídos por aqui.',
       'Depois de excluído ou cancelado por aqui, o código do documento deixa de ser encontrado em "Verificar documento".',
@@ -712,11 +739,12 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     steps: [
       'No menu, clique em "Documentos".',
       'No alto da página, abra a lista "Revenda".',
-      'Escolha a outra revenda. Abre o seu time naquela revenda, com a mesma busca e os mesmos filtros.',
+      'Escolha a outra revenda. Abre o seu time naquela revenda, com a mesma busca, situação e período.',
       'No computador, também dá para clicar no seu nome, no menu, e escolher a unidade e o time.',
+      'No celular, abra o menu, toque no seu nome, escolha a unidade e depois o cartão do time.',
     ],
     notes: [
-      'As telas usam "revenda" e "unidade" para a mesma coisa. "Equipe" e "time" também são a mesma coisa.',
+      'As telas usam "revenda", "unidade" e, nas configurações, "organização" para a mesma coisa. "Equipe" e "time" também são a mesma coisa.',
       'Os times são os mesmos em todas as revendas, e cada pessoa fica num time só.',
       'O documento fica no time pelo qual foi enviado. Confira a revenda antes de enviar.',
     ],
@@ -744,15 +772,17 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     title: 'Quem vê os documentos',
     area: 'TIMES',
     audience: 'Todos os colaboradores com conta.',
-    summary: 'O Membro vê só o que enviou ou recebeu. O Gerente vê todos os documentos do time.',
+    summary: 'O Membro vê só o que enviou ou recebeu. O Gerente vê os documentos de todo o time.',
     keywords: ['permissão', 'acesso', 'privacidade', 'sigilo', 'chefe', 'colega', 'papel', 'visibilidade'],
     steps: [
-      'No computador, abra "Documentos" e clique no seu nome, no menu, para ver em que unidade e time você está.',
+      'Clique no seu nome, no menu, e no nome da unidade. O cartão do time mostra o seu papel.',
       'Se você é "Membro", a lista traz só os documentos que você enviou ou recebeu naquele time.',
       'Se você é "Gerente", a lista traz os documentos de todo o time.',
       'Para ver tudo o que mandaram para você assinar, abra a "Caixa de entrada".',
     ],
     notes: [
+      'Quem é Administrador da Equipe também vê os documentos do time todo.',
+      'Um documento com a visibilidade "Apenas administradores" não aparece para o Gerente, a não ser que ele tenha enviado ou recebido.',
       'O Financeiro e a Contabilidade veem as notas fiscais das unidades que acompanham.',
       'O Financeiro confere e aprova as notas. A Contabilidade só consulta.',
       'O administrador do sistema acompanha a lista de todos os documentos. Abrir o conteúdo pode depender de uma permissão.',

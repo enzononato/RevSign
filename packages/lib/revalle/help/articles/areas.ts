@@ -33,15 +33,17 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     notes: [
       'Situações de cada pessoa: "Na fila" (ainda vai receber), "Enviado", "E-mail não saiu", "Visualizado" (abriu e ' +
         'não assinou), "Assinado", "Recusado", "Falhou" e "Encerrado".',
-      '"Pausar envio" segura quem ainda está na fila. Quem já recebeu continua podendo assinar. "Retomar envio" volta ' +
-        'de onde parou.',
-      'Para liberar um contrato já enviado, o administrador abre a página dele e clica em "Escolher times". Quem está ' +
-        'no time marcado, em qualquer revenda, vê o contrato com as pessoas de todas as revendas.',
+      'Situações do contrato: "Aguardando representante" (falta a assinatura da empresa), "Enviando", "Pausado", ' +
+        '"Concluído" (ninguém mais falta responder), "Recusado pelo representante" e "Encerrado".',
+      'A planilha de "Baixar situação" traz sempre todas as pessoas do contrato. Ela não segue a busca nem o filtro da tela.',
+      'O time que acompanha também pode reenviar, trocar e-mail, pausar e retomar o envio e baixar os assinados.',
+      'O time vê as pessoas de todas as revendas, não só as da revenda dele.',
       'A página se atualiza sozinha a cada 30 segundos.',
     ],
     limits: [
       'Quem não é administrador nem está num time liberado não vê o contrato.',
       'Os times não criam nem encerram contrato, não veem rascunhos e não escolhem quem acompanha.',
+      'Quem está como "Falhou" não recebeu o documento e não dá para reenviar: é preciso um contrato novo para essas pessoas.',
       'O CPF aparece escondido em parte na tela e na planilha.',
     ],
     questions: [
@@ -79,11 +81,16 @@ export const AREAS_ARTICLES: HelpArticle[] = [
         'sozinho algumas vezes; quando ele para de tentar, a linha pede para usar "Reenviar".',
       'Depois da troca, o link mandado ao e-mail antigo para de funcionar.',
       'A troca fica em "Ver histórico", com o e-mail antigo, o novo e quem trocou.',
+      'Depois da troca, a pessoa começa de novo pelo link novo: aceita o termo e confirma CPF e data de nascimento.',
+      'Quem já tinha recebido o convite recebe o reenvio com "Lembrete" no assunto.',
+      'No padrão, o RevSign também manda lembretes sozinho a quem recebeu e ainda não assinou.',
+      'O reenvio renova o prazo para assinar.',
       'Se quem não recebeu foi o representante, use "Reenviar para o representante".',
     ],
     limits: [
       'Cada pessoa pode receber um reenvio a cada 10 minutos.',
-      'Não dá para reenviar nem trocar o e-mail de quem ainda está na fila, já assinou ou recusou.',
+      'Não dá para reenviar nem trocar o e-mail de quem ainda está na fila, falhou, já assinou ou recusou.',
+      'Não dá para reenviar para todos de uma vez: o botão fica na linha de cada pessoa.',
       'Não dá para usar um e-mail que já é de outra pessoa do mesmo contrato.',
       'Num contrato encerrado, nada disso funciona.',
     ],
@@ -162,18 +169,22 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'O PDF pode ter até 10 MB e o Word (.docx) até 5 MB. A lista vai até 3.000 linhas.',
-      'No Word, escreva os campos entre chaves duplas, como {{NOME}}, {{CPF}} e {{RG}}. Nome vem do RH; CPF e e-mail ' +
-        'vêm da lista; os dados da empresa vêm da revenda da pessoa; os outros vêm das planilhas, pelo título da coluna.',
-      'Campo que pode ficar vazio leva um ponto de interrogação no fim, como {{COMPLEMENTO?}}.',
-      'No PDF, o quadro roxo é opcional e escreve o nome de cada pessoa no documento dela.',
+      'No Word, campos como {{NOME}} são trocados pelos dados de cada pessoa. Veja o artigo sobre contrato em Word.',
+      'No PDF, dá para escrever o nome de cada pessoa no documento dela: clique em "Adicionar o nome do colaborador" e ' +
+        'posicione o quadro roxo. Ele cobre o que estiver impresso embaixo.',
+      'Cada quadro tem a opção de escolher a página. As setas do teclado também movem o quadro.',
+      'O representante é uma pessoa só por contrato. Ele também precisa ter conta para assinar.',
       'O colaborador não precisa de conta: ele confirma CPF e data de nascimento e usa o código que chega no e-mail.',
       'Os convites saem aos poucos. A tela de revisão mostra a estimativa.',
       'O rascunho é salvo sozinho, mas a lista de pessoas não fica nele: ao voltar, cole a lista de novo.',
     ],
     limits: [
-      'Depois de enviar, não dá para mudar o contrato nem a lista.',
+      'Depois de enviar, não dá para mudar o contrato nem a lista, nem incluir mais pessoas.',
+      'Não há envio de teste. No Word, dá para abrir um exemplo em "Ver o exemplo".',
+      'Não dá para escolher o público por unidade ou setor: quem recebe é quem está na lista.',
       'O representante precisa ter e-mail da empresa.',
       'Quem não está no cadastro do RH, ou está inativo lá, não recebe.',
+      'PDF com senha não é aceito.',
       'Arquivos antigos .doc e .xls não são aceitos.',
       'Num celular não dá para posicionar os quadros de assinatura: use uma tela maior.',
     ],
@@ -187,6 +198,16 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       {
         question: 'O que acontece se o representante recusar?',
         answer: 'O contrato fica "Recusado pelo representante" e nada é enviado aos colaboradores.',
+      },
+      {
+        question: 'Entrou gente nova na empresa. Como mando o contrato para ela?',
+        answer:
+          'Crie um contrato novo só com os novos admitidos. Eles não entram sozinhos num contrato já enviado e precisam ' +
+          'estar ativos na base do RH.',
+      },
+      {
+        question: 'Dá para apagar um contrato que ainda não enviei?',
+        answer: 'Sim. Na lista de contratos, clique em "Excluir rascunho" e confirme. Nada foi enviado a ninguém.',
       },
     ],
     link: { label: 'Criar contrato', to: '/contratos-colaboradores/novo' },
@@ -205,7 +226,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Abra "Contratos para colaboradores" e clique no contrato.',
       'Clique em "Encerrar contrato".',
       'Veja quantos documentos ainda não assinados vão ser encerrados.',
-      'Escreva o "Motivo". Só a empresa vê esse texto.',
+      'Escreva o "Motivo", com até 300 letras. Quem administra ou acompanha o contrato vê esse texto; o colaborador não.',
       'Se vai mandar outro contrato, deixe marcado "Avisar que um termo novo, atualizado, vai ser enviado".',
       'Clique em "Encerrar contrato" para confirmar.',
     ],
@@ -250,10 +271,15 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     notes: [
       'O administrador escolhe quem vê a página em "Escolher times". Quem está num time marcado, em qualquer revenda, ' +
         'vê os termos de todas as revendas.',
+      '"Aguardando" é quem ainda não assinou. "Vencido" é quando o prazo para assinar acabou sem assinatura. ' +
+        '"Cancelado" é o termo que o Patrimônio cancelou.',
+      'Num termo recusado ou cancelado, o motivo aparece junto da situação, quando foi informado.',
+      'Os termos mais novos aparecem primeiro e a página se atualiza sozinha. "Limpar busca e filtros" volta a mostrar tudo.',
       'Cada abertura de um termo assinado fica registrada.',
-      'A planilha traz até 5.000 termos.',
+      'A planilha traz tipo, título, colaborador, e-mail, datas, situação e motivo. Vai até 5.000 termos.',
     ],
     limits: [
+      'Só o administrador escolhe os times que veem a página.',
       'Não dá para criar, reenviar nem cancelar um termo por esta página: isso é feito no sistema do Patrimônio.',
       'O CPF não aparece na tela nem na planilha.',
     ],
@@ -269,6 +295,294 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     ],
     link: { label: 'Abrir Termos de equipamento', to: '/termos-equipamento' },
   },
+  {
+    id: 'historico-da-pessoa-no-contrato',
+    title: 'Entender o "Ver histórico" de cada pessoa no contrato',
+    area: 'CONTRATOS',
+    audience: 'Administradores e quem está num time liberado para acompanhar o contrato.',
+    summary:
+      '"Ver histórico" mostra, em ordem, tudo o que aconteceu com o documento de uma pessoa: convites, aberturas, ' +
+      'confirmações, assinatura ou recusa.',
+    keywords: [
+      'linha do tempo',
+      'abriu o link',
+      'lembrete enviado',
+      'link bloqueado',
+      'código errado',
+      'reenvios',
+      'o que significa',
+    ],
+    steps: [
+      'Abra o contrato em "Contratos" (ou "Contratos para colaboradores").',
+      'Busque a pessoa pelo nome, e-mail ou CPF completo.',
+      'Na linha dela, clique em "Ver histórico".',
+      'Leia de cima para baixo: o mais antigo vem primeiro. A hora é a de Brasília.',
+      'Clique em "Fechar" para voltar à lista.',
+    ],
+    notes: [
+      '"Convite enviado": o primeiro e-mail com o link saiu.',
+      '"Convite reenviado": alguém clicou em "Reenviar".',
+      '"Lembrete enviado": o RevSign mandou um lembrete sozinho.',
+      '"E-mail trocado": corrigiram o endereço. Mostra o antigo, o novo e quem trocou.',
+      '"Abriu o link": a pessoa abriu o link do e-mail pela primeira vez.',
+      '"Aceitou o termo": marcou "Li e concordo" antes de ver o documento.',
+      '"Confirmou CPF e data de nascimento": os dados bateram com o cadastro do RH.',
+      '"CPF ou data de nascimento não conferem": digitou um dado que não bate com o cadastro.',
+      '"Confirmação de CPF dispensada": nesse acesso o sistema não precisou pedir o CPF.',
+      '"Viu o documento": a pessoa chegou ao texto do contrato.',
+      '"Abriu o documento de novo": voltou ao documento mais tarde. Visitas seguidas contam como uma.',
+      '"Pediu o código": pediu o código para concluir a assinatura.',
+      '"Código errado": digitou um código que não vale.',
+      '"Código confirmado": o código estava certo. Se usou o app autenticador, a linha diz isso.',
+      '"Assinou": concluiu a assinatura.',
+      '"Recusou": não quis assinar. Se escreveu um motivo, ele aparece na linha.',
+      '"Documento concluído": o PDF assinado ficou pronto.',
+      '"Recebeu por e-mail o documento assinado": a cópia assinada foi enviada à pessoa.',
+      '"Link bloqueado por segurança": houve muitas tentativas erradas ou o CPF está ligado a outro e-mail. A linha diz qual.',
+      '"Link desbloqueado pelo administrador": a pessoa já pode tentar de novo.',
+      '"O prazo para assinar venceu": o tempo do link acabou sem assinatura.',
+      '"Documento cancelado": o documento foi cancelado e não vale mais.',
+      '"Contrato encerrado pela empresa": o administrador encerrou o contrato antes de a pessoa assinar.',
+      'Nas ações da própria pessoa, aparecem também o endereço de internet e o navegador usados.',
+      '"Reenvios" soma os cliques em "Reenviar" e os lembretes automáticos.',
+    ],
+    limits: [
+      'O histórico não mostra o CPF, o código digitado nem o desenho da assinatura.',
+      'Quem ainda está na fila não tem histórico.',
+      'Os passos do representante não aparecem aqui: veja a etapa "Representante" no topo da página.',
+      'O histórico não pode ser editado.',
+    ],
+    questions: [
+      {
+        question: 'Aparece "Convite enviado", mas não "Abriu o link". O que faço?',
+        answer:
+          'O e-mail saiu, mas a pessoa não abriu. Confira o endereço e peça para olhar o spam. Depois use "Reenviar" ou ' +
+          '"Trocar e-mail".',
+      },
+      {
+        question: 'Aparece "Link bloqueado por segurança". Como a pessoa volta a assinar?',
+        answer: 'Só o administrador desbloqueia. Fale com um administrador e diga o nome da pessoa e o contrato.',
+      },
+      {
+        question: 'A pessoa viu o documento e não assinou. Dá para saber onde parou?',
+        answer:
+          'Sim. Veja a última linha. Se é "Pediu o código", ela pediu o código e não o confirmou: peça para olhar o ' +
+          'spam e tentar de novo.',
+      },
+    ],
+    link: { label: 'Abrir Contratos', to: '/contratos-colaboradores' },
+  },
+  {
+    id: 'pausar-envio-contrato',
+    title: 'Pausar e retomar o envio de um contrato',
+    area: 'CONTRATOS',
+    audience: 'Administradores e quem está num time liberado para acompanhar o contrato.',
+    summary:
+      '"Pausar envio" segura os convites de quem ainda está na fila. "Retomar envio" continua de onde parou. Quem já ' +
+      'recebeu pode assinar normalmente.',
+    keywords: ['parar', 'segurar', 'interromper', 'fila', 'continuar', 'esperar', 'suspender'],
+    steps: [
+      'Abra o contrato em "Contratos" (ou "Contratos para colaboradores").',
+      'Clique em "Pausar envio" e confirme.',
+      'Para continuar, clique em "Retomar envio" e confirme.',
+    ],
+    notes: [
+      'Dá para pausar enquanto o representante ainda não assinou. Aí, mesmo depois da assinatura dele, o envio só ' +
+        'começa quando alguém clicar em "Retomar envio".',
+      'Com o envio pausado, o RevSign também não tenta de novo sozinho os convites de "E-mail não saiu".',
+      'Os convites voltam a sair aos poucos, no ritmo de sempre.',
+    ],
+    limits: [
+      'Pausar não cancela o que já foi enviado e não tira ninguém da lista.',
+      'Num contrato encerrado, não dá para pausar nem retomar.',
+      'Para impedir que as pessoas assinem, pausar não basta: fale com um administrador para encerrar o contrato.',
+    ],
+    questions: [
+      {
+        question: 'O contrato está na fila há muito tempo. É erro?',
+        answer:
+          'Quase sempre não. Os convites saem aos poucos. Veja se o contrato está "Pausado" ou "Aguardando ' +
+          'representante".',
+      },
+    ],
+    link: { label: 'Abrir Contratos', to: '/contratos-colaboradores' },
+  },
+  {
+    id: 'assinar-contrato-colaborador',
+    title: 'Assinar um contrato ou termo que a empresa mandou a você',
+    area: 'CONTRATOS',
+    audience: 'Colaborador que recebeu por e-mail um contrato ou termo da empresa.',
+    summary:
+      'Abra o link do e-mail, aceite o termo, confirme CPF e data de nascimento, leia e assine com o código que chega no ' +
+      'e-mail. Não precisa de conta.',
+    keywords: ['termo aditivo', 'colaborador', 'sem conta', 'DP', 'e-mail pessoal', 'termo encerrado', 'funcionário'],
+    steps: [
+      'Abra o e-mail e toque no link do documento.',
+      'Leia o termo, marque "Li e concordo" e toque em "Continuar".',
+      'Digite seu CPF e sua data de nascimento e toque em "Confirmar".',
+      'Confira se é você e toque em "Sim, sou eu".',
+      'Leia o documento e toque em "Concluir" e depois em "Assinar".',
+      'Peça o código, digite os 6 números que chegarem no e-mail e confirme.',
+    ],
+    notes: [
+      'O representante da empresa já assinou antes de o documento chegar a você.',
+      'A página mostra "Documento enviado por" com o nome de quem assinou pela empresa.',
+      'Depois que você assina, a cópia assinada chega no seu e-mail.',
+      'Se ainda não assinou, você pode receber lembretes. Eles têm "Lembrete" no assunto.',
+    ],
+    limits: [
+      'Só você pode assinar o seu documento: os dados precisam ser os seus no cadastro do RH.',
+      'Depois de assinar, não dá para desfazer.',
+      'Se trocaram seu e-mail, o link antigo para de funcionar: use o do e-mail novo.',
+      'Se o contrato foi encerrado, não dá mais para assinar.',
+    ],
+    questions: [
+      {
+        question: 'Aparece "Termo encerrado" quando abro o link. O que é?',
+        answer:
+          'A empresa encerrou este termo e você não precisa mais assinar. Se houver um termo novo, a página avisa que ele ' +
+          'vai chegar por e-mail.',
+      },
+      {
+        question: 'Meu CPF e minha data estão certos, mas a página não aceita. E agora?',
+        answer: 'Seu cadastro no RH pode estar errado. Não fique tentando: fale com o DP para conferir.',
+      },
+      {
+        question: 'Não recebi o contrato. A quem peço?',
+        answer: 'Olhe o spam. Se não estiver lá, peça ao DP para conferir o seu e-mail e reenviar.',
+      },
+    ],
+    link: { label: 'Caixa de entrada', to: '/inbox' },
+  },
+  {
+    id: 'lista-do-contrato-colaboradores',
+    title: 'Montar a lista de colaboradores e corrigir as linhas com erro',
+    area: 'CONTRATOS',
+    audience: 'Só administradores do sistema.',
+    adminOnly: true,
+    summary:
+      'A lista precisa de nome, e-mail e CPF. O RevSign confere cada linha com a base do RH e mostra o que está errado ' +
+      'antes do envio.',
+    keywords: ['xlsx', 'csv', 'CPF inválido', 'repetido', 'inativo no RH', 'exceções', 'novos admitidos'],
+    steps: [
+      'No passo "Colaboradores" do contrato, escolha "Colar da planilha" ou "Subir arquivo".',
+      'Confira o resumo com quantos estão prontos, com erro e repetidos.',
+      'Marque "Só as linhas com erro" para ver o que corrigir.',
+      'Se quiser, clique em "Baixar as linhas com erro" e corrija na planilha.',
+      'Cole ou suba a lista corrigida de novo.',
+      'Clique em "Continuar".',
+    ],
+    notes: [
+      'As colunas podem estar em qualquer ordem se houver títulos. Sem títulos, use nome, e-mail e CPF, nessa ordem.',
+      'O CPF pode ter ou não pontos e traço.',
+      'O e-mail da lista é o que recebe o contrato. Pode ser pessoal e não precisa ser igual ao do RH.',
+      '"E-mail inválido" e "CPF inválido": o dado foi digitado errado.',
+      '"CPF não está na base do RH": a pessoa não está no cadastro. "Colaborador inativo no RH": já saiu da empresa.',
+      '"CPF repetido na lista" e "E-mail repetido na lista": vale a primeira linha; as outras ficam de fora.',
+      '"Sem dados na planilha de dados" e "Falta" seguido do nome do campo: falta informação para o contrato em Word.',
+      '"Revenda do RH sem dados da empresa": o Word usa dados da empresa e a revenda da pessoa não tem esses dados no sistema.',
+      'Quem está de férias ou afastado conta como ativo.',
+    ],
+    limits: [
+      'A lista vai até 3.000 linhas. Com mais gente, divida em mais de um contrato.',
+      'O arquivo precisa ser .xlsx ou .csv, e só a primeira aba é lida.',
+      'Linha com erro ou repetida não recebe o contrato.',
+      'Pessoas de fora do cadastro do RH não recebem por aqui.',
+      'A lista não fica guardada no rascunho.',
+    ],
+    questions: [
+      {
+        question: 'Posso enviar mesmo com linhas com erro?',
+        answer:
+          'Sim. Só as linhas prontas recebem. Para mandar depois a quem ficou de fora, crie outro contrato com essas pessoas.',
+      },
+      {
+        question: 'Duas pessoas usam o mesmo e-mail. Dá para mandar?',
+        answer: 'Não no mesmo contrato. Cada pessoa precisa de um e-mail só dela.',
+      },
+    ],
+    link: { label: 'Criar contrato', to: '/contratos-colaboradores/novo' },
+  },
+  {
+    id: 'contrato-em-word',
+    title: 'Usar um contrato em Word com os dados de cada pessoa',
+    area: 'CONTRATOS',
+    audience: 'Só administradores do sistema.',
+    adminOnly: true,
+    summary:
+      'Escreva os campos entre chaves duplas no Word. O RevSign troca cada campo pelos dados da pessoa e gera um ' +
+      'documento para cada uma.',
+    keywords: ['docx', 'campos', 'mala direta', 'chaves', 'modelo', 'preencher automático', 'dados da empresa'],
+    steps: [
+      'No Word, escreva os campos entre chaves duplas, como {{NOME}}, {{CPF}} e {{RG}}. Salve como .docx.',
+      'Em "Novo contrato", suba o arquivo e confira a lista em "Campos do Word".',
+      'Posicione os quadros de assinatura longe do texto que muda de tamanho.',
+      'No passo "Colaboradores", cole a lista de pessoas.',
+      'Em "Dados para o Word", clique em "Escolher planilhas de dados" e suba uma ou mais planilhas.',
+      'Espere a conferência do texto e clique em "Ver o exemplo" para abrir um documento preenchido.',
+      'Se estiver certo, clique em "Continuar".',
+    ],
+    notes: [
+      '{{NOME}} vem do RH. {{CPF}} e {{EMAIL}} vêm da lista.',
+      '{{EMPRESA}}, {{CNPJ EMPRESA}}, {{ENDEREÇO EMPRESA}} e {{CIDADE EMPRESA}} vêm da revenda da pessoa no RH.',
+      'Os outros campos vêm das planilhas de dados, pela coluna com o mesmo título do campo.',
+      'Cada planilha de dados precisa ter uma coluna de CPF. É por ela que o RevSign acha a pessoa.',
+      'Campo que pode ficar vazio leva um ponto de interrogação no fim, como {{COMPLEMENTO?}}.',
+      'O exemplo usa os textos mais longos de cada campo, para mostrar o pior caso.',
+      'O representante assina o modelo com os nomes dos campos aparecendo.',
+    ],
+    limits: [
+      'O Word pode ter até 5 MB. O formato antigo .doc não é aceito.',
+      'Se o texto mais longo muda o número de páginas ou entra num quadro de assinatura, não dá para continuar. Ajuste o Word.',
+      'Se o Word não tem nenhum campo, todos recebem o mesmo texto.',
+      'Os dados da empresa não podem ser trocados pela planilha.',
+      'O quadro roxo do nome só existe no PDF. No Word, use {{NOME}}.',
+    ],
+    questions: [
+      {
+        question: 'A linha da pessoa diz "Falta" e o nome de um campo. Como resolvo?',
+        answer:
+          'Preencha esse dado na planilha de dados e suba de novo. Se o campo pode ficar vazio, ponha o ponto de ' +
+          'interrogação no fim dele no Word.',
+      },
+    ],
+    link: { label: 'Criar contrato', to: '/contratos-colaboradores/novo' },
+  },
+  {
+    id: 'times-que-acompanham-contrato',
+    title: 'Liberar um contrato para um time acompanhar',
+    area: 'CONTRATOS',
+    audience: 'Só administradores do sistema.',
+    adminOnly: true,
+    summary:
+      'Na página do contrato, use "Escolher times". Quem está num time marcado, em qualquer revenda, passa a ver o ' +
+      'contrato e pode cobrar as pessoas.',
+    keywords: ['dar acesso', 'permissão', 'DP', 'equipe', 'compartilhar contrato', 'quem vê'],
+    steps: [
+      'Abra "Contratos para colaboradores" e clique num contrato já enviado.',
+      'Em "Times que acompanham", clique em "Escolher times".',
+      'Marque os times e clique em "Salvar".',
+    ],
+    notes: [
+      'O time vê todas as pessoas do contrato, de todas as revendas.',
+      'O time pode reenviar, trocar e-mail, pausar e retomar o envio, ver o histórico, baixar a situação e baixar os assinados.',
+      'Desmarcar um time tira o acesso na hora.',
+      'Sem nenhum time marcado, só os administradores veem o contrato.',
+    ],
+    limits: [
+      'Não dá para liberar um rascunho nem mudar os times de um contrato encerrado.',
+      'O time não cria, não encerra e não escolhe outros times.',
+      'A escolha é por time. Não dá para liberar para uma pessoa só.',
+      'Não dá para limitar o time às pessoas da revenda dele.',
+    ],
+    questions: [
+      {
+        question: 'Marquei o time e a pessoa não vê o contrato. Por quê?',
+        answer: 'Confira se ela faz parte mesmo desse time em alguma revenda. Ser gerente da revenda não basta.',
+      },
+    ],
+    link: { label: 'Abrir Contratos para colaboradores', to: '/contratos-colaboradores' },
+  },
 
   // -------------------------------------------------------------- FORMULARIOS
   {
@@ -280,7 +594,16 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     summary:
       'Em "Formulários", clique em "Novo formulário", escolha o tipo, escreva o conteúdo e diga quem responde. Depois é ' +
       'só mandar o link.',
-    keywords: ['pesquisa', 'questionário', 'enquete', 'li e concordo', 'termo de aceite', 'perguntas', 'forms'],
+    keywords: [
+      'pesquisa',
+      'questionário',
+      'enquete',
+      'li e concordo',
+      'termo de aceite',
+      'perguntas',
+      'forms',
+      'duplicar formulário',
+    ],
     steps: [
       'No menu lateral, abra "Formulários" e clique em "Novo formulário".',
       'Escolha o tipo: "Formulário", termo "li e concordo" ou "Termo com assinatura do RevSign".',
@@ -299,12 +622,15 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Tipos de resposta: "Texto curto", "Texto longo", "Escolha única", "Múltipla escolha", "Nota de 0 a 10" e "Data".',
       '"Confirmação por e-mail" pede um código no e-mail pessoal da pessoa. Já vem ligada nos termos e desligada no ' +
         'formulário comum.',
-      'Quem cria vê só os próprios formulários. O administrador vê todos.',
+      'Quem cria vê os próprios formulários e os que um time seu acompanha. O administrador vê todos.',
+      'O formulário começa a receber respostas assim que é criado.',
     ],
     limits: [
       'Sem o perfil "Criador de formulários", não dá para criar. Quem dá o perfil é o administrador.',
       'O termo com assinatura não tem perguntas.',
-      'Não há pesquisa anônima, pergunta que depende de outra nem envio de anexo.',
+      'Não há pesquisa anônima, pergunta que depende de outra, divisão em seções, imagem nem envio de anexo.',
+      'Não há limite de respostas para configurar. Para parar, use o prazo ou "Encerrar".',
+      'Não dá para duplicar um formulário nem salvar um rascunho. Se sair da tela sem salvar, o que escreveu se perde.',
       'Cada formulário vai até 60 perguntas.',
     ],
     questions: [
@@ -347,6 +673,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     notes: [
       'Se você marca unidades e setores, responde quem está numa das unidades e também num dos setores.',
       'Unidade, setor e situação vêm do cadastro do RH.',
+      'Em "Todos os ativos", a tela mostra quantas pessoas são hoje. Quem entrar depois na empresa também pode responder.',
+      'Na lista de CPFs, cole um por linha, com ou sem pontos. A tela conta os válidos e mostra os inválidos.',
       'Dá para mudar o público mesmo depois de haver respostas.',
     ],
     limits: [
@@ -374,18 +702,17 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     summary:
       'A página do formulário tem o link para copiar e o QR code para baixar. Mande o link por mensagem ou mostre o QR ' +
       'code na parede.',
-    keywords: ['compartilhar', 'WhatsApp', 'cartaz', 'mandar', 'copiar link', 'prévia', 'testar'],
+    keywords: ['compartilhar', 'WhatsApp', 'cartaz', 'mandar', 'copiar link', 'imprimir'],
     steps: [
       'Abra "Formulários" e clique no formulário.',
-      'Clique em "Pré-visualizar" para ver a página como o colaborador vê.',
-      'Escolha "Celular" ou "Largura total" e passe pelas telas.',
       'Em "Link para responder", clique em "Copiar" e cole onde quiser.',
+      'Para conferir a página de verdade, clique em "Abrir". Ela abre numa aba nova.',
       'Para usar em cartaz ou tela, clique em "Baixar QR code".',
     ],
     notes: [
-      'Na pré-visualização nada é gravado. Use "Usar dados de exemplo" para seguir sem digitar CPF.',
       'O mesmo link serve para todos: cada pessoa se identifica ao abrir.',
-      'A pré-visualização também funciona antes de salvar, na tela de criar.',
+      'O link e o QR code não mudam quando você edita, encerra ou reabre o formulário.',
+      'Para testar sem gravar resposta, use "Pré-visualizar", não o link.',
     ],
     limits: [
       'Se o formulário está encerrado ou o prazo acabou, o link abre, mas não aceita respostas novas.',
@@ -434,9 +761,12 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Se você fechou a página antes de assinar, abra o link de novo, confirme os dados e toque em "Continuar para ' +
         'assinar".',
       'Se você informou outro e-mail, a resposta fica marcada e o e-mail do cadastro recebe um aviso.',
+      'Quando há código, depois de responder você recebe um e-mail com o protocolo. Se não foi você, avise o DP.',
+      'As perguntas com asterisco são obrigatórias.',
     ],
     limits: [
       'Cada pessoa responde uma vez só. Não dá para mudar a resposta depois de enviar.',
+      'No termo com assinatura, quem recusou pode abrir o link e responder de novo enquanto o formulário estiver aberto.',
       'Não é permitido responder no lugar de outra pessoa.',
       'Só responde quem está ativo no cadastro do RH e faz parte do público.',
       'Depois de encerrado, o formulário não aceita respostas novas.',
@@ -450,7 +780,18 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       },
       {
         question: 'Perdi meu protocolo. Como vejo de novo?',
-        answer: 'Abra o mesmo link e confirme seus dados. A página mostra o protocolo e a data da sua resposta.',
+        answer:
+          'Abra o mesmo link e confirme seus dados. A página mostra o protocolo e a data da sua resposta, mesmo com o ' +
+          'formulário encerrado.',
+      },
+      {
+        question: 'Aparece "Sua conferência venceu". E agora?',
+        answer: 'A página ficou aberta tempo demais. Abra o link de novo e confirme CPF e data de nascimento.',
+      },
+      {
+        question: 'Aparece que o texto do formulário mudou. O que faço?',
+        answer:
+          'Quem criou editou o formulário enquanto você respondia. Recarregue a página, confira e responda de novo.',
       },
       {
         question: 'Preciso criar conta para responder?',
@@ -480,9 +821,15 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'No termo com assinatura, a situação pode ser "Falta assinar", "Assinado", "Recusado" ou "Cancelado".',
       'A marca "e-mail informado pela pessoa, não confirmado pelo RH" aparece para quem usou outro e-mail no código.',
       '"Quem falta" conta as pessoas ativas no RH hoje.',
+      'A planilha traz protocolo, nome, cargo, setor, unidade, data e uma coluna por pergunta. No termo com assinatura, ' +
+        'traz também a situação e a data da assinatura.',
       'Cada abertura de um termo assinado fica registrada.',
     ],
     limits: [
+      'A planilha traz só quem respondeu. A lista de "Quem falta" fica na tela.',
+      'Os filtros só oferecem unidades, setores e cargos que já têm resposta, também em "Quem falta". Para os outros, ' +
+        'busque pelo nome.',
+      'Não há gráfico nem soma das respostas na tela: use a planilha.',
       'Quem está num time que acompanha vê só as pessoas das revendas onde está nesse time.',
       '"Ver assinado" só aparece depois que a pessoa assina.',
       'O CPF aparece escondido em parte nas respostas e na planilha, e não aparece em "Quem falta".',
@@ -516,8 +863,13 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Os e-mails do aviso para todos saem aos poucos.',
       'Quem já recebeu mostra "Avisado em" com a data.',
       'Quem responde enquanto o aviso está saindo é tirado da fila.',
+      'O e-mail leva o título, o prazo, se houver, e o botão "Responder". Ele não leva o código.',
+      'Se outra pessoa começou o aviso, quem só acompanha vê "Há um aviso em andamento neste formulário.", sem os números.',
     ],
     limits: [
+      'Há um limite por hora para "Reenviar o link". Para muita gente, use "Avisar quem falta".',
+      'O RevSign não cobra sozinho quem não respondeu: alguém precisa clicar.',
+      'Depois de começar, não há botão para parar o aviso. Se o formulário é encerrado, quem está na fila não recebe.',
       'Cada pessoa recebe o link do mesmo formulário no máximo uma vez a cada 24 horas.',
       'Quem está "sem e-mail no Sólides" não recebe: mande o link por outro meio.',
       'Só um aviso para todos pode andar por vez em cada formulário.',
@@ -595,8 +947,11 @@ export const AREAS_ARTICLES: HelpArticle[] = [
         'que acompanham.',
       'Se o prazo terminou, clique em "Editar" e mude ou apague o prazo para voltar a receber respostas.',
       'Se o texto mudar enquanto alguém responde, a página pede para a pessoa recarregar.',
+      '"Encerrar" vale na hora, sem pedir confirmação. Se clicou sem querer, use "Reabrir".',
+      'Encerrar não apaga nada: as respostas, a planilha e os termos assinados continuam na página.',
     ],
     limits: [
+      'Quem perde o perfil "Criador de formulários" deixa de poder mudar os que criou. O administrador continua podendo.',
       'Depois da primeira resposta, o tipo, o texto do termo e as perguntas não mudam mais.',
       'Não dá para apagar um formulário que já tem respostas: encerre.',
       'Quem só acompanha não vê esses botões.',
@@ -605,6 +960,171 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       {
         question: 'Errei uma pergunta e já tem gente que respondeu. O que faço?',
         answer: 'Encerre este formulário e crie outro com a pergunta certa. As respostas antigas continuam guardadas.',
+      },
+    ],
+    link: { label: 'Abrir Formulários', to: '/formularios' },
+  },
+  {
+    id: 'tipos-de-pergunta-formulario',
+    title: 'Escolher o tipo de cada pergunta do formulário',
+    area: 'FORMULARIOS',
+    audience: 'Quem tem o perfil "Criador de formulários" e administradores.',
+    profiles: ['CRIADOR_FORMULARIOS'],
+    summary:
+      'Cada pergunta pode ser de texto curto, texto longo, escolha única, múltipla escolha, nota de 0 a 10 ou data.',
+    keywords: ['opções', 'obrigatória', 'alternativas', 'nota', 'ordem', 'caixa de marcar', 'imagem', 'anexo'],
+    steps: [
+      'Ao criar ou editar o formulário, clique em "Pergunta".',
+      'Escreva o texto da pergunta.',
+      'Escolha o tipo de resposta.',
+      'Em "Escolha única" e "Múltipla escolha", escreva as opções, uma por linha.',
+      'Deixe "Obrigatória" ligada se todos precisam responder.',
+      'Use as setas para mudar a ordem e a lixeira para apagar a pergunta.',
+    ],
+    notes: [
+      '"Texto curto": uma linha, até 300 letras. Bom para nome ou número.',
+      '"Texto longo": vários parágrafos, até 5.000 letras. Bom para comentário.',
+      '"Escolha única": a pessoa marca só uma opção.',
+      '"Múltipla escolha": a pessoa marca quantas quiser.',
+      '"Nota de 0 a 10": a pessoa toca num número.',
+      '"Data": a pessoa escolhe dia, mês e ano.',
+      'A pergunta nova já vem obrigatória.',
+    ],
+    limits: [
+      'As perguntas de escolha precisam de 2 a 30 opções, sem repetir. Cada opção vai até 150 letras.',
+      'Não há opção "Outros" com texto livre. Se precisar, faça uma pergunta de texto logo depois.',
+      'Não há pergunta com foto, arquivo ou desenho.',
+      'Todas as perguntas aparecem numa página só, sem seções.',
+      'Depois da primeira resposta, as perguntas não mudam mais.',
+      'O "Termo com assinatura do RevSign" não tem perguntas.',
+    ],
+    questions: [
+      {
+        question: 'Como faço uma pergunta de sim ou não?',
+        answer: 'Escolha "Escolha única" e escreva "Sim" numa linha e "Não" na outra.',
+      },
+    ],
+    link: { label: 'Criar formulário', to: '/formularios/novo' },
+  },
+  {
+    id: 'pre-visualizar-formulario',
+    title: 'Pré-visualizar o formulário antes de mandar',
+    area: 'FORMULARIOS',
+    audience: 'Quem criou o formulário, administradores e quem está num time que acompanha.',
+    summary:
+      '"Pré-visualizar" abre o formulário como o colaborador vê, no celular ou na tela cheia. Nada é gravado e nenhum ' +
+      'e-mail sai.',
+    keywords: ['prévia', 'testar', 'conferir', 'simular', 'dados de exemplo', 'como fica'],
+    steps: [
+      'Na tela de criar, de editar ou na página do formulário, clique em "Pré-visualizar".',
+      'Escolha "Celular" ou "Largura total".',
+      'Clique em "Usar dados de exemplo" e em "Continuar".',
+      'Se o formulário pede código, digite qualquer código de 6 números.',
+      'Passe pelas telas até o protocolo de exemplo.',
+      'Para começar de novo, clique em "Recomeçar".',
+    ],
+    notes: [
+      'Funciona antes de salvar, mesmo com o formulário pela metade.',
+      'Uma pergunta sem texto aparece como "Pergunta sem texto".',
+      'No termo com assinatura, um aviso aparece no lugar da tela de assinar.',
+    ],
+    limits: [
+      'A pré-visualização não confere os dados no RH nem o público.',
+      'Ela não salva o formulário: depois, clique em "Criar formulário" ou "Salvar alterações".',
+    ],
+    questions: [
+      {
+        question: 'Posso testar pelo link de verdade?',
+        answer:
+          'Pode, se você faz parte do público, mas a resposta fica gravada. E, depois dela, as perguntas não mudam mais.',
+      },
+    ],
+    link: { label: 'Abrir Formulários', to: '/formularios' },
+  },
+  {
+    id: 'termo-com-assinatura-formulario',
+    title: 'Fazer um termo com assinatura por link',
+    area: 'FORMULARIOS',
+    audience: 'Quem tem o perfil "Criador de formulários" e administradores.',
+    profiles: ['CRIADOR_FORMULARIOS'],
+    summary:
+      'Escolha "Termo com assinatura do RevSign" e escreva o texto. Cada pessoa abre o link, se identifica e assina na ' +
+      'hora um PDF com os dados dela.',
+    keywords: ['PDF assinado', 'coletar assinaturas', 'uniforme', 'ciência', 'política', 'li e concordo', 'recusado'],
+    steps: [
+      'Em "Formulários", clique em "Novo formulário".',
+      'Escolha "Termo com assinatura do RevSign".',
+      'Preencha o "Título" e o "Texto do termo".',
+      'Escolha "Quem responde" e, se quiser, o prazo.',
+      'Clique em "Criar formulário" e mande o link.',
+      'Na página do formulário, veja quem já assinou e clique em "Ver assinado" para abrir o PDF.',
+    ],
+    notes: [
+      'O PDF traz o título, o texto, o protocolo, nome, CPF, cargo, setor, unidade, data e o lugar da assinatura.',
+      'Se a pessoa tem e-mail da empresa no cadastro do RH, o código para assinar e a cópia assinada vão para ele.',
+      'Quem não tem e-mail da empresa baixa a cópia na própria página, em "Baixar o termo assinado".',
+      '"Falta assinar": respondeu, mas não terminou. Ela abre o mesmo link e toca em "Continuar para assinar".',
+      '"Recusado": não quis assinar. Se mudar de ideia, abre o link e faz de novo enquanto o formulário está aberto.',
+      'Se basta a pessoa marcar que leu, use o termo "li e concordo". Ele não gera PDF assinado.',
+    ],
+    limits: [
+      'O texto vai até 20.000 letras e não aceita imagem, tabela nem arquivo pronto.',
+      'Não dá para pôr campos que mudam por pessoa no texto. Os dados dela entram sozinhos no fim.',
+      'Só a pessoa assina: não há assinatura de representante da empresa.',
+      'O termo com assinatura não tem perguntas.',
+      'Não dá para baixar todos os PDFs de uma vez: abra um por um.',
+      'Depois da primeira resposta, o texto não muda mais.',
+    ],
+    questions: [
+      {
+        question: 'Qual a diferença para o contrato para colaboradores?',
+        answer:
+          'No formulário, você manda um link só e cada pessoa assina quando abre. O contrato para colaboradores sai por ' +
+          'e-mail para cada um, é assinado antes pelo representante da empresa e só o administrador cria.',
+      },
+    ],
+    link: { label: 'Criar formulário', to: '/formularios/novo' },
+  },
+  {
+    id: 'codigo-por-email-formulario',
+    title: 'Pedir um código por e-mail no formulário ou termo',
+    area: 'FORMULARIOS',
+    audience: 'Quem tem o perfil "Criador de formulários" e administradores.',
+    profiles: ['CRIADOR_FORMULARIOS'],
+    summary:
+      'Em "Confirmação por e-mail", ligue o pedido de um código no e-mail pessoal. Ele ajuda a mostrar que quem ' +
+      'respondeu é a própria pessoa.',
+    keywords: ['segurança', 'e-mail pessoal', 'Sólides', '6 dígitos', 'não é meu e-mail', 'e-mail informado'],
+    steps: [
+      'Ao criar ou editar o formulário, vá até "Confirmação por e-mail".',
+      'Marque "Pedir um código no e-mail pessoal depois do CPF e da data de nascimento".',
+      'Clique em "Criar formulário" ou "Salvar alterações".',
+      'Nas respostas, veja embaixo do nome para qual e-mail o código foi.',
+    ],
+    notes: [
+      'Nos termos, a opção já vem ligada. É melhor deixar assim.',
+      'O código vai para o e-mail pessoal do Sólides, que aparece escondido em parte para a pessoa.',
+      'Se o e-mail não é dela ou não existe no cadastro, a pessoa informa outro e recebe o código nele.',
+      'Nesse caso, a resposta fica marcada como "e-mail informado pela pessoa, não confirmado pelo RH" e o e-mail do ' +
+        'cadastro, se houver, recebe um aviso.',
+      'Depois de responder, a pessoa recebe um e-mail com o protocolo e a orientação de avisar o DP se não foi ela.',
+      'A mudança vale para as próximas respostas, mesmo que o formulário já tenha algumas.',
+    ],
+    limits: [
+      'O código vale por 10 minutos. Para pedir outro, é preciso esperar o tempo que a tela mostra.',
+      'Quem cria não vê o e-mail inteiro da pessoa.',
+      'O código não vai por SMS nem por WhatsApp.',
+    ],
+    questions: [
+      {
+        question: 'A resposta está marcada com e-mail informado pela pessoa. Preciso fazer algo?',
+        answer:
+          'Confira com a pessoa se foi ela mesma e peça ao DP para corrigir o e-mail no cadastro. A resposta já está gravada.',
+      },
+      {
+        question: 'A pessoa diz que o código não chega. O que ela faz?',
+        answer:
+          'Peça para olhar o spam e tocar em "Reenviar o código". Se o e-mail mostrado não é dela, use "Usar outro e-mail".',
       },
     ],
     link: { label: 'Abrir Formulários', to: '/formularios' },
@@ -635,7 +1155,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Ao trocar de time, os documentos que a pessoa enviou vão junto, dentro de cada unidade.',
       'Se a pessoa já enviou notas por outra unidade, a tela pergunta se as notas vão para a unidade principal nova.',
       'Filtros úteis: "Sem unidade", "Sem time", "Diferenças com o RH" e "Revisar papel".',
-      '"Usar o do RH" preenche a unidade do cadastro do RH, para quem ainda não escolheu a própria unidade.',
+      '"Usar o do RH", na linha, põe a pessoa na unidade do cadastro do RH e grava. Dentro de "Editar", só preenche: ' +
+        'falta salvar. Não aparece para quem já escolheu a própria unidade.',
     ],
     limits: [
       'Cada pessoa fica num time só, o mesmo em todas as unidades dela.',
@@ -677,7 +1198,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'O Financeiro confere, corrige, aprova e cancela notas. A Contabilidade só consulta.',
-      'O Criador de formulários cria formulários e vê só os dele. O administrador já vê todos.',
+      'O Criador de formulários cria formulários e vê os dele e os que um time dele acompanha. O administrador já vê todos.',
       'O filtro "Financeiro e Contabilidade" mostra quem tem esses dois perfis e as unidades de cada um.',
       'A antiga página de perfis só leva para "Pessoas".',
     ],
@@ -770,12 +1291,13 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'A senha antiga deixa de valer e quem estava na conta sai.',
       'Documentos ainda não assinados voltam a pedir o CPF. Os já assinados não mudam.',
       'O filtro "Aguardando confirmar" mostra as contas marcadas.',
-      'Marcou por engano? Clique em "Desfazer". O CPF será pedido de novo no próximo documento.',
+      'O autenticador, as chaves de acesso e as ligações da conta com outros sistemas também são apagados.',
+      'Marcou por engano? Clique em "Desfazer". O CPF será pedido de novo no próximo documento, e a senha antiga não volta.',
     ],
     limits: [
       'Não vale para conta de administrador nem para e-mail de fora da empresa. Nesses casos, o botão não aparece.',
       'Os documentos já enviados para esse e-mail continuam na conta, e a pessoa nova consegue ver.',
-      'Os perfis não saem sozinhos.',
+      'Os perfis "Financeiro", "Contabilidade" e "Criador de formulários" não saem sozinhos. Só "Usar a IA de ajuda" sai.',
     ],
     questions: [
       {
@@ -811,7 +1333,9 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Para quem perdeu o app autenticador, abra a pessoa e use "Zerar autenticador".',
     ],
     notes: [
-      'Ao reativar, a conta fica marcada como "Mantido ativo pelo TI", e a rotina da noite não a desativa de novo.',
+      'Com "Reativar", a conta fica marcada como "Mantido ativo pelo TI", e a rotina da noite não a desativa de novo.',
+      'Para liberar uma conta que você desativou à mão, abra a pessoa e use "Ativar Conta". Se ela está desligada no RH, ' +
+        'ligue também "Mantido ativo pelo TI".',
       'Desligue "Mantido ativo pelo TI" na página da pessoa quando ela deve voltar a seguir o RH.',
       'A conta desativada não é apagada. Os documentos enviados continuam no time.',
       'Para desativar ou zerar o autenticador, a tela pede o e-mail da pessoa como confirmação.',
@@ -821,6 +1345,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'A rotina da noite não desativa administradores nem contas sem CPF ligado.',
       'Se o cadastro do RH não responde naquela noite, ninguém é desativado.',
       'Documentos que a pessoa desativada enviou e que ainda esperam assinatura ficam parados.',
+      'As ligações da conta com outros sistemas não voltam sozinhas ao reativar.',
     ],
     questions: [
       {
@@ -892,10 +1417,14 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Uma unidade nova já nasce com os times padrão.',
       'A "Unidade no RH" é o que faz o RH sugerir a unidade certa de cada pessoa.',
       'Na página da unidade, "Ver as pessoas de" leva à lista de pessoas dela.',
+      'Renomear a unidade muda só o nome. A "Unidade no RH" continua a mesma.',
     ],
     limits: [
       'Não dá para criar um time padrão só numa unidade: ele vale para todas.',
-      'Só dá para remover um time vazio, sem pessoas nem documentos, em todas as unidades.',
+      'Só dá para remover um time vazio em todas as unidades: sem pessoas, documentos, pastas nem ligações com outros ' +
+        'sistemas.',
+      'Remover um time não tem volta. A lista precisa ter pelo menos um time padrão.',
+      'Não há botão para excluir uma unidade.',
       'Duas unidades não podem usar a mesma "Unidade no RH".',
       'Só o administrador do sistema cria, renomeia ou remove times das unidades.',
     ],
@@ -934,6 +1463,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     limits: [
       'Ver a lista não dá direito de abrir o PDF: isso depende da permissão "Ver o conteúdo de todos os documentos".',
       'A planilha traz até 10.000 documentos. Se precisar de mais, baixe por período.',
+      'Documento comum não muda de unidade. Só a nota fiscal tem "Mudar de unidade", na página dela.',
     ],
     questions: [
       {
@@ -956,12 +1486,16 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     steps: [
       'Abra "Admin" e depois "Pessoas", e busque o administrador.',
       'Clique em "Editar" e ligue "Ver o conteúdo de todos os documentos". Vale na hora.',
-      'Para abrir um PDF com a permissão, vá a "Documentos" no "Admin", abra o documento e clique em "Ver o PDF".',
+      'Para abrir um PDF com a permissão, vá a "Documentos" no "Admin", abra o documento e use "Ver o PDF" ou "Baixar".',
       'Para conferir quem abriu, vá a "Acessos ao conteúdo" no "Admin".',
       'Use o filtro "Pessoa" para ver uma pessoa só.',
     ],
     notes: [
       'Com a permissão, o documento abre só para leitura.',
+      'Cada abertura e cada download ficam registrados, com data, pessoa, documento e endereço de rede.',
+      'A permissão não vence sozinha. Ela vale até um dono desligar ou a pessoa deixar de ser administradora.',
+      'Sem a permissão, o administrador continua abrindo as notas fiscais, os contratos para colaboradores, o que enviou, ' +
+        'o que recebeu e o que o papel dele no time mostra.',
       '"Acessos ao conteúdo" também mostra quem deu ou tirou a permissão e as trocas de e-mail feitas por administrador.',
       'As aberturas de contratos, termos de equipamento e termos de formulários assinados também ficam lá.',
     ],
@@ -998,7 +1532,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
     notes: [
       'O mês atual aparece como parcial e muda a cada abertura.',
       'No dia 1, às 6 horas, os números do mês que fechou ficam gravados.',
-      '"Recalcular" conta de novo e grava os números de um mês fechado.',
+      '"Recalcular" conta de novo e grava os números de um mês fechado, no lugar dos anteriores. Vale só para o mês e a ' +
+        'unidade escolhidos.',
     ],
     limits: [
       'O farol só mostra contagens e nomes de unidades e times, nunca de pessoas.',

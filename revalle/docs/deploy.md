@@ -1129,6 +1129,12 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (manual completo, v.68)
+
+Só conteúdo da Ajuda: **sem migração e sem variável nova**. Troque a tag do `revsign` e do `revsign-backup` para
+`v2.21.1-revalle.68` e faça o **Deploy**. Se a produção ainda está antes da v.67, siga também a seção dela, com um deploy só.
+Conferir: em **Ajuda**, busque "pasta" e abra "Organizar os documentos em pastas". Voltar para a v.67: só a tag.
+
 ## Antes de atualizar (Ajuda e servidor MCP, v.67)
 
 **Migração nova, só de acréscimo** (`20261228200000_revalle_v67_ajuda_mcp`: tabelas `RevalleHelpAiUser`,
