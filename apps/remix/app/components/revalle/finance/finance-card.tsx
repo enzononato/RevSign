@@ -33,6 +33,11 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { AccountCombobox } from '../invoice/account-combobox';
 import { CostCenterSelect } from '../invoice/cost-center-select';
 import {
+  InvoicePixHolderAlert,
+  InvoicePixHolderCheckbox,
+  InvoiceSupplierKeyNotice,
+} from '../invoice/invoice-pix-holder';
+import {
   financeTone,
   InvoiceCard,
   InvoiceCode,
@@ -148,9 +153,12 @@ export const FinanceCard = ({
   const [approveCenter, setApproveCenter] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [definedCode, setDefinedCode] = useState<string | null>(null);
+  // v.65: "Conferi o titular da chave PIX" (o alerta forte pede para aprovar; vale também na correção que aprova).
+  const [pixChecked, setPixChecked] = useState(false);
 
   // O diálogo parte da conta e do centro atuais da nota; só o que a pessoa mudar vai para o servidor.
   const openChange = () => {
+    setPixChecked(false);
     setNewCode(card?.account?.code ?? null);
     setNewCenter(card?.costCenterCode ?? null);
     setReason('');
@@ -234,6 +242,7 @@ export const FinanceCard = ({
         envelopeItemId,
         code,
         costCenterCode: card.costCenterCode ? undefined : (approveCenter ?? undefined),
+        pixHolderChecked: needsPixCheck ? pixChecked : undefined,
       });
       toast({ title: code ? t`Conta definida e aprovada.` : t`Conta aprovada.`, duration: 5000 });
       setDialog(null);
@@ -256,6 +265,7 @@ export const FinanceCard = ({
         accountCode: isAccountChanged ? (newCode ?? undefined) : undefined,
         costCenterCode: isCenterChanged ? (newCenter ?? undefined) : undefined,
         reason: reason.trim(),
+        pixHolderChecked: needsPixCheckOnChange ? pixChecked : undefined,
       });
 
       toast({
@@ -336,6 +346,22 @@ export const FinanceCard = ({
   const accountLabel = account ?? '-';
   // O que é do envio (motivo da substituição, nova versão, troca a retomar) aparece uma vez, no cartão da primeira nota.
   const isFirstNote = card.position.index === 1;
+  // v.65: o alerta forte do titular da chave PIX sem conferência: aprovar pede a marca (o servidor confere de novo). A
+  // correção só aprova a nova versão num envio com uma nota.
+  const needsPixCheck = card.pixHolder?.requiresCheck === true;
+  const needsPixCheckOnChange = needsPixCheck && !isMulti;
+  const pixAlert = card.pixHolder ? (
+    <div className="flex flex-col gap-2" data-testid="finance-pix-holder">
+      <InvoicePixHolderAlert
+        code={card.pixHolder.code}
+        pixKeyType={card.pixHolder.pixKeyType}
+        keyLabel={card.pixHolder.keyLabel}
+        supplier={card.pixHolder.supplier}
+        testId="finance-pix-holder-alert"
+      />
+      {card.supplierKey?.differs && <InvoiceSupplierKeyNotice supplierKey={card.supplierKey} />}
+    </div>
+  ) : null;
 
   // REVALLE v3: cartão macio, linhas "rótulo à esquerda, valor à direita", códigos em azul, ações em pílula na largura
   // toda (a coluna da direita é estreita); as regras e as confirmações não mudam.
@@ -471,6 +497,7 @@ export const FinanceCard = ({
             loading={approve.isPending}
             onClick={() => {
               setApproveCenter(null);
+              setPixChecked(false);
               setDialog('define-approve');
             }}
           >
@@ -494,6 +521,7 @@ export const FinanceCard = ({
               disabled={isBusy}
               onClick={() => {
                 setApproveCenter(null);
+                setPixChecked(false);
                 setDialog('approve');
               }}
             >
@@ -620,6 +648,10 @@ export const FinanceCard = ({
               <Trans>Centro de custo: {centerLabel}</Trans>
             </p>
           )}
+          {pixAlert}
+          {needsPixCheck && (
+            <InvoicePixHolderCheckbox checked={pixChecked} disabled={isBusy} onCheckedChange={setPixChecked} />
+          )}
           <DialogFooter className="gap-2">
             <Button
               type="button"
@@ -634,7 +666,7 @@ export const FinanceCard = ({
               type="button"
               className="h-11"
               loading={approve.isPending}
-              disabled={needsApproveCenter && !approveCenter}
+              disabled={(needsApproveCenter && !approveCenter) || (needsPixCheck && !pixChecked)}
               onClick={() => void onApprove()}
             >
               <Trans>Aprovar conta</Trans>
@@ -663,12 +695,20 @@ export const FinanceCard = ({
           )
         }
         alert={receitaAlert}
-        confirmDisabled={needsApproveCenter && !approveCenter}
+        confirmDisabled={(needsApproveCenter && !approveCenter) || (needsPixCheck && !pixChecked)}
         confirmLabel={<Trans>Definir e aprovar</Trans>}
         extra={
-          needsApproveCenter ? (
-            <div data-testid="finance-define-approve-cost-center">
-              <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
+          needsApproveCenter || pixAlert ? (
+            <div className="flex flex-col gap-2">
+              {needsApproveCenter && (
+                <div data-testid="finance-define-approve-cost-center">
+                  <CostCenterSelect value={approveCenter} disabled={isBusy} onSelect={setApproveCenter} />
+                </div>
+              )}
+              {pixAlert}
+              {needsPixCheck && (
+                <InvoicePixHolderCheckbox checked={pixChecked} disabled={isBusy} onCheckedChange={setPixChecked} />
+              )}
             </div>
           ) : null
         }
@@ -811,6 +851,12 @@ export const FinanceCard = ({
                   </Trans>
                 </p>
               )}
+              {needsPixCheckOnChange && (
+                <>
+                  {pixAlert}
+                  <InvoicePixHolderCheckbox checked={pixChecked} disabled={isBusy} onCheckedChange={setPixChecked} />
+                </>
+              )}
               <DialogFooter className="gap-2">
                 <Button
                   type="button"
@@ -821,7 +867,13 @@ export const FinanceCard = ({
                 >
                   <Trans>Voltar</Trans>
                 </Button>
-                <Button type="button" className="h-11" loading={change.isPending} onClick={() => void onChange()}>
+                <Button
+                  type="button"
+                  className="h-11"
+                  loading={change.isPending}
+                  disabled={needsPixCheckOnChange && !pixChecked}
+                  onClick={() => void onChange()}
+                >
                   <Trans>Corrigir</Trans>
                 </Button>
               </DialogFooter>

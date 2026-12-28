@@ -3,6 +3,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
 import { financeStatusLabel, invoiceViewPath } from '@documenso/lib/revalle/finance/finance-status';
 import { formatInvoiceAmount, formatInvoiceAmountsLine } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8, v.61
+import { supplierLabel } from '@documenso/lib/revalle/invoice/pix-holder'; // REVALLE: v.65
 import { SEND_STATUS_EXPLANATION } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE: situação de envio
 import { getInvoiceView } from '@documenso/lib/server-only/revalle/finance/invoice-view';
 import { getEnvelopeSendStatus } from '@documenso/lib/server-only/revalle/receipts/send-status'; // REVALLE:
@@ -34,6 +35,11 @@ import {
   useSelectedNote,
 } from '~/components/revalle/invoice/invoice-note-switcher'; // REVALLE: v.31
 import { InvoicePaymentEditor } from '~/components/revalle/invoice/invoice-payment-editor'; // REVALLE: v.61
+import {
+  InvoicePixHolderAlert,
+  InvoicePixHolderChecked,
+  InvoiceSupplierKeyNotice,
+} from '~/components/revalle/invoice/invoice-pix-holder'; // REVALLE: v.65
 import {
   financeTone,
   InvoiceCard,
@@ -372,6 +378,8 @@ const InvoicePaymentCard = ({
 }) => (
   <InvoiceCard title={<Trans>Pagamento</Trans>} testId="invoice-view-payment">
     <InvoicePaymentRows payment={note.payment} />
+    {/* REVALLE (v.65): o titular da chave PIX e a chave aprovada do fornecedor */}
+    <InvoicePixHolderBlock payment={note.payment} />
     {note.payment.canEdit && (
       <InvoicePaymentEditor
         envelopeId={envelopeId}
@@ -384,6 +392,38 @@ const InvoicePaymentCard = ({
     )}
   </InvoiceCard>
 );
+
+/**
+ * REVALLE (v.65): no cartão "Pagamento", o alerta do titular da chave PIX (com a chave como a pessoa a vê), quem conferiu
+ * e, para o Financeiro, a Contabilidade e o admin, a chave comparada com a última aprovada para o fornecedor.
+ */
+const InvoicePixHolderBlock = ({ payment }: { payment: ViewDocument['payment'] }) => {
+  if (payment.method !== 'PIX' || !payment.pixKey || !payment.pixKeyType) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {payment.pixHolder && (
+        <InvoicePixHolderAlert
+          code={payment.pixHolder.code}
+          pixKeyType={payment.pixKeyType}
+          keyLabel={payment.pixKey}
+          supplier={supplierLabel(payment.supplierName, payment.supplierCnpj)}
+        />
+      )}
+      {payment.pixHolder?.checkedAt && (
+        <InvoicePixHolderChecked at={payment.pixHolder.checkedAt} byName={payment.pixHolder.checkedByName} />
+      )}
+      {payment.pixKeyFromSupplier && (
+        <p className="text-muted-foreground text-sm" data-testid="invoice-view-pix-from-supplier">
+          <Trans>Quem enviou usou a chave PIX já aprovada deste fornecedor.</Trans>
+        </p>
+      )}
+      {payment.supplierKey && <InvoiceSupplierKeyNotice supplierKey={payment.supplierKey} />}
+    </div>
+  );
+};
 
 /**
  * REVALLE (Fase 9): "Boletos do envio": o que foi lido de cada boleto e a conferência com as notas (só aviso; o servidor só

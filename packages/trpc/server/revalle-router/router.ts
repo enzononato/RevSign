@@ -17,6 +17,7 @@ import { patrimonioTermosRouter } from './patrimonio-termos/router';
 import { peopleRouter } from './people/router';
 import { recipientAccountNameRoute } from './recipient-account-name';
 import { recipientLinkStatusRoute } from './recipient-link-status';
+import { releaseNotesRouter } from './release-notes/router';
 import { textBoxRouter } from './text-box/router';
 import { unitChoiceRouter } from './unit-choice/router';
 import { unitsRouter } from './units/router';
@@ -51,4 +52,5 @@ export const revalleRouter = router({
   content: contentRouter, // v.33: permissão de ver o conteúdo e o registro dos acessos
   textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
   forms: formsRouter, // v.57: aba Formulários (criador e admin) e a página pública /f/<código>
+  releaseNotes: releaseNotesRouter, // v.65: Novidades em destaque (selo "Novo" e aviso depois da atualização)
 });

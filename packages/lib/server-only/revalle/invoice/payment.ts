@@ -18,6 +18,7 @@ import type { ApiRequestMetadata } from '../../../universal/extract-request-meta
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { invoiceAuditDocument, isDraftFinanceStatusLocked } from './classify';
 import { type LoadedInvoiceFile, loadInvoiceFiles, lockInvoiceEnvelope } from './invoice-files';
+import { findSupplierPixKeyForFile } from './supplier-pix';
 
 const AFTER_SEND_MESSAGE = 'Depois do envio, a forma de pagamento da nota não muda.';
 
@@ -43,6 +44,11 @@ export type SetInvoicePaymentInput = {
    * casou. `undefined` = não mexe; nulo = desfaz a escolha. Só com a nota (`envelopeItemId`) e a forma Boleto.
    */
   boletoItemId?: string | null;
+  /**
+   * v.65: "Usar a chave PIX já aprovada deste fornecedor": o servidor copia a chave guardada do fornecedor da nota (pelo
+   * CNPJ lido da nota) e quem envia não a vê inteira. Só no rascunho, com a nota (`envelopeItemId`); vale a forma PIX.
+   */
+  useSupplierPixKey?: boolean;
 };
 
 /** A gravação de uma nota: a forma escolhida apaga o dado da outra forma (Boleto apaga a chave; PIX, o vencimento). */
@@ -52,6 +58,7 @@ const paymentData = (input: SetInvoicePaymentInput): Prisma.RevalleInvoiceFileUp
   if (input.method !== 'PIX') {
     data.pixKey = null;
     data.pixKeyType = null;
+    data.pixKeyFromSupplier = false; // v.65
   }
 
   if (input.method !== 'BOLETO') {
@@ -80,6 +87,9 @@ const paymentData = (input: SetInvoicePaymentInput): Prisma.RevalleInvoiceFileUp
       data.pixKey = null;
       data.pixKeyType = null;
     }
+
+    // v.65: a chave digitada (ou apagada) deixa de ser a guardada do fornecedor.
+    data.pixKeyFromSupplier = false;
   }
 
   if (input.method === 'BOLETO' && input.dueDate !== undefined) {
@@ -141,6 +151,37 @@ const applyBoletoPick = async (tx: Prisma.TransactionClient, input: SetInvoicePa
   }
 };
 
+/** v.65: a chave guardada do fornecedor da nota (o CNPJ sai da nota; quem envia não escolhe o fornecedor). */
+const supplierPixKeyData = async (
+  tx: Prisma.TransactionClient,
+  input: SetInvoicePaymentInput,
+): Promise<Prisma.RevalleInvoiceFileUpdateManyMutationInput> => {
+  if (input.envelopeItemId === undefined || input.method !== 'PIX') {
+    throw invalid('Escolha a nota e a forma PIX para usar a chave aprovada do fornecedor.');
+  }
+
+  const file = await tx.revalleInvoiceFile.findFirst({
+    where: { envelopeId: input.envelopeId, envelopeItemId: input.envelopeItemId, kind: RevalleInvoiceFileKind.NF },
+    select: { accessKeys: true },
+  });
+
+  if (!file) {
+    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Nota não encontrada neste envio.' });
+  }
+
+  const saved = await findSupplierPixKeyForFile(file, tx);
+
+  return {
+    paymentMethod: 'PIX',
+    pixKey: saved.pixKey,
+    pixKeyType: saved.pixKeyType,
+    pixKeyFromSupplier: true,
+    paymentDueDate: null,
+    paymentDueDateFromBoleto: false,
+    boletoInInvoicePdf: false,
+  };
+};
+
 /**
  * v.61: grava a forma de pagamento (e a chave PIX ou o vencimento) de uma nota do rascunho, ou só a forma de todas as
  * notas. Mesma regra da descrição (v.50): quem pode abrir o documento (a rota confere `assertInvoiceEnvelopeAccess`), só no
@@ -180,7 +221,7 @@ export const setInvoiceFilePayment = async (input: SetInvoicePaymentInput): Prom
         kind: RevalleInvoiceFileKind.NF,
         ...(envelopeItemId === undefined ? {} : { envelopeItemId }),
       },
-      data,
+      data: input.useSupplierPixKey ? await supplierPixKeyData(tx, input) : data,
     });
 
     if (count === 0) {

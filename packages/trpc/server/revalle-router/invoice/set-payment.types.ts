@@ -23,6 +23,11 @@ export const ZSetInvoicePaymentRequestSchema = ZInvoiceEnvelopeRequestSchema.ext
   boletoInInvoicePdf: z.boolean().optional(),
   /** v.62: "Boleto desta nota": o boleto do envio que paga a nota (nulo desfaz a escolha). Só com a nota e a forma Boleto. */
   boletoItemId: z.string().min(1).nullable().optional(),
+  /**
+   * v.65: "Usar a chave PIX já aprovada deste fornecedor" (só no rascunho, com a nota e a forma PIX): o servidor copia a
+   * chave guardada; a tela nunca recebe a chave inteira.
+   */
+  useSupplierPixKey: z.boolean().optional(),
 });
 
 export const ZSetInvoicePaymentResponseSchema = ZInvoiceStateSchema;

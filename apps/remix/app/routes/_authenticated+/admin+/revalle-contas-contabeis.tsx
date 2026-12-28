@@ -1,4 +1,6 @@
 import { AppError } from '@documenso/lib/errors/app-error';
+import { formatCnpj } from '@documenso/lib/revalle/invoice/invoice-check';
+import { PIX_KEY_TYPE_LABELS } from '@documenso/lib/revalle/invoice/pix-key';
 import { trpc } from '@documenso/trpc/react';
 import {
   AlertDialog,
@@ -575,6 +577,133 @@ const LegacyLaunchesSection = () => {
   );
 };
 
+/**
+ * v.65: as chaves PIX guardadas por fornecedor (a última que o Financeiro aprovou para cada CNPJ). Quem envia uma nota do
+ * mesmo fornecedor pode usá-la num clique, sem vê-la. O admin vê a chave inteira e apaga (as notas já enviadas não mudam).
+ */
+const SupplierPixKeysSection = () => {
+  const { t } = useLingui();
+  const { toast } = useToast();
+  const [toDelete, setToDelete] = useState<{ id: string; label: string } | null>(null);
+
+  const { data, refetch } = trpc.revalle.finance.adminSupplierPixKeys.useQuery();
+  const { mutateAsync: remove, isPending } = trpc.revalle.finance.adminDeleteSupplierPixKey.useMutation();
+
+  if (!data) {
+    return null;
+  }
+
+  const deletingLabel = toDelete?.label ?? '';
+
+  const onConfirm = async () => {
+    if (!toDelete) {
+      return;
+    }
+
+    try {
+      await remove({ id: toDelete.id });
+      toast({ title: t`Chave apagada.` });
+    } catch (err) {
+      toast({
+        title: t`Não foi possível apagar a chave`,
+        description: AppError.parseError(err).userMessage || t`Tente de novo.`,
+        variant: 'destructive',
+      });
+    } finally {
+      setToDelete(null);
+      void refetch();
+    }
+  };
+
+  return (
+    <section className="mt-10 border-t pt-8" data-testid="supplier-pix-keys-section">
+      <h3 className="font-display font-extrabold text-xl tracking-[-0.02em]">
+        <Trans>Chaves PIX por fornecedor</Trans>
+      </h3>
+      <p className="mt-2 max-w-2xl text-muted-foreground text-sm">
+        <Trans>
+          A chave fica guardada quando o Financeiro aprova uma nota com PIX (nunca no envio). Quem envia uma nota do
+          mesmo fornecedor pode usá-la num clique, sem ver a chave inteira. Apagar não muda as notas já enviadas.
+        </Trans>
+      </p>
+
+      {data.keys.length === 0 ? (
+        <p className="mt-4 text-muted-foreground text-sm" data-testid="supplier-pix-keys-empty">
+          <Trans>Nenhuma chave guardada ainda.</Trans>
+        </p>
+      ) : (
+        <ul className="mt-4 flex flex-col divide-y rounded-lg border">
+          {data.keys.map((key) => {
+            const supplier = key.supplierName
+              ? `${key.supplierName} (${formatCnpj(key.supplierCnpj)})`
+              : formatCnpj(key.supplierCnpj);
+            const approvedAt = formatDate(key.approvedAt);
+            const approvedBy = key.approvedByName ?? '-';
+
+            return (
+              <li
+                key={key.id}
+                className="flex flex-col gap-2 p-3 text-sm md:flex-row md:items-center md:justify-between"
+                data-testid="supplier-pix-key-row"
+              >
+                <div className="min-w-0">
+                  <p className="break-words font-semibold">{supplier}</p>
+                  <p className="break-all">
+                    {PIX_KEY_TYPE_LABELS[key.pixKeyType]}: {key.pixKey}
+                  </p>
+                  <p className="text-muted-foreground">
+                    <Trans>
+                      Aprovada por {approvedBy} em {approvedAt}
+                    </Trans>
+                    {key.sourceTitle ? ` · ${key.sourceTitle}` : ''}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  className="h-11 shrink-0 text-destructive hover:text-destructive"
+                  onClick={() => setToDelete({ id: key.id, label: supplier })}
+                  data-testid="supplier-pix-key-delete"
+                >
+                  <Trans>Apagar</Trans>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <AlertDialog open={toDelete !== null} onOpenChange={(value) => !isPending && !value && setToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <Trans>Apagar a chave PIX guardada?</Trans>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <Trans>
+                {deletingLabel}: a próxima nota deste fornecedor não oferece mais a chave. Ela volta a ser guardada na
+                próxima aprovação com PIX.
+              </Trans>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>
+              <Trans>Cancelar</Trans>
+            </AlertDialogCancel>
+            <Button
+              variant="destructive"
+              loading={isPending}
+              onClick={() => void onConfirm()}
+              data-testid="supplier-pix-key-confirm"
+            >
+              <Trans>Apagar</Trans>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+};
+
 export default function AdminRevalleContasContabeisPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -589,6 +718,7 @@ export default function AdminRevalleContasContabeisPage() {
       <AccountsSection refreshKey={refreshKey} />
       <SettingsSection />
       <LegacyLaunchesSection />
+      <SupplierPixKeysSection />
     </div>
   );
 }

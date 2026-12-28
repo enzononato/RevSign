@@ -1,5 +1,6 @@
 import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
 import { INVOICE_PAYMENT_METHODS } from '@documenso/lib/revalle/invoice/payment';
+import { PIX_HOLDER_CODES } from '@documenso/lib/revalle/invoice/pix-holder';
 import { PIX_KEY_TYPES } from '@documenso/lib/revalle/invoice/pix-key';
 import { z } from 'zod';
 
@@ -121,6 +122,23 @@ export const ZInvoicePaymentStateSchema = z.object({
   pickedBoletoItemIds: z.array(z.string()),
   /** O que falta para o envio (nulo = pronta). */
   problem: z.string().nullable(),
+  /** v.65: a chave veio da chave aprovada do fornecedor (quem envia vê só o resumo, nunca a chave inteira). */
+  pixKeyFromSupplier: z.boolean(),
+  /** v.65: o CNPJ do fornecedor lido da nota (o emitente na chave de acesso) e o nome lido. */
+  supplierCnpj: z.string().nullable(),
+  supplierName: z.string().nullable(),
+  /** v.65: o titular da chave comparado com o fornecedor (nulo sem PIX ou sem chave). */
+  pixHolder: z
+    .object({
+      code: z.enum(PIX_HOLDER_CODES),
+      level: z.enum(['OK', 'LIGHT', 'STRONG', 'INFO']),
+      requiresCheck: z.boolean(),
+      checkedAt: z.date().nullable(),
+      checkedByName: z.string().nullable(),
+    })
+    .nullable(),
+  /** v.65: a chave aprovada guardada para o fornecedor: só o resumo ("CNPJ ••••0181") e a data. */
+  supplierPixKey: z.object({ hint: z.string(), approvedAt: z.date() }).nullable(),
 });
 
 /** Fase 9: um arquivo do envio (na ordem dos arquivos), com o tipo e o que é "da nota". */

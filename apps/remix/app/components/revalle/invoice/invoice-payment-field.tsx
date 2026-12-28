@@ -7,6 +7,7 @@ import {
   type InvoicePaymentMethod,
   isIsoDay,
 } from '@documenso/lib/revalle/invoice/payment';
+import { formatDayMonth, pixHolderCode, supplierLabel } from '@documenso/lib/revalle/invoice/pix-holder';
 import {
   formatPixKey,
   PIX_KEY_INPUT_MAX_LENGTH,
@@ -26,6 +27,7 @@ import { useEffect, useId, useState } from 'react';
 
 import { type InvoiceBoletoOption, InvoiceBoletoPick, shouldOfferBoletoPick } from './invoice-boleto-pick';
 import { enqueueInvoiceFieldSave, runInvoiceFieldSave, scheduleInvoiceFieldSave } from './invoice-description-field';
+import { InvoicePixHolderAlert } from './invoice-pix-holder';
 
 type InvoicePayment = NonNullable<TInvoiceState['documents'][number]['payment']>;
 
@@ -123,10 +125,13 @@ export const InvoicePaymentField = ({
   const save = usePaymentSaver(envelopeId);
   const pixSaveKey = `pix:${envelopeItemId}`;
 
+  // v.65: a chave que veio da chave aprovada do fornecedor chega mascarada e nunca entra na caixa.
   const [pixText, setPixText] = useState(
     () =>
       typedPixKeys.get(envelopeItemId) ??
-      (payment.pixKey && payment.pixKeyType ? formatPixKey(payment.pixKeyType, payment.pixKey) : ''),
+      (payment.pixKey && payment.pixKeyType && !payment.pixKeyFromSupplier
+        ? formatPixKey(payment.pixKeyType, payment.pixKey)
+        : ''),
   );
   const [preferredType, setPreferredType] = useState<PixKeyType | null>(payment.pixKeyType);
   const [isPixTouched, setIsPixTouched] = useState(false);
@@ -154,6 +159,47 @@ export const InvoicePaymentField = ({
       savePixKey(pixText, preferredType);
     }
   }, [payment.method, payment.pixKey]);
+
+  // v.65: "Usar a chave PIX já aprovada deste fornecedor": o servidor copia a chave guardada (a tela não a recebe).
+  const onUseSupplierKey = () => {
+    runInvoiceFieldSave(pixSaveKey);
+    setPixText('');
+    typedPixKeys.delete(envelopeItemId);
+    setIsPixTouched(false);
+    void save({ envelopeItemId, method: 'PIX', useSupplierPixKey: true });
+  };
+
+  const onTypeOtherKey = () => {
+    setPixText('');
+    typedPixKeys.set(envelopeItemId, '');
+    void save({ envelopeItemId, method: 'PIX', pixKey: null, pixKeyType: null });
+  };
+
+  const isUsingSupplierKey = payment.method === 'PIX' && payment.pixKeyFromSupplier;
+  const supplierKey = payment.supplierPixKey;
+  const supplierKeyDay = supplierKey ? formatDayMonth(supplierKey.approvedAt) : null;
+  const supplierKeyHint = supplierKey?.hint ?? '';
+  const supplierText = supplierLabel(payment.supplierName, payment.supplierCnpj);
+  // O alerta do titular: da chave digitada (na hora, pela mesma regra do servidor) ou, com a chave do fornecedor, o do
+  // servidor (com a chave mascarada).
+  const holder =
+    payment.method !== 'PIX'
+      ? null
+      : isUsingSupplierKey
+        ? payment.pixHolder && payment.pixKey && payment.pixKeyType
+          ? { code: payment.pixHolder.code, pixKeyType: payment.pixKeyType, keyLabel: payment.pixKey }
+          : null
+        : parsed?.ok
+          ? {
+              code: pixHolderCode({
+                pixKeyType: parsed.type,
+                pixKey: parsed.value,
+                supplierCnpj: payment.supplierCnpj,
+              }),
+              pixKeyType: parsed.type,
+              keyLabel: formatPixKey(parsed.type, parsed.value),
+            }
+          : null;
 
   const onPixChange = (next: string) => {
     const text = next.slice(0, PIX_KEY_INPUT_MAX_LENGTH);
@@ -240,7 +286,50 @@ export const InvoicePaymentField = ({
         testId="invoice-payment-method"
       />
 
-      {payment.method === 'PIX' && (
+      {/* REVALLE (v.65): a chave aprovada do fornecedor, num clique (sem mostrar a chave inteira) */}
+      {supplierKey && payment.method !== 'BOLETO' && !isUsingSupplierKey && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto min-h-11 w-full whitespace-normal text-left"
+          disabled={disabled}
+          onClick={onUseSupplierKey}
+          data-testid="invoice-use-supplier-pix"
+        >
+          <Trans>
+            Usar a chave PIX já aprovada deste fornecedor ({supplierKeyHint}, aprovada em {supplierKeyDay})
+          </Trans>
+        </Button>
+      )}
+
+      {isUsingSupplierKey && (
+        <div className="flex flex-col gap-1.5 rounded-[13px] border p-3" data-testid="invoice-supplier-pix-in-use">
+          <span className="font-medium text-sm">
+            <Trans>Chave PIX</Trans>
+          </span>
+          <p className="break-words text-sm">
+            {supplierKey ? (
+              <Trans>
+                Chave já aprovada deste fornecedor: {supplierKeyHint} (aprovada em {supplierKeyDay}).
+              </Trans>
+            ) : (
+              <Trans>Chave já aprovada deste fornecedor.</Trans>
+            )}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 self-start px-2"
+            disabled={disabled}
+            onClick={onTypeOtherKey}
+            data-testid="invoice-type-other-pix"
+          >
+            <Trans>Digitar outra chave</Trans>
+          </Button>
+        </div>
+      )}
+
+      {payment.method === 'PIX' && !isUsingSupplierKey && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${fieldId}-pix`} className="font-medium text-sm">
             <Trans>Chave PIX</Trans>
@@ -283,6 +372,17 @@ export const InvoicePaymentField = ({
             </label>
           )}
         </div>
+      )}
+
+      {/* REVALLE (v.65): o titular da chave comparado com o fornecedor (só aviso: não trava o envio) */}
+      {holder && (
+        <InvoicePixHolderAlert
+          code={holder.code}
+          pixKeyType={holder.pixKeyType}
+          keyLabel={holder.keyLabel}
+          supplier={supplierText}
+          testId="invoice-pix-holder-send"
+        />
       )}
 
       {/* v.62: o valor não casou: quem envia diz qual boleto do envio paga esta nota. */}

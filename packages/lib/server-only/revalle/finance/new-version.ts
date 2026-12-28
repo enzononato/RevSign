@@ -686,6 +686,12 @@ const copiedFileRow = (
     boletoInInvoicePdf: old.boletoInInvoicePdf,
     // REVALLE (v.62): o boleto escolhido para uma nota aponta para a cópia daquela nota.
     paysInvoiceItemId: old.paysInvoiceItemId ? (copiedItemIds.get(old.paysInvoiceItemId) ?? null) : null,
+    // REVALLE (v.65): a chave PIX segue igual, então a origem dela e a conferência do titular também.
+    pixKeyFromSupplier: old.pixKeyFromSupplier,
+    pixHolderCheckedAt: old.pixHolderCheckedAt,
+    pixHolderCheckedById: old.pixHolderCheckedById,
+    pixHolderCheckedByName: old.pixHolderCheckedByName,
+    pixHolderCheckedKey: old.pixHolderCheckedKey,
   };
 };
 

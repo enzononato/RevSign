@@ -935,6 +935,15 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: text, you: text, user: text };
     })
+    // REVALLE (v.65): "Conferi o titular da chave PIX" na aprovação
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PIX_HOLDER_CHECKED }, ({ data }) => {
+      const { index, total, title } = data.document ?? { index: 0, total: 0, title: '' };
+      const text = data.document
+        ? msg`Titular da chave PIX da nota ${index} de ${total} (${title}) conferido pelo Financeiro`
+        : msg`Titular da chave PIX da nota conferido pelo Financeiro`;
+
+      return { anonymous: text, you: text, user: text };
+    })
     .exhaustive();
 
   let selectedDescription = description.anonymous;

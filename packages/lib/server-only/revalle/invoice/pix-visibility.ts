@@ -36,10 +36,17 @@ export const findFullPixKeyItemIds = async ({
   return { all: false, itemIds: new Set(rows.map((row) => row.envelopeItemId)) };
 };
 
+const isFromSupplier = (payment: unknown): boolean =>
+  typeof payment === 'object' &&
+  payment !== null &&
+  'pixKeyFromSupplier' in payment &&
+  payment.pixKeyFromSupplier === true;
+
 /**
  * v.62: o estado da nota fiscal (`revalle.invoice.get` e as rotas que devolvem o estado) com a chave PIX mascarada para
  * quem não pode vê-la inteira. No rascunho, quem abre é quem está enviando (a rota já conferiu o acesso): vê inteira, como
  * digitou. Depois do envio: inteira só para o admin e para o Financeiro das revendas daquela nota (`canSeeFullPixKey`).
+ * v.65: a chave copiada da chave aprovada do fornecedor fica mascarada para quem envia também no rascunho.
  */
 export const withPixKeyVisibility = async <T extends Pick<InvoiceState, 'documents'>>(
   state: T,
@@ -52,9 +59,10 @@ export const withPixKeyVisibility = async <T extends Pick<InvoiceState, 'documen
   }
 
   const envelope = await prisma.envelope.findUnique({ where: { id: envelopeId }, select: { status: true } });
-  const isSenderDraft = envelope?.status === DocumentStatus.DRAFT;
+  const isDraft = envelope?.status === DocumentStatus.DRAFT;
 
-  if (isSenderDraft) {
+  // v.65: a chave que veio da chave aprovada do fornecedor não é de quem envia: mascarada para ele também no rascunho.
+  if (isDraft && !withKey.some((document) => isFromSupplier(document.payment))) {
     return state;
   }
 
@@ -72,7 +80,7 @@ export const withPixKeyVisibility = async <T extends Pick<InvoiceState, 'documen
       const isFull = canSeeFullPixKey({
         isAdmin: full.all,
         isFinanceInNoteScope: full.itemIds.has(document.envelopeItemId),
-        isSenderDraft: false,
+        isSenderDraft: isDraft && !isFromSupplier(payment),
       });
 
       return isFull

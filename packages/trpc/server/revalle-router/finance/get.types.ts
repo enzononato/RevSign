@@ -1,4 +1,6 @@
 import { FINANCE_STATUSES } from '@documenso/lib/revalle/finance/finance-status';
+import { PIX_HOLDER_CODES } from '@documenso/lib/revalle/invoice/pix-holder';
+import { PIX_KEY_TYPES } from '@documenso/lib/revalle/invoice/pix-key';
 import { z } from 'zod';
 
 export const ZGetFinanceCardRequestSchema = z.object({
@@ -35,6 +37,23 @@ export const ZGetFinanceCardResponseSchema = z.object({
   rejected: z.boolean(),
   /** v.29: a última marcação de "Conferir na Receita" foi "problema": o motivo (o alerta ao aprovar). */
   receitaProblem: z.object({ reason: z.string() }).nullable(),
+  /** v.65: o titular da chave PIX (o cartão é do Financeiro da revenda da nota: a chave vem inteira em `keyLabel`). */
+  pixHolder: z
+    .object({
+      code: z.enum(PIX_HOLDER_CODES),
+      level: z.enum(['OK', 'LIGHT', 'STRONG', 'INFO']),
+      requiresCheck: z.boolean(),
+      checkedAt: z.date().nullable(),
+      checkedByName: z.string().nullable(),
+      keyLabel: z.string(),
+      pixKeyType: z.enum(PIX_KEY_TYPES),
+      supplier: z.string(),
+    })
+    .nullable(),
+  /** v.65: a última chave aprovada para o fornecedor (só o resumo) e se a chave desta nota é outra. */
+  supplierKey: z
+    .object({ hint: z.string(), approvedAt: z.date(), differs: z.boolean(), isFromThisNote: z.boolean() })
+    .nullable(),
 });
 
 export type TGetFinanceCardResponse = z.infer<typeof ZGetFinanceCardResponseSchema>;

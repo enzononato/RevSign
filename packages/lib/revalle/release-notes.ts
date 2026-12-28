@@ -18,6 +18,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.65',
+    tag: 'v2.21.1-revalle.65',
+    date: '2026-12-28',
+    title: 'Conferência do titular da chave PIX e Novidades em destaque',
+    changes: [
+      'Ao informar o PIX, o RevSign compara o titular da chave com o fornecedor da nota: avisa quando a chave é de outro CNPJ, de outra filial do mesmo fornecedor ou de uma pessoa física (CPF), e diz quando não dá para conferir (e-mail, telefone ou chave aleatória). O aviso não impede o envio.',
+      'Quando a chave é de outro CNPJ ou de um CPF, o Financeiro só aprova a nota depois de marcar "Conferi o titular da chave PIX". A marcação fica no histórico da nota, com quem marcou e quando.',
+      'Quando o Financeiro aprova uma nota com PIX, a chave fica guardada para o fornecedor. Na próxima nota dele, quem envia pode usar essa chave num clique, sem ver a chave inteira. Se digitar outra, o Financeiro vê o aviso "chave diferente da última aprovada para este fornecedor".',
+      'O admin vê e apaga as chaves guardadas em Admin → Contas contábeis.',
+      'Novidades agora aparece no menu principal, com o selo "Novo" até você abrir a versão mais recente, e um aviso curto no topo depois de cada atualização.',
+    ],
+    later: ['Formas de pagamento "A definir" e "Transferência".'],
+  },
+  {
     version: 'v.64',
     tag: 'v2.21.1-revalle.64',
     date: '2026-12-24',
@@ -640,3 +654,31 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 /** As versões publicadas num mês ("AAAA-MM"), a mais recente primeiro. */
 export const releaseNotesOfMonth = (month: string, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] =>
   notes.filter((note) => note.date.slice(0, 7) === month);
+
+/** v.65: o número da versão ("v.65" → 65); fora do formato, 0. */
+export const releaseNumber = (version: string | null | undefined): number => {
+  const match = /^v\.(\d+)$/.exec(version ?? '');
+
+  return match ? Number(match[1]) : 0;
+};
+
+/**
+ * v.65: Novidades em destaque. `isNew` (o selo "Novo" no menu): a pessoa ainda não abriu a página desde a versão mais
+ * recente. `showBanner` (o aviso curto depois da atualização): além disso, ela não fechou o aviso desta versão. Uma
+ * versão vista mais nova que a do código (a volta para uma versão anterior) conta como vista.
+ */
+export const releaseNotesStatus = (
+  seen: { seenVersion: string | null; bannerDismissedVersion: string | null } | null,
+  notes: ReleaseNote[] = RELEASE_NOTES,
+): { latestVersion: string; latestTitle: string; isNew: boolean; showBanner: boolean } => {
+  const latest = notes[0];
+  const latestNumber = releaseNumber(latest.version);
+  const isNew = releaseNumber(seen?.seenVersion) < latestNumber;
+
+  return {
+    latestVersion: latest.version,
+    latestTitle: latest.title,
+    isNew,
+    showBanner: isNew && releaseNumber(seen?.bannerDismissedVersion) < latestNumber,
+  };
+};

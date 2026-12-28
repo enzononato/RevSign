@@ -65,6 +65,7 @@ import { detectContentUnit, loadUnitCnpjs } from './invoice-unit';
 import { getRevalleInvoiceAiConfig } from './settings';
 import type { InvoiceFailureReason, InvoiceRequester } from './suggest';
 import { INVOICE_SUGGESTION_STALE_MS, startInvoiceFileRead } from './suggest';
+import { type InvoicePixExtras, loadSupplierPixKeys, pixExtrasOf } from './supplier-pix';
 
 export type InvoiceState = {
   isInvoice: 'YES' | 'NO' | 'UNKNOWN';
@@ -154,8 +155,11 @@ export type InvoiceDocumentState = {
   description: string | null;
   /** v.61: só NF: os valores lidos (bruto, líquido e total); nulo nos outros tipos. */
   amounts: InvoiceAmounts | null;
-  /** v.61: só NF: a forma de pagamento (Boleto ou PIX), o vencimento sugerido e o que falta para o envio. */
-  payment: InvoicePaymentState | null;
+  /**
+   * v.61: só NF: a forma de pagamento (Boleto ou PIX), o vencimento sugerido e o que falta para o envio. v.65: o titular
+   * da chave PIX e a chave aprovada do fornecedor (`InvoicePixExtras`).
+   */
+  payment: (InvoicePaymentState & InvoicePixExtras) | null;
 };
 
 /**
@@ -382,6 +386,7 @@ export const toInvoiceDocuments = async (
   const boletos = boletoStates(files);
   const payments = invoicePaymentStates(files).notes;
   const otherUnits = await loadOtherUnitNames(files);
+  const supplierKeys = await loadSupplierPixKeys(files.filter((file) => file.kind === RevalleInvoiceFileKind.NF));
 
   return files.map((file) => {
     const isNf = file.kind === RevalleInvoiceFileKind.NF;
@@ -402,10 +407,16 @@ export const toInvoiceDocuments = async (
       otherUnitName: isNf ? (otherUnits.get(file.id) ?? null) : null,
       description: isNf || file.kind === RevalleInvoiceFileKind.BOLETO ? file.description : null,
       amounts: isNf ? invoiceAmountsOf(file) : null,
-      payment: payments.get(file.id) ?? null,
+      payment: paymentWithPixExtras(payments.get(file.id), file, supplierKeys),
     };
   });
 };
+
+const paymentWithPixExtras = (
+  payment: InvoicePaymentState | undefined,
+  file: LoadedInvoiceFile,
+  supplierKeys: Awaited<ReturnType<typeof loadSupplierPixKeys>>,
+): InvoiceDocumentState['payment'] => (payment ? { ...payment, ...pixExtrasOf(file, supplierKeys) } : null);
 
 /**
  * v.50: o nome da unidade de cada nota cuja unidade (achada pelo CNPJ nela) é outra que a do time do envio. Só consulta o

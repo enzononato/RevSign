@@ -78,6 +78,7 @@ const getAuditLogs = async (envelopeId: string) => {
           'REVALLE_INVOICE_LAUNCHED', // REVALLE (v.61): "Marcar como lançada"
           'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): "Desfazer lançamento"
           'REVALLE_INVOICE_PAYMENT_CHANGED', // REVALLE (v.61): forma de pagamento mudada pelo Financeiro
+          'REVALLE_INVOICE_PIX_HOLDER_CHECKED', // REVALLE (v.65): "Conferi o titular da chave PIX"
         ],
       },
     },

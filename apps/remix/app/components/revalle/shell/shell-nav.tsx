@@ -13,13 +13,14 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useRouteLoaderData } from 'react-router';
 
 import { InvoicesNavBadge } from '~/components/revalle/invoice/invoices-nav-badge';
+import { ReleaseNotesNewBadge } from '~/components/revalle/release-notes/release-notes-highlight';
 import { useOptionalCurrentTeam } from '~/providers/team';
 
 type ShellNavLink = {
   href: string;
   label: MessageDescriptor;
   isActive: boolean;
-  counter?: 'invoices' | 'inbox';
+  counter?: 'invoices' | 'inbox' | 'novidades';
 };
 
 const SETTINGS_PATH = /^\/(?:(?:o|t)\/[^/]+\/)?settings(?:\/|$)/;
@@ -134,6 +135,13 @@ const useShellNavLinks = (): ShellNavLink[] => {
         : []),
       { href: '/inbox', label: msg`Inbox`, isActive: startsWithSegment(pathname, '/inbox'), counter: 'inbox' },
       { href: '/verificar', label: msg`Verify document`, isActive: false },
+      // REVALLE (v.65): Novidades em destaque, com o selo "Novo" até a pessoa abrir a versão mais recente.
+      {
+        href: '/novidades',
+        label: msg`Novidades`,
+        isActive: startsWithSegment(pathname, '/novidades'),
+        counter: 'novidades',
+      },
       { href: '/settings/profile', label: msg`Settings`, isActive: SETTINGS_PATH.test(pathname) },
     );
 
@@ -189,6 +197,8 @@ export const ShellNavList = ({ className, onNavigate }: ShellNavListProps) => {
           <span className="line-clamp-2 min-w-0 break-words">{_(label)}</span>
 
           {counter === 'invoices' && <InvoicesNavBadge className="shrink-0" />}
+
+          {counter === 'novidades' && <ReleaseNotesNewBadge isActive={isActive} />}
 
           {counter === 'inbox' && unreadCount > 0 && (
             <span

@@ -5,6 +5,7 @@ import { AppCommandMenu } from '~/components/general/app-command-menu';
 import { Header } from '~/components/general/app-header';
 import { AppNavDesktop } from '~/components/general/app-nav-desktop';
 import { AppNavMobile } from '~/components/general/app-nav-mobile';
+import { ReleaseNotesBanner } from '~/components/revalle/release-notes/release-notes-highlight';
 
 export type AppShellProps = {
   /** Billing, quota, verify email and site banners: drawn at the top of the main column, never over the sidebar. */
@@ -30,6 +31,9 @@ export const AppShell = ({ banners, isSettingsLayout, children }: AppShellProps)
         <Header onOpenCommandMenu={() => setIsCommandMenuOpen(true)} onOpenMenu={() => setIsMobileMenuOpen(true)} />
 
         {banners}
+
+        {/* REVALLE (v.65): o aviso das Novidades depois de uma atualização */}
+        {!isSettingsLayout && <ReleaseNotesBanner />}
 
         <main
           className={cn(

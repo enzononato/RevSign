@@ -1,4 +1,8 @@
 import { createInvoiceNewVersion } from '@documenso/lib/server-only/revalle/finance/new-version';
+import {
+  assertPixHolderBeforeCorrection,
+  recordPixHolderAfterCorrection,
+} from '@documenso/lib/server-only/revalle/invoice/supplier-pix';
 import { assertInvoiceInUserScope } from '@documenso/lib/server-only/revalle/invoice/unit-scope';
 
 import { ZCorrectFinanceInvoiceRequestSchema, ZCorrectFinanceInvoiceResponseSchema } from './correct.types';
@@ -12,16 +16,29 @@ export const correctFinanceInvoiceRoute = financeProcedure
   .input(ZCorrectFinanceInvoiceRequestSchema)
   .output(ZCorrectFinanceInvoiceResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    const { envelopeId, envelopeItemId, accountCode, costCenterCode, reason } = input;
+    const { envelopeId, envelopeItemId, accountCode, costCenterCode, reason, pixHolderChecked } = input;
+    const user = { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email };
 
     await assertInvoiceInUserScope({ envelopeId, envelopeItemId, userId: ctx.user.id });
 
-    return await createInvoiceNewVersion({
+    // v.65: a correção de um envio com uma nota aprova a nova versão: confere o titular da chave PIX como a aprovação.
+    await assertPixHolderBeforeCorrection({ envelopeId, envelopeItemId, pixHolderChecked });
+
+    const result = await createInvoiceNewVersion({
       envelopeId,
       envelopeItemId,
       change: { accountCode, costCenterCode },
       reason,
-      user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email },
+      user,
       requestMetadata: ctx.metadata,
     });
+
+    await recordPixHolderAfterCorrection({
+      newEnvelopeId: result.newEnvelopeId,
+      pixHolderChecked,
+      user,
+      requestMetadata: ctx.metadata,
+    });
+
+    return result;
   });

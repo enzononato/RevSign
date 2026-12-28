@@ -47,6 +47,7 @@ import {
   invoicePaymentEditBlocker,
   invoicePaymentStates,
 } from '../../../revalle/invoice/payment';
+import { supplierCnpjOf } from '../../../revalle/invoice/pix-holder';
 import { canSeeFullPixKey, type PixKeyType, pixKeyForViewer } from '../../../revalle/invoice/pix-key';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { isAdmin as isAdminUser } from '../../../utils/is-admin';
@@ -66,6 +67,12 @@ import {
   sentAtOf,
 } from '../invoice/duplicates';
 import { type LoadedInvoiceFile, loadInvoiceFiles, refreshLegacyInvoiceFiles } from '../invoice/invoice-files';
+import {
+  type InvoicePixHolder,
+  loadSupplierPixKeys,
+  pixHolderOf,
+  supplierKeyComparison,
+} from '../invoice/supplier-pix';
 import { invoiceEnvelopeScopeWhere, invoiceFileScopeWhere, isInvoiceInUserScope } from '../invoice/unit-scope';
 import { isFinanceMember } from './members';
 import { findVisibleSuccessor } from './successor';
@@ -347,6 +354,18 @@ export type InvoiceViewPayment = {
    * foi cancelada, substituída nem excluída (a nota que veio pela API sem a forma, ou com a forma errada).
    */
   canEdit: boolean;
+  /** v.65: a chave veio da chave aprovada do fornecedor ("Usar a chave PIX já aprovada"). */
+  pixKeyFromSupplier: boolean;
+  /** v.65: o fornecedor lido da nota (o CNPJ do emitente na chave de acesso), para a frase do alerta. */
+  supplierCnpj: string | null;
+  supplierName: string | null;
+  /** v.65: o titular da chave comparado com o fornecedor (nulo sem PIX ou sem chave). */
+  pixHolder: InvoicePixHolder | null;
+  /**
+   * v.65, só para o Financeiro, a Contabilidade e o admin: a última chave aprovada para o fornecedor (o resumo) e se a
+   * chave desta nota é outra.
+   */
+  supplierKey: { hint: string; approvedAt: Date; differs: boolean; isFromThisNote: boolean } | null;
 };
 
 export type InvoiceViewLaunch = {
@@ -683,6 +702,8 @@ const toViewDocuments = async ({
 
   const proofTypes = await loadProofTypes(nfs);
   const paymentStates = invoicePaymentStates(files).notes;
+  const canSeeSupplierKey = viewer.isAdmin || viewer.isFinance || viewer.isAccounting;
+  const supplierKeys = canSeeSupplierKey ? await loadSupplierPixKeys(nfs) : new Map();
   const canEditPayment =
     envelopeStatus !== DocumentStatus.DRAFT &&
     (viewer.isAdmin || viewer.isFinance) &&
@@ -724,10 +745,12 @@ const toViewDocuments = async ({
         isFull: canSeeFullPixKey({
           isAdmin: viewer.isAdmin,
           isFinanceInNoteScope: viewer.isFinance && canAct,
-          isSenderDraft: viewer.isOwner && envelopeStatus === DocumentStatus.DRAFT,
+          // v.65: a chave que veio da chave aprovada do fornecedor não é de quem envia.
+          isSenderDraft: viewer.isOwner && envelopeStatus === DocumentStatus.DRAFT && !file.pixKeyFromSupplier,
         }),
         state: paymentStates.get(file.id),
         canEdit: canEditPayment && canAct,
+        supplierKey: canSeeSupplierKey ? supplierKeyComparison(file, supplierKeys) : null,
       }),
       launch:
         viewer.isAdmin || viewer.isFinance || viewer.isAccounting
@@ -764,11 +787,13 @@ const toViewPayment = ({
   isFull,
   state,
   canEdit,
+  supplierKey,
 }: {
   file: LoadedInvoiceFile;
   isFull: boolean;
   state: InvoicePaymentState | undefined;
   canEdit: boolean;
+  supplierKey: InvoiceViewPayment['supplierKey'];
 }): InvoiceViewPayment => {
   const key = file.pixKey && file.pixKeyType ? file.pixKey : null;
 
@@ -785,6 +810,11 @@ const toViewPayment = ({
     pickedBoletoItemIds: state?.pickedBoletoItemIds ?? [],
     suggestedDueDate: state?.suggestedDueDate ?? null,
     canEdit,
+    pixKeyFromSupplier: file.pixKeyFromSupplier,
+    supplierCnpj: supplierCnpjOf(file.accessKeys),
+    supplierName: file.supplierName,
+    pixHolder: pixHolderOf(file),
+    supplierKey,
   };
 };
 

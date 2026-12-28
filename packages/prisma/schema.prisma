@@ -85,6 +85,7 @@ model User {
   revalleUnitChoice       RevalleUnitChoice? // REVALLE: back-relation (escolha de unidade do colaborador)
   revalleContentGrant     RevalleContentGrant? // REVALLE: back-relation (v.33, ver o conteúdo de todos os documentos)
   revalleFormCreator      RevalleFormCreator? // REVALLE: back-relation (v.57, perfil Criador de formulários)
+  revalleReleaseSeen      RevalleReleaseSeen? // REVALLE: back-relation (v.65, última versão vista em Novidades)
 
   @@index([email])
 }
@@ -1673,6 +1674,14 @@ model RevalleInvoiceFile {
   /// v.62: só BOLETO: a nota (`envelopeItemId` da NF do mesmo envio, sem FK) que quem enviou escolheu para este boleto
   /// quando o valor não casou. Nulo = a ligação sai do valor (v.61).
   paysInvoiceItemId         String?
+  /// v.65: a chave PIX veio da chave já aprovada do fornecedor (`RevalleSupplierPixKey`): quem envia não a vê inteira.
+  pixKeyFromSupplier        Boolean                      @default(false)
+  /// v.65: "Conferi o titular da chave PIX" do Financeiro (alerta forte: chave de outro CNPJ ou de CPF). Vale só para a
+  /// chave conferida (`pixHolderCheckedKey`): trocar a chave pede a conferência de novo. Sem FK, como approvedById.
+  pixHolderCheckedAt        DateTime?
+  pixHolderCheckedById      Int?
+  pixHolderCheckedByName    String?
+  pixHolderCheckedKey       String?
 
   @@index([envelopeId])
   @@index([unitOrganisationId])
@@ -2562,4 +2571,35 @@ model RevalleFormEmailCheck {
   @@unique([formId, cpf, email])
   @@index([formId, cpf, lastSentAt])
   @@index([source, createdAt])
+}
+
+/// REVALLE (v.65): a última chave PIX que o Financeiro aprovou para um fornecedor (CNPJ do emitente da nota). Gravada só
+/// na aprovação (nunca no envio), e só quando o alerta do titular não é forte ou o Financeiro conferiu. Quem envia uma
+/// nota do mesmo fornecedor pode usá-la num clique, sem vê-la inteira. O admin vê e apaga.
+model RevalleSupplierPixKey {
+  id                   String            @id @default(cuid())
+  /// 14 números.
+  supplierCnpj         String            @unique
+  supplierName         String?
+  pixKey               String
+  pixKeyType           RevallePixKeyType
+  /// A nota de onde a chave veio (sem FK: a nota pode ser excluída ou substituída depois).
+  sourceEnvelopeId     String?
+  sourceEnvelopeItemId String?
+  sourceTitle          String?
+  approvedById         Int?
+  approvedByName       String?
+  approvedAt           DateTime
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+}
+
+/// REVALLE (v.65): a última versão das Novidades que a pessoa abriu e a última cujo aviso ela fechou.
+model RevalleReleaseSeen {
+  userId                 Int       @id
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenVersion            String?
+  seenAt                 DateTime?
+  bannerDismissedVersion String?
+  bannerDismissedAt      DateTime?
 }

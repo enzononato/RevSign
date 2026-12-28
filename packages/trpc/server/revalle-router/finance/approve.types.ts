@@ -11,6 +11,11 @@ export const ZApproveFinanceAccountRequestSchema = z.object({
    * com a aprovação. Ignorado na nota que já tem centro (corrigir é `finance.correct`).
    */
   costCenterCode: z.string().trim().min(1).max(10).optional(),
+  /**
+   * v.65: "Conferi o titular da chave PIX". Exigido (senão 400 `PIX_HOLDER_CHECK_REQUIRED`) quando a chave PIX é de outro
+   * CNPJ (fora da raiz do fornecedor) ou de CPF e ainda não foi conferida; fica no histórico com quem marcou e quando.
+   */
+  pixHolderChecked: z.boolean().optional(),
 });
 
 export const ZApproveFinanceAccountResponseSchema = z.object({

@@ -27,6 +27,7 @@ import {
   resolveInvoiceFile,
   syncInvoiceEnvelopeMirror,
 } from '../invoice/invoice-files';
+import { assertPixHolderChecked, recordPixHolderCheck, storeSupplierPixKey } from '../invoice/supplier-pix';
 
 export type ApproveInvoiceAccountResult = { approved: boolean };
 
@@ -80,6 +81,7 @@ export const approveInvoiceAccount = async ({
   envelopeItemId,
   code: definedCode,
   costCenterCode,
+  pixHolderChecked,
   user,
   requestMetadata,
 }: {
@@ -87,6 +89,8 @@ export const approveInvoiceAccount = async ({
   envelopeItemId?: string;
   code?: string;
   costCenterCode?: string;
+  /** v.65: "Conferi o titular da chave PIX" (exigido quando a chave é de outro CNPJ ou de CPF). */
+  pixHolderChecked?: boolean;
   user: ApproveUser;
   requestMetadata: ApiRequestMetadata;
 }): Promise<ApproveInvoiceAccountResult> => {
@@ -165,6 +169,9 @@ export const approveInvoiceAccount = async ({
     throw invalid(UNKNOWN_COST_CENTER_MESSAGE);
   }
 
+  // v.65: chave PIX de outro CNPJ (fora da raiz do fornecedor) ou de CPF: o Financeiro confere o titular para aprovar.
+  assertPixHolderChecked(file, pixHolderChecked);
+
   const centerSet = center ? { center, document, user, requestMetadata } : null;
   const code = file.choiceCode;
 
@@ -206,6 +213,7 @@ export const approveInvoiceAccount = async ({
         kind: RevalleInvoiceFileKind.NF,
         choiceCode: code,
         ...centerWhere(file),
+        ...paymentWhere(file),
         ...(isMulti ? { approvedAt: null } : {}),
       },
       data: {
@@ -222,6 +230,7 @@ export const approveInvoiceAccount = async ({
     }
 
     await logCenterSet(tx, envelopeId, centerSet);
+    await afterNoteApproved(tx, { envelopeId, file, document, user, requestMetadata, now }); // v.65
 
     const envelopeApproved = await markApprovedIfComplete(tx, envelopeId);
 
@@ -285,6 +294,40 @@ type CenterSet = {
 
 const centerData = (centerSet: CenterSet, now: Date) =>
   centerSet ? { costCenterCode: centerSet.center, costCenterById: centerSet.user.id, costCenterAt: now } : {};
+
+/**
+ * v.65: a aprovação vale para a forma de pagamento lida: a chave PIX trocada no meio (pelo Financeiro, na página da nota)
+ * faz a aprovação recomeçar, para a conferência do titular e a chave guardada do fornecedor serem a da nota aprovada.
+ */
+const paymentWhere = (file: Pick<LoadedInvoiceFile, 'paymentMethod' | 'pixKey'>) => ({
+  paymentMethod: file.paymentMethod,
+  pixKey: file.pixKey,
+});
+
+/**
+ * v.65, na transação da aprovação de uma nota, depois de gravá-la: "Conferi o titular da chave PIX" (quando o alerta é
+ * forte) e a chave PIX guardada como a do fornecedor (só aqui, na aprovação: nunca no envio).
+ */
+const afterNoteApproved = async (
+  tx: Prisma.TransactionClient,
+  input: {
+    envelopeId: string;
+    file: LoadedInvoiceFile;
+    document: ReturnType<typeof invoiceAuditDocument>;
+    user: ApproveUser;
+    requestMetadata: ApiRequestMetadata;
+    now: Date;
+  },
+) => {
+  await recordPixHolderCheck(tx, input);
+  await storeSupplierPixKey(tx, {
+    fileId: input.file.id,
+    envelopeId: input.envelopeId,
+    title: input.file.title,
+    user: input.user,
+    now: input.now,
+  });
+};
 
 /** O centro escolhido na aprovação vai para o histórico como qualquer primeira escolha de centro. */
 const logCenterSet = async (tx: Prisma.TransactionClient, envelopeId: string, centerSet: CenterSet) => {
@@ -399,6 +442,7 @@ const defineSentInvoiceAccount = async ({
         kind: RevalleInvoiceFileKind.NF,
         choiceCode: null,
         ...centerWhere(file),
+        ...paymentWhere(file),
         ...(isMulti ? { approvedAt: null } : {}),
       },
       data: {
@@ -419,6 +463,7 @@ const defineSentInvoiceAccount = async ({
     }
 
     await logCenterSet(tx, envelopeId, centerSet);
+    await afterNoteApproved(tx, { envelopeId, file, document, user, requestMetadata, now }); // v.65
 
     const envelopeApproved = await markApprovedIfComplete(tx, envelopeId);
 

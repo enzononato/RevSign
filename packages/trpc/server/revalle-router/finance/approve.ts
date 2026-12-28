@@ -12,7 +12,7 @@ export const approveFinanceAccountRoute = financeProcedure
   .input(ZApproveFinanceAccountRequestSchema)
   .output(ZApproveFinanceAccountResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    const { envelopeId, envelopeItemId, code, costCenterCode } = input;
+    const { envelopeId, envelopeItemId, code, costCenterCode, pixHolderChecked } = input;
 
     await assertInvoiceInUserScope({ envelopeId, envelopeItemId, userId: ctx.user.id });
 
@@ -21,6 +21,7 @@ export const approveFinanceAccountRoute = financeProcedure
       envelopeItemId,
       code,
       costCenterCode,
+      pixHolderChecked,
       user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email },
       requestMetadata: ctx.metadata,
     });

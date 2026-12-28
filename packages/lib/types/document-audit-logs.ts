@@ -90,6 +90,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'REVALLE_INVOICE_LAUNCHED', // REVALLE (v.61): o Financeiro marcou a nota como lançada no sistema dele (fora do PDF)
   'REVALLE_INVOICE_LAUNCH_UNDONE', // REVALLE (v.61): o Financeiro desfez o lançamento (fora do PDF)
   'REVALLE_INVOICE_PAYMENT_CHANGED', // REVALLE (v.61): o Financeiro mudou a forma de pagamento da nota enviada (fora do PDF)
+  'REVALLE_INVOICE_PIX_HOLDER_CHECKED', // REVALLE (v.65): o Financeiro marcou "Conferi o titular da chave PIX" (fora do PDF)
 ]);
 
 export const ZDocumentAuditLogEmailTypeSchema = z.enum([
@@ -1135,6 +1136,16 @@ export const ZDocumentAuditLogEventRevalleInvoicePaymentChangedSchema = z.object
   }),
 });
 
+// REVALLE (v.65): "Conferi o titular da chave PIX" na aprovação (chave de outro CNPJ ou de CPF). Quem marcou fica no
+// `userId`/`name`/`email` do evento; a chave não vai para o histórico.
+export const ZDocumentAuditLogEventRevalleInvoicePixHolderCheckedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_PIX_HOLDER_CHECKED),
+  data: z.object({
+    code: z.enum(['OTHER_CNPJ', 'PERSON_KEY']),
+    document: ZRevalleInvoiceAuditDocumentSchema.optional(),
+  }),
+});
+
 export const ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.REVALLE_INVOICE_LAUNCH_UNDONE),
   data: z.object({
@@ -1211,6 +1222,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRevalleInvoiceLaunchedSchema, // REVALLE: v.61
     ZDocumentAuditLogEventRevalleInvoiceLaunchUndoneSchema, // REVALLE: v.61
     ZDocumentAuditLogEventRevalleInvoicePaymentChangedSchema, // REVALLE: v.61
+    ZDocumentAuditLogEventRevalleInvoicePixHolderCheckedSchema, // REVALLE: v.65
   ]),
 );
 

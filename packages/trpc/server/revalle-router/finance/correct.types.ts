@@ -10,6 +10,8 @@ export const ZCorrectFinanceInvoiceRequestSchema = z.object({
   /** O centro de custo novo (lista fixa). */
   costCenterCode: z.string().trim().min(1).max(10).optional(),
   reason: z.string().trim().min(10, CHANGE_REASON_MESSAGE).max(500, CHANGE_REASON_MESSAGE),
+  /** v.65: "Conferi o titular da chave PIX" (a correção de um envio com uma nota aprova a nova versão; ver `approve`). */
+  pixHolderChecked: z.boolean().optional(),
 });
 
 export const ZCorrectFinanceInvoiceResponseSchema = z.object({

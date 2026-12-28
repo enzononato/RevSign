@@ -15,7 +15,15 @@ import { isNewVersionDraftRow } from '../../../revalle/finance/finance-status';
 import { costCenterLabel } from '../../../revalle/invoice/cost-centers';
 import { receitaProblemLabel } from '../../../revalle/invoice/invoice-check';
 import { fileFinanceStatus, type InvoicePosition, invoicePositions } from '../../../revalle/invoice/invoice-files';
+import { supplierCnpjOf, supplierLabel } from '../../../revalle/invoice/pix-holder';
+import { formatPixKey, type PixKeyType } from '../../../revalle/invoice/pix-key';
 import { loadInvoiceFiles, refreshLegacyInvoiceFiles, resolveInvoiceFile } from '../invoice/invoice-files';
+import {
+  type InvoicePixHolder,
+  loadSupplierPixKeys,
+  pixHolderOf,
+  supplierKeyComparison,
+} from '../invoice/supplier-pix';
 import { findVisibleSuccessor, isStaleChangeClaim } from './successor';
 
 export type FinanceCard = {
@@ -53,6 +61,13 @@ export type FinanceCard = {
    * momento de aprovar. Não bloqueia a aprovação.
    */
   receitaProblem: { reason: string } | null;
+  /**
+   * v.65: o titular da chave PIX da nota comparado com o fornecedor, para o alerta e o "Conferi o titular da chave PIX" na
+   * aprovação. O cartão é só do Financeiro das revendas da nota (a rota confere), que vê a chave inteira (`keyLabel`).
+   */
+  pixHolder: (InvoicePixHolder & { keyLabel: string; pixKeyType: PixKeyType; supplier: string }) | null;
+  /** v.65: a última chave aprovada para o fornecedor (o resumo) e se a desta nota é outra. */
+  supplierKey: { hint: string; approvedAt: Date; differs: boolean; isFromThisNote: boolean } | null;
 };
 
 export const userLabel = async (userId: number | null) => {
@@ -186,7 +201,7 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
   );
 
   const isSuperseded = row.financeStatus === 'SUPERSEDED';
-  const [choiceBy, approvedBy, successor, canRetakeChange, receita] = await Promise.all([
+  const [choiceBy, approvedBy, successor, canRetakeChange, receita, pix] = await Promise.all([
     userLabel(note.choiceById),
     note.approvedByName && note.approvedAt ? note.approvedByName : userLabel(note.approvedById),
     isSuperseded ? findVisibleSuccessor(row.supersededByEnvelopeId) : null,
@@ -195,6 +210,7 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
       where: { invoiceFile: { envelopeItemId: document.envelopeItemId } },
       select: { receitaResult: true, receitaReason: true, receitaNote: true },
     }),
+    loadCardPix(document.envelopeItemId),
   ]);
 
   return {
@@ -221,5 +237,31 @@ export const getFinanceCard = async (envelopeId: string, envelopeItemId?: string
       receita?.receitaResult === 'PROBLEM'
         ? { reason: receitaProblemLabel(receita.receitaReason, receita.receitaNote) }
         : null,
+    ...pix,
+  };
+};
+
+/** v.65: o alerta do titular da chave PIX e a chave guardada do fornecedor, para o cartão do Financeiro. */
+const loadCardPix = async (envelopeItemId: string): Promise<Pick<FinanceCard, 'pixHolder' | 'supplierKey'>> => {
+  const file = await prisma.revalleInvoiceFile.findUnique({ where: { envelopeItemId } });
+
+  if (!file || file.kind !== RevalleInvoiceFileKind.NF) {
+    return { pixHolder: null, supplierKey: null };
+  }
+
+  const holder = pixHolderOf(file);
+  const stored = await loadSupplierPixKeys([file]);
+
+  return {
+    pixHolder:
+      holder && file.pixKey && file.pixKeyType
+        ? {
+            ...holder,
+            keyLabel: formatPixKey(file.pixKeyType, file.pixKey),
+            pixKeyType: file.pixKeyType,
+            supplier: supplierLabel(file.supplierName, supplierCnpjOf(file.accessKeys)),
+          }
+        : null,
+    supplierKey: supplierKeyComparison(file, stored),
   };
 };
