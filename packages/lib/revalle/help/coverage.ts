@@ -1,0 +1,217 @@
+/**
+ * REVALLE (v.68): cada tela de quem está logado e os artigos que a explicam, ou o motivo de não ter artigo. A chave é o
+ * arquivo da rota, sem a extensão, dentro de `apps/remix/app/routes/_authenticated+`. O teste falha quando surge uma rota
+ * que não está aqui, quando a rota some e quando o artigo não existe. Só para o teste e para quem mantém o manual.
+ */
+export type HelpRouteCoverage = { articles: string[] } | { none: string };
+
+const articles = (...ids: string[]): HelpRouteCoverage => ({ articles: ids });
+const none = (reason: string): HelpRouteCoverage => ({ none: reason });
+
+const HIDDEN = none('Página do Documenso fora do RevSign: o servidor manda para outra tela.');
+const LAYOUT = none('Moldura das páginas de dentro, sem função própria.');
+const BILLING = none('Cobrança e recursos da nuvem do Documenso, desligados no RevSign.');
+const REDIRECT = none('Só leva a outra página, que tem artigo.');
+const LEGACY = none('Editor antigo do Documenso: só para documentos criados nele, e o RevSign cria no editor novo.');
+
+export const HELP_ROUTE_COVERAGE: Record<string, HelpRouteCoverage> = {
+  _layout: LAYOUT,
+
+  // Administração
+  'admin+/_index': REDIRECT,
+  'admin+/_layout': LAYOUT,
+  'admin+/acessos-conteudo': articles('admin-conteudo-dos-documentos'),
+  'admin+/claims': articles('admin-organizacoes'),
+  'admin+/documents.$id': articles(
+    'admin-corrigir-destinatario',
+    'admin-excluir-documento',
+    'admin-documentos-nao-selados',
+  ),
+  'admin+/documents._index': articles('admin-documentos'),
+  'admin+/email-domains.$id': none('Detalhe da tela de domínios de e-mail, que não tem uso confirmado no RevSign.'),
+  'admin+/email-domains._index': none('Depende de um recurso de pacote do Documenso sem uso confirmado no RevSign.'),
+  'admin+/email-transports._index': articles('admin-servidores-de-email'),
+  'admin+/farol-mensal._index': articles('admin-farol-mensal'),
+  'admin+/farol-mensal.csv': articles('admin-farol-mensal'),
+  'admin+/organisation-insights.$id': articles('admin-estatisticas'),
+  'admin+/organisation-insights._index': articles('admin-estatisticas'),
+  'admin+/organisation-stats._index': articles('admin-estatisticas'),
+  'admin+/organisations.$id': articles('admin-organizacoes'),
+  'admin+/organisations._index': articles('admin-organizacoes'),
+  'admin+/pessoas': articles(
+    'admin-pessoas',
+    'admin-filtros-de-pessoas',
+    'admin-perfis',
+    'admin-ia-de-ajuda',
+    'admin-contas-sem-confirmar',
+    'admin-email-mudou-de-dono',
+    'admin-base-do-rh',
+    'admin-pessoa-trocou-de-unidade',
+    'admin-organizar-pelo-rh',
+    'admin-levar-documentos',
+    'admin-reparar-mudanca',
+  ),
+  'admin+/revalle-contas-contabeis': articles('admin-contas-contabeis', 'admin-notas-antigas-a-lancar'),
+  'admin+/revalle-financeiro': REDIRECT,
+  'admin+/revalle-perfis': articles('admin-perfis'),
+  'admin+/revalle-verificacoes': articles('admin-verificacoes'),
+  'admin+/site-settings': articles('admin-aviso-no-topo', 'admin-bloquear-dominio'),
+  'admin+/stats': articles('admin-estatisticas'),
+  'admin+/teams.$id': articles('admin-organizacoes'),
+  'admin+/unidades.$id': articles('admin-unidades-e-times', 'admin-juntar-time-antigo'),
+  'admin+/unidades._index': articles('admin-unidades-e-times', 'admin-criar-times-padrao'),
+  'admin+/unsealed-documents._index': articles('admin-documentos-nao-selados'),
+  'admin+/users.$id': articles('admin-corrigir-conta', 'admin-desativar-reativar-conta', 'admin-excluir-conta'),
+  'admin+/users._index': articles('admin-criar-usuario', 'admin-desativar-reativar-conta'),
+  'admin_.documents.$envelopeId.conteudo.$itemId': articles('admin-conteudo-dos-documentos'),
+  'admin_.documents.csv': articles('admin-documentos'),
+
+  // Ajuda, primeiro acesso e páginas gerais
+  'ajuda.$id': articles('usar-a-ajuda'),
+  'ajuda._index': articles('usar-a-ajuda', 'ajuda-no-claude-ou-chatgpt'),
+  'confirme-seus-dados': articles('confirme-seus-dados'),
+  dashboard: articles('menu-e-pagina-inicial'),
+  inbox: articles('caixa-de-entrada', 'aceitar-convite'),
+  novidades: articles('novidades'),
+  'suas-unidades': articles('suas-unidades'),
+
+  // Contratos, termos de equipamento e formulários
+  'contratos-colaboradores.$id': articles(
+    'acompanhar-contrato-colaboradores',
+    'historico-da-pessoa-no-contrato',
+    'reenviar-contrato-ou-trocar-email',
+    'pausar-envio-contrato',
+    'times-que-acompanham-contrato',
+    'encerrar-contrato-colaboradores',
+  ),
+  'contratos-colaboradores.$id_.assinados-zip': articles('baixar-contratos-assinados'),
+  'contratos-colaboradores.$id_.assinados.$queueId': articles('baixar-contratos-assinados'),
+  'contratos-colaboradores._index': articles('acompanhar-contrato-colaboradores'),
+  'contratos-colaboradores.novo': articles(
+    'criar-contrato-colaboradores',
+    'lista-do-contrato-colaboradores',
+    'contrato-em-word',
+  ),
+  'contratos-colaboradores.pdf.$id': articles('criar-contrato-colaboradores'),
+  'formularios.$id': articles(
+    'acompanhar-respostas-formulario',
+    'divulgar-formulario',
+    'avisar-quem-falta-formulario',
+    'times-que-acompanham-formulario',
+    'editar-encerrar-formulario',
+  ),
+  'formularios.$id_.assinado.$responseId': articles('acompanhar-respostas-formulario'),
+  'formularios.$id_.csv': articles('acompanhar-respostas-formulario'),
+  'formularios.$id_.editar': articles('editar-encerrar-formulario', 'pre-visualizar-formulario'),
+  'formularios._index': articles('criar-formulario'),
+  'formularios.novo': articles(
+    'criar-formulario',
+    'tipos-de-pergunta-formulario',
+    'quem-pode-responder-formulario',
+    'termo-com-assinatura-formulario',
+    'codigo-por-email-formulario',
+  ),
+  'termos-equipamento.$termoId.assinado': articles('termos-de-equipamento'),
+  'termos-equipamento._index': articles('termos-de-equipamento'),
+  'termos-equipamento.situacao[.]csv': articles('termos-de-equipamento'),
+
+  // Notas fiscais
+  'notas-fiscais.$envelopeId._index': articles(
+    'pagina-da-nota-fiscal',
+    'aprovar-nota-fiscal',
+    'corrigir-conta-ou-centro',
+    'cancelar-nota-fiscal',
+    'mudar-forma-de-pagamento',
+    'admin-mudar-unidade-da-nota',
+  ),
+  'notas-fiscais.$envelopeId.pdf.$itemId': articles('pagina-da-nota-fiscal'),
+  'notas-fiscais.$envelopeId.prova.$proofId': articles('lancar-nota-fiscal'),
+  'notas-fiscais._index': articles('buscar-e-exportar-notas', 'filas-do-financeiro', 'boletos-por-vencimento'),
+  'notas-fiscais.csv': articles('buscar-e-exportar-notas'),
+
+  // Unidade (organização)
+  'o.$orgUrl._index': articles('revendas-e-times', 'quem-ve-o-que'),
+  'o.$orgUrl._layout': LAYOUT,
+  'o.$orgUrl.analytics._index': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings._layout': LAYOUT,
+  'o.$orgUrl.settings.billing': BILLING,
+  'o.$orgUrl.settings.branding': HIDDEN,
+  'o.$orgUrl.settings.certificates': HIDDEN,
+  'o.$orgUrl.settings.document': HIDDEN,
+  'o.$orgUrl.settings.email': HIDDEN,
+  'o.$orgUrl.settings.email-domains.$id': BILLING,
+  'o.$orgUrl.settings.email-domains._index': BILLING,
+  'o.$orgUrl.settings.general': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings.groups.$id': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings.groups._index': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings.members': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings.reminders': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.settings.sso': BILLING,
+  'o.$orgUrl.settings.teams': articles('admin-configuracoes-da-unidade'),
+  'o.$orgUrl.support': HIDDEN,
+
+  // Configurações da pessoa
+  'settings+/_layout': LAYOUT,
+  'settings+/billing': BILLING,
+  'settings+/organisations': articles('sair-da-unidade-ou-excluir-conta', 'aceitar-convite'),
+  'settings+/profile': articles('meu-perfil', 'sair-da-unidade-ou-excluir-conta'),
+  'settings+/security._index': articles('trocar-senha', 'app-autenticador', 'passkeys'),
+  'settings+/security.activity': articles('sessoes-e-atividade'),
+  'settings+/security.linked-accounts': articles('sessoes-e-atividade'),
+  'settings+/security.passkeys': articles('passkeys'),
+  'settings+/security.sessions': articles('sessoes-e-atividade'),
+
+  // Time
+  't.$teamUrl+/_index': REDIRECT,
+  't.$teamUrl+/_layout': LAYOUT,
+  't.$teamUrl+/analytics._index': articles('analises-do-time'),
+  't.$teamUrl+/documents.$id._index': articles(
+    'acompanhar-documento',
+    'reenviar-e-lembretes',
+    'baixar-documento-assinado',
+    'mudar-destinatario-depois-do-envio',
+    'marcar-documento-como-nota',
+  ),
+  't.$teamUrl+/documents.$id._layout': LAYOUT,
+  't.$teamUrl+/documents.$id.comprovantes.$receiptId': articles('acompanhar-documento'),
+  't.$teamUrl+/documents.$id.edit': articles(
+    'enviar-documento',
+    'arquivos-aceitos',
+    'papeis-e-ordem-de-assinatura',
+    'configuracoes-do-documento',
+    'anexos-do-documento',
+    'caixa-de-texto',
+    'enviar-nota-fiscal',
+  ),
+  't.$teamUrl+/documents.$id.envios': articles('acompanhar-documento'),
+  't.$teamUrl+/documents.$id.legacy_editor': LEGACY,
+  't.$teamUrl+/documents.$id.logs': articles('certificado-e-historico-do-documento'),
+  't.$teamUrl+/documents._index': articles(
+    'lista-de-documentos',
+    'acoes-em-varios-documentos',
+    'duplicar-ou-renomear-documento',
+    'cancelar-ou-excluir-documento',
+  ),
+  't.$teamUrl+/documents.f.$folderId._index': articles('pastas-de-documentos'),
+  't.$teamUrl+/documents.folders._index': articles('pastas-de-documentos'),
+  't.$teamUrl+/settings._layout': LAYOUT,
+  't.$teamUrl+/settings.branding': HIDDEN,
+  't.$teamUrl+/settings.certificates': HIDDEN,
+  't.$teamUrl+/settings.document': HIDDEN,
+  't.$teamUrl+/settings.email': HIDDEN,
+  't.$teamUrl+/settings.general': articles('gerente-do-time'),
+  't.$teamUrl+/settings.groups': articles('admin-configuracoes-da-unidade'),
+  't.$teamUrl+/settings.members': articles('admin-configuracoes-da-unidade'),
+  't.$teamUrl+/settings.public-profile': HIDDEN,
+  't.$teamUrl+/settings.reminders': articles('prazo-e-lembretes-do-time'),
+  't.$teamUrl+/settings.tokens': articles('admin-tokens-e-webhooks'),
+  't.$teamUrl+/settings.webhooks.$id._index': articles('admin-tokens-e-webhooks'),
+  't.$teamUrl+/settings.webhooks._index': articles('admin-tokens-e-webhooks'),
+  't.$teamUrl+/templates.$id._index': none('Só o administrador, no modelo de um contrato para colaboradores antigo.'),
+  't.$teamUrl+/templates.$id._layout': LAYOUT,
+  't.$teamUrl+/templates.$id.edit': none('Só o administrador, no modelo de um contrato para colaboradores antigo.'),
+  't.$teamUrl+/templates.$id.legacy_editor': HIDDEN,
+  't.$teamUrl+/templates._index': HIDDEN,
+  't.$teamUrl+/templates.f.$folderId._index': HIDDEN,
+  't.$teamUrl+/templates.folders._index': HIDDEN,
+};
