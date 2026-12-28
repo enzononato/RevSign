@@ -431,6 +431,107 @@ sessionTest('Novidades: selo "Novo" e aviso por pessoa', async () => {
   assert.equal((await trpcAs(userCookie, 'mutation', 'revalle.releaseNotes.markSeen', undefined)).status, 200);
 });
 
+const paymentAudits = (envelopeId) =>
+  db(
+    `select count(*) from "DocumentAuditLog" where "envelopeId" = '${envelopeId}' and type = 'REVALLE_INVOICE_PAYMENT_CHANGED'`,
+  );
+
+sessionTest('v.66: trocar a chave da nota já aprovada por uma de outro titular exige a conferência', async () => {
+  db(`delete from "RevalleSupplierPixKey" where "supplierCnpj" = '${ISSUER}'`);
+
+  // Nota com a chave da filial (aviso leve), aprovada sem a marca: a chave do fornecedor fica guardada.
+  const doc = await newDraft('troca', { method: 'PIX', pixKey: BRANCH });
+
+  assert.equal((await sendFromScreen(doc.id)).status, 200);
+  assert.equal((await approve(doc, false)).status, 200);
+
+  const storedBefore = storedKey(`"pixKey" || '|' || "sourceEnvelopeId" || '|' || "updatedAt"`);
+
+  assert.ok(storedBefore.startsWith(`${BRANCH}|${doc.id}|`), storedBefore);
+
+  const row = () => fileRow(doc.id, `"pixKey" || '|' || coalesce("pixHolderCheckedKey", '-')`);
+
+  for (const input of [
+    { pixKey: TEST_PIX_KEY },
+    { pixKey: PERSON_KEY },
+    { pixKey: TEST_PIX_KEY, pixHolderChecked: false },
+  ]) {
+    const refused = await setPayment(adminCookie, doc, { method: 'PIX', ...input });
+
+    assert.equal(refused.status, 400, refused.text);
+    assert.equal(errorOf(refused).data?.code, 'PIX_HOLDER_CHECK_REQUIRED', refused.text);
+    assert.match(errorOf(refused).message ?? '', /Conferi o titular da chave PIX/);
+    assert.equal(row(), `${BRANCH}|-`, 'a linha não muda');
+  }
+
+  assert.equal(checkedAudits(doc.id), '0');
+  assert.equal(paymentAudits(doc.id), '0');
+
+  const toOtherCnpj = await setPayment(adminCookie, doc, {
+    method: 'PIX',
+    pixKey: TEST_PIX_KEY,
+    pixHolderChecked: true,
+  });
+
+  assert.equal(toOtherCnpj.status, 200, toOtherCnpj.text);
+  assert.equal(row(), `${TEST_PIX_KEY}|${TEST_PIX_KEY}`);
+  assert.equal(fileRow(doc.id, `"pixHolderCheckedById"::text`), String(adminId));
+  assert.equal(checkedAudits(doc.id), '1');
+  assert.equal(paymentAudits(doc.id), '1');
+
+  const toPerson = await setPayment(adminCookie, doc, { method: 'PIX', pixKey: PERSON_KEY, pixHolderChecked: true });
+
+  assert.equal(toPerson.status, 200, toPerson.text);
+  assert.equal(row(), `${PERSON_KEY}|${PERSON_KEY}`);
+  assert.equal(checkedAudits(doc.id), '2');
+  assert.equal(
+    db(
+      `select data->>'code' from "DocumentAuditLog" where "envelopeId" = '${doc.id}' and type = 'REVALLE_INVOICE_PIX_HOLDER_CHECKED' order by "createdAt" desc limit 1`,
+    ),
+    'PERSON_KEY',
+  );
+
+  // Filial e e-mail: sem exigência (e sem conferência nova).
+  for (const pixKey of [BRANCH, `pix-troca-${RUN}@revalle.com.br`]) {
+    const free = await setPayment(adminCookie, doc, { method: 'PIX', pixKey });
+
+    assert.equal(free.status, 200, free.text);
+  }
+
+  assert.equal(checkedAudits(doc.id), '2');
+  assert.equal(paymentAudits(doc.id), '4');
+
+  // A troca nunca guarda a chave do fornecedor (só a aprovação).
+  assert.equal(storedKey(`"pixKey" || '|' || "sourceEnvelopeId" || '|' || "updatedAt"`), storedBefore);
+
+  // "Usar a chave PIX já aprovada" depois do envio: recusado com o motivo (antes era ignorado).
+  const useSaved = await setPayment(adminCookie, doc, { method: 'PIX', useSupplierPixKey: true });
+
+  assert.equal(useSaved.status, 400, useSaved.text);
+  assert.match(errorOf(useSaved).message ?? '', /digite a chave/);
+  assert.equal(paymentAudits(doc.id), '4');
+});
+
+sessionTest('v.66: na nota ainda não aprovada a troca é livre e a aprovação pede a conferência', async () => {
+  const doc = await newDraft('troca-pendente', { method: 'PIX', pixKey: BRANCH });
+
+  assert.equal((await sendFromScreen(doc.id)).status, 200);
+
+  const changed = await setPayment(adminCookie, doc, { method: 'PIX', pixKey: TEST_PIX_KEY });
+
+  assert.equal(changed.status, 200, changed.text);
+  assert.equal(fileRow(doc.id, `"pixKey" || '|' || coalesce("pixHolderCheckedKey", '-')`), `${TEST_PIX_KEY}|-`);
+  assert.equal(checkedAudits(doc.id), '0');
+
+  const refused = await approve(doc, false);
+
+  assert.equal(refused.status, 400, refused.text);
+  assert.equal(errorOf(refused).data?.code, 'PIX_HOLDER_CHECK_REQUIRED');
+  assert.equal((await approve(doc, true)).status, 200);
+  assert.equal(checkedAudits(doc.id), '1');
+  db(`delete from "RevalleSupplierPixKey" where "supplierCnpj" = '${ISSUER}'`);
+});
+
 sessionTest('no navegador: envio com a chave aprovada, aprovação com a conferência, admin e Novidades', async (t) => {
   if (!hasPlaywrightImage()) {
     t.skip('imagem do Playwright ausente no Docker');
@@ -438,6 +539,12 @@ sessionTest('no navegador: envio com a chave aprovada, aprovação com a confer�
     return;
   }
 
+  // v.66: nota aprovada com a chave da filial, para o editor da forma de pagamento (antes de gravar a chave guardada,
+  // porque a aprovação troca a do fornecedor).
+  const approved = await newDraft('tela-troca', { method: 'PIX', pixKey: BRANCH });
+
+  assert.equal((await sendFromScreen(approved.id)).status, 200);
+  assert.equal((await approve(approved, false)).status, 200);
   db(`delete from "RevalleSupplierPixKey" where "supplierCnpj" = '${ISSUER}'`);
   db(
     `insert into "RevalleSupplierPixKey" (id, "supplierCnpj", "pixKey", "pixKeyType", "approvedAt", "updatedAt") values ('v65-tela-${RUN}', '${ISSUER}', '${TEST_PIX_KEY}', 'CNPJ', now(), now())`,
@@ -447,6 +554,7 @@ sessionTest('no navegador: envio com a chave aprovada, aprovação com a confer�
   const strong = await newDraft('tela-forte', { method: 'PIX', pixKey: TEST_PIX_KEY });
 
   assert.equal((await sendFromScreen(strong.id)).status, 200);
+
   db(`delete from "RevalleReleaseSeen" where "userId" = ${userId}`);
 
   const teamUrl = db(`select t.url from "Envelope" e join "Team" t on t.id = e."teamId" where e.id = '${draft.id}'`);
@@ -459,6 +567,7 @@ sessionTest('no navegador: envio com a chave aprovada, aprovação com a confer�
       financeCookie: adminCookie,
       draftId: draft.id,
       strongId: strong.id,
+      approvedId: approved.id,
       issuer: ISSUER,
     },
     shotDir: process.env.REVSIGN_V65_SHOTS,
@@ -468,6 +577,12 @@ sessionTest('no navegador: envio com a chave aprovada, aprovação com a confer�
   t.diagnostic(browser.stdout);
   assert.equal(browser.status, 0, `${browser.stdout}\n${browser.stderr}`);
   assert.equal(checkedAudits(strong.id), '1', 'a aprovação pela tela gravou a conferência');
+  assert.equal(
+    fileRow(approved.id, `"pixKey" || '|' || coalesce("pixHolderCheckedKey", '-')`),
+    `${TEST_PIX_KEY}|${TEST_PIX_KEY}`,
+    'a troca pelo editor gravou a chave e a conferência',
+  );
+  assert.equal(checkedAudits(approved.id), '1');
   assert.equal(
     db(`select status from "Envelope" where id = '${draft.id}'`),
     'DRAFT',

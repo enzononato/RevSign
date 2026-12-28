@@ -462,6 +462,7 @@ export const createConfirmedAccount = async ({ email, name, password, unitChoice
 // v.65: a chave PIX padrão dos testes (`TEST_PIX_KEY`, um CNPJ fixo) é de outro CNPJ que o emitente das notas fictícias,
 // então aprovar (ou corrigir, que aprova) pede "Conferi o titular da chave PIX". As suítes de antes da v.65 aprovam como
 // se tivessem marcado; quem testa a conferência manda `pixHolderChecked` (true ou false) de propósito.
+// v.66: só a aprovação e a correção. Na troca da forma (`revalle.invoice.setPayment`) o teste diz se marcou a caixa.
 const PIX_HOLDER_CHECKED_PROCEDURES = new Set(['revalle.finance.approve', 'revalle.finance.correct']);
 
 const withPixHolderChecked = (procedure, input) =>
