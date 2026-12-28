@@ -613,7 +613,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     id: 'reenviar-e-lembretes',
     title: 'Reenviar um documento e mandar lembretes',
     area: 'ENVIAR',
-    audience: 'Quem enviou o documento e quem consegue abri-lo pelo time.',
+    audience: 'Quem enviou o documento, e o Gerente ou Administrador do time.',
     summary:
       'Use "Reenviar" para mandar o e-mail de novo a quem ainda não assinou. O RevSign também manda lembretes sozinho.',
     keywords: ['cobrar', 'lembrar', 'mandar de novo', 'não recebeu', 'e-mail errado', 'prazo vencido', 'copiar link'],
@@ -632,6 +632,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Ao trocar o e-mail de alguém, o link antigo para de funcionar.',
     ],
     limits: [
+      'Só quem enviou, o Gerente ou o Administrador do time reenvia. Para quem só recebeu, o botão não aparece.',
       'Só dá para reenviar documento pendente, e só para quem ainda não assinou.',
       'Se o envio foi "Só gerar os links", o reenvio e os lembretes não mandam e-mail. Copie o link e mande você.',
       'Não dá para trocar o e-mail de quem já assinou.',
@@ -851,11 +852,13 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'O Financeiro confere e aprova as notas. A Contabilidade só consulta.',
       'O administrador do sistema acompanha a lista de todos os documentos. Abrir o conteúdo pode depender de uma permissão.',
       'Quem recebe um documento sempre vê esse documento, mesmo sendo de outro time.',
-      'Ver não é poder excluir: só quem enviou, o Gerente ou o Administrador do time exclui, e só enquanto ninguém assinou.',
+      'Ver não é poder alterar: só quem enviou, o Gerente ou o Administrador do time muda o nome, os destinatários, os campos, as configurações, os anexos e a pasta, e também reenvia e cancela.',
+      'Excluir também é só dessas pessoas, e só enquanto ninguém assinou.',
       'O documento que você arquivou sai só da sua lista. Os outros continuam vendo.',
     ],
     limits: [
       'O Membro não vê os documentos dos colegas.',
+      'Quem só recebeu um documento pode ver, assinar, recusar, baixar, duplicar e arquivar. Não pode alterar.',
       'Quem não está no time não vê os documentos do time, a não ser os que enviou ou recebeu.',
       'Só o administrador do sistema muda o papel de uma pessoa.',
     ],
@@ -863,6 +866,11 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       {
         question: 'Meu colega consegue ver o que eu enviei?',
         answer: 'Só se ele também recebeu o documento ou se é Gerente do time.',
+      },
+      {
+        question: 'Recebi um documento com um erro. Posso corrigir?',
+        answer:
+          'Não. Peça a quem enviou, ou ao Gerente do time dessa pessoa. O endereço do editor mostra "Você não pode alterar este documento".',
       },
       {
         question: 'Sou chefe do setor e só vejo os meus documentos. Por quê?',

@@ -178,6 +178,11 @@ O papel vem do papel da pessoa no time.
   outros, Membros e Grupos somem das configurações do time e da organização, e o servidor recusa com:
 
   > Nas unidades, só o administrador do sistema muda membros, papéis e grupos. Fale com o TI.
+- **Ninguém sai sozinho de uma unidade** (v.70), nem o Gerente, nem o admin do sistema pelo botão "Sair": o servidor responde 409
+  (`REVALLE_UNIT_LEAVE_FORBIDDEN`). Vale também para excluir a própria conta estando numa unidade. Quem tira é o TI, em
+  **Pessoas**; os documentos que a pessoa enviou continuam no nome dela. Pelo Admin → Organizações ou Equipes ("Remover membro"),
+  os documentos passam para o dono da organização, e a janela diz para quem antes de confirmar. Organização que não é unidade
+  segue com o "Sair" de sempre.
 - Quem não está no time não vê documento do time.
 - A regra vale no servidor:
   - lista, contadores, busca e contagem das pastas;
@@ -188,6 +193,27 @@ O papel vem do papel da pessoa no time.
   - os modelos do time continuam visíveis para todos do time;
   - os números do painel do time (só gerente e administrador do time veem) continuam contando o time todo.
 - A chave "Ver só o que enviou ou recebeu para assinar" da v.26 saiu do painel. A marca gravada não vale mais.
+
+## Quem altera o quê (v.70)
+
+Ver não é poder alterar. A regra é uma só, na tela e no servidor (`packages/lib/revalle/document-permission.ts`):
+
+| O quê | Quem pode |
+|---|---|
+| Documento: nome, configurações, destinatários, campos, arquivos, anexos, pasta, enviar, reenviar, cancelar | Quem enviou, e o Gerente ou Administrador do time **do documento** |
+| Excluir documento | Os mesmos, e só sem assinatura (v.69) |
+| Ver, assinar, recusar, baixar, duplicar, arquivar | Quem vê ou recebeu |
+| Pasta: renomear, mover, mudar quem vê, fixar, apagar | Quem criou, e o Gerente ou Administrador do time |
+| Guardar o próprio documento ou criar subpasta | Quem vê a pasta |
+
+- Quem vê e não pode alterar recebe `403` com o motivo; quem não vê, `404`. Vale na tela, nas rotas antigas, no lote e na API v1
+  e v2. O token de API age como a pessoa dele.
+- No lote, **Mover** leva os que a pessoa pode e diz quantos ficaram.
+- Continuam com as permissões próprias: times que acompanham contratos e formulários (o reenvio é na página deles), Financeiro
+  nas notas das unidades que acompanha, Patrimônio e Admin.
+- Modelos seguem como estavam: quem os vê no time, altera. Pasta de modelo segue a regra das pastas.
+- Pasta apagada: as subpastas somem, também as criadas por outras pessoas. Os documentos, inclusive os assinados, voltam para o
+  Início. Nenhum é apagado.
 
 ## Tela "Suas unidades"
 
@@ -586,8 +612,8 @@ com o nome do time padrão: "Entrega" → **Distribuição** e "Marketing e Cult
 
 ### Papéis no time
 
-- **Membro** (padrão): envia e assina. Vê só o que enviou ou recebeu para assinar.
-- **Gerente**: vê todos os documentos do time e gerencia o time. Token de API continua só com o administrador do
+- **Membro** (padrão): envia e assina. Vê só o que enviou ou recebeu para assinar, e altera só o que enviou (v.70).
+- **Gerente**: vê e altera todos os documentos e pastas do time e gerencia o time. Token de API continua só com o administrador do
   sistema, e ele precisa ser gerente (ou administrador) do time para criar o token daquele time.
 - **Administrador**: aparece só para leitura. O painel não muda esse papel.
 

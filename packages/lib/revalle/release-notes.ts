@@ -23,6 +23,38 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.70',
+    tag: 'v2.21.1-revalle.70',
+    date: '2026-12-28',
+    title: 'Só altera o documento quem pode',
+    changes: [
+      'Só quem enviou o documento, ou o Gerente ou Administrador do time, muda o nome, os destinatários, os campos, as configurações, os anexos e a pasta, e também reenvia. Quem só recebeu continua vendo, assinando, baixando e arquivando.',
+      'Pastas: só quem criou, ou o Gerente ou Administrador do time, renomeia, move, muda quem vê ou apaga. Todos que veem a pasta continuam guardando nela os próprios documentos.',
+      'Ninguém sai sozinho de uma unidade nem exclui a própria conta enquanto está nela. Se você mudou de unidade ou de time, fale com o TI.',
+      'Ao mover vários documentos de uma vez, a tela diz quantos ficaram onde estavam e por quê.',
+      'Os botões do que você não pode fazer não aparecem, e abrir o editor de um documento de outra pessoa mostra um aviso.',
+    ],
+    later: ['Prazo de guarda dos documentos, que depende de decisão da empresa.'],
+    help: {
+      articles: [
+        'quem-ve-o-que',
+        'reenviar-e-lembretes',
+        'mudar-destinatario-depois-do-envio',
+        'configuracoes-do-documento',
+        'anexos-do-documento',
+        'duplicar-ou-renomear-documento',
+        'lista-de-documentos',
+        'acoes-em-varios-documentos',
+        'pastas-de-documentos',
+        'gerente-do-time',
+        'sair-da-unidade-ou-excluir-conta',
+        'admin-pessoas',
+        'admin-organizacoes',
+        'admin-excluir-conta',
+      ],
+    },
+  },
+  {
     version: 'v.69',
     tag: 'v2.21.1-revalle.69',
     date: '2026-12-28',

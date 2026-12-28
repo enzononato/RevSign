@@ -334,6 +334,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'Os documentos que a pessoa enviou pelas unidades não são apagados: passam para o dono da unidade.',
+      'Quem está numa unidade não exclui a própria conta: o pedido chega ao TI.',
       'Se o espaço pessoal dela tem documento assinado, a exclusão é recusada, e a mensagem diz quantos são. Desative a ' +
         'conta em vez de excluir.',
       'Documento do espaço pessoal que ninguém assinou não fica com a unidade. Se importa, coloque a pessoa numa unidade ' +
@@ -593,7 +594,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     ],
     limits: [
       'Não tire membros por aqui. Os documentos que a pessoa enviou passam para o dono da organização, o que não acontece ' +
-        'em "Pessoas".',
+        'em "Pessoas". A janela "Remover membro" diz antes para quem eles vão.',
       'Excluir uma organização não tem volta. Uma unidade com documentos, ou uma organização com documento assinado, não ' +
         'pode ser excluída.',
       'Mudanças de limite no pacote padrão não duram: voltam ao normal quando o sistema reinicia.',

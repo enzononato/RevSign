@@ -1129,6 +1129,26 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (só altera quem pode, v.70)
+
+**Sem migração e sem variável nova.** Se a produção ainda está antes da v.69, siga também as seções dela, com um deploy só.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.70` → **Deploy**.
+3. **Conferir na tela**, com uma conta de **Membro** que recebeu um documento de outra pessoa do mesmo time:
+   - o menu "…" do documento não tem **Editar**, **Renomear**, **Mover para Pasta** nem **Reenviar**, e tem **Baixar** e
+     **Duplicar**;
+   - o endereço do editor (`…/documents/<id>/edit`) mostra "Você não pode alterar este documento";
+   - a pasta criada por outra pessoa não tem o menu "⋮";
+   - **Configurações → Organizações** não tem **Sair** na linha da unidade e explica o motivo.
+4. **O que muda para quem usa:** o Membro que mexia no documento que só recebeu, ou na pasta de um colega, passa a pedir a quem
+   enviou ou ao Gerente. Quem precisa cuidar dos documentos do setor inteiro tem de ser **Gerente** do time (**Admin → Pessoas →
+   Editar**).
+5. **Integrações pela API:** o token age como a pessoa dele. Alterar documento que ela só recebeu responde `403`
+   (`REVALLE_DOCUMENT_CHANGE_FORBIDDEN`); documento que ela não vê, `404`. Pasta de outra pessoa: `403`. Confira se a conta de cada
+   token enviou os documentos que a integração altera, ou é Gerente do time.
+6. **Voltar para a v.69:** a tag basta. Nada fica no banco. As três permissões voltam a ser como eram.
+
 ## Antes de atualizar (documento assinado nunca é excluído, v.69)
 
 **Migração nova, só de acréscimo** (`20261229000000_revalle_v69_exclusao`; roda sozinha na subida): a tabela

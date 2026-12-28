@@ -199,6 +199,10 @@ describe('busca do manual', () => {
     ['o e-mail mudou de dono', ['admin-email-mudou-de-dono'], true],
     ['desativar a conta de quem saiu da empresa', ['admin-desativar-reativar-conta'], true],
     ['ligar o chatgpt na ajuda', ['ajuda-no-claude-ou-chatgpt']],
+    // v.70
+    ['por que não consigo renomear a pasta', ['pastas-de-documentos']],
+    ['como saio da unidade', ['sair-da-unidade-ou-excluir-conta']],
+    ['quem pode alterar um documento', ['quem-ve-o-que', 'mudar-destinatario-depois-do-envio']],
     // v.68
     ['qual o tamanho maximo do arquivo', ['arquivos-aceitos']],
     ['posso mandar documento em word', ['arquivos-aceitos']],

@@ -186,6 +186,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Quem é Membro do time vê só o que enviou ou recebeu. O Gerente vê os documentos do time todo.',
       'A busca não procura dentro do texto do PDF.',
       'As ações do menu mudam com a situação do documento e com o que você pode fazer.',
+      '"Editar", "Renomear", "Mover para Pasta", "Reenviar", "Cancelar" e "Excluir" só aparecem para quem enviou e para o Gerente ou Administrador do time.',
     ],
     questions: [
       {
@@ -267,10 +268,12 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Documento enviado de dentro de uma pasta já fica nela.',
       '"Fixar" deixa a pasta no começo da lista. "Mover" leva a pasta para dentro de outra.',
       'Em "Visibilidade", escolha "Todos", "Gerentes e acima" ou "Apenas administradores".',
-      'Qualquer pessoa do time que vê a pasta pode renomear, mover ou apagar, mesmo sem ter criado.',
-      'Ao apagar uma pasta, as subpastas somem e os documentos voltam para o "Início". Nenhum documento é apagado.',
+      'Quem vê a pasta pode guardar nela os próprios documentos e criar uma pasta dentro dela, mesmo sem ter criado a primeira.',
+      'Ao apagar uma pasta, as pastas de dentro também somem, inclusive as que outra pessoa criou. Os documentos voltam para o "Início", também os assinados. Nenhum documento é apagado.',
     ],
     limits: [
+      'Só quem criou a pasta, o Gerente ou o Administrador do time renomeia, move, fixa, muda quem vê ou apaga. Para os outros, o menu da pasta não aparece.',
+      'Para mover um documento, é preciso ter enviado esse documento ou ser Gerente ou Administrador do time.',
       'A pasta não muda quem pode ver cada documento. Quem é Membro continua vendo só o que enviou ou recebeu.',
       'A pasta vale só no time em que foi criada.',
       'Não dá para desfazer a exclusão da pasta.',
@@ -280,6 +283,10 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
         question: 'Se eu criar uma pasta, o time vê?',
         answer:
           'Vê a pasta, conforme a "Visibilidade" dela. Os documentos de dentro só aparecem para quem já podia vê-los.',
+      },
+      {
+        question: 'Por que não consigo apagar nem renomear uma pasta?',
+        answer: 'Porque outra pessoa criou. Peça a ela ou ao Gerente do time.',
       },
     ],
     link: DOCUMENTOS,
@@ -303,6 +310,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     notes: [
       'A seleção continua quando você muda de página ou de filtro. Confira a quantidade antes de agir.',
       'Em "Excluir", o que pode é excluído. A tela diz quantos ficaram e por quê: já têm assinatura, ou você não pode excluir.',
+      'Em "Mover", vão só os que você enviou, ou todos se você é Gerente ou Administrador do time. A tela diz quantos ficaram onde estavam.',
       'Em "Arquivar", ficam de fora os rascunhos e os que esperam você.',
       'No filtro "Arquivados", o botão da barra vira "Desarquivar".',
       '"Cancelar" só vale para documentos pendentes.',
@@ -310,7 +318,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     ],
     limits: [
       'Dá para baixar até 50 documentos por vez, e mover, arquivar, cancelar ou excluir até 100.',
-      'Só quem enviou, o Gerente ou o Administrador do time cancela ou exclui.',
+      'Só quem enviou, o Gerente ou o Administrador do time move, cancela ou exclui.',
       'Não dá para desfazer o cancelamento nem a exclusão.',
       'Não dá para reenviar vários documentos de uma vez. Reenvie um por um.',
     ],
@@ -372,7 +380,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     id: 'mudar-destinatario-depois-do-envio',
     title: 'Trocar, incluir ou tirar uma pessoa depois do envio',
     area: 'ENVIAR',
-    audience: 'Quem enviou o documento e quem consegue abri-lo pelo time.',
+    audience: 'Quem enviou o documento, e o Gerente ou Administrador do time.',
     summary:
       'Enquanto o documento está pendente, use o lápis "Modificar destinatários" e depois "Reenviar Documento". Quem já assinou não muda.',
     keywords: [
@@ -395,9 +403,9 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Ao trocar o e-mail, o link antigo para de funcionar e a pessoa nova ganha outro.',
       'Quem é tirado do documento recebe um e-mail avisando, se já tinha recebido o convite por e-mail.',
       'Cada mudança fica nos "Logs de Auditoria".',
-      'Além de quem enviou e do Gerente, o Membro do time que recebeu o documento também consegue mudar. Combine antes com quem enviou.',
     ],
     limits: [
+      'Quem só recebeu o documento não muda os destinatários, mesmo sendo do mesmo time. O lápis não aparece. Peça a quem enviou ou ao Gerente do time.',
       'Não dá para mudar quem já assinou.',
       'Não dá para mudar destinatários de documento concluído, recusado ou cancelado.',
       'O arquivo não pode ser trocado depois do envio.',
@@ -437,6 +445,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'A visibilidade "Gerentes e acima" ou "Apenas administradores" esconde o documento de outras pessoas do time. Quem enviou e quem recebeu continuam vendo.',
     ],
     limits: [
+      'Só quem enviou, o Gerente ou o Administrador do time muda as configurações.',
       'Depois do envio, a validade, o formato de data e o fuso horário não mudam mais.',
       'Para dar mais prazo a um documento já enviado, use "Reenviar".',
       'Não há campo para mudar o assunto do e-mail nem escrever uma mensagem.',
@@ -470,6 +479,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Confira se quem assina tem acesso ao endereço do link.',
     ],
     limits: [
+      'Só quem enviou, o Gerente ou o Administrador do time inclui ou tira anexos.',
       'O anexo é só um link. Para mandar um arquivo, suba o PDF no próprio envio.',
       'O anexo não entra no PDF assinado.',
       'No celular, o menu "Ações" não mostra os anexos.',
@@ -500,6 +510,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
     ],
     limits: [
       'O RevSign não tem modelos prontos. Use "Duplicar" no lugar.',
+      'Só quem enviou, o Gerente ou o Administrador do time renomeia. Duplicar é para quem vê o documento.',
       'Não dá para renomear documento concluído, recusado ou cancelado.',
       'Termo de equipamento do Patrimônio não pode ser duplicado.',
       'Os campos só vão junto se os destinatários também forem.',

@@ -1162,7 +1162,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Cada pessoa fica num time só, o mesmo em todas as unidades dela.',
       'Só aparece quem já tem conta no RevSign.',
       'Quem criou uma unidade não pode ser tirado dela.',
-      'Tirar alguém de uma unidade tira o acesso pelos times de lá.',
+      'Tirar alguém de uma unidade tira o acesso pelos times de lá. Os documentos que a pessoa enviou continuam no nome dela.',
+      'Ninguém sai sozinho de uma unidade. Só o administrador do sistema tira.',
     ],
     questions: [
       {
