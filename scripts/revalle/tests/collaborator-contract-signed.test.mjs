@@ -33,6 +33,7 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  dbWithoutProofLock,
   ensureStandardTeams,
   fetchIdempotent,
   retryCreateOnStaleSocket,
@@ -252,13 +253,15 @@ before(async () => {
   fx.ready = true;
 });
 
-const cleanup = (sql) => {
+const cleanup = (sql, run = db) => {
   try {
-    db(sql);
+    run(sql);
   } catch (error) {
     console.error(`limpeza: ${error.message.split('\n')[0]}`);
   }
 };
+
+const cleanupSigned = (sql) => cleanup(sql, dbWithoutProofLock);
 
 after(() => {
   if (fx.contractA) {
@@ -268,7 +271,7 @@ after(() => {
   }
 
   if (fx.envelopeIds?.length) {
-    cleanup(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
+    cleanupSigned(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
   }
 
   // As contas de teste saem dos times e das organizações (o resto da stack não as vê mais).

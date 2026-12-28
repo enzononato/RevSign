@@ -302,6 +302,25 @@ export const db = (sql) =>
     { encoding: 'utf8' },
   ).trim();
 
+// v.69: o banco recusa apagar documento assinado e as provas dele. A LIMPEZA dos testes desliga o gatilho só dentro da
+// própria transação (o psql roda um `-c` com vários comandos numa transação só: se algo falha, tudo volta, inclusive o
+// gatilho). É o procedimento da TI no revalle/docs/deploy.md. Nunca use para fazer um teste passar.
+const PROOF_LOCK_TABLES = [
+  'Envelope',
+  'Recipient',
+  'EnvelopeItem',
+  'DocumentAuditLog',
+  'Signature',
+  'RevalleSignatureProof',
+];
+
+export const dbWithoutProofLock = (sql) => {
+  const triggers = (action) =>
+    PROOF_LOCK_TABLES.map((table) => `alter table "${table}" ${action} trigger "revalle_protect_signed"`).join('; ');
+
+  return db(`${triggers('disable')}; ${sql}; ${triggers('enable')}`);
+};
+
 // Cookie de sessão por e-mail e senha (fluxo da tela de login: CSRF + authorize). Devolve o valor para o header Cookie.
 // v.27: toda sessão de teste de conta da empresa entra com "Suas unidades" já confirmada (só no banco de teste), para as
 // suítes que não testam essa tela. As que testam (unit-choice, organize-by-hr, people-admin, personal-locked) chamam

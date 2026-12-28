@@ -22,6 +22,7 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  dbWithoutProofLock,
   fetchIdempotent,
   mailIdsTo,
   mailsTo,
@@ -195,13 +196,15 @@ before(async () => {
   fx.ready = true;
 });
 
-const cleanup = (sql) => {
+const cleanup = (sql, run = db) => {
   try {
-    db(sql);
+    run(sql);
   } catch (error) {
     console.error(`limpeza: ${error.message.split('\n')[0]}`);
   }
 };
+
+const cleanupSigned = (sql) => cleanup(sql, dbWithoutProofLock);
 
 after(() => {
   if (fx.contractId) {
@@ -209,7 +212,7 @@ after(() => {
   }
 
   if (fx.envelopeIds.length) {
-    cleanup(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
+    cleanupSigned(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
   }
 
   if (fx.accounts.length) {

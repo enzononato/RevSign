@@ -43,6 +43,7 @@ import {
   BASE_URL,
   createConfirmedAccount,
   db,
+  dbWithoutProofLock,
   emailCodeOf,
   fetchIdempotent,
   hasPlaywrightImage,
@@ -178,7 +179,7 @@ after(() => {
   const ids = fx.accounts.join(',');
   const safe = (sql) => {
     try {
-      db(sql);
+      dbWithoutProofLock(sql);
     } catch (error) {
       console.error(`limpeza: ${error.message.split('\n')[0]}`);
     }
@@ -643,7 +644,7 @@ sessionTest(
     assert.notEqual(data(resent).signUrl, data(sent).signUrl);
 
     // O documento recusado continua existindo (histórico); a resposta nova aponta para o novo.
-    db(`delete from "Envelope" where id = '${envelopeId}'`);
+    dbWithoutProofLock(`delete from "Envelope" where id = '${envelopeId}'`);
   },
 );
 

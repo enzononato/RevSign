@@ -22,6 +22,7 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  dbWithoutProofLock,
   fetchIdempotent,
   retryCreateOnStaleSocket,
   signIn,
@@ -172,7 +173,7 @@ before(async () => {
 
 after(() => {
   if (fx.envelopeIds.length) {
-    db(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
+    dbWithoutProofLock(`delete from "Envelope" where id in (${fx.envelopeIds.map(sqlText).join(',')})`);
   }
 
   if (fx.accounts.length) {

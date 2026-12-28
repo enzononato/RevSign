@@ -31,6 +31,7 @@ import {
   createConfirmedAccount,
   createEnvelope,
   db,
+  dbWithoutProofLock,
   disableAutoUnitChoice,
   retryCreateOnStaleSocket,
   signIn,
@@ -192,7 +193,7 @@ before(async () => {
 after(() => {
   const cleanup = (sql) => {
     try {
-      db(sql);
+      dbWithoutProofLock(sql);
     } catch (error) {
       console.error(`limpeza: ${error.message.split('\n')[0]}`);
     }

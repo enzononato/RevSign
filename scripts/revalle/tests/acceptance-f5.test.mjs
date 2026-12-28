@@ -811,12 +811,15 @@ testStep(
 );
 
 testStep(
-  '11. NF excluída pelo remetente: some para ele e continua para o admin, marcada na tela e na planilha',
+  '11. NF assinada não é excluída (v.69); a que foi excluída antes some para ele e continua para o admin, marcada na tela e na planilha',
   async () => {
     const deleted = await api('POST', '/envelope/delete', { envelopeId: fx.nfse.id }, { apiToken: fx.senderToken });
 
-    assert.equal(deleted.status, 200, deleted.text);
-    assert.notEqual(db(`select "deletedAt" from "Envelope" where id = '${fx.nfse.id}'`), '', 'não foi exclusão suave');
+    assert.equal(deleted.status, 409, deleted.text);
+    assert.equal(db(`select "deletedAt" from "Envelope" where id = '${fx.nfse.id}'`), '', 'a NF assinada foi excluída');
+
+    // O que já tinha sido excluído antes da v.69 (exclusão suave) continua como estava.
+    db(`update "Envelope" set "deletedAt" = now() where id = '${fx.nfse.id}'`);
 
     // Dono: a NF sumiu da tela e da planilha.
     assert.deepEqual(
