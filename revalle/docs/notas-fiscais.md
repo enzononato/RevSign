@@ -1175,11 +1175,19 @@ física (`000` + CPF) ou nota sem chave de acesso de 44 dígitos (como a NFS-e) 
 - **Admin → Contas contábeis → Chaves PIX por fornecedor:** a lista (até 500, da aprovação mais recente), com a chave
   inteira, a nota de origem e quem aprovou, e **Apagar**.
 
+### Troca da chave depois da aprovação (v.66)
+
+- No editor da forma de pagamento (Financeiro, nota já enviada), o alerta do titular aparece para a chave digitada.
+- Na nota **já aprovada** (`approvedAt`), se a chave gravada fica com alerta forte sem conferência desta chave, salvar
+  exige **Conferi o titular da chave PIX** (`pixHolderChecked`; sem ela, 400 `PIX_HOLDER_CHECK_REQUIRED` e nada muda).
+  A conferência é gravada na nota e no histórico na mesma transação da troca, com o envio travado (a aprovação trava a
+  mesma linha e só grava se a chave for a que ela leu). Trocar a chave digitada desmarca a caixa.
+- Na nota ainda não aprovada, a troca é livre; a aprovação pede a conferência.
+- A troca nunca guarda a chave do fornecedor. "Usar a chave PIX já aprovada" depois do envio é recusado.
+
 ### Limites conhecidos
 
 - NFS-e sem chave de acesso não tem CNPJ lido: só o aviso "confira o titular", sem exigir a conferência.
-- Mudar a chave **depois** da aprovação (editor de pagamento do Financeiro) não pede a conferência; a mudança fica no
-  histórico (`REVALLE_INVOICE_PAYMENT_CHANGED`).
 
 ### Testes
 

@@ -1129,6 +1129,25 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Antes de atualizar (conferência do titular na troca da chave PIX, v.66)
+
+**Vá direto da v.64 para a v.66** (ela traz a v.65; siga também os passos da v.65 logo abaixo, mas faça um deploy só,
+com a tag `.66`). **Sem migração nova** (a da v.65 roda na subida, se ainda não rodou). **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.66` → **Deploy**.
+3. **O que muda para quem usa:**
+   - na nota **já aprovada**, o Financeiro que troca a chave PIX por uma de outro CNPJ (outra raiz) ou de um CPF precisa
+     marcar **Conferi o titular da chave PIX** no editor da forma de pagamento; a marcação fica no histórico da nota.
+     Trocar a chave digitada desmarca a caixa;
+   - o editor mostra o alerta do titular da chave digitada; a filial e a chave de e-mail, telefone ou aleatória não pedem
+     a marcação;
+   - na nota ainda não aprovada, a troca continua livre (a aprovação pede a conferência);
+   - a troca não muda a chave guardada do fornecedor (só a aprovação grava).
+4. **Conferir:** numa nota aprovada com PIX, **Mudar forma de pagamento**, digite um CNPJ de outra empresa e veja
+   **Salvar** só liberar com a caixa marcada.
+5. **Voltar para a v.65:** só a tag.
+
 ## Antes de atualizar (titular da chave PIX, chave por fornecedor e Novidades em destaque, v.65)
 
 **Vá direto para a v.65** (ela traz a v.64 e as anteriores; se a produção ainda está antes da v.64, siga também os passos
