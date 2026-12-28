@@ -16,6 +16,7 @@ import { canRecipientBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertRecipientEmailsAllowed } from '../revalle/assert-recipient-domains'; // REVALLE:
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { hasRevalleEmailChanged } from '../revalle/email-change'; // REVALLE:
 import { assertSentInvoiceRecipientEmails } from '../revalle/invoice/external-recipients'; // REVALLE:
 import { findAccountNamesFor, findHrConfirmedRecipientIds } from '../revalle/recipients/fill-recipient-names'; // REVALLE:
@@ -45,6 +46,8 @@ export const updateEnvelopeRecipients = async ({
   recipients,
   requestMetadata,
 }: UpdateEnvelopeRecipientsOptions) => {
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
+
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,
     type: null,

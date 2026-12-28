@@ -81,7 +81,7 @@ export const FolderMoveDialog = ({ foldersData, folder, isOpen, onOpenChange }: 
 
       toast({
         title: t`Failed to move folder`,
-        description: t`An unknown error occurred while moving the folder.`,
+        description: error.userMessage ?? t`An unknown error occurred while moving the folder.`, // REVALLE: v.70
         variant: 'destructive',
       });
     }

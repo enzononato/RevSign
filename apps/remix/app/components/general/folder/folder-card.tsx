@@ -1,3 +1,5 @@
+import { useSession } from '@documenso/lib/client-only/providers/session'; // REVALLE: v.70
+import { canManageFolder } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import { formatDocumentsPath, formatTemplatesPath } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
 import type { TFolderWithSubfolders } from '@documenso/trpc/server/folder-router/schema';
@@ -34,6 +36,10 @@ export type FolderCardProps = {
 
 export const FolderCard = ({ folder, onMove, onSettings, onDelete }: FolderCardProps) => {
   const team = useCurrentTeam();
+
+  // REVALLE: (v.70) o menu só para quem criou a pasta ou Gerente/Administrador do time, a mesma regra do servidor.
+  const { user } = useSession();
+  const canChangeFolder = canManageFolder({ isOwner: folder.userId === user.id, teamRole: team.currentTeamRole });
 
   const { mutateAsync: updateFolderMutation } = trpc.folder.updateFolder.useMutation();
 
@@ -102,37 +108,39 @@ export const FolderCard = ({ folder, onMove, onSettings, onDelete }: FolderCardP
                 </div>
               </div>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="h-10 w-10 p-0" data-testid="folder-card-more-button">
-                    <MoreVerticalIcon className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
+              {canChangeFolder && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" className="h-10 w-10 p-0" data-testid="folder-card-more-button">
+                      <MoreVerticalIcon className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
 
-                <DropdownMenuContent onClick={(e) => e.stopPropagation()} align="end">
-                  <DropdownMenuItem onClick={() => onMove(folder)}>
-                    <ArrowRightIcon className="mr-2 h-4 w-4" />
-                    <Trans>Move</Trans>
-                  </DropdownMenuItem>
+                  <DropdownMenuContent onClick={(e) => e.stopPropagation()} align="end">
+                    <DropdownMenuItem onClick={() => onMove(folder)}>
+                      <ArrowRightIcon className="mr-2 h-4 w-4" />
+                      <Trans>Move</Trans>
+                    </DropdownMenuItem>
 
-                  <DropdownMenuItem onClick={async () => updateFolder({ pinned: !folder.pinned })}>
-                    <PinIcon className="mr-2 h-4 w-4" />
-                    {folder.pinned ? <Trans>Unpin</Trans> : <Trans>Pin</Trans>}
-                  </DropdownMenuItem>
+                    <DropdownMenuItem onClick={async () => updateFolder({ pinned: !folder.pinned })}>
+                      <PinIcon className="mr-2 h-4 w-4" />
+                      {folder.pinned ? <Trans>Unpin</Trans> : <Trans>Pin</Trans>}
+                    </DropdownMenuItem>
 
-                  <DropdownMenuItem onClick={() => onSettings(folder)}>
-                    <SettingsIcon className="mr-2 h-4 w-4" />
-                    <Trans>Settings</Trans>
-                  </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onSettings(folder)}>
+                      <SettingsIcon className="mr-2 h-4 w-4" />
+                      <Trans>Settings</Trans>
+                    </DropdownMenuItem>
 
-                  <DropdownMenuSeparator />
+                    <DropdownMenuSeparator />
 
-                  <DropdownMenuItem onClick={() => onDelete(folder)}>
-                    <TrashIcon className="mr-2 h-4 w-4" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <DropdownMenuItem onClick={() => onDelete(folder)}>
+                      <TrashIcon className="mr-2 h-4 w-4" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           </div>
         </CardContent>

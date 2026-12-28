@@ -1,4 +1,4 @@
-import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
+import { assertInvoiceEnvelopeWritable } from '@documenso/lib/server-only/revalle/invoice/access';
 import { getInvoiceState } from '@documenso/lib/server-only/revalle/invoice/classify';
 import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 import { resuggestInvoice } from '@documenso/lib/server-only/revalle/invoice/suggest';
@@ -12,7 +12,7 @@ export const resuggestInvoiceRoute = authenticatedProcedure
   .input(ZResuggestInvoiceRequestSchema)
   .output(ZResuggestInvoiceResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+    await assertInvoiceEnvelopeWritable({ envelopeId: input.envelopeId, userId: ctx.user.id });
 
     const requester = { userId: ctx.user.id, ipAddress: ctx.metadata.requestMetadata.ipAddress };
 

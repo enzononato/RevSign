@@ -36,6 +36,7 @@ import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { updateRecipientNextReminder } from '../recipient/update-recipient-next-reminder';
 import { findCollaboratorContractEmailSender } from '../revalle/collaborator-contract/sender'; // REVALLE:
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
 import { computeReceiptDocuments, recordSendReceiptSafely } from '../revalle/receipts/record-send-receipt'; // REVALLE:
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
@@ -75,6 +76,8 @@ export const resendDocument = async ({
   // Refuse to resend on behalf of a disabled account. Guards
   // document.redistribute / envelope.redistribute and the API v1 equivalent.
   assertUserNotDisabled(user);
+
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,

@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
@@ -42,6 +43,8 @@ export const deleteEnvelopeFieldRoute = authenticatedProcedure
         message: 'Field not found',
       });
     }
+
+    await assertCanChangeDocument({ id: { type: 'envelopeId', id: unsafeField.envelopeId }, userId: user.id, teamId }); // REVALLE: v.70
 
     const { envelopeWhereInput } = await getEnvelopeWhereInput({
       id: {

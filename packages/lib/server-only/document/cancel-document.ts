@@ -11,6 +11,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { isMemberManagerOrAbove } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { getMemberRoles } from '../team/get-member-roles';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -23,6 +24,8 @@ export type CancelDocumentOptions = {
 };
 
 export const cancelDocument = async ({ id, userId, teamId, reason, requestMetadata }: CancelDocumentOptions) => {
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
+
   // Resolve the envelope through the visibility-aware helper so the caller must
   // have read access (ownership OR team membership with sufficient visibility OR
   // team-email). This prevents cancelling a document the caller cannot see.

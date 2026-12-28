@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { SetAvatarImageOptions } from '@documenso/lib/server-only/profile/set-avatar-image';
 import { setAvatarImage } from '@documenso/lib/server-only/profile/set-avatar-image';
+import { assertCanDeleteOwnAccount } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { deleteUser } from '@documenso/lib/server-only/user/delete-user';
 import { findUserSecurityAuditLogs } from '@documenso/lib/server-only/user/find-user-security-audit-logs';
 import { submitSupportTicket } from '@documenso/lib/server-only/user/submit-support-ticket';
@@ -41,6 +42,8 @@ export const profileRouter = router({
         userId: ctx.user.id,
       },
     });
+
+    await assertCanDeleteOwnAccount(ctx.user.id); // REVALLE: (v.70) ninguém sai sozinho de uma unidade
 
     await deleteUser({
       id: ctx.user.id,

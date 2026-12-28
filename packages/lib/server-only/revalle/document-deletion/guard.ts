@@ -11,7 +11,6 @@ import {
 
 import { AppError, AppErrorCode } from '../../../errors/app-error';
 import {
-  canManageDocumentDeletion,
   DOCUMENT_CHANGED_CODE,
   DOCUMENT_CHANGED_MESSAGE,
   DOCUMENT_DELETE_FORBIDDEN_CODE,
@@ -22,8 +21,7 @@ import {
   SIGNED_DOCUMENTS_KEPT_CODE,
 } from '../../../revalle/document-deletion';
 import type { EnvelopeIdOptions } from '../../../utils/envelope';
-import { getEnvelopeWhereInput } from '../../envelope/get-envelope-by-id';
-import { getMemberRoles } from '../../team/get-member-roles';
+import { resolveDocumentStanding } from '../document-permission/standing';
 
 /**
  * REVALLE (v.69): a guarda da exclusão, uma só para todos os caminhos (tela, lote, API v1 e v2, Admin, conta, time e
@@ -60,30 +58,13 @@ export const assertCanDeleteDocument = async ({
   user: { id: number; email: string };
   teamId: number;
 }): Promise<void> => {
-  const isVisible = await getEnvelopeWhereInput({ id, userId: user.id, teamId, type: EnvelopeType.DOCUMENT })
-    .then(async ({ envelopeWhereInput }) =>
-      prisma.envelope.findFirst({ where: envelopeWhereInput, select: { id: true } }),
-    )
-    .then(Boolean)
-    .catch(() => false);
-
-  // O rascunho ainda não chegou a ninguém: para o futuro destinatário ele não existe.
-  const isRecipient =
-    envelope.status !== DocumentStatus.DRAFT &&
-    envelope.recipients.some((recipient) => recipient.email.toLowerCase() === user.email.toLowerCase());
+  const { isVisible, isRecipient, canManage } = await resolveDocumentStanding({ id, envelope, user, teamId });
 
   if (!isVisible && !isRecipient) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Document not found' });
   }
 
-  const teamRole = await getMemberRoles({
-    teamId: envelope.teamId,
-    reference: { type: 'User', id: user.id },
-  })
-    .then((roles) => roles.teamRole)
-    .catch(() => null);
-
-  if (!isVisible || !canManageDocumentDeletion({ isOwner: envelope.userId === user.id, teamRole })) {
+  if (!isVisible || !canManage) {
     throw refusal(DOCUMENT_DELETE_FORBIDDEN_CODE, DOCUMENT_DELETE_FORBIDDEN_MESSAGE, 403);
   }
 };

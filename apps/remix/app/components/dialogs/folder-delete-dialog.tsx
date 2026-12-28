@@ -76,7 +76,7 @@ export const FolderDeleteDialog = ({ folder, isOpen, onOpenChange }: FolderDelet
 
       toast({
         title: t`Failed to delete folder`,
-        description: t`An unknown error occurred while deleting the folder.`,
+        description: error.userMessage ?? t`An unknown error occurred while deleting the folder.`, // REVALLE: v.70
         variant: 'destructive',
       });
     }

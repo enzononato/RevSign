@@ -108,7 +108,7 @@ export const EnvelopeRedistributeDialog = ({ envelope, envelopeType, trigger }: 
 
       toast({
         title: i18n._(errorMessage.title),
-        description: i18n._(errorMessage.description),
+        description: error.userMessage ?? i18n._(errorMessage.description), // REVALLE: v.70
         variant: 'destructive',
         duration: 7500,
       });

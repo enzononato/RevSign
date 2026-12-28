@@ -9,6 +9,8 @@ import type { Team, User } from '@prisma/client';
 import type { TsRestRequest } from '@ts-rest/serverless';
 import type { Logger } from 'pino';
 
+import { documentChangeRefusal } from './document-change-refusal'; // REVALLE: v.70
+
 type B = {
   // appRoute: any;
   request: TsRestRequest;
@@ -99,6 +101,13 @@ export const authenticatedMiddleware = <
         ...infoToLog,
         error: err,
       });
+
+      // REVALLE: (v.70) quem não pode alterar o documento: 403 ou 404, não 401.
+      const refused = documentChangeRefusal(err);
+
+      if (refused) {
+        return refused;
+      }
 
       let message = 'Unauthorized';
 

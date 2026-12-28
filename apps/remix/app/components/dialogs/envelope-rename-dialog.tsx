@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.70
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import { DOCUMENT_TITLE_MAX_LENGTH } from '@documenso/trpc/server/document-router/schema';
 import { Button } from '@documenso/ui/primitives/button';
@@ -52,9 +53,9 @@ export const EnvelopeRenameDialog = ({
 
       onOpenChange(false);
     },
-    onError: () => {
+    onError: (err) => {
       toast({
-        description: t`Something went wrong. Please try again.`,
+        description: AppError.parseError(err).userMessage ?? t`Something went wrong. Please try again.`, // REVALLE: v.70
         variant: 'destructive',
         duration: 7500,
       });

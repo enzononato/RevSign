@@ -410,7 +410,7 @@ export const PersonEditDialog = ({
                 hint={
                   <Trans>
                     Membro vê só o que enviou ou recebeu; Gerente vê tudo do time. Tirar de uma unidade tira do time de
-                    lá.
+                    lá; os documentos que a pessoa enviou lá continuam no nome dela.
                   </Trans>
                 }
               >

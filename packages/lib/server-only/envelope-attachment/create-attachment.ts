@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@prisma/client';
 
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 
 export type CreateAttachmentOptions = {
   envelopeId: string;
@@ -15,6 +16,8 @@ export type CreateAttachmentOptions = {
 };
 
 export const createAttachment = async ({ envelopeId, teamId, userId, data }: CreateAttachmentOptions) => {
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId, teamId }); // REVALLE: v.70
+
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id: { type: 'envelopeId', id: envelopeId },
     userId,

@@ -2,6 +2,7 @@ import { useSession } from '@documenso/lib/client-only/providers/session'; // RE
 import { isAdmin } from '@documenso/lib/utils/is-admin'; // REVALLE:
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { Trans } from '@lingui/react/macro'; // REVALLE: v.70
 
 import { OrganisationCreateDialog } from '~/components/dialogs/organisation-create-dialog';
 import { OrganisationInvitations } from '~/components/general/organisations/organisation-invitations';
@@ -10,7 +11,7 @@ import { UserOrganisationsTable } from '~/components/tables/user-organisations-t
 
 export default function TeamsSettingsPage() {
   const { _ } = useLingui();
-  const { user } = useSession(); // REVALLE:
+  const { user, organisations } = useSession(); // REVALLE:
 
   return (
     <div>
@@ -24,6 +25,15 @@ export default function TeamsSettingsPage() {
       </SettingsHeader>
 
       <UserOrganisationsTable />
+
+      {/* REVALLE: (v.70) no lugar do botão "Sair" das unidades. */}
+      {organisations.some((organisation) => organisation.revalleIsUnit) && (
+        <p className="mt-4 text-muted-foreground text-sm">
+          <Trans>
+            Ninguém sai sozinho de uma unidade da Revalle. Se você mudou de unidade ou de time, fale com o TI.
+          </Trans>
+        </p>
+      )}
 
       <div className="mt-8 space-y-8">
         <OrganisationInvitations />

@@ -26,7 +26,8 @@ export type AccountDeleteDialogProps = {
 };
 
 export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => {
-  const { user } = useSession();
+  const { user, organisations } = useSession();
+  const isInUnit = organisations.some((organisation) => organisation.revalleIsUnit); // REVALLE: v.70
 
   const { _ } = useLingui();
   const { toast } = useToast();
@@ -67,15 +68,19 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
             <Trans>Delete Account</Trans>
           </AlertTitle>
           <AlertDescription className="mr-2">
-            {/* REVALLE: v.69 */}
-            <Trans>
-              Apaga a sua conta e os seus dados. Não dá para desfazer. Documento assinado não é apagado: continua com a
-              unidade.
-            </Trans>
+            {/* REVALLE: v.69, v.70 */}
+            {isInUnit ? (
+              <Trans>A conta de quem está numa unidade da Revalle só é excluída pelo TI. Fale com o TI.</Trans>
+            ) : (
+              <Trans>
+                Apaga a sua conta e os seus dados. Não dá para desfazer. Documento assinado não é apagado: continua com
+                a unidade.
+              </Trans>
+            )}
           </AlertDescription>
         </div>
 
-        <div className="flex-shrink-0">
+        <div className={isInUnit ? 'hidden' : 'flex-shrink-0'}>
           <Dialog onOpenChange={() => setEnteredEmail('')}>
             <DialogTrigger asChild>
               <Button variant="destructive">

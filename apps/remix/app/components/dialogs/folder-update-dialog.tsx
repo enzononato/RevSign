@@ -86,7 +86,16 @@ export const FolderUpdateDialog = ({ folder, isOpen, onOpenChange }: FolderUpdat
         toast({
           title: t`Folder not found`,
         });
+
+        return;
       }
+
+      // REVALLE: (v.70) antes, qualquer outro erro sumia sem aviso.
+      toast({
+        title: t`Não foi possível salvar a pasta`,
+        description: error.userMessage,
+        variant: 'destructive',
+      });
     }
   };
 

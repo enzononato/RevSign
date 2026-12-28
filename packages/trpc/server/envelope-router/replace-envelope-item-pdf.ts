@@ -2,6 +2,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { assertEnvelopeMutable } from '@documenso/lib/server-only/envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { UNSAFE_replaceEnvelopeItemPdf } from '@documenso/lib/server-only/envelope-item/replace-envelope-item-pdf';
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 
@@ -31,6 +32,8 @@ export const replaceEnvelopeItemPdfRoute = authenticatedProcedure
         envelopeItemId,
       },
     });
+
+    await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId: user.id, teamId }); // REVALLE: v.70
 
     const { envelopeWhereInput } = await getEnvelopeWhereInput({
       id: {

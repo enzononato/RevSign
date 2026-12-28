@@ -1,5 +1,7 @@
 import { EnvelopeEditorProvider } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.70
+import { DOCUMENT_CHANGE_FORBIDDEN_CODE } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import { formatDocumentsPath, formatTemplatesPath } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -13,6 +15,7 @@ import { Link, useNavigate } from 'react-router';
 import { EnvelopeEditor } from '~/components/general/envelope-editor/envelope-editor';
 import { EnvelopeEditorRenderProviderWrapper } from '~/components/general/envelope-editor/envelope-editor-renderer-provider-wrapper';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
+import { DocumentChangeForbidden } from '~/components/revalle/documents/document-change-forbidden'; // REVALLE: v.70
 import { useCurrentTeam } from '~/providers/team';
 
 import type { Route } from './+types/documents.$id.edit';
@@ -25,6 +28,7 @@ export default function EnvelopeEditorPage({ params }: Route.ComponentProps) {
     data: envelope,
     isLoading: isLoadingEnvelope,
     isError: isErrorEnvelope,
+    error: envelopeError, // REVALLE: v.70
   } = trpc.envelope.editor.get.useQuery(
     {
       envelopeId: params.id,
@@ -71,6 +75,11 @@ export default function EnvelopeEditorPage({ params }: Route.ComponentProps) {
         <Trans>Loading</Trans>
       </div>
     );
+  }
+
+  // REVALLE: (v.70) o endereço do editor de um documento que a pessoa vê, mas não pode alterar.
+  if (envelopeError && AppError.parseError(envelopeError).code === DOCUMENT_CHANGE_FORBIDDEN_CODE) {
+    return <DocumentChangeForbidden documentPath={`${formatDocumentsPath(team.url)}/${params.id}`} />;
   }
 
   if (isErrorEnvelope || !envelope) {

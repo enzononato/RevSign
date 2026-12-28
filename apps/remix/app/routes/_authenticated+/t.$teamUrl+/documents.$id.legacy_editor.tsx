@@ -1,5 +1,6 @@
 import { getSession } from '@documenso/auth/server/lib/utils/get-session';
 import { getDocumentWithDetailsById } from '@documenso/lib/server-only/document/get-document-with-details-by-id';
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata'; // REVALLE: v.33
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
@@ -67,6 +68,19 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   if (isDocumentCompleted(document.status)) {
     throw redirect(`${documentRootPath}/${id}`);
+  }
+
+  // REVALLE: (v.70) quem vê e não pode alterar vai para `/edit`, que mostra o aviso.
+  const canChange = await assertCanChangeDocument({
+    id: { type: 'envelopeId', id: document.envelopeId },
+    userId: user.id,
+    teamId: team.id,
+  })
+    .then(() => true)
+    .catch(() => false);
+
+  if (!canChange) {
+    throw redirect(`${documentRootPath}/${document.envelopeId}/edit`);
   }
 
   logDocumentAccess({

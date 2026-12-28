@@ -21,7 +21,7 @@ const DESCRIBED_KINDS: RevalleInvoiceFileKind[] = [RevalleInvoiceFileKind.NF, Re
 
 /**
  * v.50, "Descrição da nota": grava o que quem envia escreveu sobre a nota ou o boleto (`envelopeItemId`). Mesma regra da
- * escolha da conta no rascunho: quem pode abrir o documento (a rota confere `assertInvoiceEnvelopeAccess`), só enquanto ele
+ * escolha da conta no rascunho: quem pode alterar o documento (a rota confere `assertInvoiceEnvelopeWritable`), só enquanto ele
  * é rascunho e não é a nova versão travada do Financeiro. Vazia = apaga. A tela grava a cada pausa na digitação, então não
  * há registro no histórico (seria uma linha por pausa); a descrição final aparece para o Financeiro na página da nota.
  *

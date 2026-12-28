@@ -15,6 +15,7 @@ import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { type BoundingBox, whiteoutRegions } from '../pdf/auto-place-fields';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { assertRevalleFieldTypesAllowed } from '../revalle/signature-only'; // REVALLE:
 
 type CoordinatePosition = {
@@ -70,6 +71,8 @@ export const createEnvelopeFields = async ({
   requestMetadata,
 }: CreateEnvelopeFieldsOptions) => {
   assertRevalleFieldTypesAllowed(fields.map((field) => field.type)); // REVALLE: só o campo de assinatura
+
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,

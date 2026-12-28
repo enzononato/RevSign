@@ -2,6 +2,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { UNSAFE_createEnvelopeItems } from '@documenso/lib/server-only/envelope-item/create-envelope-items';
 import { assertCollaboratorContractMutable } from '@documenso/lib/server-only/revalle/collaborator-contract/guard'; // REVALLE:
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 import { authenticatedProcedure } from '../trpc';
@@ -25,6 +26,8 @@ export const createEnvelopeItemsRoute = authenticatedProcedure
         envelopeId,
       },
     });
+
+    await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId: user.id, teamId }); // REVALLE: v.70
 
     const { envelopeWhereInput } = await getEnvelopeWhereInput({
       id: {

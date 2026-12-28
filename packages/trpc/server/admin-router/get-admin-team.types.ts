@@ -22,6 +22,7 @@ export const ZGetAdminTeamResponseSchema = TeamSchema.extend({
     ownerUserId: true,
   }).extend({
     organisationGlobalSettings: OrganisationGlobalSettingsSchema,
+    owner: UserSchema.pick({ name: true, email: true }), // REVALLE: v.70
   }),
   teamEmail: TeamEmailSchema.nullable(),
   teamGlobalSettings: TeamGlobalSettingsSchema.nullable(),

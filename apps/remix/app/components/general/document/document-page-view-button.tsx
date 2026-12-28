@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EnvelopeDownloadDialog } from '~/components/dialogs/envelope-download-dialog';
+import { useCanChangeDocument } from '~/components/revalle/documents/use-can-change-document'; // REVALLE: v.70
 
 export type DocumentPageViewButtonProps = {
   envelope: TEnvelope;
@@ -17,6 +18,7 @@ export type DocumentPageViewButtonProps = {
 
 export const DocumentPageViewButton = ({ envelope }: DocumentPageViewButtonProps) => {
   const { user } = useSession();
+  const canChangeDocument = useCanChangeDocument(envelope); // REVALLE: v.70
 
   const recipient = envelope.recipients.find((recipient) => recipient.email === user.email);
 
@@ -34,6 +36,7 @@ export const DocumentPageViewButton = ({ envelope }: DocumentPageViewButtonProps
     isPending,
     isComplete,
     isSigned,
+    canChangeDocument,
     internalVersion: envelope.internalVersion,
   })
     .with({ isRecipient: true, isPending: true, isSigned: false }, () => (
@@ -61,7 +64,7 @@ export const DocumentPageViewButton = ({ envelope }: DocumentPageViewButtonProps
         </a>
       </Button>
     ))
-    .with({ isComplete: false }, () => (
+    .with({ isComplete: false, canChangeDocument: true }, () => (
       <Button className="w-full" asChild>
         <Link to={formatPath}>
           <Trans>Edit</Trans>

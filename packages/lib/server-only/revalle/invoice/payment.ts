@@ -189,7 +189,7 @@ const supplierPixKeyData = async (
 
 /**
  * v.61: grava a forma de pagamento (e a chave PIX ou o vencimento) de uma nota do rascunho, ou só a forma de todas as
- * notas. Mesma regra da descrição (v.50): quem pode abrir o documento (a rota confere `assertInvoiceEnvelopeAccess`), só no
+ * notas. Mesma regra da descrição (v.50): quem pode alterar o documento (a rota confere `assertInvoiceEnvelopeWritable`), só no
  * rascunho e nunca na nova versão travada do Financeiro (ela herda a forma). A chave é validada e gravada normalizada.
  * Sem registro no histórico (a tela grava a cada escolha); o que vale é o que foi enviado.
  */

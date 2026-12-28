@@ -197,6 +197,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulSigningResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -213,6 +214,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulResendDocumentResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -246,6 +248,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulRecipientResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -262,6 +265,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulRecipientResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -278,6 +282,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulRecipientResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -294,6 +299,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulFieldCreationResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -310,6 +316,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulFieldResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },
@@ -326,6 +333,7 @@ export const ApiContractV1 = c.router(
         200: ZSuccessfulFieldResponseSchema,
         400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.70) quem não pode alterar
         404: ZUnsuccessfulResponseSchema,
         500: ZUnsuccessfulResponseSchema,
       },

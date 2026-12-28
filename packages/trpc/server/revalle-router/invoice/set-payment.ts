@@ -1,5 +1,8 @@
 import { isFinanceMember } from '@documenso/lib/server-only/revalle/finance/members';
-import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
+import {
+  assertInvoiceEnvelopeAccess,
+  assertInvoiceEnvelopeWritable,
+} from '@documenso/lib/server-only/revalle/invoice/access';
 import { getInvoiceState } from '@documenso/lib/server-only/revalle/invoice/classify';
 import {
   sentPaymentForbiddenError,
@@ -16,8 +19,8 @@ import { authenticatedProcedure } from '../../trpc';
 import { ZSetInvoicePaymentRequestSchema, ZSetInvoicePaymentResponseSchema } from './set-payment.types';
 
 /**
- * v.61: forma de pagamento da nota (Boleto ou PIX). No rascunho, por quem pode abrir o documento (a mesma regra da
- * descrição). Depois do envio, só o Financeiro das revendas da nota (ou o admin), nota por nota, na página da nota: a
+ * v.61: forma de pagamento da nota (Boleto ou PIX). No rascunho, por quem pode alterar o documento (v.70; a mesma
+ * regra da descrição). Depois do envio, só o Financeiro das revendas da nota (ou o admin), nota por nota, na página da nota: a
  * nota que veio pela API sem a forma, ou com a forma errada (`setSentInvoicePayment`). Devolve o estado da nota fiscal.
  */
 export const setInvoicePaymentRoute = authenticatedProcedure
@@ -45,7 +48,7 @@ export const setInvoicePaymentRoute = authenticatedProcedure
 
       await setSentInvoicePayment({ ...input, user: ctx.user, requestMetadata: ctx.metadata });
     } else {
-      await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+      await assertInvoiceEnvelopeWritable({ envelopeId: input.envelopeId, userId: ctx.user.id });
       await setInvoiceFilePayment(input);
     }
 

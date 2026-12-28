@@ -1,4 +1,5 @@
 import { ORGANISATION_MEMBER_ROLE_MAP } from '@documenso/lib/constants/organisations-translations';
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.70
 import { formatAvatarUrl } from '@documenso/lib/utils/avatars';
 import { trpc } from '@documenso/trpc/react';
 import { Alert } from '@documenso/ui/primitives/alert';
@@ -48,10 +49,12 @@ export const OrganisationLeaveDialog = ({
 
       setOpen(false);
     },
-    onError: () => {
+    onError: (err) => {
       toast({
         title: t`An unknown error occurred`,
-        description: t`We encountered an unknown error while attempting to leave this organisation. Please try again later.`,
+        description:
+          AppError.parseError(err).userMessage ?? // REVALLE: v.70
+          t`We encountered an unknown error while attempting to leave this organisation. Please try again later.`,
         variant: 'destructive',
         duration: 10000,
       });

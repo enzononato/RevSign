@@ -111,6 +111,7 @@ export default function AdminTeamPage({ params }: Route.ComponentProps) {
                 memberId={row.original.id}
                 memberName={memberName}
                 memberEmail={row.original.user.email}
+                newOwnerName={team.organisation.owner.name || team.organisation.owner.email} // REVALLE: v.70
               />
             </div>
           );

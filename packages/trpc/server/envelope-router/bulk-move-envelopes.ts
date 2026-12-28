@@ -1,6 +1,7 @@
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getMultipleEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelopes-by-ids';
+import { findMovableEnvelopeIds } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 
@@ -57,8 +58,11 @@ export const bulkMoveEnvelopesRoute = authenticatedProcedure
       }
     }
 
+    // REVALLE: (v.70) documento de outra pessoa não sai do lugar: vão os que ela pode, e a resposta diz quais ficaram.
+    const movableIds = await findMovableEnvelopeIds({ envelopeIds, envelopeType, userId: user.id, teamId });
+
     const result = await prisma.envelope.updateMany({
-      where: envelopeWhereInput,
+      where: { AND: [envelopeWhereInput, { id: { in: movableIds } }] },
       data: {
         folderId: folderId,
       },
@@ -66,5 +70,8 @@ export const bulkMoveEnvelopesRoute = authenticatedProcedure
 
     return {
       movedCount: result.count,
+      failures: envelopeIds
+        .filter((envelopeId) => !movableIds.includes(envelopeId))
+        .map((envelopeId) => ({ envelopeId, reason: 'FORBIDDEN' as const })),
     };
   });

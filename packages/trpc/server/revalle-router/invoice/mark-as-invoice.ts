@@ -1,4 +1,4 @@
-import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
+import { assertInvoiceEnvelopeWritable } from '@documenso/lib/server-only/revalle/invoice/access';
 import { markSentEnvelopeAsInvoice } from '@documenso/lib/server-only/revalle/invoice/mark-sent';
 import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 
@@ -13,7 +13,7 @@ export const markAsInvoiceRoute = authenticatedProcedure
   .input(ZMarkAsInvoiceRequestSchema)
   .output(ZMarkAsInvoiceResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+    await assertInvoiceEnvelopeWritable({ envelopeId: input.envelopeId, userId: ctx.user.id });
 
     const state = await markSentEnvelopeAsInvoice({
       envelopeId: input.envelopeId,

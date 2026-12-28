@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { buildTeamWhereQuery, canAccessTeamDocument } from '../../utils/teams';
+import { assertCanChangeFolder } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { getTeamById } from '../team/get-team';
 
 export interface DeleteFolderOptions {
@@ -32,6 +33,8 @@ export const deleteFolder = async ({ userId, teamId, folderId }: DeleteFolderOpt
       message: 'Folder not found',
     });
   }
+
+  assertCanChangeFolder({ folder, userId, teamRole: team.currentTeamRole }); // REVALLE: v.70
 
   const hasPermission = canAccessTeamDocument(team.currentTeamRole, folder.visibility);
 

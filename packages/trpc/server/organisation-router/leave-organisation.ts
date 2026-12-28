@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { jobs } from '@documenso/lib/jobs/client';
+import { assertNotLeavingUnit } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { buildOrganisationWhereQuery } from '@documenso/lib/utils/organisations';
 import { prisma } from '@documenso/prisma';
 
@@ -33,6 +34,8 @@ export const leaveOrganisationRoute = authenticatedProcedure
     if (!organisation) {
       throw new AppError(AppErrorCode.NOT_FOUND);
     }
+
+    await assertNotLeavingUnit(organisationId); // REVALLE: (v.70) da unidade ninguém sai sozinho
 
     // The organisation owner cannot leave their own organisation. Ownership must
     // be transferred to another member first.

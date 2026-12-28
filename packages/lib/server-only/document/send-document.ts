@@ -47,6 +47,7 @@ import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { insertFormValuesInPdf } from '../pdf/insert-form-values-in-pdf';
 import { assertRecipientEmailsAllowed } from '../revalle/assert-recipient-domains'; // REVALLE:
 import { computeOriginalHashes, saveOriginalHashes } from '../revalle/document-hashes'; // REVALLE:
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import {
   markInvoiceAwaitingApproval,
   notifyInvoiceAccountChangeOnSend,
@@ -87,6 +88,8 @@ export const sendDocument = async ({
   // redistribute / template-use routes, the bulk-send job, and direct
   // templates that auto-send on creation.
   await assertUserNotDisabledById({ userId });
+
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,

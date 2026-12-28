@@ -188,7 +188,7 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2" data-testid="document-page-actions">
-          <div className="min-w-0 flex-1 md:w-auto md:min-w-[11rem] md:flex-none">
+          <div className="min-w-0 flex-1 empty:hidden md:w-auto md:min-w-[11rem] md:flex-none">
             <DocumentPageViewButton envelope={envelope} />
           </div>
 

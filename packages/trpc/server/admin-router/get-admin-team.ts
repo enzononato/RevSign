@@ -30,6 +30,7 @@ export const getAdminTeamRoute = adminProcedure
             name: true,
             url: true,
             ownerUserId: true,
+            owner: { select: { name: true, email: true } }, // REVALLE: v.70
             organisationGlobalSettings: true,
           },
         },

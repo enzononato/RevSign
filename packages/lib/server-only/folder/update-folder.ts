@@ -4,6 +4,7 @@ import type { DocumentVisibility } from '@documenso/prisma/generated/types';
 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { assertCanChangeFolder } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { getTeamById } from '../team/get-team';
 
 export interface UpdateFolderOptions {
@@ -41,6 +42,8 @@ export const updateFolder = async ({ userId, teamId, folderId, data }: UpdateFol
       message: 'Folder not found',
     });
   }
+
+  assertCanChangeFolder({ folder, userId, teamRole: team.currentTeamRole }); // REVALLE: v.70
 
   if (parentId) {
     const parentFolder = await prisma.folder.findFirst({

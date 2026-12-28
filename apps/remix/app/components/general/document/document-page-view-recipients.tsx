@@ -31,6 +31,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
+import { useCanChangeDocument } from '~/components/revalle/documents/use-can-change-document'; // REVALLE: v.70
 import { RecipientSendTimeline } from '~/components/revalle/receipts/recipient-send-timeline'; // REVALLE:
 import { useSendStatus } from '~/components/revalle/receipts/use-send-status'; // REVALLE:
 import { RecipientSignerSlots, toSignerSlots } from '~/components/tables/recipient-signer-slots';
@@ -44,6 +45,7 @@ export type DocumentPageViewRecipientsProps = {
 export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: DocumentPageViewRecipientsProps) => {
   const { _, i18n } = useLingui();
   const { user } = useSession();
+  const canChangeDocument = useCanChangeDocument(envelope); // REVALLE: v.70
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -78,7 +80,7 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
           <Trans>Recipients</Trans>
         </h2>
 
-        {!isDocumentCompleted(envelope.status) && (
+        {canChangeDocument && !isDocumentCompleted(envelope.status) && (
           <Link
             to={`${documentRootPath}/${envelope.id}/edit?step=signers`}
             title={_(msg`Modify recipients`)}

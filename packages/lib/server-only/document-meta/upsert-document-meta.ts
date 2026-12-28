@@ -10,6 +10,7 @@ import type { TDocumentEmailSettings } from '../../types/document-email';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
 import { assertCompatibleSigningOrder } from '../signature-level/assert-compatible-signing-order';
 
@@ -56,6 +57,8 @@ export const updateDocumentMeta = async ({
   language,
   requestMetadata,
 }: CreateDocumentMetaOptions) => {
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
+
   const { envelopeWhereInput, team } = await getEnvelopeWhereInput({
     id,
     type: null, // Allow updating both documents and templates meta.

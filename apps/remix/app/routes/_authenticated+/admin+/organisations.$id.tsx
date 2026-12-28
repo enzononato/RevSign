@@ -193,6 +193,8 @@ export default function OrganisationGroupSettingsPage({ params, loaderData }: Ro
         header: t`Actions`,
         cell: ({ row }) => {
           const isOwner = row.original.userId === organisation.ownerUserId;
+          const owner = organisation.members.find((member) => member.userId === organisation.ownerUserId)?.user;
+          const ownerName = owner?.name || owner?.email || ''; // REVALLE: v.70
 
           const memberName = row.original.user.name ?? row.original.user.email;
 
@@ -216,6 +218,7 @@ export default function OrganisationGroupSettingsPage({ params, loaderData }: Ro
                   organisationMemberId={row.original.id}
                   organisationMemberName={memberName}
                   organisationMemberEmail={row.original.user.email}
+                  newOwnerName={ownerName} // REVALLE: v.70
                 />
               )}
             </div>

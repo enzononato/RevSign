@@ -155,6 +155,10 @@ export const genericErrorCodeToTrpcErrorCodeMap: Record<string, { code: string; 
   REVALLE_DOCUMENT_WAITING_FOR_YOU: { code: 'CONFLICT', status: 409 },
   REVALLE_DOCUMENT_DRAFT_ARCHIVE: { code: 'CONFLICT', status: 409 },
   REVALLE_SIGNED_DOCUMENTS_KEPT: { code: 'CONFLICT', status: 409 },
+  // REVALLE: (v.70) alterar documento, mexer em pasta e sair da unidade (packages/lib/revalle/document-permission.ts).
+  REVALLE_DOCUMENT_CHANGE_FORBIDDEN: { code: 'FORBIDDEN', status: 403 },
+  REVALLE_FOLDER_CHANGE_FORBIDDEN: { code: 'FORBIDDEN', status: 403 },
+  REVALLE_UNIT_LEAVE_FORBIDDEN: { code: 'CONFLICT', status: 409 },
 };
 
 export const ZAppErrorJsonSchema = z.object({
@@ -363,7 +367,13 @@ export class AppError extends Error {
         () => 400 as const,
       )
       .with(AppErrorCode.UNAUTHORIZED, () => 401 as const)
-      .with(AppErrorCode.FORBIDDEN, AppErrorCode.SENDER_DISABLED, AppErrorCode.CSC_UNLICENSED, () => 403 as const)
+      .with(
+        AppErrorCode.FORBIDDEN,
+        AppErrorCode.SENDER_DISABLED,
+        AppErrorCode.CSC_UNLICENSED,
+        'REVALLE_DOCUMENT_CHANGE_FORBIDDEN', // REVALLE: (v.70) só quem enviou ou o Gerente altera (403, não 500)
+        () => 403 as const,
+      )
       .with(AppErrorCode.NOT_FOUND, () => 404 as const)
       .with(AppErrorCode.NOT_IMPLEMENTED, () => 501 as const)
       .otherwise(() => 500 as const);

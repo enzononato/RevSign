@@ -1,14 +1,11 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
-import {
-  canManageDocumentDeletion,
-  isDocumentWaitingFor,
-  isSignedDocument,
-} from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
+import { isDocumentWaitingFor, isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
+import { canManageDocument } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import type { TDocumentMany as TDocumentRow } from '@documenso/lib/types/document';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { findRecipientByEmail } from '@documenso/lib/utils/recipients';
-import { formatDocumentsPath, isMemberManagerOrAbove } from '@documenso/lib/utils/teams';
+import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import {
@@ -78,19 +75,19 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
   const isComplete = isDocumentCompleted(row.status);
   // const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
-  const canManageDocument = Boolean(isOwner || isCurrentTeamDocument);
+  const canOpenDocument = Boolean(isOwner || isCurrentTeamDocument); // REVALLE: (v.70) só ver: baixar e links
 
-  // Cancelling a document is restricted server-side to the document owner or a
-  // privileged team member (ADMIN/MANAGER). Mirror that here so plain MEMBERs
-  // don't see a Cancel action that would fail on the server.
-  const isPrivilegedTeamMember = isMemberManagerOrAbove(team.currentTeamRole);
-  const canCancelDocument = isOwner || isPrivilegedTeamMember;
+  // REVALLE: (v.70) alterar, mover, reenviar e cancelar: quem enviou ou Gerente/Administrador do time do documento, a mesma
+  // regra do servidor.
+  const canChangeDocument = canManageDocument({
+    isOwner,
+    teamRole: isCurrentTeamDocument ? team.currentTeamRole : null,
+  });
 
   // REVALLE: (v.69) "Excluir" só para quem pode e só sem assinatura; a mesma regra do servidor. O resto arquiva.
   const [statusFilter] = useQueryState('status', documentsSearchParams.status);
   const isSigned = isSignedDocument(row);
-  const canDeleteDocument =
-    !isSigned && canManageDocumentDeletion({ isOwner, teamRole: isCurrentTeamDocument ? team.currentTeamRole : null });
+  const canDeleteDocument = !isSigned && canChangeDocument;
 
   const { canTitleBeChanged } = getEnvelopeItemPermissions(
     {
@@ -151,14 +148,16 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
             </DropdownMenuItem>
           )}
 
-        <DropdownMenuItem disabled={!canManageDocument || isComplete} asChild>
-          <Link to={formatPath}>
-            <Edit className="mr-2 h-4 w-4" />
-            <Trans>Edit</Trans>
-          </Link>
-        </DropdownMenuItem>
+        {canChangeDocument && (
+          <DropdownMenuItem disabled={isComplete} asChild>
+            <Link to={formatPath}>
+              <Edit className="mr-2 h-4 w-4" />
+              <Trans>Edit</Trans>
+            </Link>
+          </DropdownMenuItem>
+        )}
 
-        {canManageDocument && canTitleBeChanged && (
+        {canChangeDocument && canTitleBeChanged && (
           <DropdownMenuItem onClick={() => setRenameDialogOpen(true)}>
             <Pencil className="mr-2 h-4 w-4" />
             <Trans>Rename</Trans>
@@ -169,7 +168,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           envelopeId={row.envelopeId}
           envelopeStatus={row.status}
           isLegacy={row.internalVersion === 1}
-          token={canManageDocument ? undefined : recipient?.token}
+          token={canOpenDocument ? undefined : recipient?.token}
           trigger={
             <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
               <div>
@@ -195,14 +194,14 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
 
         {/* REVALLE: "Salvar como modelo" saiu (Modelos saem da tela, Fase 7, spec §6). */}
 
-        {onMoveDocument && canManageDocument && (
+        {onMoveDocument && canChangeDocument && (
           <DropdownMenuItem onClick={onMoveDocument} onSelect={(e) => e.preventDefault()}>
             <FolderInput className="mr-2 h-4 w-4" />
             <Trans>Move to Folder</Trans>
           </DropdownMenuItem>
         )}
 
-        {canCancelDocument && isPending && (
+        {canChangeDocument && isPending && (
           <EnvelopeCancelDialog
             id={row.envelopeId}
             title={row.title}
@@ -252,7 +251,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           <Trans>Share</Trans>
         </DropdownMenuLabel>
 
-        {canManageDocument && (
+        {canOpenDocument && (
           <DocumentRecipientLinkCopyDialog
             recipients={row.recipients}
             trigger={
@@ -266,7 +265,7 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           />
         )}
 
-        {canManageDocument && (
+        {canChangeDocument && (
           <EnvelopeRedistributeDialog
             envelope={{
               id: row.envelopeId,

@@ -12,6 +12,7 @@ import { mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 import { assertRevalleFieldTypesAllowed } from '../revalle/signature-only'; // REVALLE:
 
 export interface UpdateEnvelopeFieldsOptions {
@@ -41,6 +42,8 @@ export const updateEnvelopeFields = async ({
   fields,
   requestMetadata,
 }: UpdateEnvelopeFieldsOptions) => {
+  await assertCanChangeDocument({ id, userId, teamId }); // REVALLE: v.70
+
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,
     type,

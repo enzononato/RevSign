@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { describeNotMoved } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import {
@@ -86,7 +87,7 @@ export const EnvelopesBulkMoveDialog = ({
 
   const onSubmit = async (data: TBulkMoveFormSchema) => {
     try {
-      await bulkMoveEnvelopes({
+      const { movedCount, failures } = await bulkMoveEnvelopes({
         envelopeIds,
         folderId: data.folderId,
         envelopeType,
@@ -104,9 +105,18 @@ export const EnvelopesBulkMoveDialog = ({
 
       await onSuccess?.(data.folderId);
 
-      toast({
-        description: t`Selected items have been moved.`,
-      });
+      // REVALLE: (v.70) os que a pessoa não pode mover ficam onde estão, e o aviso diz quantos.
+      if (failures.length > 0) {
+        toast({
+          title: movedCount > 0 ? t`Nem todos foram movidos` : t`Nada foi movido`,
+          description: describeNotMoved(failures.length),
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          description: t`Selected items have been moved.`,
+        });
+      }
 
       onOpenChange(false);
     } catch (err) {

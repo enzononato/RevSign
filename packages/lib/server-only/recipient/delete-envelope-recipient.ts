@@ -11,6 +11,7 @@ import { canRecipientBeModified, isRecipientEmailValidForSending } from '../../u
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 
 export interface DeleteEnvelopeRecipientOptions {
   userId: number;
@@ -25,6 +26,8 @@ export const deleteEnvelopeRecipient = async ({
   recipientId,
   requestMetadata,
 }: DeleteEnvelopeRecipientOptions) => {
+  await assertCanChangeDocument({ recipientId, userId, teamId }); // REVALLE: v.70
+
   const envelope = await prisma.envelope.findFirst({
     where: {
       recipients: {

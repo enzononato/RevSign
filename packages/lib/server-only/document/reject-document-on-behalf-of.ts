@@ -18,6 +18,7 @@ import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 
 export type RejectDocumentOnBehalfOfOptions = {
   /**
@@ -62,6 +63,8 @@ export async function rejectDocumentOnBehalfOf({
   actAsEmail,
   requestMetadata,
 }: RejectDocumentOnBehalfOfOptions) {
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId, teamId }); // REVALLE: v.70
+
   // Build the access-controlled envelope query. This enforces team membership
   // AND document visibility (and owner / team-email access), mirroring the
   // canonical envelope access checks used across the app.

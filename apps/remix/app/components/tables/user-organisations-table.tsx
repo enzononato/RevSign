@@ -85,21 +85,24 @@ export const UserOrganisationsTable = () => {
               </Button>
             )}
 
-            <OrganisationLeaveDialog
-              organisationId={row.original.id}
-              organisationName={row.original.name}
-              organisationAvatarImageId={row.original.avatarImageId}
-              role={row.original.currentOrganisationRole}
-              trigger={
-                <Button
-                  variant="destructive"
-                  disabled={row.original.ownerUserId === user.id}
-                  onSelect={(e) => e.preventDefault()}
-                >
-                  <Trans>Leave</Trans>
-                </Button>
-              }
-            />
+            {/* REVALLE: (v.70) ninguém sai sozinho de uma unidade; o servidor também recusa. O aviso fica na página. */}
+            {!organisations.find((org) => org.id === row.original.id)?.revalleIsUnit && (
+              <OrganisationLeaveDialog
+                organisationId={row.original.id}
+                organisationName={row.original.name}
+                organisationAvatarImageId={row.original.avatarImageId}
+                role={row.original.currentOrganisationRole}
+                trigger={
+                  <Button
+                    variant="destructive"
+                    disabled={row.original.ownerUserId === user.id}
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    <Trans>Leave</Trans>
+                  </Button>
+                }
+              />
+            )}
           </div>
         ),
       },

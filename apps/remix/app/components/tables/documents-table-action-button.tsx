@@ -1,4 +1,5 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import { canManageDocument } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import type { TDocumentMany as TDocumentRow } from '@documenso/lib/types/document';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { findRecipientByEmail } from '@documenso/lib/utils/recipients';
@@ -41,6 +42,12 @@ export const DocumentsTableActionButton = ({ row, fallback = null }: DocumentsTa
   const role = recipient?.role;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
 
+  // REVALLE: (v.70) rascunho: "Editar" só para quem pode alterar, a mesma regra do servidor.
+  const canChangeDocument = canManageDocument({
+    isOwner,
+    teamRole: isCurrentTeamDocument ? team.currentTeamRole : null,
+  });
+
   const documentsPath = formatDocumentsPath(team.url);
   const formatPath = `${documentsPath}/${row.envelopeId}/edit`;
 
@@ -53,16 +60,15 @@ export const DocumentsTableActionButton = ({ row, fallback = null }: DocumentsTa
   // do documento para quem o tem no próprio time e a página de conclusão para quem só recebeu.
   return (
     match({
-      isOwner,
       isRecipient,
       isDraft,
       isPending,
       isComplete,
       isSigned,
-      isCurrentTeamDocument,
+      canChangeDocument,
       internalVersion: row.internalVersion,
     })
-      .with(isOwner ? { isDraft: true, isOwner: true } : { isDraft: true, isCurrentTeamDocument: true }, () => (
+      .with({ isDraft: true, canChangeDocument: true }, () => (
         <Button className="min-w-[8rem]" asChild>
           <Link to={formatPath}>
             <Edit className="mr-2 -ml-1 h-4 w-4" />

@@ -5,6 +5,9 @@ import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { isAdmin } from '../../../utils/is-admin';
 import { getEnvelopeWhereInput } from '../../envelope/get-envelope-by-id';
 import { isContentControlled } from '../content/permission';
+import { assertCanChangeDocument } from '../document-permission/guard';
+import { isFinanceMember } from '../finance/members';
+import { isInvoiceInUserScope } from './unit-scope';
 
 /**
  * Quem pode ver e mexer na classificação: o dono do documento, quem é do time com acesso a ele (mesma regra do
@@ -52,4 +55,35 @@ export const assertInvoiceEnvelopeAccess = async ({ envelopeId, userId }: { enve
   if (!allowed) {
     throw notFound();
   }
+};
+
+/**
+ * v.70: quem ALTERA a nota no documento (é nota ou não, tipo do arquivo, conta, centro, descrição, pagamento, sugestão da
+ * IA): a mesma regra de alterar o documento. O admin segue como estava, e o Financeiro que alcança o documento continua
+ * mexendo nas notas das unidades que cobre. Antes, bastava ter recebido o rascunho no mesmo time.
+ */
+export const assertInvoiceEnvelopeWritable = async ({ envelopeId, userId }: { envelopeId: string; userId: number }) => {
+  await assertInvoiceEnvelopeAccess({ envelopeId, userId });
+
+  const [envelope, user] = await Promise.all([
+    prisma.envelope.findUniqueOrThrow({
+      where: { id: envelopeId },
+      select: { teamId: true, revalleInvoice: { select: { isInvoice: true } } },
+    }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { roles: true } }),
+  ]);
+
+  if (isAdmin(user)) {
+    return;
+  }
+
+  if (
+    envelope.revalleInvoice?.isInvoice === RevalleInvoiceStatus.YES &&
+    (await isFinanceMember(userId)) &&
+    (await isInvoiceInUserScope({ envelopeId, userId }))
+  ) {
+    return;
+  }
+
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId, teamId: envelope.teamId });
 };

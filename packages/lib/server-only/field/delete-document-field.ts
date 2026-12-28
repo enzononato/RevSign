@@ -8,6 +8,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 
 export interface DeleteDocumentFieldOptions {
   userId: number;
@@ -29,6 +30,8 @@ export const deleteDocumentField = async ({ userId, teamId, fieldId, requestMeta
       message: 'Field not found',
     });
   }
+
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: field.envelopeId }, userId, teamId }); // REVALLE: v.70
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id: {

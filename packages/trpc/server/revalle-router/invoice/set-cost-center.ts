@@ -1,4 +1,4 @@
-import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
+import { assertInvoiceEnvelopeWritable } from '@documenso/lib/server-only/revalle/invoice/access';
 import { setInvoiceCostCenter } from '@documenso/lib/server-only/revalle/invoice/choice';
 import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 
@@ -12,7 +12,7 @@ export const setInvoiceCostCenterRoute = authenticatedProcedure
   .mutation(async ({ input, ctx }) => {
     const { envelopeId, envelopeItemId, code } = input;
 
-    await assertInvoiceEnvelopeAccess({ envelopeId, userId: ctx.user.id });
+    await assertInvoiceEnvelopeWritable({ envelopeId, userId: ctx.user.id });
 
     const state = await setInvoiceCostCenter({
       envelopeId,

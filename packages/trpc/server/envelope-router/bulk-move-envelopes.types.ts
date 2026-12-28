@@ -28,6 +28,8 @@ export const ZBulkMoveEnvelopesRequestSchema = z.object({
 
 export const ZBulkMoveEnvelopesResponseSchema = z.object({
   movedCount: z.number().describe('The number of envelopes that were moved.'),
+  // REVALLE: (v.70) os que ficaram: a pessoa não os vê ou não manda neles.
+  failures: z.array(z.object({ envelopeId: z.string(), reason: z.literal('FORBIDDEN') })),
 });
 
 export type TBulkMoveEnvelopesRequest = z.infer<typeof ZBulkMoveEnvelopesRequestSchema>;

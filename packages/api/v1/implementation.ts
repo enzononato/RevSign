@@ -26,6 +26,7 @@ import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-
 import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/update-envelope-recipients';
 import { isContentRestrictedAdmin } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { assertRevalleFieldTypesAllowed } from '@documenso/lib/server-only/revalle/signature-only'; // REVALLE:
 import { isPersonalSpaceLockedTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
@@ -52,6 +53,7 @@ import { prisma } from '@documenso/prisma';
 
 import { ApiContractV1 } from './contract';
 import { authenticatedMiddleware } from './middleware/authenticated';
+import { documentChangeRefusal } from './middleware/document-change-refusal'; // REVALLE: v.70
 
 export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
   getDocuments: authenticatedMiddleware(async (args, user, team) => {
@@ -1126,6 +1128,13 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         },
       };
     } catch (err) {
+      // REVALLE: (v.70) quem não pode alterar recebe 403 (ou 404) com o motivo, não 500.
+      const refused = documentChangeRefusal(err);
+
+      if (refused) {
+        return refused;
+      }
+
       return {
         status: 500,
         body: {
@@ -1143,6 +1152,13 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       input: {
         id: documentId,
       },
+    });
+
+    // REVALLE: (v.70) antes de qualquer conferência: a recusa sai 403 ou 404 (ver `documentChangeRefusal`).
+    await assertCanChangeDocument({
+      id: { type: 'documentId', id: Number(documentId) },
+      userId: user.id,
+      teamId: team.id,
     });
 
     const legacyDocumentId = Number(documentId);
@@ -1252,6 +1268,13 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         id: documentId,
         recipientId,
       },
+    });
+
+    // REVALLE: (v.70) antes de qualquer conferência: a recusa sai 403 ou 404 (ver `documentChangeRefusal`).
+    await assertCanChangeDocument({
+      id: { type: 'documentId', id: Number(documentId) },
+      userId: user.id,
+      teamId: team.id,
     });
 
     const legacyDocumentId = Number(documentId);
@@ -1371,6 +1394,13 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
     });
 
     const fields = Array.isArray(args.body) ? args.body : [args.body];
+
+    // REVALLE: (v.70) antes de qualquer conferência: a recusa sai 403 ou 404 (ver `documentChangeRefusal`).
+    await assertCanChangeDocument({
+      id: { type: 'documentId', id: Number(documentId) },
+      userId: user.id,
+      teamId: team.id,
+    });
 
     const { envelopeWhereInput } = await getEnvelopeWhereInput({
       id: {
@@ -1556,6 +1586,13 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         id: documentId,
         fieldId,
       },
+    });
+
+    // REVALLE: (v.70) antes de qualquer conferência: a recusa sai 403 ou 404 (ver `documentChangeRefusal`).
+    await assertCanChangeDocument({
+      id: { type: 'documentId', id: Number(documentId) },
+      userId: user.id,
+      teamId: team.id,
     });
 
     const envelope = await getEnvelopeById({

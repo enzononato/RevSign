@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@prisma/client';
 
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
 
 export type UpdateAttachmentOptions = {
   id: string;
@@ -26,6 +27,8 @@ export const updateAttachment = async ({ id, teamId, userId, data }: UpdateAttac
       message: 'Attachment not found',
     });
   }
+
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: attachment.envelopeId }, userId, teamId }); // REVALLE: v.70
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id: { type: 'envelopeId', id: attachment.envelopeId },

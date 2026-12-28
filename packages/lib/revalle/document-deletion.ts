@@ -1,3 +1,5 @@
+import { canManageDocument } from './document-permission';
+
 /**
  * REVALLE (v.69): documento assinado nunca é excluído, nem pelo admin; quem só recebeu não exclui para os outros. Regra pura,
  * a mesma na tela e no servidor (`server-only/revalle/document-deletion`). O gatilho do banco (migração v69) repete a parte
@@ -36,15 +38,8 @@ export const isSignedDocument = ({ status, recipients }: RuleDocument): boolean 
   status === 'COMPLETED' ||
   recipients.some((recipient) => recipient.role !== 'CC' && recipient.signingStatus === 'SIGNED');
 
-/** Quem manda no documento: dono, ou Gerente/Administrador do time dele (a mesma regra do cancelamento). */
-export const canManageDocumentDeletion = ({
-  isOwner,
-  teamRole,
-}: {
-  isOwner: boolean;
-  /** O papel no time DO documento; `null` para quem não é do time. */
-  teamRole: string | null | undefined;
-}): boolean => isOwner || teamRole === 'MANAGER' || teamRole === 'ADMIN';
+/** Quem exclui é quem manda no documento: a mesma regra de alterar e cancelar (v.70). */
+export const canManageDocumentDeletion = canManageDocument;
 
 /** O documento enviado ainda espera esta pessoa (assinar, aprovar ou ver)? */
 export const isDocumentWaitingFor = ({ status, recipients }: RuleDocument, email: string): boolean =>

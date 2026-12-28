@@ -10,6 +10,7 @@ import { setFieldsForDocument } from '@documenso/lib/server-only/field/set-field
 import { setFieldsForTemplate } from '@documenso/lib/server-only/field/set-fields-for-template';
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { setTemplateRecipients } from '@documenso/lib/server-only/recipient/set-template-recipients';
+import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
 import { nanoid } from '@documenso/lib/universal/id';
 import { PRESIGNED_ENVELOPE_ITEM_ID_PREFIX } from '@documenso/lib/utils/embed-config';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
@@ -50,6 +51,13 @@ export const updateEmbeddingEnvelopeRoute = procedure
     const apiToken = await verifyEmbeddingPresignToken({
       token: presignToken,
       scope: `envelopeId:${envelopeId}`,
+    });
+
+    // REVALLE: v.70
+    await assertCanChangeDocument({
+      id: { type: 'envelopeId', id: envelopeId },
+      userId: apiToken.userId,
+      teamId: apiToken.teamId,
     });
 
     const { envelopeWhereInput } = await getEnvelopeWhereInput({

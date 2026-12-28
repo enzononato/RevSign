@@ -25,6 +25,8 @@ export type AdminOrganisationMemberDeleteDialogProps = {
   organisationMemberId: string;
   organisationMemberName: string;
   organisationMemberEmail: string;
+  /** REVALLE: (v.70) o dono da organização, para quem os documentos passam. */
+  newOwnerName: string;
 };
 
 export const AdminOrganisationMemberDeleteDialog = ({
@@ -33,6 +35,7 @@ export const AdminOrganisationMemberDeleteDialog = ({
   organisationMemberId,
   organisationMemberName,
   organisationMemberEmail,
+  newOwnerName,
 }: AdminOrganisationMemberDeleteDialogProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
@@ -104,6 +107,15 @@ export const AdminOrganisationMemberDeleteDialog = ({
               secondaryText={organisationMemberEmail}
             />
           </Alert>
+
+          {/* REVALLE: (v.70) antes de tirar: para quem vão os documentos. */}
+          <p className="mt-4 text-muted-foreground text-sm">
+            <Trans>
+              Os documentos que esta pessoa enviou nos times desta organização passam para{' '}
+              <span className="font-semibold text-foreground">{newOwnerName}</span>, dono da organização. Nenhum é
+              apagado.
+            </Trans>
+          </p>
         </div>
 
         <fieldset disabled={isPending}>

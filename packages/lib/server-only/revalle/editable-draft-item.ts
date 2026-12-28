@@ -4,6 +4,7 @@ import { DocumentStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanChangeDocument } from './document-permission/guard'; // REVALLE: v.70
 
 /** O arquivo de um envelope que a pessoa quer mudar no editor (time da sessão). */
 export type EditableDraftItemTarget = { userId: number; teamId: number; envelopeId: string; envelopeItemId: string };
@@ -22,6 +23,8 @@ export const withEditableDraftItem = async <T>(
   write: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> => {
   const notDraft = () => new AppError(AppErrorCode.INVALID_REQUEST, { message: notDraftMessage });
+
+  await assertCanChangeDocument({ id: { type: 'envelopeId', id: envelopeId }, userId, teamId });
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id: { type: 'envelopeId', id: envelopeId },

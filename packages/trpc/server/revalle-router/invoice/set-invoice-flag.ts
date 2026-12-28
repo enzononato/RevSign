@@ -1,4 +1,4 @@
-import { assertInvoiceEnvelopeAccess } from '@documenso/lib/server-only/revalle/invoice/access';
+import { assertInvoiceEnvelopeWritable } from '@documenso/lib/server-only/revalle/invoice/access';
 import { setInvoiceFlag } from '@documenso/lib/server-only/revalle/invoice/classify';
 import { withPixKeyVisibility } from '@documenso/lib/server-only/revalle/invoice/pix-visibility';
 
@@ -10,7 +10,7 @@ export const setInvoiceFlagRoute = authenticatedProcedure
   .input(ZSetInvoiceFlagRequestSchema)
   .output(ZSetInvoiceFlagResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    await assertInvoiceEnvelopeAccess({ envelopeId: input.envelopeId, userId: ctx.user.id });
+    await assertInvoiceEnvelopeWritable({ envelopeId: input.envelopeId, userId: ctx.user.id });
 
     const state = await setInvoiceFlag({
       envelopeId: input.envelopeId,

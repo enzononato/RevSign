@@ -1,9 +1,6 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
-import {
-  canManageDocumentDeletion,
-  isDocumentWaitingFor,
-  isSignedDocument,
-} from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
+import { isDocumentWaitingFor, isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
+import { canManageDocument } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
@@ -53,12 +50,17 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
   const isDeleted = envelope.deletedAt !== null;
   const isComplete = isDocumentCompleted(envelope);
   const isCurrentTeamDocument = team && envelope.teamId === team.id;
-  const canManageDocument = Boolean(isOwner || isCurrentTeamDocument);
+  const canOpenDocument = Boolean(isOwner || isCurrentTeamDocument); // REVALLE: (v.70) só ver: baixar e links
+
+  // REVALLE: (v.70) alterar e reenviar: quem enviou ou Gerente/Administrador do time do documento, a mesma regra do servidor.
+  const canChangeDocument = canManageDocument({
+    isOwner,
+    teamRole: isCurrentTeamDocument ? team.currentTeamRole : null,
+  });
 
   // REVALLE: (v.69) "Excluir" só para quem pode e só sem assinatura; a mesma regra do servidor. O resto arquiva.
   const isSigned = isSignedDocument(envelope);
-  const canDeleteDocument =
-    !isSigned && canManageDocumentDeletion({ isOwner, teamRole: isCurrentTeamDocument ? team.currentTeamRole : null });
+  const canDeleteDocument = !isSigned && canChangeDocument;
   const canArchiveDocument = envelope.status !== DocumentStatus.DRAFT && !isDeleted;
   const { data: archive } = trpcReact.revalle.archive.status.useQuery(
     { envelopeId: envelope.id },
@@ -85,7 +87,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           <Trans>Action</Trans>
         </DropdownMenuLabel>
 
-        {(isOwner || isCurrentTeamDocument) && !isComplete && (
+        {canChangeDocument && !isComplete && (
           <DropdownMenuItem asChild>
             <Link to={`${documentsPath}/${envelope.id}/edit`}>
               <Edit className="mr-2 h-4 w-4" />
@@ -94,7 +96,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           </DropdownMenuItem>
         )}
 
-        {canManageDocument && canTitleBeChanged && (
+        {canChangeDocument && canTitleBeChanged && (
           <DropdownMenuItem onClick={() => setRenameDialogOpen(true)}>
             <Pencil className="mr-2 h-4 w-4" />
             <Trans>Rename</Trans>
@@ -105,7 +107,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           envelopeId={envelope.id}
           envelopeStatus={envelope.status}
           isLegacy={envelope.internalVersion === 1}
-          token={canManageDocument ? undefined : recipient?.token}
+          token={canOpenDocument ? undefined : recipient?.token}
           envelopeItems={envelope.envelopeItems}
           trigger={
             <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
@@ -174,7 +176,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           <Trans>Share</Trans>
         </DropdownMenuLabel>
 
-        {canManageDocument && (
+        {canOpenDocument && (
           <DocumentRecipientLinkCopyDialog
             recipients={envelope.recipients}
             trigger={
@@ -186,7 +188,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           />
         )}
 
-        {canManageDocument && (
+        {canChangeDocument && (
           <EnvelopeRedistributeDialog
             envelope={envelope}
             envelopeType={EnvelopeType.DOCUMENT}
