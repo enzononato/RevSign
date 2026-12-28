@@ -227,8 +227,11 @@ export const ApiContractV1 = c.router(
       body: ZDeleteDocumentMutationSchema,
       responses: {
         200: ZSuccessfulDocumentResponseSchema,
+        400: ZUnsuccessfulResponseSchema, // REVALLE: (v.69) termo do Patrimônio
         401: ZUnsuccessfulResponseSchema,
+        403: ZUnsuccessfulResponseSchema, // REVALLE: (v.69) quem não pode excluir
         404: ZUnsuccessfulResponseSchema,
+        409: ZUnsuccessfulResponseSchema, // REVALLE: (v.69) documento assinado
       },
       summary: 'Delete a document',
       deprecated: true,

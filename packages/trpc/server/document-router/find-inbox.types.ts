@@ -24,6 +24,7 @@ export type TInboxStatus = z.infer<typeof ZInboxStatusSchema>;
 
 export const ZFindInboxRequestSchema = ZFindSearchParamsSchema.extend({
   status: ZInboxStatusSchema.describe('Filter the inbox by document status.').optional(),
+  isArchived: z.boolean().default(false), // REVALLE: (v.69) só o que a pessoa arquivou
 });
 
 export const ZFindInboxResponseSchema = ZFindResultResponse.extend({

@@ -1,6 +1,14 @@
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { DownloadIcon, FolderInputIcon, Trash2Icon, XCircleIcon, XIcon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  DownloadIcon,
+  FolderInputIcon,
+  Trash2Icon,
+  XCircleIcon,
+  XIcon,
+} from 'lucide-react';
 import { useEffect } from 'react';
 
 export type EnvelopesTableBulkActionBarProps = {
@@ -9,6 +17,9 @@ export type EnvelopesTableBulkActionBarProps = {
   onMoveClick: () => void;
   onDeleteClick: () => void;
   onCancelClick?: () => void;
+  /** REVALLE: (v.69) arquiva os marcados; em "Arquivados" (`isArchivedView`), desarquiva. */
+  onArchiveClick?: () => void;
+  isArchivedView?: boolean;
   onClearSelection: () => void;
 };
 
@@ -18,6 +29,8 @@ export const EnvelopesTableBulkActionBar = ({
   onMoveClick,
   onDeleteClick,
   onCancelClick,
+  onArchiveClick,
+  isArchivedView,
   onClearSelection,
 }: EnvelopesTableBulkActionBarProps) => {
   const { t } = useLingui();
@@ -45,7 +58,8 @@ export const EnvelopesTableBulkActionBar = ({
   }
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-x-1 rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-black/10 dark:ring-white/10">
+    // REVALLE: (v.69) com mais um botão, no celular a barra quebra em linhas em vez de sair da tela.
+    <div className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-1 rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-black/10 dark:ring-white/10">
       <div className="flex items-center gap-x-2 px-2">
         <span className="sr-only" aria-live="polite">
           <Trans>{selectedCount} selected</Trans>
@@ -97,6 +111,29 @@ export const EnvelopesTableBulkActionBar = ({
         >
           <XCircleIcon className="size-4 shrink-0" />
           <Trans>Cancel</Trans>
+        </Button>
+      )}
+
+      {/* REVALLE: v.69 */}
+      {onArchiveClick && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onArchiveClick}
+          className="h-8 gap-x-1.5 py-1.5 pr-2.5 pl-2"
+        >
+          {isArchivedView ? (
+            <>
+              <ArchiveRestoreIcon className="size-4 shrink-0" />
+              <Trans>Desarquivar</Trans>
+            </>
+          ) : (
+            <>
+              <ArchiveIcon className="size-4 shrink-0" />
+              <Trans>Arquivar</Trans>
+            </>
+          )}
         </Button>
       )}
 

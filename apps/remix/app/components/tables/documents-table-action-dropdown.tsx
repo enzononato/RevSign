@@ -1,9 +1,15 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import {
+  canManageDocumentDeletion,
+  isDocumentWaitingFor,
+  isSignedDocument,
+} from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import type { TDocumentMany as TDocumentRow } from '@documenso/lib/types/document';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { findRecipientByEmail } from '@documenso/lib/utils/recipients';
 import { formatDocumentsPath, isMemberManagerOrAbove } from '@documenso/lib/utils/teams';
+import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import {
   DropdownMenu,
@@ -29,6 +35,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -37,7 +44,9 @@ import { EnvelopeDeleteDialog } from '~/components/dialogs/envelope-delete-dialo
 import { EnvelopeDuplicateDialog } from '~/components/dialogs/envelope-duplicate-dialog';
 import { EnvelopeRedistributeDialog } from '~/components/dialogs/envelope-redistribute-dialog';
 import { DocumentRecipientLinkCopyDialog } from '~/components/general/document/document-recipient-link-copy-dialog';
+import { DocumentArchiveMenuItem } from '~/components/revalle/documents/document-archive'; // REVALLE: v.69
 import { useCurrentTeam } from '~/providers/team';
+import { documentsSearchParams } from '~/utils/documents-search-params';
 
 import { EnvelopeDownloadDialog } from '../dialogs/envelope-download-dialog';
 import { EnvelopeRenameDialog } from '../dialogs/envelope-rename-dialog';
@@ -76,6 +85,12 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
   // don't see a Cancel action that would fail on the server.
   const isPrivilegedTeamMember = isMemberManagerOrAbove(team.currentTeamRole);
   const canCancelDocument = isOwner || isPrivilegedTeamMember;
+
+  // REVALLE: (v.69) "Excluir" só para quem pode e só sem assinatura; a mesma regra do servidor. O resto arquiva.
+  const [statusFilter] = useQueryState('status', documentsSearchParams.status);
+  const isSigned = isSignedDocument(row);
+  const canDeleteDocument =
+    !isSigned && canManageDocumentDeletion({ isOwner, teamRole: isCurrentTeamDocument ? team.currentTeamRole : null });
 
   const { canTitleBeChanged } = getEnvelopeItemPermissions(
     {
@@ -205,21 +220,33 @@ export const DocumentsTableActionDropdown = ({ row, onMoveDocument }: DocumentsT
           />
         )}
 
-        <EnvelopeDeleteDialog
-          id={row.envelopeId}
-          type={EnvelopeType.DOCUMENT}
-          status={row.status}
-          title={row.title}
-          canManageDocument={canManageDocument}
-          trigger={
-            <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
-              <div>
-                <Trash2 className="mr-2 h-4 w-4" />
-                {canManageDocument ? _(msg`Delete`) : _(msg`Hide`)}
-              </div>
-            </DropdownMenuItem>
-          }
-        />
+        {!isDraft && (
+          <DocumentArchiveMenuItem
+            envelopeId={row.envelopeId}
+            title={row.title}
+            isSigned={isSigned}
+            isArchived={statusFilter === ExtendedDocumentStatus.ARCHIVED}
+            isWaitingForYou={isDocumentWaitingFor(row, user.email)}
+          />
+        )}
+
+        {canDeleteDocument && (
+          <EnvelopeDeleteDialog
+            id={row.envelopeId}
+            type={EnvelopeType.DOCUMENT}
+            status={row.status}
+            title={row.title}
+            canManageDocument={true}
+            trigger={
+              <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
+                <div>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  <Trans>Delete</Trans>
+                </div>
+              </DropdownMenuItem>
+            }
+          />
+        )}
 
         <DropdownMenuLabel>
           <Trans>Share</Trans>

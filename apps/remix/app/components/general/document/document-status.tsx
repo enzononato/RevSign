@@ -4,7 +4,7 @@ import { cn } from '@documenso/ui/lib/utils';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { CheckCircle2, Clock, File, TimerOff, XCircle } from 'lucide-react';
+import { ArchiveIcon, CheckCircle2, Clock, File, TimerOff, XCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react/dist/lucide-react';
 import type { HTMLAttributes } from 'react';
 
@@ -60,6 +60,14 @@ export const FRIENDLY_STATUS_MAP: Record<ExtendedDocumentStatus, FriendlyStatus>
     icon: TimerOff,
     color: 'text-warning-text',
     pill: 'bg-warning-bg text-warning-text',
+  },
+  // REVALLE: (v.69) o filtro do que a pessoa arquivou, não um status do documento.
+  ARCHIVED: {
+    label: msg`Arquivados`,
+    labelExtended: msg`Documentos arquivados`,
+    icon: ArchiveIcon,
+    color: 'text-muted-foreground',
+    pill: 'bg-muted text-muted-foreground',
   },
   INBOX: {
     label: msg`Inbox`,

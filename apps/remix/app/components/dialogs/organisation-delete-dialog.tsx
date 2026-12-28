@@ -75,9 +75,9 @@ export const OrganisationDeleteDialog = ({ trigger }: OrganisationDeleteDialogPr
 
       toast({
         title: _(msg`An unknown error occurred`),
-        description: _(
-          msg`We encountered an unknown error while attempting to delete this organisation. Please try again later.`,
-        ),
+        description:
+          error.userMessage ?? // REVALLE: v.69
+          _(msg`We encountered an unknown error while attempting to delete this organisation. Please try again later.`),
         variant: 'destructive',
         duration: 10000,
       });
@@ -111,7 +111,9 @@ export const OrganisationDeleteDialog = ({ trigger }: OrganisationDeleteDialogPr
               You are about to delete <span className="font-semibold">{organisation.name}</span>. All data related to
               this organisation such as teams, documents, and all other resources will be deleted. This action is
               irreversible.
-            </Trans>
+            </Trans>{' '}
+            {/* REVALLE: v.69 */}
+            <Trans>Com documento assinado, a exclusão é recusada.</Trans>
           </DialogDescription>
         </DialogHeader>
 

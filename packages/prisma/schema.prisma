@@ -89,6 +89,7 @@ model User {
   revalleHelpAiUser       RevalleHelpAiUser? // REVALLE: back-relation (v.67, perfil "Usar a IA de ajuda")
   revalleMcpConnections   RevalleMcpConnection[] // REVALLE: back-relation (v.67, Claude e ChatGPT ligados à Ajuda)
   revalleMcpAuthCodes     RevalleMcpAuthCode[] // REVALLE: back-relation (v.67)
+  revalleArchived         RevalleArchivedDocument[] // REVALLE: back-relation (v.69, documentos arquivados pela pessoa)
 
   @@index([email])
 }
@@ -524,6 +525,7 @@ model Envelope {
   revalleTextBoxes            RevalleTextBox[] // REVALLE: back-relation (v.50, caixas de texto de quem envia)
   revalleCollaboratorContract RevalleCollaboratorContract?  @relation("RevalleCollaboratorContractTemplate") // REVALLE: back-relation (v.21, modelo marcado como contrato para colaboradores)
   revalleBulkSendQueue        RevalleBulkSendQueue? // REVALLE: back-relation (v.21, documento do contrato para colaboradores: marca "sem conta" e fila de envio)
+  revalleArchivedBy           RevalleArchivedDocument[] // REVALLE: back-relation (v.69, quem arquivou para si)
 
   @@index([type])
   @@index([status])
@@ -2676,4 +2678,17 @@ model RevalleMcpToken {
 
   @@index([connectionId])
   @@index([expiresAt])
+}
+
+/// REVALLE (v.69): documento arquivado por uma pessoa: some só da lista dela. Não mexe no documento (`deletedAt`) nem no que
+/// os outros veem. Desarquivar apaga a linha.
+model RevalleArchivedDocument {
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  envelopeId String
+  envelope   Envelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([userId, envelopeId])
+  @@index([envelopeId])
 }

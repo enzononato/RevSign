@@ -1,3 +1,4 @@
+import { describeBulkFailures } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { trpc } from '@documenso/trpc/react';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -53,14 +54,15 @@ export const EnvelopesBulkDeleteDialog = ({
       if (result.failedIds.length > 0) {
         toast({
           title: isDocument ? t`Documents partially deleted` : t`Templates partially deleted`,
-          description: t`${plural(result.deletedCount, {
+          description: `${t`${plural(result.deletedCount, {
             one: '# item deleted.',
             other: '# items deleted.',
           })} ${plural(result.failedIds.length, {
             one: '# item could not be deleted.',
             other: '# items could not be deleted.',
-          })}`,
+          })}`} ${isDocument ? describeBulkFailures(result.failures) : ''}`, // REVALLE: (v.69) o motivo de cada um
           variant: 'destructive',
+          duration: 10000,
         });
       } else {
         toast({
@@ -131,6 +133,10 @@ export const EnvelopesBulkDeleteDialog = ({
                   </li>
                   <li>
                     <Trans>All recipients will be notified</Trans>
+                  </li>
+                  {/* REVALLE: v.69 */}
+                  <li>
+                    <Trans>Os que já têm assinatura, e os que você só recebeu, ficam: esses dá para arquivar</Trans>
                   </li>
                 </>
               ) : (

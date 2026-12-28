@@ -22,7 +22,7 @@ export const ZAdminDocumentsFindResponseSchema = z.object({
       senderEmail: z.string(),
       unitName: z.string().nullable(),
       teamName: z.string(),
-      situation: z.enum(ADMIN_DOCUMENT_SITUATIONS).exclude(['TODOS']),
+      situation: z.enum(ADMIN_DOCUMENT_SITUATIONS).exclude(['TODOS', 'DELETED_SIGNED']),
       signers: z.array(
         z.object({ name: z.string(), email: z.string(), signingStatus: z.enum(['NOT_SIGNED', 'SIGNED', 'REJECTED']) }),
       ),

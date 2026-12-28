@@ -27,7 +27,7 @@ export type AdminDocumentRow = {
   senderEmail: string;
   unitName: string | null;
   teamName: string;
-  situation: Exclude<AdminDocumentSituation, 'TODOS'>;
+  situation: Exclude<AdminDocumentSituation, 'TODOS' | 'DELETED_SIGNED'>;
   signers: AdminDocumentSigner[];
 };
 

@@ -1,5 +1,6 @@
 import { adminSuperDeleteDocument } from '@documenso/lib/server-only/admin/admin-super-delete-document';
 import { sendDeleteEmail } from '@documenso/lib/server-only/document/send-delete-email';
+import { assertDocumentUnsigned } from '@documenso/lib/server-only/revalle/document-deletion/guard'; // REVALLE: v.69
 import { assertNotPatrimonioTermo } from '@documenso/lib/server-only/revalle/patrimonio/guard'; // REVALLE:
 
 import { adminProcedure } from '../trpc';
@@ -18,6 +19,7 @@ export const deleteDocumentRoute = adminProcedure
     });
 
     await assertNotPatrimonioTermo(id, { action: 'delete' }); // REVALLE: antes do e-mail de exclusão
+    await assertDocumentUnsigned(id); // REVALLE: (v.69) assinado: recusa antes do e-mail
 
     await sendDeleteEmail({ envelopeId: id, reason });
 

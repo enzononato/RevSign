@@ -3,7 +3,7 @@ import { Button } from '@documenso/ui/primitives/button';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
-import { CheckCircle2, FileText, SearchXIcon, TimerOff, XCircle } from 'lucide-react';
+import { ArchiveIcon, CheckCircle2, FileText, SearchXIcon, TimerOff, XCircle } from 'lucide-react';
 import { match } from 'ts-pattern';
 
 export type DocumentsTableEmptyStateProps = {
@@ -72,6 +72,12 @@ export const DocumentsTableEmptyState = ({ status, isFiltered, onClearFilters }:
       title: msg`No expired documents`,
       message: msg`There are no documents with expired signing links. You can redistribute a document to renew its expiration.`,
       icon: TimerOff,
+    }))
+    // REVALLE: v.69
+    .with(ExtendedDocumentStatus.ARCHIVED, () => ({
+      title: msg`Nada arquivado`,
+      message: msg`O que você arquivar sai da sua lista e fica guardado aqui.`,
+      icon: ArchiveIcon,
     }))
     .with(ExtendedDocumentStatus.ALL, () => ({
       title: msg`We're all empty`,

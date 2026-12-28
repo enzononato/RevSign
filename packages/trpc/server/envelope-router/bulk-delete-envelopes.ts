@@ -1,3 +1,5 @@
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.69
+import { bulkFailureReasonOf } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { deleteDocument } from '@documenso/lib/server-only/document/delete-document';
 import { getMultipleEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelopes-by-ids';
 import { deleteTemplate } from '@documenso/lib/server-only/template/delete-template';
@@ -83,6 +85,7 @@ export const bulkDeleteEnvelopesRoute = authenticatedProcedure
           return {
             success: false,
             envelopeId,
+            reason: bulkFailureReasonOf(AppError.parseError(err).code), // REVALLE: v.69
           };
         }
       },
@@ -102,5 +105,10 @@ export const bulkDeleteEnvelopesRoute = authenticatedProcedure
     return {
       deletedCount,
       failedIds: [...failedIds, ...unattemptedIds],
+      // REVALLE: v.69
+      failures: [
+        ...results.flatMap(({ envelopeId, success, reason }) => (success || !reason ? [] : [{ envelopeId, reason }])),
+        ...unattemptedIds.map((envelopeId) => ({ envelopeId, reason: 'FORBIDDEN' as const })),
+      ],
     };
   });

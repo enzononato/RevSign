@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { deleteOrganisation } from '../organisation/delete-organisation';
+import { assertNoSignedDocumentsInTeams } from '../revalle/document-deletion/guard'; // REVALLE: v.69
 import { assertUnitOrganisationsRemovable } from '../revalle/units/standard-teams'; // REVALLE:
 
 export type DeleteUserOptions = {
@@ -54,6 +55,13 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
   // REVALLE: (v.32) antes de apagar qualquer coisa: quem criou uma unidade com documentos não pode ser excluído.
   await assertUnitOrganisationsRemovable(user.ownedOrganisations.map((organisation) => organisation.id));
 
+  // REVALLE: (v.69) nem quem tem documento assinado numa organização própria (espaço pessoal, contratos para colaboradores,
+  // termos): a conta sai desativada, não excluída. O que está nos times das unidades passa para o dono delas, abaixo.
+  await assertNoSignedDocumentsInTeams(
+    user.ownedOrganisations.flatMap((organisation) => organisation.teams.map((team) => team.id)),
+    { holder: 'ACCOUNT' },
+  );
+
   // Get team IDs from organisations the user is a member of (but not owner).
   const memberTeams = user.organisationMember
     .filter((member) => member.organisation.ownerUserId !== user.id)
@@ -76,7 +84,7 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
   // the organisations would only cascade away when the user row is deleted,
   // leaving their subscriptions billing and account rows behind.
   for (const organisation of user.ownedOrganisations) {
-    await deleteOrganisation({ organisation });
+    await deleteOrganisation({ organisation, holder: 'ACCOUNT' }); // REVALLE: holder (v.69)
   }
 
   // For teams where user is a member (not owner) - transfer envelopes to team owner.
@@ -94,10 +102,19 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
     }),
   );
 
-  const deletedUser = await prisma.user.delete({
-    where: {
-      id: user.id,
-    },
+  // REVALLE: (v.69) e o que ficou em time de que a pessoa já saiu: a exclusão da conta apagaria em cascata. Passa para o dono
+  // da organização do documento, que segue visível para os Gerentes do time.
+  const deletedUser = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      UPDATE "Envelope" e SET "userId" = o."ownerUserId"
+      FROM "Team" t JOIN "Organisation" o ON o.id = t."organisationId"
+      WHERE t.id = e."teamId" AND e."userId" = ${user.id} AND o."ownerUserId" <> ${user.id}`;
+
+    return await tx.user.delete({
+      where: {
+        id: user.id,
+      },
+    });
   });
 
   // The user's memberships were cascade-deleted with the user row — queue a

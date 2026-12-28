@@ -51,6 +51,7 @@ export const findDocumentsInternalRoute = authenticatedProcedure
         senderIds,
         folderId,
         hasExpiredRecipients,
+        revalleHideArchived: true, // REVALLE: v.69
         orderBy: orderByColumn ? { column: orderByColumn, direction: orderByDirection } : undefined,
       }),
     ]);

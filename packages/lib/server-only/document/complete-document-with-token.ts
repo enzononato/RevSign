@@ -375,6 +375,14 @@ export const completeDocumentWithToken = async ({
     // and this transaction. Abort so the winning request handles all side
     // effects, the router resolves this code idempotently.
     if (updatedRecipientCount === 0) {
+      // REVALLE: (v.69) o documento foi excluído enquanto a pessoa assinava: não pode parecer que assinou.
+      if (!(await tx.recipient.findUnique({ where: { id: recipient.id }, select: { id: true } }))) {
+        throw new AppError(AppErrorCode.NOT_FOUND, {
+          message: `Document ${envelope.id} was deleted while recipient ${recipient.id} was signing`,
+          statusCode: 404,
+        });
+      }
+
       throw new AppError(AppErrorCode.RECIPIENT_ALREADY_SIGNED, {
         message: `Recipient ${recipient.id} has already signed`,
         statusCode: 400,

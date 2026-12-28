@@ -1,4 +1,5 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.69
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -73,12 +74,16 @@ export const EnvelopeDeleteDialog = ({
 
       setOpen(false);
     },
-    onError: () => {
+    onError: (err) => {
+      const { userMessage } = AppError.parseError(err); // REVALLE: (v.69) o motivo da recusa
+
       toast({
         title: t`Something went wrong`,
-        description: isDocument
-          ? t`This document could not be deleted at this time. Please try again.`
-          : t`This template could not be deleted at this time. Please try again.`,
+        description:
+          userMessage ??
+          (isDocument
+            ? t`This document could not be deleted at this time. Please try again.`
+            : t`This template could not be deleted at this time. Please try again.`),
         variant: 'destructive',
         duration: 7500,
       });

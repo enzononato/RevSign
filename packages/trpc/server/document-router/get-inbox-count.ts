@@ -1,3 +1,4 @@
+import { archivedByPersonWhere } from '@documenso/lib/server-only/revalle/document-deletion/archive'; // REVALLE: v.69
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
 
@@ -25,6 +26,7 @@ export const getInboxCountRoute = authenticatedProcedure
             notIn: [DocumentStatus.DRAFT, DocumentStatus.REJECTED],
           },
           deletedAt: null,
+          AND: [archivedByPersonWhere(ctx.user, false)], // REVALLE: v.69
         },
       },
     });

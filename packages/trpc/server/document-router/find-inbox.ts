@@ -1,3 +1,4 @@
+import { archivedByPersonWhere } from '@documenso/lib/server-only/revalle/document-deletion/archive'; // REVALLE: v.69
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
@@ -11,7 +12,7 @@ export const findInboxRoute = authenticatedProcedure
   .input(ZFindInboxRequestSchema)
   .output(ZFindInboxResponseSchema)
   .query(async ({ input, ctx }) => {
-    const { page, perPage, query, status } = input;
+    const { page, perPage, query, status, isArchived } = input; // REVALLE: isArchived (v.69)
 
     const userId = ctx.user.id;
 
@@ -21,6 +22,7 @@ export const findInboxRoute = authenticatedProcedure
       perPage,
       query,
       status,
+      isArchived, // REVALLE: v.69
     });
 
     return {
@@ -42,13 +44,25 @@ export type FindInboxOptions = {
    * Restrict results to a single status. When omitted, every non-draft status is returned.
    */
   status?: TInboxStatus;
+
+  /** REVALLE: (v.69) só o que a pessoa arquivou; sem isto, tudo menos o arquivado. */
+  isArchived?: boolean;
+
   orderBy?: {
     column: keyof Omit<Envelope, 'envelope'>;
     direction: 'asc' | 'desc';
   };
 };
 
-export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', status, orderBy }: FindInboxOptions) => {
+export const findInbox = async ({
+  userId,
+  page = 1,
+  perPage = 10,
+  query = '',
+  status,
+  isArchived = false,
+  orderBy,
+}: FindInboxOptions) => {
   const user = await prisma.user.findFirstOrThrow({
     where: {
       id: userId,
@@ -69,6 +83,7 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', st
       not: DocumentStatus.DRAFT,
     },
     deletedAt: null,
+    AND: [archivedByPersonWhere(user, isArchived)], // REVALLE: v.69
     recipients: {
       some: {
         email: user.email,

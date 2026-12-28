@@ -106,6 +106,7 @@ const SELECTABLE_STATUSES: ExtendedDocumentStatus[] = [
   ExtendedDocumentStatus.DRAFT,
   ExtendedDocumentStatus.REJECTED,
   ExtendedDocumentStatus.EXPIRED,
+  ExtendedDocumentStatus.ARCHIVED, // REVALLE: v.69
 ];
 
 const formatStatsCount = (count: number) => {

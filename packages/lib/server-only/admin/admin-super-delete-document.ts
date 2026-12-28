@@ -14,6 +14,8 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { getEmailContext } from '../email/get-email-context';
+import { assertDocumentUnsigned, lockUnsignedDocument } from '../revalle/document-deletion/guard'; // REVALLE: v.69
+import { revalleErrorCode } from '../revalle/error-code'; // REVALLE: v.69
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
 
 export type AdminSuperDeleteDocumentOptions = {
@@ -46,6 +48,7 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }: 
   }
 
   await assertNotPatrimonioTermo(envelope.id, { action: 'delete' }); // REVALLE: nem o admin exclui termo do Patrimônio
+  await assertDocumentUnsigned(envelope.id); // REVALLE: (v.69) nem o admin exclui documento assinado
 
   const { branding, settings, senderEmail, replyToEmail, emailTransport } = await getEmailContext({
     emailType: 'RECIPIENT',
@@ -57,6 +60,26 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }: 
   });
 
   const { status, user } = envelope;
+
+  // always hard delete if deleted from admin
+  // REVALLE: (v.69) antes dos e-mails: com uma assinatura no meio do caminho, a exclusão recusa e ninguém é avisado.
+  const deletedEnvelope = await prisma.$transaction(async (tx) => {
+    await lockUnsignedDocument(tx, envelopeId); // REVALLE: v.69
+
+    await tx.documentAuditLog.create({
+      data: createDocumentAuditLogData({
+        envelopeId,
+        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_DELETED,
+        user,
+        requestMetadata,
+        data: {
+          type: 'HARD',
+        },
+      }),
+    });
+
+    return await tx.envelope.delete({ where: { id: envelopeId } });
+  });
 
   const isDocumentDeletedEmailEnabled = extractDerivedDocumentEmailSettings(envelope.documentMeta).documentDeleted;
 
@@ -103,23 +126,11 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }: 
           text,
         });
       }),
-    );
+    ).catch((error: unknown) => {
+      // REVALLE: (v.69) o documento já saiu: a falha no aviso não vira "não foi excluído".
+      console.error(`[revalle] Aviso de exclusão pelo admin não enviado (${revalleErrorCode(error)}).`);
+    });
   }
 
-  // always hard delete if deleted from admin
-  return await prisma.$transaction(async (tx) => {
-    await tx.documentAuditLog.create({
-      data: createDocumentAuditLogData({
-        envelopeId,
-        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_DELETED,
-        user,
-        requestMetadata,
-        data: {
-          type: 'HARD',
-        },
-      }),
-    });
-
-    return await tx.envelope.delete({ where: { id: envelopeId } });
-  });
+  return deletedEnvelope;
 };

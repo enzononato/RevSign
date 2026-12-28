@@ -79,7 +79,9 @@ export const AdminOrganisationDeleteDialog = ({
 
       toast({
         title: t`An error occurred`,
-        description: t`We encountered an error while attempting to delete this organisation. Please try again later.`,
+        description:
+          error.userMessage ?? // REVALLE: v.69
+          t`We encountered an error while attempting to delete this organisation. Please try again later.`,
         variant: 'destructive',
         duration: 10000,
       });
@@ -113,7 +115,9 @@ export const AdminOrganisationDeleteDialog = ({
               You are about to delete <span className="font-semibold">{organisationName}</span>. This action is not
               reversible. All teams will be removed and all documents will be orphaned to the deleted-account service
               account.
-            </Trans>
+            </Trans>{' '}
+            {/* REVALLE: v.69 */}
+            <Trans>Com documento assinado, a exclusão é recusada.</Trans>
           </DialogDescription>
         </DialogHeader>
 

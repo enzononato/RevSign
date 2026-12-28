@@ -1,5 +1,6 @@
 import { authClient } from '@documenso/auth/client';
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.69
 import { trpc } from '@documenso/trpc/react';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -51,9 +52,9 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
       toast({
         title: _(msg`An unknown error occurred`),
         variant: 'destructive',
-        description: _(
-          msg`We encountered an unknown error while attempting to delete your account. Please try again later.`,
-        ),
+        description:
+          AppError.parseError(err).userMessage ?? // REVALLE: v.69
+          _(msg`We encountered an unknown error while attempting to delete your account. Please try again later.`),
       });
     }
   };
@@ -66,9 +67,10 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
             <Trans>Delete Account</Trans>
           </AlertTitle>
           <AlertDescription className="mr-2">
+            {/* REVALLE: v.69 */}
             <Trans>
-              Delete your account and all its contents, including completed documents. This action is irreversible and
-              will cancel your subscription, so proceed with caution.
+              Apaga a sua conta e os seus dados. Não dá para desfazer. Documento assinado não é apagado: continua com a
+              unidade.
             </Trans>
           </AlertDescription>
         </div>
@@ -102,9 +104,10 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
                 )}
 
                 <DialogDescription>
+                  {/* REVALLE: v.69 */}
                   <Trans>
-                    Documenso will delete <span className="font-semibold">all of your documents</span>, along with all
-                    of your completed documents, signatures, and all other resources belonging to your Account.
+                    Os documentos que você enviou nos times continuam com a unidade. Se o seu espaço pessoal tiver
+                    documento assinado, a exclusão da conta é recusada.
                   </Trans>
                 </DialogDescription>
               </DialogHeader>

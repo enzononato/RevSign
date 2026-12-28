@@ -1,7 +1,9 @@
 import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
+import { isDocumentWaitingFor, isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { ExtendedDocumentStatus } from '@documenso/prisma/types/extended-document-status';
 import { trpc } from '@documenso/trpc/react';
 import type { TFindInboxResponse } from '@documenso/trpc/server/document-router/find-inbox.types';
 import { Button } from '@documenso/ui/primitives/button';
@@ -19,6 +21,7 @@ import { useQueryStates } from 'nuqs';
 import { type ReactNode, useMemo, useTransition } from 'react';
 import { match } from 'ts-pattern';
 
+import { DocumentArchiveIconButton } from '~/components/revalle/documents/document-archive'; // REVALLE: v.69
 import { inboxSearchParams, resolveInboxStatus } from '~/utils/inbox-search-params';
 
 import { EnvelopeDownloadDialog } from '../dialogs/envelope-download-dialog';
@@ -46,6 +49,7 @@ export const InboxTable = () => {
   });
 
   const status = resolveInboxStatus(findInboxSearchParams.status);
+  const isArchived = findInboxSearchParams.status === ExtendedDocumentStatus.ARCHIVED; // REVALLE: v.69
   const query = findInboxSearchParams.query ?? '';
 
   const { data, isLoading, isLoadingError } = trpc.document.inbox.find.useQuery(
@@ -54,6 +58,7 @@ export const InboxTable = () => {
       perPage: Math.min(Math.max(findInboxSearchParams.perPage ?? 10, 1), 100),
       query: query || undefined,
       status,
+      isArchived, // REVALLE: v.69
     },
     {
       placeholderData: (previousData) => previousData,
@@ -89,11 +94,21 @@ export const InboxTable = () => {
                 fallback={<DocumentRowState status={row.original.status} recipients={row.original.recipients} />}
               />
             }
+            // REVALLE: v.69
+            menu={
+              <DocumentArchiveIconButton
+                envelopeId={row.original.envelopeId}
+                title={row.original.title}
+                isSigned={isSignedDocument(row.original)}
+                isArchived={isArchived}
+                isWaitingForYou={isDocumentWaitingFor(row.original, user.email)}
+              />
+            }
           />
         ),
       },
     ] satisfies DataTableColumnDef<DocumentsTableRow>[];
-  }, [user.email]);
+  }, [user.email, isArchived]);
 
   const onPaginationChange = (page: number, perPage: number) => {
     startTransition(() => {
@@ -108,8 +123,9 @@ export const InboxTable = () => {
   const emptyState = (
     <div className="flex h-48 flex-col items-center justify-center gap-y-4 text-muted-foreground">
       <p>
-        {match({ hasSearchQuery, status })
+        {match({ hasSearchQuery, status, isArchived })
           .with({ hasSearchQuery: true }, () => <Trans>No documents match your search</Trans>)
+          .with({ isArchived: true }, () => <Trans>O que você arquivar fica guardado aqui</Trans>)
           .with({ status: DocumentStatusEnum.COMPLETED }, () => (
             <Trans>Documents that you have completed will appear here</Trans>
           ))
@@ -152,7 +168,7 @@ export const InboxTable = () => {
           rows: 5,
           component: (
             <TableCell>
-              <DocumentRowCardSkeletonBody />
+              <DocumentRowCardSkeletonBody withMenu />
             </TableCell>
           ),
         }}

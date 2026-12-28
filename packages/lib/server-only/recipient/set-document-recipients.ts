@@ -139,6 +139,18 @@ export const setDocumentRecipients = async ({
     (existingRecipient) => !normalizedRecipients.find((recipient) => recipient.id === existingRecipient.id),
   );
 
+  // REVALLE: (v.69) quem já assinou não sai do documento (o upstream só barrava alterar; o gatilho do banco também recusa).
+  if (
+    removedRecipients.some(
+      (recipient) => recipient.role !== RecipientRole.CC && recipient.signingStatus === SigningStatus.SIGNED,
+    )
+  ) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Cannot remove a recipient who has already signed the document',
+      userMessage: 'Quem já assinou não pode ser tirado do documento.',
+    });
+  }
+
   const linkedRecipients = normalizedRecipients.map((recipient) => {
     const existing = existingRecipients.find((existingRecipient) => existingRecipient.id === recipient.id);
 

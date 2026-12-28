@@ -9,6 +9,7 @@ import { DateTime } from 'luxon';
 import { STATS_COUNT_CAP } from '../../constants/document';
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { hasExpiredRecipient } from '../envelope/query-helpers';
+import { archivedByPersonKyselyWhere } from '../revalle/document-deletion/archive'; // REVALLE: v.69
 import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyKyselyWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
@@ -102,15 +103,23 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
 
   // ─── Base query builder ──────────────────────────────────────────────
 
-  const buildBaseQuery = (): EnvelopeQueryBuilder => {
+  const buildBaseQuery = ({ isArchived = false } = {}): EnvelopeQueryBuilder => {
     let qb: EnvelopeQueryBuilder = kyselyPrisma.$kysely.selectFrom('Envelope').select('Envelope.id');
 
     // Type = DOCUMENT
     qb = qb.where('Envelope.type', '=', sql.lit(EnvelopeType.DOCUMENT));
 
     // Folder filter
-    qb =
-      folderId !== undefined ? qb.where('Envelope.folderId', '=', folderId) : qb.where('Envelope.folderId', 'is', null);
+    // REVALLE: (v.69) "Arquivados" fora de uma pasta conta os de todas as pastas, como a lista.
+    if (folderId !== undefined || !isArchived) {
+      qb =
+        folderId !== undefined
+          ? qb.where('Envelope.folderId', '=', folderId)
+          : qb.where('Envelope.folderId', 'is', null);
+    }
+
+    // REVALLE: (v.69) o que a pessoa arquivou sai das outras contagens.
+    qb = qb.where((eb) => archivedByPersonKyselyWhere(eb, user, isArchived));
 
     // Period filter
     if (period) {
@@ -275,6 +284,20 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
     return eb.and([teamDeletedFilter(eb), visibilityFilter(eb), hasExpiredRecipient(eb), eb.or(accessBranches)]);
   });
 
+  // REVALLE: (v.69) ARCHIVED: o mesmo alcance de "Todos" em findDocuments, só com o que a pessoa arquivou.
+  const archivedQuery = buildBaseQuery({ isArchived: true }).where((eb) => {
+    const accessBranches = [eb('Envelope.teamId', '=', team.id)];
+
+    if (teamEmail) {
+      accessBranches.push(senderEmailIs(eb, teamEmail));
+      accessBranches.push(
+        eb.and([eb('Envelope.status', '!=', sql.lit(DocumentStatus.DRAFT)), recipientExists(eb, teamEmail)]),
+      );
+    }
+
+    return eb.and([teamDeletedFilter(eb), visibilityFilter(eb), eb.or(accessBranches)]);
+  });
+
   // INBOX: non-draft docs where team email is a NOT_SIGNED, non-CC recipient
   // Returns 0 if the team has no team email.
   const inboxQuery = teamEmail
@@ -296,7 +319,7 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
 
   // ─── Execute all counts in parallel ──────────────────────────────────
 
-  const [draft, pending, completed, rejected, cancelled, expired, inbox] = await Promise.all([
+  const [draft, pending, completed, rejected, cancelled, expired, inbox, archived] = await Promise.all([
     cappedCount(draftQuery),
     cappedCount(pendingQuery),
     cappedCount(completedQuery),
@@ -304,6 +327,7 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
     cappedCount(cancelledQuery),
     cappedCount(expiredQuery),
     inboxQuery ? cappedCount(inboxQuery) : Promise.resolve(0),
+    cappedCount(archivedQuery), // REVALLE: v.69
   ]);
 
   // `expired` is intentionally excluded from `all` — it overlaps PENDING.
@@ -318,6 +342,7 @@ export const getStats = async ({ userId, teamId, period, search = '', folderId, 
     [ExtendedDocumentStatus.EXPIRED]: expired,
     [ExtendedDocumentStatus.INBOX]: inbox,
     [ExtendedDocumentStatus.ALL]: all,
+    [ExtendedDocumentStatus.ARCHIVED]: archived, // REVALLE: v.69
   };
 
   return stats;

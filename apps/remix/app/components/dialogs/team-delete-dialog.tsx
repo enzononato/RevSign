@@ -106,6 +106,11 @@ export const TeamDeleteDialog = ({ trigger, teamId, teamName, redirectTo }: Team
         };
       }
 
+      // REVALLE: v.69
+      if (error.userMessage) {
+        toastError = { ...toastError, title: _(msg`Unable to delete team`), description: error.userMessage };
+      }
+
       toast(toastError);
     }
   };
@@ -136,7 +141,9 @@ export const TeamDeleteDialog = ({ trigger, teamId, teamName, redirectTo }: Team
             <Trans>
               Please note that you will lose access to all documents associated with this team & all the members will be
               removed and notified
-            </Trans>
+            </Trans>{' '}
+            {/* REVALLE: v.69 */}
+            <Trans>Se o time tiver documento assinado, escolha outro time para receber os documentos.</Trans>
           </DialogDescription>
         </DialogHeader>
 

@@ -1,10 +1,12 @@
 import { getSession } from '@documenso/auth/server/lib/utils/get-session'; // REVALLE: v.33
 import { downloadFile } from '@documenso/lib/client-only/download-file';
+import { isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { getAdminDocument } from '@documenso/lib/server-only/revalle/content/admin-document'; // REVALLE: v.33
 import { base64 } from '@documenso/lib/universal/base64';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@documenso/ui/primitives/accordion';
+import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert'; // REVALLE: v.69
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@documenso/ui/primitives/tooltip';
@@ -209,7 +211,22 @@ export default function AdminDocumentDetailsPage({ loaderData }: Route.Component
 
       <hr className="my-4" />
 
-      {envelope && <AdminDocumentDeleteDialog envelopeId={envelope.id} />}
+      {/* REVALLE: (v.69) documento assinado não é excluído, nem pelo admin (o servidor e o banco também recusam) */}
+      {isSignedDocument(envelope) ? (
+        <Alert variant="neutral" className="p-6" data-testid="admin-document-signed-notice">
+          <AlertTitle>
+            <Trans>Documento assinado não é excluído</Trans>
+          </AlertTitle>
+          <AlertDescription>
+            <Trans>
+              Alguém já assinou este documento, então ninguém pode excluir, nem o administrador do sistema. Se ele ainda
+              está pendente e não vale mais, quem enviou ou um Gerente do time pode cancelar.
+            </Trans>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <AdminDocumentDeleteDialog envelopeId={envelope.id} />
+      )}
     </div>
   );
 }

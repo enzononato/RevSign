@@ -1,5 +1,7 @@
 import type { EnvelopeEditorStep } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import { useOptionalSession } from '@documenso/lib/client-only/providers/session'; // REVALLE: v.69
+import { canManageDocumentDeletion, isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -34,6 +36,8 @@ import { EnvelopeDuplicateDialog } from '~/components/dialogs/envelope-duplicate
 import { EnvelopeRedistributeDialog } from '~/components/dialogs/envelope-redistribute-dialog';
 import { TemplateDirectLinkDialog } from '~/components/dialogs/template-direct-link-dialog';
 import { EnvelopeEditorSettingsDialog } from '~/components/general/envelope-editor/envelope-editor-settings-dialog';
+
+import { useOptionalCurrentTeam } from '~/providers/team'; // REVALLE: v.69
 
 import { EnvelopeEditorFieldsPage } from './envelope-editor-fields-page';
 import EnvelopeEditorHeader from './envelope-editor-header';
@@ -91,6 +95,17 @@ export const EnvelopeEditor = () => {
     general: { minimizeLeftSidebar, allowUploadAndRecipientStep, allowAddFieldsStep, allowPreviewStep },
     actions: { allowDistributing, allowDirectLink, allowDuplication, allowDownloadPDF, allowDeletion },
   } = editorConfig;
+
+  // REVALLE: (v.69) no documento, "Excluir" só para quem pode e só sem assinatura; a mesma regra do servidor.
+  const { sessionData } = useOptionalSession();
+  const revalleTeam = useOptionalCurrentTeam();
+  const canDeleteEnvelope =
+    !isDocument ||
+    (!isSignedDocument(envelope) &&
+      canManageDocumentDeletion({
+        isOwner: envelope.userId === sessionData?.user.id,
+        teamRole: revalleTeam?.id === envelope.teamId ? revalleTeam.currentTeamRole : null,
+      }));
 
   const envelopeEditorSteps = useMemo(() => {
     const steps: EnvelopeEditorStepData[] = [];
@@ -427,7 +442,7 @@ export const EnvelopeEditor = () => {
             )}
 
             {/* Check envelope ID since it can be in embedded create mode. */}
-            {allowDeletion && envelope.id && (
+            {allowDeletion && canDeleteEnvelope && envelope.id && (
               <EnvelopeDeleteDialog
                 id={envelope.id}
                 type={envelope.type}

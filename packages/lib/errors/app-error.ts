@@ -148,6 +148,13 @@ export const genericErrorCodeToTrpcErrorCodeMap: Record<string, { code: string; 
   [AppErrorCode.CSC_REQUEST_FAILED]: { code: 'INTERNAL_SERVER_ERROR', status: 500 },
   // REVALLE: versão de NF substituída pelo Financeiro: nenhuma ação de quem assina vale mais nela (409).
   REVALLE_DOCUMENT_SUPERSEDED: { code: 'CONFLICT', status: 409 },
+  // REVALLE: (v.69) exclusão e arquivamento de documento (packages/lib/revalle/document-deletion.ts).
+  REVALLE_DOCUMENT_SIGNED: { code: 'CONFLICT', status: 409 },
+  REVALLE_DOCUMENT_DELETE_FORBIDDEN: { code: 'FORBIDDEN', status: 403 },
+  REVALLE_DOCUMENT_CHANGED: { code: 'CONFLICT', status: 409 },
+  REVALLE_DOCUMENT_WAITING_FOR_YOU: { code: 'CONFLICT', status: 409 },
+  REVALLE_DOCUMENT_DRAFT_ARCHIVE: { code: 'CONFLICT', status: 409 },
+  REVALLE_SIGNED_DOCUMENTS_KEPT: { code: 'CONFLICT', status: 409 },
 };
 
 export const ZAppErrorJsonSchema = z.object({

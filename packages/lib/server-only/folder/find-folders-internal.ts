@@ -3,6 +3,7 @@ import { EnvelopeType } from '@prisma/client';
 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { TFolderType } from '../../types/folder-type';
+import { archivedByPersonWhere } from '../revalle/document-deletion/archive'; // REVALLE: v.69
 import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyPrismaWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
@@ -16,6 +17,7 @@ export interface FindFoldersInternalOptions {
 export const findFoldersInternal = async ({ userId, teamId, parentId, type }: FindFoldersInternalOptions) => {
   const team = await getTeamById({ userId, teamId });
   const revalleOwnOnly = await getRevalleOwnOnlyScopeForRole({ userId, teamRole: team.currentTeamRole }); // REVALLE: ver só o que enviou ou recebeu, pelo papel (v.27)
+  const revalleUser = await prisma.user.findFirstOrThrow({ where: { id: userId }, select: { id: true, email: true } }); // REVALLE: v.69
 
   const visibilityFilters = {
     visibility: {
@@ -63,7 +65,11 @@ export const findFoldersInternal = async ({ userId, teamId, parentId, type }: Fi
                 type: EnvelopeType.DOCUMENT,
                 folderId: folder.id,
                 deletedAt: null,
-                ...(revalleOwnOnly ? { AND: [revalleOwnOnlyPrismaWhere(revalleOwnOnly)] } : {}), // REVALLE:
+                // REVALLE: (v.69) a contagem da pasta também sai sem o que a pessoa arquivou.
+                AND: [
+                  archivedByPersonWhere(revalleUser, false),
+                  ...(revalleOwnOnly ? [revalleOwnOnlyPrismaWhere(revalleOwnOnly)] : []),
+                ],
               },
             }),
             prisma.envelope.count({

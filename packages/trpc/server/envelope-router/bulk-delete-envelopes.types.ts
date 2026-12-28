@@ -1,3 +1,4 @@
+import { BULK_FAILURE_REASONS } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import { z } from 'zod';
 
 // READ ME: IF YOU UNCOMMENT THIS THEN UNSKIP THE TEST IN api-access-envelope-bulk.spec.ts
@@ -23,6 +24,8 @@ export const ZBulkDeleteEnvelopesRequestSchema = z.object({
 export const ZBulkDeleteEnvelopesResponseSchema = z.object({
   deletedCount: z.number(),
   failedIds: z.array(z.string()),
+  // REVALLE: (v.69) por que cada um ficou (assinado, sem permissão…).
+  failures: z.array(z.object({ envelopeId: z.string(), reason: z.enum(BULK_FAILURE_REASONS) })),
 });
 
 export type TBulkDeleteEnvelopesRequest = z.infer<typeof ZBulkDeleteEnvelopesRequestSchema>;

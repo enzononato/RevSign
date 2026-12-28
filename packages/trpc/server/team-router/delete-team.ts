@@ -4,6 +4,7 @@ import { transferTeamEnvelopes } from '@documenso/lib/server-only/envelope/trans
 import { deleteUnitTeamFromUpstream } from '@documenso/lib/server-only/revalle/units/standard-teams'; // REVALLE:
 import { deleteTeam } from '@documenso/lib/server-only/team/delete-team';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
+import { prisma } from '@documenso/prisma';
 import { TeamMemberRole } from '@prisma/client';
 
 import { authenticatedProcedure } from '../trpc';
@@ -50,7 +51,11 @@ export const deleteTeamRoute = authenticatedProcedure
         targetTeamId: transferTeam.id,
       });
     } else {
-      await orphanEnvelopes({ teamId });
+      // REVALLE: (v.69) com documento assinado e sem time de destino, recusa (409) e nada muda.
+      await prisma.$transaction(async (tx) => await orphanEnvelopes({ teamId, tx, holder: 'TEAM' }), {
+        maxWait: 10_000,
+        timeout: 60_000,
+      });
     }
 
     await deleteTeam({

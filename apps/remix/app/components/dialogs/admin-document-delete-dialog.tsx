@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.69
 import { trpc } from '@documenso/trpc/react';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -51,9 +52,9 @@ export const AdminDocumentDeleteDialog = ({ envelopeId }: AdminDocumentDeleteDia
       toast({
         title: _(msg`An unknown error occurred`),
         variant: 'destructive',
-        description: _(
-          msg`We encountered an unknown error while attempting to delete your document. Please try again later.`,
-        ),
+        description:
+          AppError.parseError(err).userMessage ?? // REVALLE: v.69
+          _(msg`We encountered an unknown error while attempting to delete your document. Please try again later.`),
       });
     }
   };

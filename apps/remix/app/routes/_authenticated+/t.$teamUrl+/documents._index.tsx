@@ -24,6 +24,7 @@ import { EnvelopesBulkMoveDialog } from '~/components/dialogs/envelopes-bulk-mov
 import { DocumentSearch } from '~/components/general/document/document-search';
 import { EnvelopeDropZoneWrapper } from '~/components/general/envelope/envelope-drop-zone-wrapper';
 import { FolderGrid, FolderGridActions } from '~/components/general/folder/folder-grid';
+import { useDocumentArchive } from '~/components/revalle/documents/document-archive'; // REVALLE: v.69
 import { DocumentsUnitSwitch } from '~/components/revalle/documents/documents-unit-switch'; // REVALLE (v.60):
 import { DocumentsTable } from '~/components/tables/documents-table';
 import { DocumentsTableEmptyState } from '~/components/tables/documents-table-empty-state';
@@ -86,6 +87,7 @@ export default function DocumentsPage() {
     [ExtendedDocumentStatus.CANCELLED]: 0,
     [ExtendedDocumentStatus.EXPIRED]: 0,
     [ExtendedDocumentStatus.INBOX]: 0,
+    [ExtendedDocumentStatus.ARCHIVED]: 0, // REVALLE: v.69
     [ExtendedDocumentStatus.ALL]: 0,
   });
 
@@ -162,6 +164,10 @@ export default function DocumentsPage() {
     );
   }, [findDocumentSearchParams]);
 
+  // REVALLE: (v.69) arquivar em lote; no filtro "Arquivados", desarquivar.
+  const { setArchived } = useDocumentArchive();
+  const isArchivedView = findDocumentSearchParams.status === ExtendedDocumentStatus.ARCHIVED;
+
   const onResetFilters = () => {
     void setFindDocumentSearchParams({
       status: null,
@@ -231,7 +237,16 @@ export default function DocumentsPage() {
               // REVALLE: com busca ou filtro ativo, o vazio diz que nada combina e oferece limpar (busca inclusa).
               <DocumentsTableEmptyState
                 status={findDocumentSearchParams.status ?? ExtendedDocumentStatus.ALL}
-                isFiltered={hasActiveFilters || Boolean(findDocumentSearchParams.query)}
+                // REVALLE: (v.69) "Arquivados" sozinho e vazio tem a própria frase.
+                isFiltered={
+                  Boolean(findDocumentSearchParams.query) ||
+                  (hasActiveFilters &&
+                    !(
+                      isArchivedView &&
+                      !findDocumentSearchParams.senderIds?.length &&
+                      !findDocumentSearchParams.period
+                    ))
+                }
                 onClearFilters={() => {
                   setSearchResetKey((key) => key + 1);
                   void setFindDocumentSearchParams({
@@ -285,6 +300,11 @@ export default function DocumentsPage() {
           onMoveClick={() => setIsBulkMoveDialogOpen(true)}
           onDeleteClick={() => setIsBulkDeleteDialogOpen(true)}
           onCancelClick={() => setIsBulkCancelDialogOpen(true)}
+          onArchiveClick={async () => {
+            await setArchived(selectedEnvelopeIds, !isArchivedView);
+            setRowSelection({});
+          }}
+          isArchivedView={isArchivedView}
           onClearSelection={() => setRowSelection({})}
         />
 

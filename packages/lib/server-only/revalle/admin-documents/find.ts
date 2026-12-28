@@ -5,6 +5,7 @@ import {
   OrganisationType,
   Prisma,
   RecipientRole,
+  RevalleFinanceStatus,
   RevalleInvoiceStatus,
 } from '@prisma/client';
 
@@ -23,6 +24,7 @@ import {
 import { insensitiveContains, insensitiveEquals } from '../../../revalle/insensitive-equals';
 import { invoiceDayRange } from '../../../revalle/invoice/invoice-filters';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import { signedDocumentWhere } from '../document-deletion/guard';
 import { defaultUnitOrder } from '../units/names';
 
 /**
@@ -95,12 +97,35 @@ const queryWhere = (query: string): Prisma.EnvelopeWhereInput | null => {
   }
 };
 
+/**
+ * v.69: assinado e com `deletedAt`: excluído antes da trava. A versão de nota substituída também tem `deletedAt`, mas quem a
+ * escondeu foi a troca pelo Financeiro, e ela segue na página da nota.
+ */
+const deletedSignedWhere = {
+  deletedAt: { not: null },
+  AND: [
+    signedDocumentWhere,
+    {
+      OR: [
+        { revalleInvoice: { is: null } },
+        {
+          revalleInvoice: {
+            is: { OR: [{ financeStatus: null }, { financeStatus: { not: RevalleFinanceStatus.SUPERSEDED } }] },
+          },
+        },
+      ],
+    },
+  ],
+} satisfies Prisma.EnvelopeWhereInput;
+
 const situationWhere = (filters: TAdminDocumentFilters): Prisma.EnvelopeWhereInput => {
   switch (filters.situation) {
     case 'TODOS':
       return {};
     case 'DELETED':
       return { deletedAt: { not: null } };
+    case 'DELETED_SIGNED':
+      return deletedSignedWhere;
     case undefined:
       // Uma busca por código acha o documento em qualquer situação, como antes.
       return filters.query && parseAdminDocumentCode(filters.query)

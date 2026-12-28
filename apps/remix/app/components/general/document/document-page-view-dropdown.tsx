@@ -1,4 +1,9 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
+import {
+  canManageDocumentDeletion,
+  isDocumentWaitingFor,
+  isSignedDocument,
+} from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
@@ -23,6 +28,7 @@ import { EnvelopeDuplicateDialog } from '~/components/dialogs/envelope-duplicate
 import { EnvelopeRedistributeDialog } from '~/components/dialogs/envelope-redistribute-dialog';
 import { EnvelopeRenameDialog } from '~/components/dialogs/envelope-rename-dialog';
 import { DocumentRecipientLinkCopyDialog } from '~/components/general/document/document-recipient-link-copy-dialog';
+import { DocumentArchiveMenuItem } from '~/components/revalle/documents/document-archive'; // REVALLE: v.69
 import { useCurrentTeam } from '~/providers/team';
 
 export type DocumentPageViewDropdownProps = {
@@ -48,6 +54,16 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
   const isComplete = isDocumentCompleted(envelope);
   const isCurrentTeamDocument = team && envelope.teamId === team.id;
   const canManageDocument = Boolean(isOwner || isCurrentTeamDocument);
+
+  // REVALLE: (v.69) "Excluir" só para quem pode e só sem assinatura; a mesma regra do servidor. O resto arquiva.
+  const isSigned = isSignedDocument(envelope);
+  const canDeleteDocument =
+    !isSigned && canManageDocumentDeletion({ isOwner, teamRole: isCurrentTeamDocument ? team.currentTeamRole : null });
+  const canArchiveDocument = envelope.status !== DocumentStatus.DRAFT && !isDeleted;
+  const { data: archive } = trpcReact.revalle.archive.status.useQuery(
+    { envelopeId: envelope.id },
+    { enabled: canArchiveDocument },
+  );
 
   const { canTitleBeChanged } = getEnvelopeItemPermissions(envelope, []);
 
@@ -123,24 +139,36 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
 
         {/* REVALLE: "Salvar como modelo" saiu (Modelos saem da tela, Fase 7, spec §6). */}
 
-        <EnvelopeDeleteDialog
-          id={envelope.id}
-          type={EnvelopeType.DOCUMENT}
-          status={envelope.status}
-          title={envelope.title}
-          canManageDocument={canManageDocument}
-          onDelete={() => {
-            void navigate(documentsPath);
-          }}
-          trigger={
-            <DropdownMenuItem asChild disabled={isDeleted} onSelect={(e) => e.preventDefault()}>
-              <div>
-                <Trash2 className="mr-2 h-4 w-4" />
-                <Trans>Delete</Trans>
-              </div>
-            </DropdownMenuItem>
-          }
-        />
+        {canArchiveDocument && (
+          <DocumentArchiveMenuItem
+            envelopeId={envelope.id}
+            title={envelope.title}
+            isSigned={isSigned}
+            isArchived={archive?.isArchived ?? false}
+            isWaitingForYou={isDocumentWaitingFor(envelope, user.email)}
+          />
+        )}
+
+        {canDeleteDocument && (
+          <EnvelopeDeleteDialog
+            id={envelope.id}
+            type={EnvelopeType.DOCUMENT}
+            status={envelope.status}
+            title={envelope.title}
+            canManageDocument={true}
+            onDelete={() => {
+              void navigate(documentsPath);
+            }}
+            trigger={
+              <DropdownMenuItem asChild disabled={isDeleted} onSelect={(e) => e.preventDefault()}>
+                <div>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  <Trans>Delete</Trans>
+                </div>
+              </DropdownMenuItem>
+            }
+          />
+        )}
 
         <DropdownMenuLabel>
           <Trans>Share</Trans>

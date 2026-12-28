@@ -5,6 +5,7 @@ import { adminDeleteLinkRoute } from './admin-delete-link';
 import { adminDocumentsRouter } from './admin-documents/router';
 import { adminFindGatesRoute } from './admin-find-gates';
 import { adminUnlockGateRoute } from './admin-unlock-gate';
+import { archiveRouter } from './archive/router';
 import { collaboratorContractRouter } from './collaborator-contract/router';
 import { confirmIdentityRoute } from './confirm-identity';
 import { contentRouter } from './content/router';
@@ -54,5 +55,6 @@ export const revalleRouter = router({
   textBox: textBoxRouter, // v.50: caixas de texto de quem envia (editor, visualizador e selagem)
   forms: formsRouter, // v.57: aba Formulários (criador e admin) e a página pública /f/<código>
   helpAi: helpAiRouter, // v.67: Claude e ChatGPT ligados à Ajuda (consentimento, conexões e o perfil)
+  archive: archiveRouter, // v.69: arquivar um documento, só para a própria pessoa
   releaseNotes: releaseNotesRouter, // v.65: Novidades em destaque (selo "Novo" e aviso depois da atualização)
 });

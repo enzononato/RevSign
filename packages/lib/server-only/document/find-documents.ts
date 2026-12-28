@@ -17,6 +17,7 @@ import { match } from 'ts-pattern';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { hasExpiredRecipient } from '../envelope/query-helpers';
+import { archivedByPersonKyselyWhere } from '../revalle/document-deletion/archive'; // REVALLE: v.69
 import {
   getRevalleOwnOnlyScopeForRole,
   isPermissionOnlyTeamView,
@@ -52,6 +53,8 @@ export type FindDocumentsOptions = {
    * When false, use a full COUNT(*) for exact totals — preferred for external API consumers.
    */
   useWindowedCount?: boolean;
+  /** REVALLE: (v.69) esconde o que a pessoa arquivou. Só a tela Documentos liga; a API e as integrações veem tudo. */
+  revalleHideArchived?: boolean;
 };
 
 /**
@@ -128,6 +131,7 @@ export const findDocuments = async ({
   folderId,
   hasExpiredRecipients,
   useWindowedCount = true,
+  revalleHideArchived = false, // REVALLE: v.69
 }: FindDocumentsOptions) => {
   const user = await prisma.user.findFirstOrThrow({
     where: { id: userId },
@@ -163,8 +167,20 @@ export const findDocuments = async ({
     qb = qb.where('Envelope.type', '=', sql.lit(EnvelopeType.DOCUMENT));
 
     // Folder filter
-    qb =
-      folderId !== undefined ? qb.where('Envelope.folderId', '=', folderId) : qb.where('Envelope.folderId', 'is', null);
+    // REVALLE: (v.69) "Arquivados" fora de uma pasta mostra os de todas as pastas.
+    if (folderId !== undefined || status !== ExtendedDocumentStatus.ARCHIVED) {
+      qb =
+        folderId !== undefined
+          ? qb.where('Envelope.folderId', '=', folderId)
+          : qb.where('Envelope.folderId', 'is', null);
+    }
+
+    // REVALLE: (v.69) o que a pessoa arquivou só aparece em "Arquivados".
+    if (status === ExtendedDocumentStatus.ARCHIVED || revalleHideArchived) {
+      const isArchived = status === ExtendedDocumentStatus.ARCHIVED;
+
+      qb = qb.where((eb) => archivedByPersonKyselyWhere(eb, user, isArchived));
+    }
 
     // Period filter
     if (period) {
@@ -240,7 +256,7 @@ export const findDocuments = async ({
       ]);
 
     return match<ExtendedDocumentStatus, EnvelopeQueryBuilder | null>(status)
-      .with(ExtendedDocumentStatus.ALL, () =>
+      .with(ExtendedDocumentStatus.ALL, ExtendedDocumentStatus.ARCHIVED, () =>
         qb.where((eb) =>
           eb.and([
             personalDeletedFilter(eb),
@@ -386,7 +402,7 @@ export const findDocuments = async ({
     };
 
     return match<ExtendedDocumentStatus, EnvelopeQueryBuilder | null>(status)
-      .with(ExtendedDocumentStatus.ALL, () =>
+      .with(ExtendedDocumentStatus.ALL, ExtendedDocumentStatus.ARCHIVED, () =>
         qb.where((eb) => {
           const accessBranches = [eb('Envelope.teamId', '=', teamData.id)];
 

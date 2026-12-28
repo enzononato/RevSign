@@ -57,7 +57,7 @@ export const AdminUserDeleteDialog = ({ className, user }: AdminUserDeleteDialog
 
       toast({
         title: _(msg`Error`),
-        description: _(errorMessage),
+        description: error.userMessage ?? _(errorMessage), // REVALLE: v.69
         variant: 'destructive',
         duration: 7500,
       });
@@ -70,9 +70,10 @@ export const AdminUserDeleteDialog = ({ className, user }: AdminUserDeleteDialog
         <div>
           <AlertTitle>Delete Account</AlertTitle>
           <AlertDescription className="mr-2">
+            {/* REVALLE: v.69 */}
             <Trans>
-              Delete the users account and all its contents. This action is irreversible and will cancel their
-              subscription, so proceed with caution.
+              Apaga a conta e os dados da pessoa. Não dá para desfazer. Os documentos enviados nos times continuam com a
+              unidade; com documento assinado em organização própria, a exclusão é recusada.
             </Trans>
           </AlertDescription>
         </div>

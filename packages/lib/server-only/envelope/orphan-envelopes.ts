@@ -1,17 +1,23 @@
-import { prisma } from '@documenso/prisma';
-import { DocumentStatus, EnvelopeType } from '@prisma/client';
+import { DocumentStatus, EnvelopeType, type Prisma } from '@prisma/client';
 
+import { lockTeamsWithoutSignedDocuments, type SignedDocumentsHolder } from '../revalle/document-deletion/guard'; // REVALLE: v.69
 import { deletedAccountServiceAccount } from '../user/service-accounts/deleted-account';
 
 export type OrphanEnvelopesOptions = {
   teamId: number;
+  tx: Prisma.TransactionClient; // REVALLE: (v.69) a conferência e a exclusão na mesma transação
+  holder: SignedDocumentsHolder; // REVALLE: v.69, para a mensagem
 };
 
-export const orphanEnvelopes = async ({ teamId }: OrphanEnvelopesOptions) => {
+// REVALLE: (v.69) documento assinado nunca é apagado nem escondido: com algum no time, recusa (409) e nada muda. O upstream
+// escondia o pendente e o concluído (`deletedAt`) na conta de serviço e apagava o cancelado, mesmo com assinaturas.
+export const orphanEnvelopes = async ({ teamId, tx, holder }: OrphanEnvelopesOptions) => {
+  await lockTeamsWithoutSignedDocuments(tx, [teamId], holder); // REVALLE: v.69
+
   const serviceAccount = await deletedAccountServiceAccount();
 
   // Transfer all inflight and completed envelopes to the service account.
-  await prisma.envelope.updateMany({
+  await tx.envelope.updateMany({
     where: {
       teamId,
       type: EnvelopeType.DOCUMENT,
@@ -28,7 +34,7 @@ export const orphanEnvelopes = async ({ teamId }: OrphanEnvelopesOptions) => {
   });
 
   // Transfer any remaining deleted envelopes to the service account.
-  await prisma.envelope.updateMany({
+  await tx.envelope.updateMany({
     where: {
       teamId,
       type: EnvelopeType.DOCUMENT,
@@ -43,7 +49,7 @@ export const orphanEnvelopes = async ({ teamId }: OrphanEnvelopesOptions) => {
   });
 
   // Then delete anything remaining across documents and templates.
-  await prisma.envelope.deleteMany({
+  await tx.envelope.deleteMany({
     where: {
       teamId,
     },

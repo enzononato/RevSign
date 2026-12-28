@@ -32,6 +32,8 @@ export const ADMIN_DOCUMENT_SITUATIONS = [
   'CANCELLED',
   'DRAFT',
   'DELETED',
+  // v.69: só leitura: os assinados que alguém excluiu antes da trava (a versão de nota substituída não entra).
+  'DELETED_SIGNED',
   'TODOS',
 ] as const;
 
@@ -44,6 +46,7 @@ export const ADMIN_DOCUMENT_SITUATION_LABELS: Record<Exclude<AdminDocumentSituat
   CANCELLED: 'Cancelado',
   DRAFT: 'Rascunho',
   DELETED: 'Excluído',
+  DELETED_SIGNED: 'Assinado e excluído (antes da trava)',
 };
 
 /** Valor do filtro de unidade para os documentos do espaço pessoal (fora das unidades). */

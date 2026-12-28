@@ -4,6 +4,7 @@ import { DocumentStatus, EnvelopeType, RecipientRole, SendStatus, WebhookTrigger
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
+import { isSignedDocument } from '../../revalle/document-deletion'; // REVALLE: v.69
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
@@ -13,7 +14,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { type EnvelopeIdOptions, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { getEmailContext } from '../email/get-email-context';
-import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { assertCanDeleteDocument, documentSignedError, lockUnsignedDocument } from '../revalle/document-deletion/guard'; // REVALLE: v.69
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -37,9 +38,8 @@ export const deleteDocument = async ({ id, userId, teamId, requestMetadata }: De
     });
   }
 
-  // Note: This is an unsafe request. It is used purely to resolve the recipient
-  // self-hide path below. The authoritative delete authorization is performed
-  // via the visibility-aware `getEnvelopeWhereInput` helper.
+  // Note: This is an unsafe request. The authoritative delete authorization is
+  // performed by `assertCanDeleteDocument` below.
   const envelope = await prisma.envelope.findUnique({
     where: unsafeBuildEnvelopeIdQuery(id, EnvelopeType.DOCUMENT),
     include: {
@@ -54,54 +54,34 @@ export const deleteDocument = async ({ id, userId, teamId, requestMetadata }: De
     });
   }
 
-  // Determine whether the user has authorized delete access using the
-  // visibility-aware helper. This enforces ownership OR (team membership AND
-  // the document's visibility is permitted for the member's role) OR team-email
-  // access. A bare team member without sufficient visibility will resolve to
-  // null here and therefore must not be able to delete the document.
-  const hasDeleteAccess = await getEnvelopeWhereInput({
-    id,
-    userId,
-    teamId,
-    type: EnvelopeType.DOCUMENT,
-  })
-    .then(({ envelopeWhereInput }) =>
-      prisma.envelope.findFirst({
-        where: envelopeWhereInput,
-        select: { id: true },
-      }),
-    )
-    .then((result) => Boolean(result))
-    .catch(() => false);
+  // REVALLE: (v.69) só o dono, ou Gerente/Administrador do time do documento (a regra do cancelamento), exclui. Quem só
+  // recebeu arquiva para si (`revalle.archive`); antes, um Membro do time que era destinatário apagava para todos.
+  await assertCanDeleteDocument({ id, envelope, user, teamId });
 
   const userRecipient = envelope.recipients.find((recipient) => recipient.email === user.email);
-
-  if (!hasDeleteAccess && !userRecipient) {
-    throw new AppError(AppErrorCode.UNAUTHORIZED, {
-      message: 'Not allowed',
-    });
-  }
 
   // REVALLE: termo do Patrimônio não é excluído pela tela, pela API comum nem em lote (a linha do termo e a trilha somem).
   await assertNotPatrimonioTermo(envelope.id, { action: 'delete' });
 
-  // Handle hard or soft deleting the actual document if user has permission.
-  if (hasDeleteAccess) {
-    const updatedEnvelope = await handleDocumentOwnerDelete({
-      envelope,
-      user,
-      requestMetadata,
-    });
-
-    const envelopeForWebhook = { ...envelope, ...(updatedEnvelope ?? {}) };
-
-    await triggerWebhook({
-      event: WebhookTriggerEvents.DOCUMENT_CANCELLED,
-      data: ZWebhookDocumentSchema.parse(mapEnvelopeToWebhookDocumentPayload(envelopeForWebhook)),
-      userId,
-      teamId,
-    });
+  // REVALLE: (v.69) assinado nunca sai; quem exclui confere de novo na transação, com o documento travado.
+  if (isSignedDocument(envelope)) {
+    throw documentSignedError();
   }
+
+  const updatedEnvelope = await handleDocumentOwnerDelete({
+    envelope,
+    user,
+    requestMetadata,
+  });
+
+  const envelopeForWebhook = { ...envelope, ...(updatedEnvelope ?? {}) };
+
+  await triggerWebhook({
+    event: WebhookTriggerEvents.DOCUMENT_CANCELLED,
+    data: ZWebhookDocumentSchema.parse(mapEnvelopeToWebhookDocumentPayload(envelopeForWebhook)),
+    userId,
+    teamId,
+  });
 
   // Continue to hide the document from the user if they are a recipient.
   // Dirty way of doing this but it's faster than refetching the document.
@@ -147,8 +127,11 @@ const handleDocumentOwnerDelete = async ({ envelope, user, requestMetadata }: Ha
   });
 
   // Soft delete completed documents.
+  // REVALLE: (v.69) aqui só chegam o recusado e o cancelado sem nenhuma assinatura.
   if (isDocumentCompleted(envelope.status)) {
     return await prisma.$transaction(async (tx) => {
+      await lockUnsignedDocument(tx, envelope.id, envelope); // REVALLE: v.69
+
       await tx.documentAuditLog.create({
         data: createDocumentAuditLogData({
           envelopeId: envelope.id,
@@ -173,6 +156,8 @@ const handleDocumentOwnerDelete = async ({ envelope, user, requestMetadata }: Ha
 
   // Hard delete draft and pending documents.
   const deletedEnvelope = await prisma.$transaction(async (tx) => {
+    await lockUnsignedDocument(tx, envelope.id, envelope); // REVALLE: v.69
+
     // Currently redundant since deleting a document will delete the audit logs.
     // However may be useful if we disassociate audit logs and documents if required.
     await tx.documentAuditLog.create({

@@ -365,6 +365,11 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         },
       };
     } catch (err) {
+      // REVALLE: (v.69) assinado (409), sem permissão (403) e termo do Patrimônio (400) saem com a mensagem, não como 404.
+      if (err instanceof AppError && (err.statusCode === 400 || err.statusCode === 403 || err.statusCode === 409)) {
+        return { status: err.statusCode, body: { message: err.message } };
+      }
+
       return {
         status: 404,
         body: {

@@ -21,6 +21,7 @@ import { logger } from '../../../utils/logger';
 import { sendDocument } from '../../document/send-document';
 import { createEnvelope } from '../../envelope/create-envelope';
 import { ensureCollaboratorContractTeam } from '../collaborator-contract/team';
+import { signedDocumentWhere } from '../document-deletion/guard';
 import { revalleErrorCode } from '../error-code';
 
 // REVALLE (v.57): termo com assinatura do RevSign. Na hora do envio da página pública, o termo vira um PDF com o texto e
@@ -229,7 +230,12 @@ export const renderFormTermPdf = async ({
 const discardEnvelope = async (envelopeId: string) => {
   try {
     await prisma.envelope.deleteMany({
-      where: { id: envelopeId, status: { in: [DocumentStatus.DRAFT, DocumentStatus.PENDING] } },
+      // v.69: nunca com assinatura (ninguém recebeu o endereço, mas a regra vale aqui também).
+      where: {
+        id: envelopeId,
+        status: { in: [DocumentStatus.DRAFT, DocumentStatus.PENDING] },
+        NOT: signedDocumentWhere,
+      },
     });
   } catch (error) {
     logger.error({
