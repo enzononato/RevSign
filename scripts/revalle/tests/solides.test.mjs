@@ -260,6 +260,8 @@ solidesTest('a cópia não guarda data de nascimento nem e-mail pessoal; setor, 
     db(`select sector || '|' || unit || '|' || status from "RevalleHrPerson" where cpf = '${ATIVA.cpf}'`),
     'Distribuição|Juazeiro|Ativo',
   );
+  // v.72: o departamento por inteiro, o "Centro de custo" dos contratos.
+  assert.equal(db(`select department from "RevalleHrPerson" where cpf = '${ATIVA.cpf}'`), '[JUAZEIRO] - Entrega');
   assert.equal(
     db(`select sector || '|' || unit from "RevalleHrPerson" where cpf = '${EMPRESA.cpf}'`),
     'Cultura e Marketing|Senhor do Bonfim',

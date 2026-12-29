@@ -8,7 +8,15 @@ export const findCollaboratorContractRowsRoute = collaboratorContractTrackingPro
   .input(ZFindCollaboratorContractRowsRequestSchema)
   .output(ZFindCollaboratorContractRowsResponseSchema)
   .query(async ({ ctx, input }) => {
-    const { contractId, filter, search, page, perPage } = input;
+    const { contractId, filter, costCenter, search, page, perPage } = input;
 
-    return await findCollaboratorContractRows({ userId: ctx.user.id, contractId, filter, search, page, perPage });
+    return await findCollaboratorContractRows({
+      userId: ctx.user.id,
+      contractId,
+      filter,
+      costCenter,
+      search,
+      page,
+      perPage,
+    });
   });

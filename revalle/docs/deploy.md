@@ -1171,6 +1171,21 @@ senha. Não cole senha no Console.
 - Na volta, os administradores recebem um resumo por e-mail.
 - O log do `revsign` traz `[RevSign] convite não saiu` e `[RevSign] fila do e-mail: não saiu`, sem o e-mail da pessoa.
 
+## Antes de atualizar (centro de custo nos contratos, v.72)
+
+**Migração nova, só de acréscimo** (`20261229200000_revalle_v72_departamento`; roda sozinha na subida): a coluna `department`
+em `RevalleHrPerson`. **Sem variável nova.** Se a produção ainda está antes da v.71, siga também a seção dela, com um deploy só.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.72` → **Deploy**.
+3. **Esperar a cópia do Sólides.** Na subida, o RevSign vê que a cópia não tem o departamento e atualiza sozinho, em segundo
+   plano (o log diz "cópia do Sólides sem o departamento"). Até terminar, o centro de custo aparece com o setor sem a cidade
+   ("Distribuição"). Se demorar, **Admin → Pessoas → Atualizar agora**.
+4. **Conferir na tela:** abra um contrato em **Contratos para colaboradores**: a coluna **Centro de custo** mostra
+   "[CIDADE] - Setor", e o filtro **Todos os centros de custo** aparece embaixo da busca.
+5. **Planilha com coluna nova.** "Baixar situação" ganha **centro de custo** no fim; as outras colunas não mudam de lugar.
+6. **Voltar para a v.71:** a tag basta. A coluna fica no banco sem uso.
+
 ## Antes de atualizar (links de assinatura e e-mail parado, v.71)
 
 **Migração nova, só de acréscimo** (`20261229120000_revalle_v71_email_health`; roda sozinha na subida): colunas em

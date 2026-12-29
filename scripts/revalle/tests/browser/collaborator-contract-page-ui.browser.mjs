@@ -455,7 +455,7 @@ if (payload.case === 'tracking') {
         // v.35: as datas e os reenvios de cada pessoa.
         const listText = await text(list);
 
-        for (const column of ['Enviado em', 'Abriu em', 'Reenvios']) {
+        for (const column of ['Centro de custo', 'Enviado em', 'Abriu em', 'Reenvios']) {
           report(listText.includes(column), `${label}: coluna "${column}"`);
         }
 
@@ -467,6 +467,36 @@ if (payload.case === 'tracking') {
         );
 
         const firstRow = page.getByTestId(isPhone ? 'contract-row-card' : 'contract-row').first();
+
+        // v.72: filtrar pelo centro de custo da primeira pessoa deixa só gente daquele centro; "Todos" volta.
+        const center = await text(firstRow.getByTestId('row-cost-center'));
+
+        if (center === '—') {
+          skipped(`${label}: a primeira pessoa está sem centro de custo`);
+        } else {
+          const rowsSelector = page.getByTestId(isPhone ? 'contract-row-card' : 'contract-row');
+          const before = await rowsSelector.count();
+
+          await page.getByTestId('contract-cost-center').click();
+          await shot(page, `contrato-centro-de-custo-${label}`);
+          await page.getByRole('option').filter({ hasText: center }).first().click();
+          await page.getByTestId('contract-cost-center').filter({ hasText: center }).waitFor();
+          await page.waitForLoadState('networkidle');
+
+          const centers = await rowsSelector.getByTestId('row-cost-center').allInnerTexts();
+
+          report(
+            centers.length > 0 && centers.every((value) => value.replace(/\s+/g, ' ').trim() === center),
+            `${label}: o filtro mostra só "${center}"`,
+          );
+          report(await noSideScroll(page), `${label}: sem rolagem lateral com o filtro`);
+          await shot(page, `contrato-centro-filtrado-${label}`, { fullPage: true });
+
+          await page.getByTestId('contract-cost-center').click();
+          await page.getByRole('option', { name: 'Todos os centros de custo' }).click();
+          await page.waitForLoadState('networkidle');
+          report((await rowsSelector.count()) === before, `${label}: "Todos os centros de custo" volta a lista`);
+        }
 
         report(/^\d+$/.test(await text(firstRow.getByTestId('row-resends'))), `${label}: número de reenvios na linha`);
 

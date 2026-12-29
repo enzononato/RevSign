@@ -208,12 +208,21 @@ Abre ao clicar num contrato já enviado.
     e a tela avisa; os outros passos aparecem sempre todos.
   - A cópia do documento concluído enviada ao dono não entra (não é um e-mail da pessoa).
   - Só o administrador do sistema (ou um time que acompanha o contrato, v.40) vê, e só de uma pessoa daquele contrato.
+- **Centro de custo** (v.72): coluna na tabela (e no cartão, no celular) e filtro, que soma com a busca e a situação.
+  - É o **departamento** da ficha no Sólides, por inteiro ("[JUAZEIRO] - Entrega"): a API do Sólides não tem um campo
+    "centro de custo". Na base antiga do RH (sem o token do Sólides), é o setor.
+  - É lido na hora, pelo CPF: vale o departamento de agora, não o do dia do envio.
+  - As opções são só os centros das pessoas do contrato, com a quantidade. **Sem centro de custo** junta quem está sem
+    departamento, fora da base do RH ou sem CPF na fila (contratos da v.21).
+  - Com o filtro, as contagens dos botões de situação são só daquele centro. As etapas e a barra do topo continuam as do
+    contrato inteiro.
+  - Com o RH fora do ar, a lista aparece com "—" e sem o filtro.
 - **Reenviar** por pessoa (para quem já recebeu o convite e ainda não assinou): no máximo **1 vez a cada 10 minutos**
   por pessoa.
 - **Pausar envio** e **Retomar envio**, com confirmação. A fila para e volta de onde parou.
 - **Baixar situação**: arquivo `.csv` (separado por ponto e vírgula, abre no Excel) com as colunas nome; e-mail; **CPF
   mascarado**; situação; entrou na fila em; enviado em; abriu em; assinou em; recusou em; reenvios; falhou em; motivo da
-  falha (v.35). Contratos da
+  falha (v.35); centro de custo (v.72). Contratos da
   versão anterior também baixam, com as colunas que tiverem (sem CPF).
 - **Ver assinado** e **Baixar assinados (.zip)** (v.45): veja "Contratos assinados (v.45)".
 - **Encerrar contrato** (v.46, só o admin): veja "Encerrar contrato (v.46)".

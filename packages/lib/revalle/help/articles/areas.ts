@@ -13,6 +13,8 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'contratos; os times veem só os que foram liberados para eles.',
     keywords: [
       'quem assinou',
+      'centro de custo',
+      'departamento',
       'quem falta assinar',
       'situação',
       'histórico',
@@ -27,6 +29,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Clique no contrato que você quer acompanhar.',
       'Veja no topo as etapas "Representante", "Envio" e "Assinaturas", com o total de quem já assinou.',
       'Em "Filtrar por situação", escolha uma situação, ou busque a pessoa por nome, e-mail ou CPF completo.',
+      'Para ver só um setor, escolha em "Todos os centros de custo" o centro de custo que você quer.',
       'Na linha da pessoa, clique em "Ver histórico" para ver cada passo dela, com data e hora.',
       'Para levar a lista para o Excel, clique em "Baixar situação".',
     ],
@@ -35,7 +38,12 @@ export const AREAS_ARTICLES: HelpArticle[] = [
         'não assinou), "Assinado", "Recusado", "Falhou" e "Encerrado".',
       'Situações do contrato: "Aguardando representante" (falta a assinatura da empresa), "Enviando", "Pausado", ' +
         '"Concluído" (ninguém mais falta responder), "Recusado pelo representante" e "Encerrado".',
-      'A planilha de "Baixar situação" traz sempre todas as pessoas do contrato. Ela não segue a busca nem o filtro da tela.',
+      'O centro de custo é o departamento da pessoa no Sólides, como "[JUAZEIRO] - Entrega". Vale o de hoje: se a pessoa ' +
+        'mudou de setor depois do envio, aparece o setor novo.',
+      'Com um centro de custo escolhido, os números de cada situação são só das pessoas dele.',
+      'A opção "Sem centro de custo" só aparece quando há alguém sem departamento no Sólides.',
+      'A planilha de "Baixar situação" traz sempre todas as pessoas do contrato, com o centro de custo na última coluna. ' +
+        'Ela não segue a busca nem os filtros da tela.',
       'O time que acompanha também pode reenviar, trocar e-mail, pausar e retomar o envio e baixar os assinados.',
       'O time vê as pessoas de todas as revendas, não só as da revenda dele.',
       'A página se atualiza sozinha a cada 30 segundos.',
@@ -56,6 +64,10 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       {
         question: 'Como sei se a pessoa abriu o contrato?',
         answer: 'Veja a coluna "Abriu em". Se ela está vazia, a pessoa ainda não abriu o link.',
+      },
+      {
+        question: 'O centro de custo de uma pessoa está errado ou vazio. Onde corrijo?',
+        answer: 'No Sólides, no departamento da ficha dela. O RevSign copia a mudança em até uma hora.',
       },
     ],
     link: { label: 'Abrir Contratos', to: '/contratos-colaboradores' },
@@ -1386,7 +1398,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'É esse cadastro que confere CPF e data de nascimento no RevSign.',
     ],
     limits: [
-      'O RevSign só lê o Sólides. Nome, nascimento, setor ou e-mail errado se corrige lá.',
+      'O RevSign só lê o Sólides. Nome, nascimento, setor, centro de custo (o departamento) ou e-mail errado se corrige lá.',
       'Só roda uma atualização por vez.',
     ],
     questions: [

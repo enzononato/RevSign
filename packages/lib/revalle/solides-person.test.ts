@@ -120,6 +120,7 @@ describe('mapSolidesRecords', () => {
         birthDate: '1991-02-03',
         position: 'Auxiliar de Entrega',
         sector: 'Distribuição',
+        department: '[JUAZEIRO] - Entrega',
         unit: 'Juazeiro',
         registration: null,
         email: 'maria@revalle.com.br',

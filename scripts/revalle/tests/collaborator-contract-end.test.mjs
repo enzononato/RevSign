@@ -571,7 +571,7 @@ sessionTest('"Baixar situação" diz "Encerrado"', async () => {
 
   assert.equal(
     lines[0],
-    'nome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha',
+    'nome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha;centro de custo',
   );
   assert.equal(situationOf('Beatriz Pendente'), 'Encerrado');
   assert.equal(situationOf('Fernando Na Fila'), 'Encerrado');

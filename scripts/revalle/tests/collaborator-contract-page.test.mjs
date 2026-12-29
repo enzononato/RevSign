@@ -688,6 +688,70 @@ sessionTest('varredura envia um convite por colaborador', async () => {
   assert.equal(rows.rows[0].cpfMasked, '***.533.447-**');
 });
 
+// v.72: a base antiga só tem o setor (o departamento por inteiro vem do Sólides, em solides.test.mjs).
+sessionTest('v.72: centro de custo na lista, nas opções e no filtro', async () => {
+  needs('repCode');
+
+  const rowsWith = async (input) => {
+    const res = await page('query', 'rows', { contractId: fx.contractId, ...input }, fx.adminCookie);
+
+    assert.equal(res.status, 200, res.text);
+
+    return data(res);
+  };
+
+  const all = await rowsWith({});
+
+  assert.equal(all.rows.find((row) => row.email === colabA).costCenter, 'Administrativo');
+  assert.equal(all.rows.find((row) => row.email === colabB).costCenter, 'Comercial');
+  assert.deepEqual(all.costCenters, {
+    options: [
+      { name: 'Administrativo', people: 1 },
+      { name: 'Comercial', people: 1 },
+    ],
+    without: 0,
+  });
+  assert.equal(all.statusCounts, null);
+
+  const commercial = await rowsWith({ costCenter: 'Comercial' });
+
+  assert.deepEqual(
+    commercial.rows.map((row) => row.email),
+    [colabB],
+  );
+  assert.equal(commercial.total, 1);
+  // As contagens dos botões são só do centro; as opções continuam as do contrato inteiro.
+  assert.equal(
+    Object.values(commercial.statusCounts).reduce((sum, count) => sum + count, 0),
+    1,
+  );
+  assert.equal(commercial.costCenters.options.length, 2);
+
+  // Junto com a busca e com a situação.
+  assert.equal((await rowsWith({ costCenter: 'Comercial', search: 'maria' })).total, 0);
+  assert.equal((await rowsWith({ costCenter: 'Comercial', filter: 'SIGNED' })).total, 0);
+  assert.equal((await rowsWith({ costCenter: 'Não existe' })).total, 0);
+
+  // "Sem centro de custo": quem está sem CPF na fila ou não está na base.
+  assert.equal((await rowsWith({ costCenter: null })).total, 0);
+
+  const { queueId } = queueRowOf(fx.contractId, colabB);
+
+  db(`update "RevalleBulkSendQueue" set cpf = null where id = '${queueId}'`);
+
+  try {
+    const without = await rowsWith({ costCenter: null });
+
+    assert.deepEqual(
+      without.rows.map((row) => [row.email, row.costCenter]),
+      [[colabB, null]],
+    );
+    assert.equal(without.costCenters.without, 1);
+  } finally {
+    db(`update "RevalleBulkSendQueue" set cpf = '${FERNANDO.cpf}' where id = '${queueId}'`);
+  }
+});
+
 sessionTest('reenviar respeita 10 minutos', async () => {
   needs('repCode');
 
@@ -882,18 +946,18 @@ sessionTest('certificado traz a linha Assinado pela empresa', async () => {
 
   assert.equal(
     lines[0],
-    'nome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha',
+    'nome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha;centro de custo',
   );
   assert.ok(
     lines.some((line) =>
       new RegExp(
-        `^Maria Teste da Silva;${colabA.replace(/[.]/g, '\\.')};\\*\\*\\*\\.533\\.447-\\*\\*;Assinado;${date};${date};${date};${date};;1;;$`,
+        `^Maria Teste da Silva;${colabA.replace(/[.]/g, '\\.')};\\*\\*\\*\\.533\\.447-\\*\\*;Assinado;${date};${date};${date};${date};;1;;;Administrativo$`,
       ).test(line),
     ),
     `linha da Maria: ${lines.find((line) => line.includes(colabA))}`,
   );
   assert.ok(
-    lines.some((line) => new RegExp(`;Enviado;${date};${date};;;;2;;$`).test(line) && line.includes(colabB)),
+    lines.some((line) => new RegExp(`;Enviado;${date};${date};;;;2;;;Comercial$`).test(line) && line.includes(colabB)),
     `linha do Fernando: ${lines.find((line) => line.includes(colabB))}`,
   );
   assert.ok(!/\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11}/.test(csv), 'a planilha trouxe CPF completo');

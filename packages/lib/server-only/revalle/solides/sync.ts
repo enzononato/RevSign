@@ -125,6 +125,7 @@ const toRow = (person: SolidesPerson, secret: string, allowedDomains: string[], 
   birthDateKey: person.birthDate ? hrBirthDateKey(person.cpf, person.birthDate, secret) : null,
   position: person.position,
   sector: person.sector,
+  department: person.department,
   unit: person.unit,
   registration: person.registration,
   email: companyEmailOnly(person.email, allowedDomains),
@@ -319,3 +320,7 @@ export const hasSolidesCopy = async (): Promise<boolean> => {
 
   return Boolean(state?.lastSuccessAt);
 };
+
+/** v.72: a cópia foi feita antes de existir o departamento? (a subida pede uma sincronização, sem esperar a hora). */
+export const isSolidesCopyWithoutDepartment = async (): Promise<boolean> =>
+  (await prisma.revalleHrPerson.findFirst({ where: { department: { not: null } }, select: { cpf: true } })) === null;

@@ -440,6 +440,8 @@ export type CollaboratorCsvRow = {
   resendCount: number;
   /** Só na situação "Falhou". */
   failedAt: Date | null;
+  /** v.72: vazio para quem não tem (ou com o RH fora do ar). */
+  costCenter: string | null;
 };
 
 const CSV_HEADER = [
@@ -455,12 +457,14 @@ const CSV_HEADER = [
   'reenvios',
   'falhou em',
   'motivo da falha',
+  // v.72: no fim, para não deslocar as colunas de quem já usa a planilha em fórmulas.
+  'centro de custo',
 ];
 
 const csvDate = (date: Date | null) => (date ? formatRevalleDateTime(date) : '');
 
 /**
- * Planilha "Baixar situação" (v.35): as doze colunas de `CSV_HEADER`, separadas por ponto e vírgula (Excel em português),
+ * Planilha "Baixar situação" (v.35): as treze colunas de `CSV_HEADER`, separadas por ponto e vírgula (Excel em português),
  * com BOM e a mesma neutralização de fórmulas da planilha de notas fiscais. CPF sempre mascarado; vazio na v.21.
  */
 export const buildCollaboratorCsv = (rows: CollaboratorCsvRow[]) => {
@@ -480,6 +484,7 @@ export const buildCollaboratorCsv = (rows: CollaboratorCsvRow[]) => {
         String(row.resendCount),
         row.status === 'FAILED' ? csvDate(row.failedAt) : '',
         row.status === 'FAILED' ? bulkSendFailureLabel(row.failureCode) : '',
+        row.costCenter ?? '',
       ]
         .map(escapeCsvCell)
         .join(';'),

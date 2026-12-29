@@ -6,6 +6,8 @@ export type Colaborador = {
   dataNascimento: string;
   cargo: string | null;
   setor: string | null;
+  /** REVALLE (v.72): o departamento por inteiro ("[JUAZEIRO] - Entrega"), só na cópia do Sólides. */
+  departamento?: string | null;
   unidade: string | null;
   matricula: string | null;
   email: string | null;

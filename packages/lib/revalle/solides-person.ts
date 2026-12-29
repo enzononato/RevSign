@@ -31,6 +31,8 @@ export type SolidesPerson = {
   birthDate: string | null;
   position: string | null;
   sector: string | null;
+  /** v.72: o departamento como está na ficha ("[JUAZEIRO] - Entrega"). */
+  department: string | null;
   unit: string | null;
   registration: string | null;
   email: string | null;
@@ -174,6 +176,7 @@ const toPerson = (record: Record<string, unknown>, today: string): SolidesPerson
     birthDate: parseSolidesDate(record.birthDate),
     position: nameOf(record.position),
     sector: solidesSector(record.department ?? record.departament),
+    department: nameOf(record.department ?? record.departament),
     unit: nameOf(record.unity),
     registration: text(record.registration),
     email: email?.includes('@') ? email : null,

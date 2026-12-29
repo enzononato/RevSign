@@ -325,14 +325,15 @@ describe('buildCollaboratorCsv', () => {
     rejectedAt: null,
     resendCount: 1,
     failedAt: null,
+    costCenter: '[JUAZEIRO] - Entrega',
   };
 
-  it('the twelve columns, BOM, semicolons, masked CPF and Bahia time', () => {
+  it('the thirteen columns, BOM, semicolons, masked CPF and Bahia time', () => {
     const csv = buildCollaboratorCsv([base]);
 
     expect(csv).toBe(
-      '\uFEFFnome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha\r\n' +
-        'Ana;a@revalle.com.br;***.533.447-**;Assinado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;07/12/2026 10:20;;1;;\r\n',
+      '\uFEFFnome;e-mail;CPF;situação;entrou na fila em;enviado em;abriu em;assinou em;recusou em;reenvios;falhou em;motivo da falha;centro de custo\r\n' +
+        'Ana;a@revalle.com.br;***.533.447-**;Assinado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;07/12/2026 10:20;;1;;;[JUAZEIRO] - Entrega\r\n',
     );
   });
 
@@ -342,6 +343,7 @@ describe('buildCollaboratorCsv', () => {
         ...base,
         name: '=HYPERLINK("x")',
         cpf: null,
+        costCenter: null,
         status: 'FAILED',
         failureCode: 'INVALID_BODY',
         sentAt: null,
@@ -359,10 +361,10 @@ describe('buildCollaboratorCsv', () => {
       .split('\r\n');
 
     expect(lines[1]).toBe(
-      `"'=HYPERLINK(""x"")";a@revalle.com.br;;Falhou;07/12/2026 09:00;;;;;0;07/12/2026 11:00;E-mail recusado`,
+      `"'=HYPERLINK(""x"")";a@revalle.com.br;;Falhou;07/12/2026 09:00;;;;;0;07/12/2026 11:00;E-mail recusado;`,
     );
     expect(lines[2]).toBe(
-      `Ana;'+cmd@revalle.com.br;***.533.447-**;Recusado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;;07/12/2026 10:20;1;;`,
+      `Ana;'+cmd@revalle.com.br;***.533.447-**;Recusado;07/12/2026 09:00;07/12/2026 10:00;07/12/2026 10:10;;07/12/2026 10:20;1;;;[JUAZEIRO] - Entrega`,
     );
     expect(csv).not.toMatch(/39053344705|390\.533\.447-05/);
   });

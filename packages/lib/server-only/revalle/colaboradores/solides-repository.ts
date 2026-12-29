@@ -32,6 +32,7 @@ export const hrPersonToColaborador = (row: RevalleHrPerson): Colaborador => ({
   birthDateKey: row.birthDateKey,
   cargo: row.position,
   setor: row.sector,
+  departamento: row.department,
   unidade: row.unit,
   matricula: row.registration,
   email: row.email,

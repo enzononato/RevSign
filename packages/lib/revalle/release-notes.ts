@@ -23,6 +23,20 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.72',
+    tag: 'v2.21.1-revalle.72',
+    date: '2026-12-29',
+    title: 'Centro de custo no contrato para colaboradores',
+    changes: [
+      'A lista de pessoas do contrato mostra o centro de custo de cada uma, como "[JUAZEIRO] - Entrega". É o departamento que está no Sólides.',
+      'Dá para filtrar a lista por centro de custo, junto com a busca e a situação. Com o filtro, os números de cada situação são só daquele centro.',
+      'A opção "Sem centro de custo" mostra quem está sem departamento no Sólides.',
+      'A planilha de "Baixar situação" ganhou a coluna "centro de custo", no fim.',
+    ],
+    later: [],
+    help: { articles: ['acompanhar-contrato-colaboradores', 'admin-base-do-rh'] },
+  },
+  {
     version: 'v.71',
     tag: 'v2.21.1-revalle.71',
     date: '2026-12-29',

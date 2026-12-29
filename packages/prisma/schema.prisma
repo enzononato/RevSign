@@ -1886,6 +1886,8 @@ model RevalleHrPerson {
   birthDateKey String?
   position     String?
   sector       String?
+  /// v.72: o departamento do Sólides por inteiro ("[JUAZEIRO] - Entrega"): o "Centro de custo" dos contratos.
+  department   String?
   unit         String?
   registration String?
   email        String?

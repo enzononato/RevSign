@@ -20,6 +20,11 @@ import {
   type RevalleCollaboratorDocStatus,
 } from '../../../revalle/collaborator-contract';
 import {
+  type CostCenterFilter,
+  costCentersByCpf,
+  summarizeCostCenters,
+} from '../../../revalle/collaborator-contract-cost-center';
+import {
   buildCollaboratorCsv,
   buildCollaboratorHistory,
   COLLABORATOR_HISTORY_LOG_TYPES,
@@ -29,6 +34,7 @@ import {
 import { maskCpf, normalizeCpf } from '../../../revalle/cpf';
 import type { ApiRequestMetadata } from '../../../universal/extract-request-metadata';
 import { resendDocument } from '../../document/resend-document';
+import { getColaboradoresRepository } from '../colaboradores/repository';
 import { describeUserAgent } from '../proof/user-agent';
 import { assertCollaboratorContractNotEnded } from './end-contract';
 import { assertCanTrackCollaboratorContract } from './tracking-access';
@@ -40,6 +46,7 @@ import { assertCanTrackCollaboratorContract } from './tracking-access';
 // v.45: a linha diz se o documento está concluído ("Ver assinado", `signed-documents.ts`).
 // v.46: "Encerrado" (contrato encerrado, `end-contract.ts`); reenviar e pausar/retomar não valem mais (409).
 // v.47: "E-mail não saiu" (distribuído, mas o e-mail do convite não saiu há 15 minutos; a varredura tenta de novo).
+// v.72: "Centro de custo" (o departamento do Sólides), com filtro; com ele, as contagens por situação são só daquele centro.
 
 export type CollaboratorRowsFilter = 'ALL' | RevalleCollaboratorDocStatus;
 
@@ -248,11 +255,73 @@ const findQueueActivity = async (contractId: string, queueIds?: string[]): Promi
 
 const NO_ACTIVITY: QueueActivity = { openedAt: null, resendCount: 0 };
 
-/** A tabela da página do contrato: filtro por situação, busca por nome, e-mail ou CPF completo, paginada. */
+/**
+ * v.72: o centro de custo de cada CPF do contrato, lido do RH na hora. Null com o RH fora do ar ou sem base: a lista
+ * continua, só sem o centro.
+ */
+const findCostCenters = async (cpfs: Array<string | null>): Promise<Map<string, string> | null> => {
+  const repository = getColaboradoresRepository();
+
+  if (!repository) {
+    return null;
+  }
+
+  try {
+    const known = [...new Set(cpfs.filter((cpf): cpf is string => cpf !== null))];
+
+    return costCentersByCpf(await repository.findManyByCpf(known));
+  } catch {
+    console.error('[revalle] Contrato para colaboradores: o RH não respondeu; lista sem o centro de custo.');
+
+    return null;
+  }
+};
+
+const costCenterWhere = (
+  costCenter: CostCenterFilter,
+  byCpf: Map<string, string> | null,
+): Prisma.RevalleBulkSendQueueWhereInput => {
+  if (costCenter === undefined) {
+    return {};
+  }
+
+  if (!byCpf) {
+    throw invalid('Não foi possível consultar o centro de custo no RH agora. Tente de novo em instantes.', 503);
+  }
+
+  if (costCenter === null) {
+    return { OR: [{ cpf: null }, { cpf: { notIn: [...byCpf.keys()] } }] };
+  }
+
+  return { cpf: { in: [...byCpf].filter(([, name]) => name === costCenter).map(([cpf]) => cpf) } };
+};
+
+/** As contagens dos botões de situação dentro de um centro de custo (as do contrato inteiro vêm no `page.get`). */
+const countByStatus = async (where: Prisma.RevalleBulkSendQueueWhereInput, now: Date) => {
+  const filters = filtersAt(now);
+  const count = async (status: RevalleCollaboratorDocStatus) =>
+    await prisma.revalleBulkSendQueue.count({ where: { AND: [where, filters[status]] } });
+
+  const [QUEUED, SENT, EMAIL_NOT_SENT, OPENED, SIGNED, REJECTED, FAILED, ENDED] = await Promise.all([
+    count('QUEUED'),
+    count('SENT'),
+    count('EMAIL_NOT_SENT'),
+    count('OPENED'),
+    count('SIGNED'),
+    count('REJECTED'),
+    count('FAILED'),
+    count('ENDED'),
+  ]);
+
+  return { QUEUED, SENT, EMAIL_NOT_SENT, OPENED, SIGNED, REJECTED, FAILED, ENDED };
+};
+
+/** A tabela da página do contrato: filtro por situação e por centro de custo (v.72), busca por nome, e-mail ou CPF completo, paginada. */
 export const findCollaboratorContractRows = async ({
   userId,
   contractId,
   filter,
+  costCenter,
   search,
   page,
   perPage,
@@ -260,6 +329,7 @@ export const findCollaboratorContractRows = async ({
   userId: number;
   contractId: string;
   filter: CollaboratorRowsFilter;
+  costCenter?: CostCenterFilter;
   search?: string;
   page: number;
   perPage: number;
@@ -268,13 +338,20 @@ export const findCollaboratorContractRows = async ({
   const contract = await findContractOrThrow(contractId);
   const now = new Date();
 
-  // Filtro e busca em AND: os dois podem ter OR.
-  const where: Prisma.RevalleBulkSendQueueWhereInput = {
+  const people = await prisma.revalleBulkSendQueue.findMany({ where: { contractId }, select: { cpf: true } });
+  const cpfs = people.map((person) => person.cpf);
+  const costCenters = await findCostCenters(cpfs);
+  const inCostCenter: Prisma.RevalleBulkSendQueueWhereInput = {
     contractId,
-    AND: [filter === 'ALL' ? {} : filtersAt(now)[filter], searchWhere(search)],
+    AND: [costCenterWhere(costCenter, costCenters)],
   };
 
-  const [rows, total] = await Promise.all([
+  // Filtros e busca em AND: todos podem ter OR.
+  const where: Prisma.RevalleBulkSendQueueWhereInput = {
+    AND: [inCostCenter, filter === 'ALL' ? {} : filtersAt(now)[filter], searchWhere(search)],
+  };
+
+  const [rows, total, statusCounts] = await Promise.all([
     prisma.revalleBulkSendQueue.findMany({
       where,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -283,6 +360,7 @@ export const findCollaboratorContractRows = async ({
       select: queueRowSelect,
     }),
     prisma.revalleBulkSendQueue.count({ where }),
+    costCenter === undefined ? null : countByStatus(inCostCenter, now),
   ]);
 
   const activity = await findQueueActivity(
@@ -320,9 +398,12 @@ export const findCollaboratorContractRows = async ({
         canViewSigned:
           (row.status === RevalleBulkSendStatus.SENT || row.status === RevalleBulkSendStatus.ENDED) &&
           row.envelope.status === DocumentStatus.COMPLETED,
+        costCenter: (row.cpf && costCenters?.get(row.cpf)) || null,
       };
     }),
     total,
+    costCenters: costCenters ? summarizeCostCenters(cpfs, costCenters) : null,
+    statusCounts,
   };
 };
 
@@ -467,7 +548,7 @@ export const setCollaboratorContractPagePaused = async ({
 
 /**
  * "Baixar situação" (v.35): nome; e-mail; CPF (mascarado); situação; enviado em; abriu em; assinou em; recusou em;
- * reenvios; motivo da falha, de cada pessoa do contrato. As aberturas e os reenvios saem numa consulta agregada só.
+ * reenvios; motivo da falha; centro de custo (v.72), de cada pessoa do contrato. As aberturas e os reenvios saem numa consulta agregada só.
  * Contratos da v.21 também: sem CPF (e com o nome do documento).
  */
 export const exportCollaboratorContractPageCsv = async ({
@@ -490,6 +571,8 @@ export const exportCollaboratorContractPageCsv = async ({
     findQueueActivity(contractId),
   ]);
 
+  const costCenters = await findCostCenters(rows.map((row) => row.cpf));
+
   const csvRows: CollaboratorCsvRow[] = rows.map((row) => {
     const { signer, status, queuedAt, sentAt, signedAt, rejectedAt, failedAt } = describeRow(row, now);
     const { openedAt, resendCount } = activity.get(row.id) ?? NO_ACTIVITY;
@@ -507,6 +590,7 @@ export const exportCollaboratorContractPageCsv = async ({
       rejectedAt,
       resendCount,
       failedAt,
+      costCenter: (row.cpf && costCenters?.get(row.cpf)) || null,
     };
   });
 

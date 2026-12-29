@@ -102,6 +102,7 @@ describe('"Baixar situação" and "Ver histórico" of an ended document', () => 
         rejectedAt: null,
         resendCount: 0,
         failedAt: null,
+        costCenter: null,
       },
     ]);
 

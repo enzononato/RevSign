@@ -2,6 +2,7 @@ import {
   REVALLE_COLLABORATOR_STATUS_LABELS,
   type RevalleCollaboratorDocStatus,
 } from '@documenso/lib/revalle/collaborator-contract';
+import type { CostCenterFilter } from '@documenso/lib/revalle/collaborator-contract-cost-center';
 import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
 import { trpc } from '@documenso/trpc/react';
 import type { ZGetCollaboratorContractResponseSchema } from '@documenso/trpc/server/revalle-router/collaborator-contract/page/get.types';
@@ -17,6 +18,7 @@ import {
   DialogTitle,
 } from '@documenso/ui/primitives/dialog';
 import { Input } from '@documenso/ui/primitives/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -63,6 +65,7 @@ import {
 // v.46: "Encerrar contrato" (só admin), o aviso do contrato encerrado e o filtro "Encerrado"; encerrado, nada de pausar,
 // retomar, reenviar nem mudar os times.
 // v.47: "E-mail não saiu" (distribuído, mas o e-mail do convite não saiu): filtro, contagem e o aviso na linha.
+// v.72: a coluna e o filtro "Centro de custo"; com o filtro, as contagens dos botões são só daquele centro.
 
 const REFRESH_MS = 30_000;
 const PER_PAGE = 50;
@@ -97,6 +100,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
   );
 
   const [filter, setFilter] = useState<Filter>('ALL');
+  const [costCenter, setCostCenter] = useState<CostCenterFilter>(undefined);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -108,7 +112,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
 
   const contractQuery = trpc.revalle.collaboratorContract.page.get.useQuery({ contractId }, { ...refresh, retry: 1 });
   const rowsQuery = trpc.revalle.collaboratorContract.page.rows.useQuery(
-    { contractId, filter, search: search || undefined, page, perPage: PER_PAGE },
+    { contractId, filter, costCenter, search: search || undefined, page, perPage: PER_PAGE },
     { ...refresh, placeholderData: (previous) => previous },
   );
 
@@ -265,7 +269,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
 
   const rowsData = rowsQuery.data;
   const totalPages = rowsData ? Math.max(1, Math.ceil(rowsData.total / PER_PAGE)) : 1;
-  const filterCounts: Record<Filter, number> = {
+  const contractCounts: Record<Filter, number> = {
     ALL:
       counts.queued +
       counts.sent +
@@ -284,6 +288,10 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
     FAILED: counts.failed,
     ENDED: counts.ended,
   };
+  const centerCounts = costCenter === undefined ? null : rowsData?.statusCounts;
+  const filterCounts: Record<Filter, number> = centerCounts
+    ? { ...centerCounts, ALL: Object.values(centerCounts).reduce((sum, count) => sum + count, 0) }
+    : contractCounts;
   // v.46: o filtro "Encerrado" só aparece quando há o que mostrar. v.47: "E-mail não saiu" também (ou se está nele).
   const visibleFilters = FILTERS.filter(
     (value) =>
@@ -291,7 +299,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
       (value !== 'EMAIL_NOT_SENT' || counts.emailNotSent > 0 || filter === 'EMAIL_NOT_SENT'),
   );
   const filterLabel = (value: Filter) => (value === 'ALL' ? t`Todos` : REVALLE_COLLABORATOR_STATUS_LABELS[value]);
-  const hasDocuments = filterCounts.ALL > 0;
+  const hasDocuments = contractCounts.ALL > 0;
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-screen-xl px-4 md:px-8" data-testid="contract-status-page">
@@ -469,6 +477,15 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
             />
           </div>
 
+          <CostCenterSelect
+            value={costCenter}
+            costCenters={rowsData?.costCenters ?? null}
+            onChange={(next) => {
+              setCostCenter(next);
+              setPage(1);
+            }}
+          />
+
           <fieldset className="flex min-w-0 flex-wrap gap-2">
             <legend className="sr-only">
               <Trans>Filtrar por situação</Trans>
@@ -539,17 +556,20 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
                   )
                 ) : search ? (
                   <Trans>Ninguém encontrado com essa busca.</Trans>
+                ) : costCenter !== undefined ? (
+                  <Trans>Ninguém nesta situação neste centro de custo.</Trans>
                 ) : (
                   <Trans>Ninguém nesta situação.</Trans>
                 )}
               </p>
-              {(search || filter !== 'ALL') && hasDocuments && (
+              {(search || filter !== 'ALL' || costCenter !== undefined) && hasDocuments && (
                 <Button
                   variant="outline"
                   onClick={() => {
                     setSearchInput('');
                     setSearch('');
                     setFilter('ALL');
+                    setCostCenter(undefined);
                     setPage(1);
                   }}
                 >
@@ -561,7 +581,7 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
             <EmptyState>
               <p>
                 {rowsQuery.isError ? (
-                  <Trans>Não foi possível carregar a lista. Tente de novo.</Trans>
+                  errorMessage(rowsQuery.error, t`Não foi possível carregar a lista. Tente de novo.`)
                 ) : (
                   <Trans>Carregando…</Trans>
                 )}
@@ -626,6 +646,60 @@ export const ContractStatus = ({ contractId }: { contractId: string }) => {
 
       <ContractHistoryDialog contractId={contractId} target={historyTarget} onClose={() => setHistoryTarget(null)} />
     </div>
+  );
+};
+
+const ALL_CENTERS = 'ALL';
+const WITHOUT_CENTER = 'NONE';
+// O prefixo separa um centro de custo que se chame "ALL" ou "NONE" das duas opções fixas.
+const CENTER_PREFIX = 'CENTER:';
+
+/** v.72: "Centro de custo" (o departamento do Sólides). Sem opções (RH fora do ar) e sem filtro escolhido, não aparece. */
+const CostCenterSelect = ({
+  value,
+  costCenters,
+  onChange,
+}: {
+  value: CostCenterFilter;
+  costCenters: z.infer<typeof ZFindCollaboratorContractRowsResponseSchema>['costCenters'];
+  onChange: (value: CostCenterFilter) => void;
+}) => {
+  const { t } = useLingui();
+  const options = costCenters?.options ?? [];
+
+  if (options.length === 0 && value === undefined) {
+    return null;
+  }
+
+  const isMissing = typeof value === 'string' && !options.some((option) => option.name === value);
+
+  return (
+    <Select
+      value={value === undefined ? ALL_CENTERS : value === null ? WITHOUT_CENTER : `${CENTER_PREFIX}${value}`}
+      onValueChange={(next) =>
+        onChange(next === ALL_CENTERS ? undefined : next === WITHOUT_CENTER ? null : next.slice(CENTER_PREFIX.length))
+      }
+    >
+      <SelectTrigger className="sm:max-w-sm" aria-label={t`Centro de custo`} data-testid="contract-cost-center">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-80">
+        <SelectItem value={ALL_CENTERS}>
+          <Trans>Todos os centros de custo</Trans>
+        </SelectItem>
+        {isMissing && <SelectItem value={`${CENTER_PREFIX}${value}`}>{value}</SelectItem>}
+        {options.map((option) => (
+          <SelectItem key={option.name} value={`${CENTER_PREFIX}${option.name}`}>
+            {option.name} ({formatCount(option.people)})
+          </SelectItem>
+        ))}
+        {(value === null || (costCenters?.without ?? 0) > 0) && (
+          <SelectItem value={WITHOUT_CENTER}>
+            <Trans>Sem centro de custo</Trans> ({formatCount(costCenters?.without ?? 0)})
+          </SelectItem>
+        )}
+      </SelectContent>
+    </Select>
   );
 };
 
@@ -979,11 +1053,14 @@ const DateCell = ({ date, testId }: { date: Date | null; testId: string }) => {
 
 const RowsTable = (props: RowsProps) => (
   <div className="hidden overflow-x-auto rounded-card bg-card shadow-card md:block" data-testid="contract-rows-table">
-    <table className="w-full min-w-[880px] table-fixed border-collapse text-left text-sm">
+    <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-sm">
       <thead>
         <tr className="border-border border-b align-bottom text-muted-foreground">
-          <th scope="col" className="w-[27%] px-4 py-3 font-semibold">
+          <th scope="col" className="w-[22%] px-4 py-3 font-semibold">
             <Trans>Pessoa</Trans>
+          </th>
+          <th scope="col" className="w-[14%] px-3 py-3 font-semibold">
+            <Trans>Centro de custo</Trans>
           </th>
           <th scope="col" className="w-[12%] px-3 py-3 font-semibold">
             <Trans>Situação</Trans>
@@ -1014,6 +1091,9 @@ const RowsTable = (props: RowsProps) => (
               <p className="break-words font-semibold">{row.name || '—'}</p>
               <p className="break-all text-muted-foreground">{row.email}</p>
               {row.cpfMasked && <p className="text-muted-foreground tabular-nums">CPF {row.cpfMasked}</p>}
+            </td>
+            <td className="break-words px-3 py-3" data-testid="row-cost-center">
+              {row.costCenter ?? <span className="text-muted-foreground">—</span>}
             </td>
             <td className="px-3 py-3">
               <DocStatusPill status={row.status} />
@@ -1073,6 +1153,9 @@ const RowsCards = (props: RowsProps) => (
           </p>
         )}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
+          <div className="col-span-2 min-w-0">
+            <CardFact label={<Trans>Centro de custo</Trans>} value={row.costCenter ?? '—'} testId="row-cost-center" />
+          </div>
           <CardFact label={<Trans>Enviado em</Trans>} value={dateOrDash(row.sentAt)} testId="row-sent-at" />
           <CardFact label={<Trans>Abriu em</Trans>} value={dateOrDash(row.openedAt)} testId="row-opened-at" />
           <CardFact

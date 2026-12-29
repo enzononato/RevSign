@@ -9,7 +9,7 @@ import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
 import { backfillInvoiceFileUnits } from './invoice/invoice-unit';
 import { installEmailSendCounter } from './smtp-budget';
-import { hasSolidesCopy, isSolidesConfigured, syncSolides } from './solides/sync';
+import { hasSolidesCopy, isSolidesConfigured, isSolidesCopyWithoutDepartment, syncSolides } from './solides/sync';
 
 const toFlagsRecord = (flags: unknown): Record<string, unknown> => {
   if (typeof flags === 'object' && flags !== null && !Array.isArray(flags)) {
@@ -183,6 +183,10 @@ export const runRevalleBootstrap = async () => {
     if (isSolidesConfigured() && !(await hasSolidesCopy())) {
       console.log('[RevSign] bootstrap: Sólides sem cópia local; primeira sincronização em segundo plano');
       void syncSolides().catch(() => console.error('[RevSign] bootstrap: primeira sincronização do Sólides falhou'));
+    } else if (isSolidesConfigured() && (await isSolidesCopyWithoutDepartment())) {
+      // v.72: a cópia da versão anterior não tem o departamento ("Centro de custo" dos contratos).
+      console.log('[RevSign] bootstrap: cópia do Sólides sem o departamento; sincronização em segundo plano');
+      void syncSolides().catch(() => console.error('[RevSign] bootstrap: sincronização do Sólides falhou'));
     }
   } catch (err) {
     console.error(

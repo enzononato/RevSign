@@ -6,6 +6,8 @@ export const ZFindCollaboratorContractRowsRequestSchema = z.object({
   contractId: ZContractIdSchema,
   /** Todos | Na fila | Enviado | E-mail não saiu (v.47) | Abriu o link | Assinado | Recusado | Falhou | Encerrado (v.46). */
   filter: z.union([z.literal('ALL'), ZCollaboratorDocStatusSchema]).default('ALL'),
+  /** v.72: ausente = todos; null = sem centro de custo; texto = um dos `costCenters.options`. */
+  costCenter: z.string().min(1).max(255).nullable().optional(),
   /** Nome, e-mail ou o CPF completo. */
   search: z.string().trim().max(254).optional(),
   page: z.number().int().min(1).default(1),
@@ -39,7 +41,29 @@ export const ZFindCollaboratorContractRowsResponseSchema = z.object({
       emailNotSentHint: z.string().nullable(),
       /** v.45: documento concluído (o PDF selado): "Ver assinado". */
       canViewSigned: z.boolean(),
+      /** v.72: o departamento do Sólides, o de agora. */
+      costCenter: z.string().nullable(),
     }),
   ),
   total: z.number(),
+  /** v.72: as opções do filtro, com quantas pessoas do contrato; null com o RH fora do ar. */
+  costCenters: z
+    .object({
+      options: z.array(z.object({ name: z.string(), people: z.number().int() })),
+      without: z.number().int(),
+    })
+    .nullable(),
+  /** v.72: as contagens por situação do centro de custo filtrado; null sem esse filtro. */
+  statusCounts: z
+    .object({
+      QUEUED: z.number().int(),
+      SENT: z.number().int(),
+      EMAIL_NOT_SENT: z.number().int(),
+      OPENED: z.number().int(),
+      SIGNED: z.number().int(),
+      REJECTED: z.number().int(),
+      FAILED: z.number().int(),
+      ENDED: z.number().int(),
+    })
+    .nullable(),
 });
