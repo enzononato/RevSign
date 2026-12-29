@@ -1,7 +1,7 @@
 // v.47: convite do contrato para colaboradores marcado como enviado, mas cujo e-mail não saiu (o job do e-mail falhou:
 // servidor de e-mail recusou, ou o app reiniciou no meio). Roda contra a stack local.
 //   - a página mostra "E-mail não saiu" (contagem, filtro e o aviso na linha) só depois de 15 minutos sem o e-mail sair;
-//     antes disso, e para quem já foi avisado, continua "Enviado"; quem abriu é "Visualizado";
+//     antes disso, e para quem já foi avisado, continua "Enviado"; quem abriu é "Abriu o link";
 //   - a varredura (no ritmo por hora) manda de novo o convite de quem não recebeu: um e-mail só, sem "Lembrete: ", e o
 //     histórico diz "Convite enviado" (não reenvio); conta a tentativa e não tenta a mesma pessoa de novo antes de 30
 //     minutos; depois de 5 tentativas, não tenta mais e a linha diz "Use Reenviar";

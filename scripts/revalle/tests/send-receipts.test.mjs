@@ -5,7 +5,7 @@
 //   SHA-256 do arquivo original); o reenvio gera outro, com isResend.
 // - O PDF do comprovante sai para o dono (pdftotext com nome, e-mail, título, SHA-256 e horário de Brasília) e dá 404 para
 //   quem é de fora e para comprovante de outro envelope.
-// - A situação de cada destinatário (rota `documents/:id/envios`): Enviado → Visualizado (abriu o link: portão ou documento)
+// - A situação de cada destinatário (rota `documents/:id/envios`): Enviado → Abriu o link (portão ou documento)
 //   → Assinado; recusa = Recusado.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -178,7 +178,8 @@ test('reenvio gera um comprovante novo com isResend', { skip }, async () => {
   assert.equal(resends.length, 1);
   assert.equal(resends[0].data.recipientId, fx.other.id);
   assert.equal(resends[0].data.recipientEmail, fx.otherEmail);
-  assert.notEqual(resends[0].data.receiptId, rows[0].data.receiptId);
+  // Pela identidade, não pela ordem: o relógio do WSL2 pode voltar entre os dois envios (ver revalle/docs/testes.md).
+  assert.equal(new Set(rows.map((row) => row.data.receiptId)).size, 3);
 });
 
 test('PDF do comprovante: o dono baixa; de fora e comprovante de outro envelope dão 404', { skip }, async () => {
@@ -255,7 +256,7 @@ test('PDF do comprovante: o dono baixa; de fora e comprovante de outro envelope 
   assert.equal((await get(`/t/${fx.teamUrl}/documents/${fx.id}/comprovantes/naoexiste`, fx.cookie)).status, 404);
 });
 
-test('situação: Enviado → Visualizado → Assinado; recusa = Recusado', { skip }, async () => {
+test('situação: Enviado → Abriu o link → Assinado; recusa = Recusado', { skip }, async () => {
   await waitReceipts(fx.id, 2);
 
   // Antes de abrir: só Enviado.
@@ -265,7 +266,7 @@ test('situação: Enviado → Visualizado → Assinado; recusa = Recusado', { sk
   assert.ok(status.receipts.length >= 2);
   assert.ok(status.receipts.every((receipt) => receipt.href.includes(`/documents/${fx.id}/comprovantes/`)));
 
-  // Abre o link: a página de assinatura mostra o portão, e aceitar o termo é o primeiro passo dele = Visualizado.
+  // Abre o link: a página de assinatura mostra o portão, e aceitar o termo é o primeiro passo dele = Abriu o link.
   const page = await get(`/sign/${fx.signer.token}`);
 
   assert.ok(page.status < 500, `página de assinatura: ${page.status}`);
@@ -329,10 +330,10 @@ test('situação: Enviado → Visualizado → Assinado; recusa = Recusado', { sk
   assert.ok(!otherSteps.some((step) => step.key === 'SIGNED'));
 });
 
-// Abrir o link já conta como Visualizado, mesmo parando no termo (a tela do portão grava a abertura, uma vez por
+// Abrir o link já conta como Abriu o link, mesmo parando no termo (a tela do portão grava a abertura, uma vez por
 // destinatário). E-mail da empresa: só conta quando quem abre está logado na conta dele; o pedido sem sessão vai para
 // Entrar/Criar conta e não é o destinatário (conta obrigatória, 16/11/2026).
-test('GET da página de assinatura sozinho já conta como Visualizado', { skip }, async () => {
+test('GET da página de assinatura sozinho já conta como Abriu o link', { skip }, async () => {
   const created = await createEnvelope({
     title: `[TESTE] comprovante aberto ${randomUUID().slice(0, 8)}`,
     meta: { distributionMethod: 'EMAIL' },

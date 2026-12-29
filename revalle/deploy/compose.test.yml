@@ -29,6 +29,21 @@ services:
       timeout: 2s
       retries: 15
 
+  # v.71: servidor de e-mail FALSO na frente do Mailpit: os testes simulam a queda e a volta por http://127.0.0.1:8026/__program.
+  # O usuário e a senha são de teste e só existem aqui.
+  fake-smtp:
+    image: node:24-alpine
+    command: ['node', '/fake/fake-smtp.mjs']
+    volumes:
+      - ../../scripts/revalle/tests/fake-smtp.mjs:/fake/fake-smtp.mjs:ro
+    ports:
+      - '127.0.0.1:8026:8026'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8026/__state']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   # v.37: Word → PDF do contrato para colaboradores (o mesmo serviço da produção, só na rede interna da stack).
   gotenberg:
     image: gotenberg/gotenberg:9.13.0-libreoffice
@@ -44,7 +59,14 @@ services:
         condition: service_healthy
       gotenberg:
         condition: service_healthy
+      fake-smtp:
+        condition: service_healthy
     environment:
+      # v.71: o e-mail passa pelo servidor falso, que entrega ao Mailpit.
+      NEXT_PRIVATE_SMTP_HOST: fake-smtp
+      NEXT_PRIVATE_SMTP_PORT: 1025
+      NEXT_PRIVATE_SMTP_USERNAME: test-user
+      NEXT_PRIVATE_SMTP_PASSWORD: test-only-not-a-secret
       GEMINI_API_KEY: test-key
       NEXT_PRIVATE_REVALLE_GEMINI_BASE_URL: http://fake-gemini:8787/v1beta
       # v.29: a conferência da nota fala com o CNPJ FALSO (o mesmo servidor); sem isto as suítes de NF param, para nunca

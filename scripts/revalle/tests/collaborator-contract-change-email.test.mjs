@@ -256,7 +256,7 @@ sessionTest('admin troca o e-mail: convite no e-mail novo, nada no antigo, link 
     'saiu e-mail para o endereço antigo',
   );
 
-  // Antes de abrir o link novo (abrir marca "Visualizado").
+  // Antes de abrir o link novo (abrir marca "Abriu o link").
   const row = (await rowsOf()).get(fx.rows.maria.queueId);
 
   assert.equal(row.email, normalized);
