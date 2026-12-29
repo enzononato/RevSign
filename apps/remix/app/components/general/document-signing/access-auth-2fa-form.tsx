@@ -1,4 +1,6 @@
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session'; // REVALLE: v.26 autenticador
+import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE: v.71
+import { EMAIL_DOWN_CODE, EMAIL_DOWN_CODE_MESSAGE } from '@documenso/lib/revalle/email-health'; // REVALLE: v.71
 import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
 import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
@@ -61,7 +63,12 @@ export const AccessAuth2FAForm = ({ onSubmit, token, error, recipientEmail }: Ac
     },
   });
 
+  // REVALLE: (v.71) o e-mail está fora do ar: o texto fica na tela (o aviso flutuante some).
+  const [isEmailDown, setIsEmailDown] = useState(false);
+
   const requestCode = async () => {
+    setIsEmailDown(false); // REVALLE: v.71
+
     try {
       const result = await request2FAEmail({
         token: token,
@@ -72,6 +79,13 @@ export const AccessAuth2FAForm = ({ onSubmit, token, error, recipientEmail }: Ac
 
       setStep('code-input');
     } catch (error) {
+      // REVALLE: v.71
+      if (AppError.parseError(error).code === EMAIL_DOWN_CODE) {
+        setIsEmailDown(true);
+
+        return;
+      }
+
       toast({
         title: _(msg`Não foi possível enviar o código`),
         description: _(msg`Aguarde um pouco e tente de novo.`),
@@ -148,6 +162,12 @@ export const AccessAuth2FAForm = ({ onSubmit, token, error, recipientEmail }: Ac
     />
   );
 
+  const emailDownAlert = isEmailDown && (
+    <Alert variant="warning" padding="tight" className="text-sm" data-testid="email-down-message">
+      {EMAIL_DOWN_CODE_MESSAGE}
+    </Alert>
+  );
+
   return (
     <div className="py-4">
       {step === 'authenticator' && (
@@ -208,6 +228,8 @@ export const AccessAuth2FAForm = ({ onSubmit, token, error, recipientEmail }: Ac
             </Alert>
           )}
 
+          {emailDownAlert}
+
           <Button type="button" size="lg" className="w-full" onClick={requestCode} loading={isRequesting2FAEmail}>
             <MailIcon className="mr-2 h-5 w-5" />
             <Trans>Enviar código para meu e-mail</Trans>
@@ -231,6 +253,8 @@ export const AccessAuth2FAForm = ({ onSubmit, token, error, recipientEmail }: Ac
               {error}
             </Alert>
           )}
+
+          {emailDownAlert}
 
           <Form {...form}>
             <form id="access-auth-2fa-form" className="space-y-4" onSubmit={form.handleSubmit(onFormSubmit)}>

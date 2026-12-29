@@ -142,7 +142,7 @@ type EmailRetryCandidate = {
 /**
  * v.47: convites "enviados" cujo e-mail não saiu (o servidor de e-mail recusou, ou o job caiu num reinício): o mais
  * antigo primeiro, de contrato não pausado e não encerrado, documento ainda aberto e a pessoa sem responder nem abrir. No
- * máximo 5 tentativas por pessoa, uma a cada 30 minutos.
+ * máximo 5 tentativas por pessoa, uma a cada 30 minutos. v.71: o convite que está na fila da volta do e-mail sai por ela.
  */
 const findEmailRetryCandidates = async (now: Date, limit: number) => {
   const notSentBefore = new Date(now.getTime() - REVALLE_EMAIL_NOT_SENT_AFTER_MS);
@@ -164,6 +164,10 @@ const findEmailRetryCandidates = async (now: Date, limit: number) => {
       AND q."sentAt" < ${notSentBefore}
       AND q."emailRetries" < ${REVALLE_EMAIL_MAX_RETRIES}
       AND (q."emailRetriedAt" IS NULL OR q."emailRetriedAt" < ${retriedBefore})
+      AND NOT EXISTS (
+        SELECT 1 FROM "RevalleHeldEmail" h
+        WHERE h."recipientId" = r.id AND h.kind = 'INVITE' AND h.status IN ('WAITING', 'SENDING')
+      )
     ORDER BY q."sentAt" ASC, q.id ASC
     LIMIT ${limit}`;
 };

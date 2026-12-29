@@ -24,6 +24,7 @@ import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import { OrganisationBillingBanner } from '~/components/general/organisations/organisation-billing-banner';
 import { OrganisationQuotaBanner } from '~/components/general/organisations/organisation-quota-banner';
 import { VerifyEmailBanner } from '~/components/general/verify-email-banner';
+import { EmailDownBanner } from '~/components/revalle/email-health/email-down-banner'; // REVALLE: v.71
 import { OwnerCheckLayout } from '~/components/revalle/owner-check/owner-check-layout'; // REVALLE: v.53
 import { AppShell } from '~/components/revalle/shell/app-shell'; // REVALLE:
 import { isEditorRoute } from '~/components/revalle/shell/shell-routes'; // REVALLE:
@@ -186,6 +187,8 @@ export default function Layout({ loaderData, params, matches }: Route.ComponentP
         {/* REVALLE: redesign v3. Blue sidebar shell (top bar + sheet on mobile); banners sit in the main column. */}
         {hideHeader ? (
           <div>
+            {unitChoiceGate.isAdmin && <EmailDownBanner /> /* REVALLE: v.71 */}
+
             <OrganisationBillingBanner />
 
             <OrganisationQuotaBanner />
@@ -201,6 +204,8 @@ export default function Layout({ loaderData, params, matches }: Route.ComponentP
             isSettingsLayout={layoutMode === 'settings'}
             banners={
               <>
+                {unitChoiceGate.isAdmin && <EmailDownBanner /> /* REVALLE: v.71 */}
+
                 <OrganisationBillingBanner />
 
                 <OrganisationQuotaBanner />

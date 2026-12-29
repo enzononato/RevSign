@@ -1,10 +1,12 @@
 import { AppError } from '@documenso/lib/errors/app-error'; // REVALLE:
 import { isRevalleAccountErrorCode } from '@documenso/lib/revalle/account-required/rule'; // REVALLE:
+import { EMAIL_DOWN_CODE } from '@documenso/lib/revalle/email-health'; // REVALLE: v.71
 import { TWO_FACTOR_EMAIL_EXPIRATION_MINUTES } from '@documenso/lib/server-only/2fa/email/constants';
 import { send2FATokenEmail } from '@documenso/lib/server-only/2fa/email/send-2fa-token-email';
 import { assertRateLimit } from '@documenso/lib/server-only/rate-limit/rate-limit-middleware';
 import { request2FAEmailRateLimit } from '@documenso/lib/server-only/rate-limit/rate-limits';
 import { assertRevalleRecipientAccount } from '@documenso/lib/server-only/revalle/account-required/account-required'; // REVALLE:
+import { handleCodeEmailFailure } from '@documenso/lib/server-only/revalle/email-health/code-request'; // REVALLE: v.71
 import {
   isSupersededPendingVersion,
   SUPERSEDED_VERSION_MESSAGE,
@@ -26,9 +28,10 @@ export const accessAuthRequest2FAEmailRoute = procedure
   .mutation(async ({ input, ctx }) => {
     try {
       const { token } = input;
+      const revalleIp = ctx.metadata.requestMetadata.ipAddress ?? 'unknown'; // REVALLE: v.71
 
       const rateLimitResult = await request2FAEmailRateLimit.check({
-        ip: ctx.metadata.requestMetadata.ipAddress ?? 'unknown',
+        ip: revalleIp,
         identifier: token,
       });
 
@@ -92,6 +95,16 @@ export const accessAuthRequest2FAEmailRoute = procedure
         token,
         envelopeId: envelope.id,
         requestMetadata: ctx.metadata.requestMetadata, // REVALLE:
+      }).catch(async (error: unknown) => {
+        // REVALLE: (v.71) o e-mail está fora do ar: o texto diz isso, e o pedido não gasta o limite (até um teto).
+        throw (
+          (await handleCodeEmailFailure(error, {
+            limiter: request2FAEmailRateLimit,
+            ip: revalleIp,
+            identifier: token,
+            reset: rateLimitResult.reset,
+          })) ?? error
+        );
       });
 
       return {
@@ -106,7 +119,7 @@ export const accessAuthRequest2FAEmailRoute = procedure
       }
 
       // REVALLE: conta obrigatória (401/403 com o código), não "falha ao enviar".
-      if (error instanceof AppError && isRevalleAccountErrorCode(error.code)) {
+      if (error instanceof AppError && (isRevalleAccountErrorCode(error.code) || error.code === EMAIL_DOWN_CODE)) {
         throw error;
       }
 

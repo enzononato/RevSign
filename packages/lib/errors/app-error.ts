@@ -159,6 +159,8 @@ export const genericErrorCodeToTrpcErrorCodeMap: Record<string, { code: string; 
   REVALLE_DOCUMENT_CHANGE_FORBIDDEN: { code: 'FORBIDDEN', status: 403 },
   REVALLE_FOLDER_CHANGE_FORBIDDEN: { code: 'FORBIDDEN', status: 403 },
   REVALLE_UNIT_LEAVE_FORBIDDEN: { code: 'CONFLICT', status: 409 },
+  // REVALLE: (v.71) o envio de e-mails está fora do ar (packages/lib/revalle/email-health.ts).
+  REVALLE_EMAIL_DOWN: { code: 'SERVICE_UNAVAILABLE', status: 503 },
 };
 
 export const ZAppErrorJsonSchema = z.object({

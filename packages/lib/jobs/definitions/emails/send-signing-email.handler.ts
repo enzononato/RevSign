@@ -22,6 +22,7 @@ import { getEmailContext } from '../../../server-only/email/get-email-context';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
 import { updateRecipientNextReminder } from '../../../server-only/recipient/update-recipient-next-reminder';
 import { findCollaboratorContractEmailSender } from '../../../server-only/revalle/collaborator-contract/sender'; // REVALLE:
+import { holdFailedInvite, sendInviteOnce } from '../../../server-only/revalle/email-health/held-emails'; // REVALLE: v.71
 import { recordSendReceipt } from '../../../server-only/revalle/receipts/record-send-receipt'; // REVALLE:
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
@@ -33,7 +34,16 @@ import { shouldShowNewAccountWarning } from '../../../utils/sender-trust';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TSendSigningEmailJobDefinition } from './send-signing-email';
 
-export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefinition; io: JobRunIO }) => {
+export const run = async ({
+  payload,
+  io,
+  revalleFromQueue = false,
+}: {
+  payload: TSendSigningEmailJobDefinition;
+  io: JobRunIO;
+  /** REVALLE: (v.71) a fila da volta do e-mail chama direto: a falha volta para ela, que decide. */
+  revalleFromQueue?: boolean;
+}) => {
   const { userId, documentId, recipientId, requestMetadata } = payload;
 
   const [user, envelope, recipient] = await Promise.all([
@@ -243,7 +253,11 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
       return;
     }
 
-    await io.runTask('send-signing-email', async () => {
+    // REVALLE: (v.71) o erro do envio, que a tarefa do job esconde.
+    let revalleSendError: unknown = null;
+    let revalleIsLeavingNow = false;
+
+    const revalleSendTask = io.runTask('send-signing-email', async () => {
       const [html, text] = await Promise.all([
         renderEmailWithI18N(template, { lang: emailLanguage, branding }),
         renderEmailWithI18N(template, {
@@ -253,24 +267,68 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
         }),
       ]);
 
-      await emailTransport.sendMail({
-        to: {
-          name: recipient.name,
-          address: recipient.email,
-        },
-        from: senderEmail,
-        // REVALLE: sem resposta configurada, quem enviou; contrato para colaboradores (v.22), quem criou o contrato.
-        replyTo: revalleContractSender?.replyTo ?? revalleInviteReplyTo(replyToEmail, user.email),
-        subject: renderCustomEmailTemplate(documentMeta?.subject || emailSubject, customEmailTemplate),
-        html,
-        text,
-        headers: buildEnvelopeEmailHeaders({
-          userId,
-          envelopeId: envelope.id,
-          teamId: envelope.teamId,
-        }),
-      });
+      const revalleSend = async () =>
+        emailTransport
+          .sendMail({
+            to: {
+              name: recipient.name,
+              address: recipient.email,
+            },
+            from: senderEmail,
+            // REVALLE: sem resposta configurada, quem enviou; contrato para colaboradores (v.22), quem criou o contrato.
+            replyTo: revalleContractSender?.replyTo ?? revalleInviteReplyTo(replyToEmail, user.email),
+            subject: renderCustomEmailTemplate(documentMeta?.subject || emailSubject, customEmailTemplate),
+            html,
+            text,
+            headers: buildEnvelopeEmailHeaders({
+              userId,
+              envelopeId: envelope.id,
+              teamId: envelope.teamId,
+            }),
+          })
+          .catch((error: unknown) => {
+            revalleSendError = error;
+
+            throw error;
+          });
+
+      if (revalleFromQueue) {
+        await revalleSend();
+
+        return;
+      }
+
+      revalleIsLeavingNow =
+        (await sendInviteOnce({ envelopeId: envelope.id, recipientId: recipient.id }, revalleSend)) === 'LEAVING_NOW';
     });
+
+    try {
+      await revalleSendTask;
+    } catch (error) {
+      // REVALLE: (v.71) o RevSign não alcançou o servidor de e-mail: o convite fica na fila (ou, em dúvida, só à mão), a
+      // pessoa volta a "não enviado" e o job termina, sem as 3 tentativas seguidas.
+      const isHeld =
+        !revalleFromQueue &&
+        (await holdFailedInvite(revalleSendError, {
+          kind: 'INVITE',
+          envelopeId: envelope.id,
+          recipientId: recipient.id,
+          email: recipient.email,
+          userId,
+          requestMetadata,
+        }));
+
+      if (isHeld) {
+        return;
+      }
+
+      throw error;
+    }
+
+    // REVALLE: (v.71) este convite está saindo agora pela fila da volta, que registra o envio.
+    if (revalleIsLeavingNow) {
+      return;
+    }
 
     // REVALLE: comprovante de envio, só depois que o servidor de e-mail aceitou a mensagem. Tarefa própria: se falhar,
     // o job tenta de novo sem reenviar o e-mail (a tarefa acima fica concluída).
@@ -323,4 +381,6 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
       },
     }),
   });
+
+  return 'SENT' as const; // REVALLE: (v.71) para a fila da volta: o convite saiu mesmo
 };

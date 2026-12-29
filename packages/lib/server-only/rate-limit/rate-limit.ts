@@ -67,6 +67,23 @@ export const createRateLimit = (baseConfig: RateLimitConfig) => {
   const windowMs = parseWindow(config.window);
 
   return {
+    /** REVALLE: (v.71) devolve um uso ao balde de `reset` (o do `check`). Quem chama tem um teto próprio. Nunca lança. */
+    async revalleRefund(params: { ip: string; identifier?: string; reset: Date }): Promise<void> {
+      const keys = [`ip:${params.ip}`, ...(params.identifier ? [`id:${params.identifier}`] : [])];
+
+      await prisma.rateLimit
+        .updateMany({
+          where: {
+            key: { in: keys },
+            action: config.action,
+            bucket: new Date(params.reset.getTime() - windowMs),
+            count: { gt: 0 },
+          },
+          data: { count: { decrement: 1 } },
+        })
+        .catch((error: unknown) => logger.error({ msg: 'Rate limit refund failed', action: config.action, error }));
+    },
+
     async check(params: CheckParams): Promise<RateLimitCheckResult> {
       const bucket = getBucket(windowMs);
       const reset = new Date(bucket.getTime() + windowMs);

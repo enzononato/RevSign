@@ -3,6 +3,7 @@ import { insensitiveEquals } from '../../revalle/insensitive-equals';
 import { env } from '../../utils/env';
 import { mergeRevalleClaimFlags, REVALLE_CLAIM_LIMITS, revalleEnvelopeItemCount } from './claim-defaults';
 import { getContentOwnersProblem } from './content/permission';
+import { scheduleEmailProbeAfterBoot } from './email-health/state';
 import { backfillLegacyLaunches } from './finance/launch-backfill';
 import { checkRevalleGeoIpDatabase } from './geoip';
 import { backfillLegacyInvoiceFiles, countInvoicesWithoutFileRows } from './invoice/invoice-files';
@@ -81,8 +82,11 @@ const promoteMainAdmin = async (email: string): Promise<PromoteResult> => {
 };
 
 export const runRevalleBootstrap = async () => {
-  // v.56: conta os e-mails que saem (para o limite NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR). Não muda o envio.
+  // v.56: conta os e-mails que saem (para o limite NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR). v.71: e recusa na hora com o e-mail fora.
   installEmailSendCounter();
+
+  // v.71: e-mail fora do ar por senha recusada: corrigir a variável reinicia o app, e a subida tenta uma vez.
+  await scheduleEmailProbeAfterBoot();
 
   try {
     const result = await applyFreePlanDefaults();

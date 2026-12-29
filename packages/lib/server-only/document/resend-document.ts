@@ -37,6 +37,7 @@ import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisat
 import { updateRecipientNextReminder } from '../recipient/update-recipient-next-reminder';
 import { findCollaboratorContractEmailSender } from '../revalle/collaborator-contract/sender'; // REVALLE:
 import { assertCanChangeDocument } from '../revalle/document-permission/guard'; // REVALLE: v.70
+import { resendInvite } from '../revalle/email-health/held-emails'; // REVALLE: v.71
 import { assertNotPatrimonioTermo } from '../revalle/patrimonio/guard'; // REVALLE:
 import { computeReceiptDocuments, recordSendReceiptSafely } from '../revalle/receipts/record-send-receipt'; // REVALLE:
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
@@ -342,30 +343,37 @@ export const resendDocument = async ({
 
       // Send email outside any transaction to avoid holding a connection
       // open during network I/O.
-      await emailTransport.sendMail({
-        to: {
-          address: email,
-          name,
-        },
-        from: senderEmail,
-        // REVALLE: sem resposta configurada, quem reenviou; contrato para colaboradores (v.22), quem criou o contrato.
-        replyTo: revalleContractSender?.replyTo ?? revalleInviteReplyTo(replyToEmail, user.email),
-        subject: envelope.documentMeta.subject
-          ? renderCustomEmailTemplate(
-              revalleFirstInvite // REVALLE: v.47
-                ? envelope.documentMeta.subject
-                : i18n._(msg`Reminder: ${envelope.documentMeta.subject}`),
-              customEmailTemplate,
-            )
-          : emailSubject,
-        html,
-        text,
-        headers: buildEnvelopeEmailHeaders({
-          userId: envelope.userId,
-          envelopeId: envelope.id,
-          teamId: envelope.teamId,
+      // REVALLE: (v.71) o convite na fila da volta do e-mail sai por aqui, e uma vez só; sem conexão, o motivo na tela.
+      const revalleIsSent = await resendInvite({ envelopeId: envelope.id, recipientId: recipient.id }, async () =>
+        emailTransport.sendMail({
+          to: {
+            address: email,
+            name,
+          },
+          from: senderEmail,
+          // REVALLE: sem resposta configurada, quem reenviou; contrato para colaboradores (v.22), quem criou o contrato.
+          replyTo: revalleContractSender?.replyTo ?? revalleInviteReplyTo(replyToEmail, user.email),
+          subject: envelope.documentMeta.subject
+            ? renderCustomEmailTemplate(
+                revalleFirstInvite // REVALLE: v.47
+                  ? envelope.documentMeta.subject
+                  : i18n._(msg`Reminder: ${envelope.documentMeta.subject}`),
+                customEmailTemplate,
+              )
+            : emailSubject,
+          html,
+          text,
+          headers: buildEnvelopeEmailHeaders({
+            userId: envelope.userId,
+            envelopeId: envelope.id,
+            teamId: envelope.teamId,
+          }),
         }),
-      });
+      );
+
+      if (!revalleIsSent) {
+        return;
+      }
 
       // REVALLE: comprovante de envio, só depois que o servidor de e-mail aceitou a mensagem (o reenvio não falha por ele).
       await recordSendReceiptSafely({

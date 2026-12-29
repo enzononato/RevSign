@@ -14,6 +14,7 @@ import { capBatchByAllowance } from '../../../revalle/smtp-budget';
 import { logger } from '../../../utils/logger';
 import { deletedServiceAccountEmail } from '../../user/service-accounts/deleted-account';
 import { legacyServiceAccountEmail } from '../../user/service-accounts/legacy-service-account';
+import { isEmailDown } from '../email-health/state';
 import { getBulkEmailAllowance, pruneEmailSendBuckets } from '../smtp-budget';
 
 /**
@@ -298,6 +299,11 @@ export const sweepConfirmationResendQueue = async (now = new Date()) => {
   await pruneEmailSendBuckets(now).catch(() => undefined);
 
   const result = { retried: 0, sent: 0, skipped: 0, remaining: 0 };
+
+  // v.71: com o e-mail fora do ar, a fila espera a volta sem gastar tentativas.
+  if (await isEmailDown()) {
+    return result;
+  }
 
   const isPending = (user: { email: string; emailVerified: Date | null; disabled: boolean }) =>
     !user.emailVerified && !user.disabled && !serviceAccountEmails().includes(user.email.toLowerCase());

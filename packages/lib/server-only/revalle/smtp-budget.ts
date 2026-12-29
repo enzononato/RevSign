@@ -11,6 +11,13 @@ import {
   smtpErrorCode,
 } from '../../revalle/smtp-budget';
 import { env } from '../../utils/env';
+import {
+  EmailDownError,
+  isEmailDown,
+  readEmailHealth,
+  recordEmailFailure,
+  recordEmailReachable,
+} from './email-health/state';
 
 /**
  * REVALLE (v.56): contagem dos e-mails que saíram pelo SMTP (por minuto, só o número) e o que sobra do limite por hora
@@ -67,6 +74,11 @@ export const getSmtpPerHour = () => revalleSmtpPerHour(env('NEXT_PRIVATE_REVALLE
  * os envios em massa esperam o próximo minuto; os do dia a dia seguem).
  */
 export const getBulkEmailAllowance = async (now = new Date()): Promise<number | null> => {
+  // v.71: com o e-mail fora do ar, nenhum envio em massa sai (nem gasta tentativa): espera a volta.
+  if (await isEmailDown()) {
+    return 0;
+  }
+
   const perHour = getSmtpPerHour();
 
   if (perHour === null) {
@@ -174,9 +186,29 @@ let installed = false;
 
 type SendMail = typeof mailer.sendMail;
 
+/** v.71: já se sabe que o e-mail está fora do ar? Então nem tenta (ninguém espera 30 segundos). */
+const refuseWhenDown = async (): Promise<EmailDownError | null> => {
+  const health = await readEmailHealth();
+
+  if (!health.downSince) {
+    return null;
+  }
+
+  const error = new EmailDownError(health.downKind ?? 'CONNECTION');
+
+  await recordEmailFailure(error, 'SEND');
+
+  return error;
+};
+
+const onFailure = async (error: unknown) => {
+  await Promise.all([recordSmtpFailure(error), recordEmailFailure(error, 'SEND')]);
+};
+
 /**
- * Passa a contar cada e-mail que o SMTP aceitou e a registrar as falhas (o envio em si não muda). Chamado uma vez na
- * subida do servidor; chamadas repetidas não embrulham de novo.
+ * Passa a contar cada e-mail que o SMTP aceitou e a registrar as falhas. Chamado uma vez na subida do servidor; chamadas
+ * repetidas não embrulham de novo. v.71: com o e-mail sabidamente fora do ar, recusa na hora (`EmailDownError`); quem
+ * confere se voltou é a varredura de cada minuto.
  */
 export const installEmailSendCounter = () => {
   if (installed) {
@@ -190,35 +222,51 @@ export const installEmailSendCounter = () => {
   const onSent = (recipients: number) => {
     void recordEmailsSent(recipients);
     void recordSmtpSuccess();
+    void recordEmailReachable();
   };
 
   const counted = (mail: Parameters<SendMail>[0], callback?: (err: Error | null, info: unknown) => void) => {
     const recipients = countMailRecipients(mail ?? {});
 
     if (typeof callback === 'function') {
-      return original(mail, (err: Error | null, info: unknown) => {
-        if (err) {
-          void recordSmtpFailure(err);
-        } else {
-          onSent(recipients);
+      void refuseWhenDown().then((refusal) => {
+        if (refusal) {
+          callback(refusal, undefined);
+
+          return;
         }
 
-        callback(err, info);
+        original(mail, (err: Error | null, info: unknown) => {
+          if (err) {
+            void onFailure(err);
+          } else {
+            onSent(recipients);
+          }
+
+          callback(err, info);
+        });
       });
+
+      return;
     }
 
-    return (original(mail) as Promise<unknown>).then(
-      (info) => {
+    return refuseWhenDown().then(async (refusal) => {
+      if (refusal) {
+        throw refusal;
+      }
+
+      try {
+        const info = await (original(mail) as Promise<unknown>);
+
         onSent(recipients);
 
         return info;
-      },
-      (error: unknown) => {
-        void recordSmtpFailure(error);
+      } catch (error) {
+        await onFailure(error);
 
         throw error;
-      },
-    );
+      }
+    });
   };
 
   mailer.sendMail = counted as unknown as SendMail;

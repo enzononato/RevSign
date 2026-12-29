@@ -526,6 +526,7 @@ model Envelope {
   revalleCollaboratorContract RevalleCollaboratorContract?  @relation("RevalleCollaboratorContractTemplate") // REVALLE: back-relation (v.21, modelo marcado como contrato para colaboradores)
   revalleBulkSendQueue        RevalleBulkSendQueue? // REVALLE: back-relation (v.21, documento do contrato para colaboradores: marca "sem conta" e fila de envio)
   revalleArchivedBy           RevalleArchivedDocument[] // REVALLE: back-relation (v.69, quem arquivou para si)
+  revalleHeldEmails           RevalleHeldEmail[] // REVALLE: back-relation (v.71, e-mails na fila da volta)
 
   @@index([type])
   @@index([status])
@@ -704,6 +705,7 @@ model Recipient {
   cscSession    CscSession?
   revalleGate   RevalleRecipientGate? // REVALLE:
   revalleProof  RevalleSignatureProof? // REVALLE:
+  revalleHeldEmails RevalleHeldEmail[] // REVALLE: back-relation (v.71, e-mails na fila da volta)
 
   @@index([token])
   @@index([email])
@@ -2403,6 +2405,58 @@ model RevalleSmtpStatus {
   lastErrorAt          DateTime?
   lastErrorCode        String?
   failuresSinceSuccess Int       @default(0)
+
+  /// REVALLE (v.71): o e-mail está fora do ar? Falhas de conexão ou de senha seguidas (recusa de um destinatário não conta),
+  /// desde quando, o tipo (CONNECTION ou AUTH) e quando a varredura tenta a conexão de novo. Regras em revalle/email-health.
+  connectionFailures Int       @default(0)
+  failedSends        Int       @default(0)
+  firstFailureAt     DateTime?
+  downSince          DateTime?
+  downKind           String?
+  nextProbeAt        DateTime?
+  lastProbeAt        DateTime?
+  probes             Int       @default(0)
+}
+
+/// REVALLE (v.71): cada queda do e-mail que terminou, para o resumo por e-mail aos administradores (`summaryClaimedAt`: quem
+/// vai mandar; `summarySentAt`: saiu) e para consulta.
+model RevalleSmtpOutage {
+  id               String    @id @default(cuid())
+  kind             String
+  startedAt        DateTime
+  endedAt          DateTime
+  failedSends      Int       @default(0)
+  summaryClaimedAt DateTime?
+  summarySentAt    DateTime?
+
+  @@index([summarySentAt])
+}
+
+/// REVALLE (v.71): e-mail que não saiu porque o RevSign não alcançou o servidor de e-mail. `kind`: INVITE (convite para
+/// assinar) ou COMPLETED (aviso de documento concluído; `recipientId` nulo = quem enviou). `status`: WAITING (sai sozinho na
+/// volta), SENDING (saindo agora), SENT, DROPPED (não faz mais sentido; `reason`) ou MANUAL (só reenvio à mão; `reason`). No
+/// máximo uma linha aberta (WAITING ou SENDING) por tipo e pessoa: índice único parcial na migração.
+model RevalleHeldEmail {
+  id              String     @id @default(cuid())
+  kind            String
+  status          String     @default("WAITING")
+  reason          String?
+  envelopeId      String
+  envelope        Envelope   @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  recipientId     Int?
+  recipient       Recipient? @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  email           String
+  /// Quem enviou (assina o convite e aparece no histórico).
+  userId          Int
+  requestMetadata Json?
+  attempts        Int        @default(0)
+  createdAt       DateTime   @default(now())
+  claimedAt       DateTime?
+  finishedAt      DateTime?
+
+  @@index([status, createdAt])
+  @@index([envelopeId])
+  @@index([recipientId])
 }
 
 /// REVALLE (v.56): o andamento do último "Reenviar para todos" (uma linha só): quantas contas entraram, quantos e-mails o

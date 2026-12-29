@@ -35,6 +35,7 @@ import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import { createRateLimit } from '../../rate-limit/rate-limit';
+import { handleCodeEmailFailure } from '../email-health/code-request';
 import { revalleErrorCode } from '../error-code';
 import { formCpfAttemptKey, reserveFormRollingEvent, tooManyAttempts } from './attempts';
 
@@ -343,6 +344,18 @@ export const sendFormEmailCode = async ({
       data: { codeHash: null, expiresAt: null, lastSentAt: null },
     });
     await releaseSends();
+
+    // v.71: com o e-mail fora do ar, o texto diz isso e o limite por hora também não conta (até um teto).
+    const emailDown = await handleCodeEmailFailure(error, {
+      limiter: sendRateLimit,
+      ip: requestMetadata.ipAddress ?? 'unknown',
+      identifier: formCpfAttemptKey(cpf),
+      reset: limit.reset,
+    });
+
+    if (emailDown) {
+      throw emailDown;
+    }
 
     throw fail(AppErrorCode.NOT_SETUP, 'Não foi possível enviar o código agora. Tente de novo em instantes.', 503);
   }

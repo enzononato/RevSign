@@ -15,6 +15,7 @@ import { createElement } from 'react';
 import { getI18nInstance } from '../../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { RECIPIENT_ROLES_DESCRIPTION } from '../../../constants/recipient-roles';
+import { classifyEmailFailure } from '../../../revalle/email-health'; // REVALLE: v.71
 import { revalleInviteReplyTo, revalleInviteSubject, revalleReminderSubject } from '../../../revalle/invite-email'; // REVALLE:
 import { greetingName } from '../../../revalle/recipient-name'; // REVALLE:
 import { buildEnvelopeEmailHeaders } from '../../../server-only/email/build-envelope-email-headers';
@@ -37,6 +38,12 @@ import type { TProcessSigningReminderJobDefinition } from './process-signing-rem
 export const run = async ({ payload, io }: { payload: TProcessSigningReminderJobDefinition; io: JobRunIO }) => {
   const { recipientId } = payload;
   const now = new Date();
+
+  // REVALLE: (v.71) o último lembrete que saiu, para desfazer a vez se este não sair.
+  const revallePrevious = await prisma.recipient.findUnique({
+    where: { id: recipientId },
+    select: { lastReminderSentAt: true },
+  });
 
   // Atomically claim this reminder by setting lastReminderSentAt and clearing
   // nextReminderAt so no other sweep picks it up. The expiration filter
@@ -237,7 +244,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
       }),
     ]);
 
-    await emailTransport.sendMail({
+    const revalleSend = emailTransport.sendMail({
       to: {
         name: recipient.name,
         address: recipient.email,
@@ -254,6 +261,29 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
         teamId: envelope.teamId,
       }),
     });
+
+    try {
+      await revalleSend;
+    } catch (error) {
+      if (!classifyEmailFailure(error).neverDelivered) {
+        throw error;
+      }
+
+      // REVALLE: (v.71) o RevSign não alcançou o servidor de e-mail: o lembrete não conta e volta para a varredura, que
+      // espera o e-mail voltar. Antes, ele se perdia e a pessoa não recebia mais nenhum.
+      await prisma.recipient.updateMany({
+        where: { id: recipient.id, lastReminderSentAt: now, nextReminderAt: null },
+        data: {
+          lastReminderSentAt: revallePrevious?.lastReminderSentAt ?? null,
+          nextReminderAt: now,
+          reminderCount: { decrement: 1 },
+        },
+      });
+
+      io.logger.info(`Reminder for recipient ${recipient.id} postponed: e-mail server unreachable`);
+
+      return;
+    }
 
     // REVALLE: comprovante de envio do lembrete (leva o link de assinatura), depois que o servidor aceitou o e-mail.
     await recordSendReceiptSafely({

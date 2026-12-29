@@ -9,6 +9,7 @@ import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { greetingName } from '../../../revalle/recipient-name'; // REVALLE:
 import { getEmailContext } from '../../../server-only/email/get-email-context';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
+import { holdFailedCompletion } from '../../../server-only/revalle/email-health/held-emails'; // REVALLE: v.71
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
@@ -21,7 +22,16 @@ import { formatDocumentsPath } from '../../../utils/teams';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TSendDocumentCompletedEmailsJobDefinition } from './send-document-completed-emails';
 
-export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmailsJobDefinition; io: JobRunIO }) => {
+export const run = async ({
+  payload,
+  io,
+  revalleOnly,
+}: {
+  payload: TSendDocumentCompletedEmailsJobDefinition;
+  io: JobRunIO;
+  /** REVALLE: (v.71) a fila da volta do e-mail manda um por vez (nulo: quem enviou), e a falha volta para ela. */
+  revalleOnly?: { recipientId: number | null };
+}) => {
   const { envelopeId, requestMetadata } = payload;
 
   const envelope = await prisma.envelope.findUnique({
@@ -113,12 +123,40 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
   const isDocumentCompletedEmailEnabled = emailSettings.documentCompleted;
   const isOwnerDocumentCompletedEmailEnabled = emailSettings.ownerDocumentCompleted;
 
+  // REVALLE: (v.71) o RevSign não alcançou o servidor de e-mail: este aviso fica na fila e os outros seguem. Falso = saiu.
+  const revalleSendOrHold = async (
+    person: { recipientId: number | null; email: string },
+    send: () => Promise<unknown>,
+  ): Promise<boolean> => {
+    try {
+      await send();
+
+      return false;
+    } catch (error) {
+      const isHeld =
+        !revalleOnly &&
+        (await holdFailedCompletion(error, {
+          ...person,
+          envelopeId: envelope.id,
+          userId: envelope.user.id,
+          requestMetadata,
+        }));
+
+      if (isHeld) {
+        return true;
+      }
+
+      throw error;
+    }
+  };
+
   // Send email to document owner if:
   // 1. Owner document completed emails are enabled AND
   // 2. Either:
   //    - The owner is not a recipient, OR
   //    - Recipient emails are disabled
   if (
+    (!revalleOnly || revalleOnly.recipientId === null) && // REVALLE: v.71
     isOwnerDocumentCompletedEmailEnabled &&
     (!envelope.recipients.find((recipient) => recipient.email === owner.email) || !isDocumentCompletedEmailEnabled)
   ) {
@@ -139,44 +177,52 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
 
     const i18n = await getI18nInstance(emailLanguage);
 
-    await emailTransport.sendMail({
-      to: [
-        {
-          name: owner.name || '',
-          address: owner.email,
-        },
-      ],
-      from: senderEmail,
-      replyTo: replyToEmail,
-      subject: i18n._(msg`Signing Complete!`),
-      html,
-      text,
-      attachments: completedDocumentEmailAttachments,
-    });
-
-    await prisma.documentAuditLog.create({
-      data: createDocumentAuditLogData({
-        type: DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT,
-        envelopeId: envelope.id,
-        user: null,
-        requestMetadata,
-        data: {
-          emailType: 'DOCUMENT_COMPLETED',
-          recipientEmail: owner.email,
-          recipientName: owner.name ?? '',
-          recipientId: owner.id,
-          recipientRole: 'OWNER',
-          isResending: false,
-        },
+    // REVALLE: v.71
+    const isHeld = await revalleSendOrHold({ recipientId: null, email: owner.email }, async () =>
+      emailTransport.sendMail({
+        to: [
+          {
+            name: owner.name || '',
+            address: owner.email,
+          },
+        ],
+        from: senderEmail,
+        replyTo: replyToEmail,
+        subject: i18n._(msg`Signing Complete!`),
+        html,
+        text,
+        attachments: completedDocumentEmailAttachments,
       }),
-    });
+    );
+
+    if (!isHeld) {
+      await prisma.documentAuditLog.create({
+        data: createDocumentAuditLogData({
+          type: DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT,
+          envelopeId: envelope.id,
+          user: null,
+          requestMetadata,
+          data: {
+            emailType: 'DOCUMENT_COMPLETED',
+            recipientEmail: owner.email,
+            recipientName: owner.name ?? '',
+            recipientId: owner.id,
+            recipientRole: 'OWNER',
+            isResending: false,
+          },
+        }),
+      });
+    }
   }
 
   if (!isDocumentCompletedEmailEnabled) {
     return;
   }
 
-  const recipientsToNotify = envelope.recipients.filter((recipient) => isRecipientEmailValidForSending(recipient));
+  const recipientsToNotify = envelope.recipients.filter(
+    (recipient) =>
+      isRecipientEmailValidForSending(recipient) && (!revalleOnly || revalleOnly.recipientId === recipient.id), // REVALLE: v.71
+  );
 
   await Promise.all(
     recipientsToNotify.map(async (recipient) => {
@@ -236,23 +282,30 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
 
       const i18n = await getI18nInstance(emailLanguage);
 
-      await emailTransport.sendMail({
-        to: [
-          {
-            name: recipient.name,
-            address: recipient.email,
-          },
-        ],
-        from: senderEmail,
-        replyTo: replyToEmail,
-        subject:
-          isDirectTemplate && envelope.documentMeta?.subject
-            ? renderCustomEmailTemplate(envelope.documentMeta.subject, customEmailTemplate)
-            : i18n._(msg`Signing Complete!`),
-        html,
-        text,
-        attachments: completedDocumentEmailAttachments,
-      });
+      // REVALLE: v.71
+      const isHeld = await revalleSendOrHold({ recipientId: recipient.id, email: recipient.email }, async () =>
+        emailTransport.sendMail({
+          to: [
+            {
+              name: recipient.name,
+              address: recipient.email,
+            },
+          ],
+          from: senderEmail,
+          replyTo: replyToEmail,
+          subject:
+            isDirectTemplate && envelope.documentMeta?.subject
+              ? renderCustomEmailTemplate(envelope.documentMeta.subject, customEmailTemplate)
+              : i18n._(msg`Signing Complete!`),
+          html,
+          text,
+          attachments: completedDocumentEmailAttachments,
+        }),
+      );
+
+      if (isHeld) {
+        return;
+      }
 
       await prisma.documentAuditLog.create({
         data: createDocumentAuditLogData({
