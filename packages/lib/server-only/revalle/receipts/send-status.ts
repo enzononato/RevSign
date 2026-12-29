@@ -12,6 +12,7 @@ import {
   type TRevalleSendReceiptData,
   ZRevalleSendReceiptDataSchema,
 } from '../../../types/document-audit-logs';
+import { findHeldInvites } from '../email-health/held-emails';
 
 // REVALLE: a situação de envio de cada destinatário e os comprovantes de um envelope. Quem chama já conferiu o acesso.
 
@@ -48,7 +49,7 @@ export type EnvelopeSendStatus = {
 };
 
 export const getEnvelopeSendStatus = async (envelopeId: string): Promise<EnvelopeSendStatus> => {
-  const [recipients, logs] = await Promise.all([
+  const [recipients, logs, heldInvites] = await Promise.all([
     prisma.recipient.findMany({
       where: { envelopeId },
       select: {
@@ -66,6 +67,7 @@ export const getEnvelopeSendStatus = async (envelopeId: string): Promise<Envelop
       select: { id: true, type: true, createdAt: true, data: true, email: true },
       orderBy: { createdAt: 'asc' },
     }),
+    findHeldInvites(envelopeId), // v.71: os convites que falharam e ainda não saíram
   ]);
 
   const events = collectRecipientSendEvents(logs, recipients);
@@ -101,7 +103,9 @@ export const getEnvelopeSendStatus = async (envelopeId: string): Promise<Envelop
     recipients: recipients.map((recipient) => ({
       recipientId: recipient.id,
       latestReceiptId: events.get(recipient.id)?.latestReceiptId ?? null,
-      steps: serializeTimeline(buildRecipientTimeline(recipient, events.get(recipient.id))),
+      steps: serializeTimeline(
+        buildRecipientTimeline(recipient, events.get(recipient.id), heldInvites.get(recipient.id)),
+      ),
     })),
     receipts,
   };

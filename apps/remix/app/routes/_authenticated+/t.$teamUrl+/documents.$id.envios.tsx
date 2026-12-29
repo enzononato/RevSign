@@ -6,7 +6,7 @@ import { getEnvelopeSendStatus } from '@documenso/lib/server-only/revalle/receip
 import type { Route } from './+types/documents.$id.envios';
 
 /**
- * REVALLE: situação de envio de cada destinatário (Enviado, Visualizado, Assinado/Recusado) e os comprovantes de envio,
+ * REVALLE: situação de envio de cada destinatário (Enviado, Abriu o link, Assinado/Recusado) e os comprovantes de envio,
  * em JSON, para os cartões da página do documento. Mesmo acesso da página (e do PDF do comprovante).
  */
 export async function loader({ request, params }: Route.LoaderArgs) {

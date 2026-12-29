@@ -57,7 +57,7 @@ export const InvoiceRowCard = ({ row, viewer, selection }: InvoiceRowCardProps) 
     name: recipient.name.trim() || recipient.email,
     state:
       recipient.signingStatus === 'SIGNED' ? 'signed' : recipient.signingStatus === 'REJECTED' ? 'rejected' : 'pending',
-    detail: recipientStageLabel(recipient), // REVALLE: Enviado / Visualizado / Assinou / Recusou
+    detail: recipientStageLabel(recipient), // REVALLE: Enviado / Abriu o link / Assinou / Recusou
   }));
 
   return (

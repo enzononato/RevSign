@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildRecipientTimeline,
   collectRecipientSendEvents,
+  recipientNotDoneLabel,
   recipientStage,
   recipientStageLabel,
   serializeTimeline,
@@ -11,12 +12,12 @@ import {
 const at = (iso: string) => new Date(iso);
 
 describe('recipientStage / recipientStageLabel', () => {
-  it('segue a ordem Recusou > Assinou > Visualizado > Enviado > não enviado', () => {
+  it('segue a ordem Recusou > Assinou > Abriu o link > Enviado > não enviado', () => {
     const base = { role: 'SIGNER', sendStatus: 'SENT', readStatus: 'NOT_OPENED', signingStatus: 'NOT_SIGNED' };
 
     expect(recipientStage({ ...base, sendStatus: 'NOT_SENT' })).toBe('NOT_SENT');
     expect(recipientStageLabel(base)).toBe('Enviado');
-    expect(recipientStageLabel({ ...base, readStatus: 'OPENED' })).toBe('Visualizado');
+    expect(recipientStageLabel({ ...base, readStatus: 'OPENED' })).toBe('Abriu o link');
     expect(recipientStageLabel({ ...base, readStatus: 'OPENED', signingStatus: 'SIGNED' })).toBe('Assinou');
     expect(recipientStageLabel({ ...base, signingStatus: 'REJECTED' })).toBe('Recusou');
     expect(recipientStageLabel({ ...base, sendStatus: 'NOT_SENT' })).toBe('Ainda não enviado');
@@ -98,6 +99,7 @@ describe('collectRecipientSendEvents', () => {
 describe('buildRecipientTimeline', () => {
   const sentAt = at('2026-11-16T12:00:00Z');
   const openedAt = at('2026-11-16T13:00:00Z');
+  const sent = { sentAt, latestReceiptId: 'a', openedAt: null, rejectedAt: null };
 
   it('antes de abrir: só Enviado', () => {
     const steps = buildRecipientTimeline(
@@ -121,7 +123,7 @@ describe('buildRecipientTimeline', () => {
 
     expect(serializeTimeline(steps)).toEqual([
       { key: 'SENT', label: 'Enviado', reached: true, atLabel: '16/11/2026 09:00' },
-      { key: 'VIEWED', label: 'Visualizado', reached: true, atLabel: '16/11/2026 10:00' },
+      { key: 'VIEWED', label: 'Abriu o link', reached: true, atLabel: '16/11/2026 10:00' },
       { key: 'SIGNED', label: 'Assinado', reached: true, atLabel: '16/11/2026 11:30' },
     ]);
   });
@@ -135,17 +137,57 @@ describe('buildRecipientTimeline', () => {
     expect(steps[2]).toEqual({ key: 'REJECTED', label: 'Recusado', reached: true, at: at('2026-11-16T17:00:00Z') });
   });
 
-  it('abriu antes do histórico guardar a abertura: Visualizado sem horário; sem envio por e-mail: Enviado cinza', () => {
+  it('abriu antes do histórico guardar a abertura: sem horário; sem envio por e-mail: "E-mail não enviado"', () => {
     const steps = buildRecipientTimeline(
       { role: 'APPROVER', readStatus: 'OPENED', signingStatus: 'NOT_SIGNED' },
       undefined,
     );
 
     expect(steps.map((step) => [step.key, step.label, step.reached, step.at])).toEqual([
-      ['SENT', 'Enviado', false, null],
-      ['VIEWED', 'Visualizado', true, null],
-      ['SIGNED', 'Aprovado', false, null],
+      ['SENT', 'E-mail não enviado', false, null],
+      ['VIEWED', 'Abriu o link', true, null],
+      ['SIGNED', 'Ainda não aprovou', false, null],
     ]);
+  });
+
+  it.each([
+    ['SIGNER', 'Ainda não assinou', 'Assinado'],
+    ['APPROVER', 'Ainda não aprovou', 'Aprovado'],
+    ['VIEWER', 'Ainda não marcou como visto', 'Marcou como visto'],
+    ['ASSISTANT', 'Ainda não preencheu', 'Preenchido'],
+  ])('v.71: o último passo fala do papel (%s)', (role, missing, done) => {
+    const label = (signingStatus: string) =>
+      buildRecipientTimeline({ role, signingStatus }, { ...sent, openedAt })[2].label;
+
+    expect(label('NOT_SIGNED')).toBe(missing);
+    expect(label('SIGNED')).toBe(done);
+    expect(recipientNotDoneLabel(role)).toBe(missing);
+  });
+
+  it('v.71: não abriu ainda; assinou sem registro da abertura', () => {
+    expect(buildRecipientTimeline({ role: 'VIEWER', signingStatus: 'NOT_SIGNED' }, sent)[1].label).toBe(
+      'Ainda não abriu o link',
+    );
+    expect(buildRecipientTimeline({ role: 'VIEWER', signingStatus: 'SIGNED' }, sent)[1].label).toBe(
+      'Sem registro de abertura',
+    );
+  });
+
+  it('v.71: o convite que não saiu aparece no lugar de "Enviado", até outro e-mail sair ou a pessoa concluir', () => {
+    const recipient = { role: 'SIGNER', signingStatus: 'NOT_SIGNED' };
+    const held = { state: 'WAITING' as const, since: at('2026-11-16T12:30:00Z') };
+    const first = (...args: Parameters<typeof buildRecipientTimeline>) => buildRecipientTimeline(...args)[0];
+
+    expect(first(recipient, undefined, held)).toMatchObject({
+      label: 'Convite ainda não saiu',
+      reached: false,
+      detail: expect.stringContaining('sozinho'),
+    });
+    expect(first(recipient, undefined, { ...held, state: 'MANUAL' }).detail).toContain('Reenviar');
+    // O envio de antes da falha não esconde o reenvio que falhou; o de depois, sim.
+    expect(first(recipient, sent, held).label).toBe('Convite ainda não saiu');
+    expect(first(recipient, { ...sent, sentAt: at('2026-11-16T13:00:00Z') }, held).label).toBe('Enviado');
+    expect(first({ ...recipient, signingStatus: 'SIGNED' }, undefined, held).label).toBe('E-mail não enviado');
   });
 
   it('cópia (CC) não tem passos', () => {

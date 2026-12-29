@@ -4,7 +4,7 @@ import { formatRevalleDateTime } from '@documenso/lib/revalle/date-format';
 import { financeStatusLabel, invoiceViewPath } from '@documenso/lib/revalle/finance/finance-status';
 import { formatInvoiceAmount, formatInvoiceAmountsLine } from '@documenso/lib/revalle/invoice/invoice-data'; // REVALLE: Fase 8, v.61
 import { supplierLabel } from '@documenso/lib/revalle/invoice/pix-holder'; // REVALLE: v.65
-import { SEND_STATUS_EXPLANATION } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE: situação de envio
+import { recipientNotDoneLabel, SEND_STATUS_EXPLANATION } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE: situação de envio
 import { getInvoiceView } from '@documenso/lib/server-only/revalle/finance/invoice-view';
 import { getEnvelopeSendStatus } from '@documenso/lib/server-only/revalle/receipts/send-status'; // REVALLE:
 import { cn } from '@documenso/ui/lib/utils'; // REVALLE: v.31
@@ -76,7 +76,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw err;
   });
 
-  // REVALLE: Enviado / Visualizado / Assinado de cada destinatário (o acesso já foi conferido acima).
+  // REVALLE: Enviado / Abriu o link / Assinado de cada destinatário (o acesso já foi conferido acima).
   const sendStatus = await getEnvelopeSendStatus(view.id);
   const sendSteps = Object.fromEntries(sendStatus.recipients.map((item) => [String(item.recipientId), item.steps]));
 
@@ -113,7 +113,7 @@ const RecipientStatus = ({
         {recipient.role === RecipientRole.APPROVER ? (
           <Trans>Aprovou em {at}</Trans>
         ) : recipient.role === RecipientRole.VIEWER ? (
-          <Trans>Visualizou em {at}</Trans>
+          <Trans>Marcou como visto em {at}</Trans>
         ) : (
           <Trans>Assinou em {at}</Trans>
         )}
@@ -122,9 +122,8 @@ const RecipientStatus = ({
   }
 
   return (
-    <InvoiceStatePill tone="warning">
-      <Trans>Ainda não assinou</Trans>
-    </InvoiceStatePill>
+    // v.71: o texto pelo papel: quem só precisa ver ou aprovar não "assina".
+    <InvoiceStatePill tone="warning">{recipientNotDoneLabel(recipient.role)}</InvoiceStatePill>
   );
 };
 

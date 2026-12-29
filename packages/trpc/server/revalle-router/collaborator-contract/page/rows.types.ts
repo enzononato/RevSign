@@ -4,7 +4,7 @@ import { ZCollaboratorDocStatusSchema, ZContractIdSchema } from './shared.types'
 
 export const ZFindCollaboratorContractRowsRequestSchema = z.object({
   contractId: ZContractIdSchema,
-  /** Todos | Na fila | Enviado | E-mail não saiu (v.47) | Visualizado | Assinado | Recusado | Falhou | Encerrado (v.46). */
+  /** Todos | Na fila | Enviado | E-mail não saiu (v.47) | Abriu o link | Assinado | Recusado | Falhou | Encerrado (v.46). */
   filter: z.union([z.literal('ALL'), ZCollaboratorDocStatusSchema]).default('ALL'),
   /** Nome, e-mail ou o CPF completo. */
   search: z.string().trim().max(254).optional(),

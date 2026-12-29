@@ -1,7 +1,8 @@
 import { formatRevalleDateTime } from '../date-format';
+import { HELD_INVITE_DETAILS, HELD_INVITE_LABEL, type HeldInviteState } from '../held-email';
 
-// REVALLE: em que ponto está cada destinatário: Enviado (o RevSign mandou o e-mail), Visualizado (a pessoa abriu o
-// link), Assinado/Recusado. Partes puras: os eventos vêm do histórico (audit log) e os campos, do destinatário.
+// REVALLE: em que ponto está cada destinatário: Enviado (o RevSign mandou o e-mail), Abriu o link (v.71; antes,
+// "Visualizado", que se confundia com quem só precisa marcar como visto), Assinado/Recusado. Partes puras: os eventos vêm do histórico (audit log) e os campos, do destinatário.
 
 type RecipientRoleName = 'SIGNER' | 'APPROVER' | 'VIEWER' | 'ASSISTANT' | 'CC';
 
@@ -38,11 +39,21 @@ export const recipientStage = ({ sendStatus, readStatus, signingStatus }: Recipi
 const DONE_LABELS: Record<string, string> = {
   SIGNER: 'Assinou',
   APPROVER: 'Aprovou',
-  VIEWER: 'Visualização concluída',
+  VIEWER: 'Marcou como visto',
   ASSISTANT: 'Preencheu',
 };
 
-/** O texto do estágio para o tooltip das listas ("Enviado", "Visualizado", "Assinou", "Recusou"). */
+const NOT_DONE_LABELS: Record<string, string> = {
+  SIGNER: 'Ainda não assinou',
+  APPROVER: 'Ainda não aprovou',
+  VIEWER: 'Ainda não marcou como visto',
+  ASSISTANT: 'Ainda não preencheu',
+};
+
+/** v.71: o que falta a pessoa fazer, pelo papel dela no documento (nem todos assinam). */
+export const recipientNotDoneLabel = (role: string): string => NOT_DONE_LABELS[role] ?? NOT_DONE_LABELS.SIGNER;
+
+/** O texto do estágio para o tooltip das listas ("Enviado", "Abriu o link", "Assinou", "Recusou"). */
 export const recipientStageLabel = (fields: RecipientStageFields) => {
   const stage = recipientStage(fields);
 
@@ -52,7 +63,7 @@ export const recipientStageLabel = (fields: RecipientStageFields) => {
     case 'SIGNED':
       return DONE_LABELS[fields.role] ?? 'Assinou';
     case 'VIEWED':
-      return 'Visualizado';
+      return 'Abriu o link';
     case 'SENT':
       return 'Enviado';
     default:
@@ -246,17 +257,22 @@ export type TimelineStep = {
 const DONE_STEP_LABELS: Record<string, string> = {
   SIGNER: 'Assinado',
   APPROVER: 'Aprovado',
-  VIEWER: 'Concluído',
+  VIEWER: 'Marcou como visto',
   ASSISTANT: 'Preenchido',
 };
 
+/** v.71: o convite que falhou e ainda não saiu (`since`: desde quando). */
+export type HeldInvite = { state: HeldInviteState; since: Date };
+
 /**
- * Os 3 passos de um destinatário: Enviado, Visualizado e Assinado (ou Recusado). Passo não alcançado vem com
- * `reached: false`. Quem só recebe cópia (CC) não recebe link de assinatura: sem passos.
+ * Os 3 passos de um destinatário: Enviado, Abriu o link e Assinado (ou Recusado). Passo não alcançado vem com
+ * `reached: false` e (v.71) diz o que falta, pelo papel. Quem só recebe cópia (CC) não recebe link de assinatura: sem
+ * passos. `heldInvite`: o convite que não saiu; vale só enquanto nenhum outro e-mail saiu depois dele.
  */
 export const buildRecipientTimeline = (
   recipient: RecipientStageFields & { signedAt?: Date | null },
   events: RecipientSendEvents | undefined,
+  heldInvite?: HeldInvite,
 ): TimelineStep[] => {
   if (recipient.role === 'CC') {
     return [];
@@ -268,9 +284,25 @@ export const buildRecipientTimeline = (
   // Abriu antes do histórico guardar a abertura: o passo vale, sem horário.
   const wasOpened = Boolean(openedAt) || recipient.readStatus === 'OPENED';
 
+  const isFinished = isDone || isRejected;
+  const isHeld = heldInvite !== undefined && !isFinished && (!sentAt || sentAt.getTime() < heldInvite.since.getTime());
+
   const steps: TimelineStep[] = [
-    { key: 'SENT', label: 'Enviado', reached: Boolean(sentAt), at: sentAt },
-    { key: 'VIEWED', label: 'Visualizado', reached: wasOpened, at: openedAt },
+    isHeld
+      ? {
+          key: 'SENT',
+          label: HELD_INVITE_LABEL,
+          reached: false,
+          at: null,
+          detail: HELD_INVITE_DETAILS[heldInvite.state],
+        }
+      : { key: 'SENT', label: sentAt ? 'Enviado' : 'E-mail não enviado', reached: Boolean(sentAt), at: sentAt },
+    {
+      key: 'VIEWED',
+      label: wasOpened ? 'Abriu o link' : isFinished ? 'Sem registro de abertura' : 'Ainda não abriu o link',
+      reached: wasOpened,
+      at: openedAt,
+    },
   ];
 
   if (isRejected) {
@@ -278,7 +310,7 @@ export const buildRecipientTimeline = (
   } else {
     steps.push({
       key: 'SIGNED',
-      label: DONE_STEP_LABELS[recipient.role] ?? 'Assinado',
+      label: isDone ? (DONE_STEP_LABELS[recipient.role] ?? 'Assinado') : recipientNotDoneLabel(recipient.role),
       reached: isDone,
       at: isDone ? (recipient.signedAt ?? null) : null,
       ...(isDone && signedByAuthenticator ? { detail: AUTHENTICATOR_STEP_DETAIL } : {}),
@@ -298,4 +330,4 @@ export const serializeTimeline = (steps: TimelineStep[]): SerializedTimelineStep
   steps.map(({ at, ...step }) => ({ ...step, atLabel: at ? formatRevalleDateTime(at) : null }));
 
 export const SEND_STATUS_EXPLANATION =
-  'Enviado = o RevSign enviou o e-mail. Visualizado = a pessoa abriu o link do documento.';
+  'Enviado = o RevSign mandou o e-mail. Abriu o link = a pessoa abriu o documento, mas ainda pode faltar a parte dela.';

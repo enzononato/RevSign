@@ -9,7 +9,7 @@ import { logger } from '../../../utils/logger';
 import { triggerWebhook } from '../../webhooks/trigger/trigger-webhook';
 
 /**
- * "Visualizado" = o próprio destinatário abriu o link (16/11/2026). A página de assinatura serve a tela do portão antes
+ * "Abriu o link" = o próprio destinatário abriu o link (16/11/2026). A página de assinatura serve a tela do portão antes
  * do documento e por isso não chama `viewedDocument`; aqui fica registrada a abertura como o upstream faz (uma vez por
  * destinatário: `readStatus` OPENED + evento DOCUMENT_OPENED + webhook), sem o DOCUMENT_VIEWED (o documento ainda não
  * apareceu). Só chamar depois da regra da conta: o pedido redirecionado para Entrar/Criar conta não é o destinatário.

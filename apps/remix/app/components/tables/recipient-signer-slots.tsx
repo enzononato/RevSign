@@ -1,4 +1,4 @@
-import { recipientStageLabel } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE:
+import { recipientNotDoneLabel, recipientStageLabel } from '@documenso/lib/revalle/receipts/recipient-stage'; // REVALLE:
 import { cn } from '@documenso/ui/lib/utils';
 import { Plural, Trans } from '@lingui/react/macro';
 import { DocumentStatus, type ReadStatus, RecipientRole, type SendStatus, SigningStatus } from '@prisma/client';
@@ -10,7 +10,7 @@ export type SlotRecipient = {
   email: string;
   role: RecipientRole;
   signingStatus: SigningStatus;
-  /** REVALLE: com estes dois, o tooltip diz o estágio ("Enviado", "Visualizado", "Assinou", "Recusou"). */
+  /** REVALLE: com estes dois, o tooltip diz o estágio ("Enviado", "Abriu o link", "Assinou", "Recusou"). */
   sendStatus?: SendStatus;
   readStatus?: ReadStatus;
 };
@@ -39,7 +39,12 @@ export const toSignerSlots = (recipients: SlotRecipient[], currentUserEmail?: st
     const isCurrentUser =
       currentUserEmail !== undefined && recipient.email.toLowerCase() === currentUserEmail.toLowerCase();
 
-    return { name, state: isCurrentUser ? 'you' : 'pending', detail };
+    // REVALLE: (v.71) sem o estágio, o que falta pelo papel (quem aprova não "assina").
+    return {
+      name,
+      state: isCurrentUser ? 'you' : 'pending',
+      detail: detail ?? (isCurrentUser ? undefined : recipientNotDoneLabel(recipient.role)),
+    };
   });
 
 export type RecipientSignerSlotsProps = {

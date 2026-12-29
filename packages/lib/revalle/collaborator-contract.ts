@@ -162,7 +162,7 @@ export const REVALLE_COLLABORATOR_STATUS_LABELS: Record<RevalleCollaboratorDocSt
   FAILED: 'Falhou',
   SENT: 'Enviado',
   EMAIL_NOT_SENT: 'E-mail não saiu',
-  OPENED: 'Visualizado',
+  OPENED: 'Abriu o link',
   SIGNED: 'Assinado',
   REJECTED: 'Recusado',
   ENDED: 'Encerrado',

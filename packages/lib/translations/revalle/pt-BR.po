@@ -4759,8 +4759,8 @@ msgstr "Versão {0}"
 msgid "Versões"
 msgstr "Versões"
 
-msgid "Visualizou em {at}"
-msgstr "Visualizou em {at}"
+msgid "Marcou como visto em {at}"
+msgstr "Marcou como visto em {at}"
 
 msgid "Voltar para Notas fiscais"
 msgstr "Voltar para Notas fiscais"
@@ -8885,3 +8885,27 @@ msgstr "Ver contas"
 
 msgid "You can also copy and paste this link into your browser: {confirmationLink} (link expires in 24 hours)"
 msgstr "Você também pode copiar e colar este link no seu navegador: {confirmationLink} (o link vale 24 horas)"
+
+msgid "Opened"
+msgstr "Abriu o link"
+
+msgid "Marcou como visto"
+msgstr "Marcou como visto"
+
+msgid "O envio de e-mails está fora do ar desde {since}."
+msgstr "O envio de e-mails está fora do ar desde {since}."
+
+msgid "O envio de e-mails voltou."
+msgstr "O envio de e-mails voltou."
+
+msgid "Espere um minuto para testar de novo."
+msgstr "Espere um minuto para testar de novo."
+
+msgid "O envio de e-mails continua fora do ar."
+msgstr "O envio de e-mails continua fora do ar."
+
+msgid "Não foi possível testar agora. Tente de novo."
+msgstr "Não foi possível testar agora. Tente de novo."
+
+msgid "Testar agora"
+msgstr "Testar agora"
