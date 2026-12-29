@@ -110,6 +110,8 @@ await section('consentimento com o login no meio', async () => {
   await page.locator('input[type="password"]').fill(login.password);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByTestId('help-ai-consent').waitFor();
+  // O login recarrega a página: sem esperar a rede, o clique em "Autorizar" pode chegar antes da hidratação e se perder.
+  await page.waitForLoadState('networkidle');
   report(
     (await page.getByTestId('help-ai-consent-client').textContent()).trim() === 'claude.ai' &&
       (await page.getByTestId('help-ai-consent-redirect').textContent()).trim() === 'claude.ai',
