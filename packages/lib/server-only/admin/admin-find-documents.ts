@@ -170,8 +170,14 @@ export const adminFindDocuments = async ({ query, page = 1, perPage = 10 }: Admi
     }),
   ]);
 
+  // REVALLE: (v.71) o administrador do sistema não manda nos documentos dos outros: a lista sai sem link de assinatura.
+  const visibleData = data.map((document) => ({
+    ...document,
+    recipients: document.recipients.map((recipient) => ({ ...recipient, token: '' })),
+  }));
+
   return {
-    data,
+    data: visibleData,
     count,
     currentPage: Math.max(page, 1),
     perPage,

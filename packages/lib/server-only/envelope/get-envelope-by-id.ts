@@ -6,6 +6,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { hidePermissionSecrets } from '../revalle/content/team-access'; // REVALLE: v.33
+import { hideOthersSigningLinks } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyAccessWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
@@ -93,7 +94,10 @@ export const getEnvelopeById = async ({ id, userId, teamId, type, revalleReadOnl
 
   // REVALLE: (v.33) quem só alcança o documento pela permissão não recebe o link de assinatura de ninguém, o token do QR
   // nem o que foi escrito nos campos.
-  const visibleEnvelope = revalleReadOnly ? await hidePermissionSecrets({ userId, envelope }) : envelope;
+  const readableEnvelope = revalleReadOnly ? await hidePermissionSecrets({ userId, envelope }) : envelope;
+
+  // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento.
+  const [visibleEnvelope] = await hideOthersSigningLinks({ userId, teamId, envelopes: [readableEnvelope] });
 
   return {
     ...visibleEnvelope,

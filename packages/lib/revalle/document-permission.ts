@@ -45,3 +45,22 @@ export const describeNotMoved = (count: number): string => {
 
   return `${kept}: só quem enviou, ou Gerente ou Administrador do time, pode mover.`;
 };
+
+/**
+ * REVALLE (v.71): os destinatários com o link de assinatura só de quem pede (`ownEmails`: o e-mail da conta e, para quem é do
+ * time, o e-mail do time); os outros ficam com o token vazio. E-mail sem diferença de maiúsculas.
+ */
+export const keepOwnSigningLinks = <T extends { email: string; token: string }>(
+  recipients: T[],
+  ownEmails: Array<string | null | undefined>,
+): T[] => {
+  const own = new Set(ownEmails.filter(Boolean).map((email) => String(email).trim().toLowerCase()));
+
+  return recipients.map((recipient) =>
+    recipient.email && own.has(recipient.email.trim().toLowerCase()) ? recipient : { ...recipient, token: '' },
+  );
+};
+
+/** A tela oferece os links (copiar, "Links de assinatura") só quando todos vieram, isto é, a quem manda no documento. */
+export const hasAllSigningLinks = (recipients: { token: string }[]): boolean =>
+  recipients.length > 0 && recipients.every(({ token }) => token !== '');

@@ -15,9 +15,9 @@ import { DateTime } from 'luxon';
 import { match } from 'ts-pattern';
 
 import type { FindResultResponse } from '../../types/search-params';
-import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { hasExpiredRecipient } from '../envelope/query-helpers';
 import { archivedByPersonKyselyWhere } from '../revalle/document-deletion/archive'; // REVALLE: v.69
+import { hideOthersSigningLinks } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 import {
   getRevalleOwnOnlyScopeForRole,
   isPermissionOnlyTeamView,
@@ -591,25 +591,16 @@ export const findDocuments = async ({
   const idOrder = new Map(ids.map((id, index) => [id, index]));
   data.sort((a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0));
 
-  // REVALLE: (v.33) quem só vê o time inteiro pela permissão não recebe o token de assinatura dos outros (as rotas leem
-  // `recipients`, não o `Recipient` mascarado) nem os valores de formulário.
-  const hideTokens = team ? await isPermissionOnlyTeamView({ userId: user.id, teamRole: team.currentTeamRole }) : false;
+  // REVALLE: (v.33) quem só vê o time inteiro pela permissão não recebe os valores de formulário.
+  const hideValues = team ? await isPermissionOnlyTeamView({ userId: user.id, teamRole: team.currentTeamRole }) : false;
 
-  const visibleData = hideTokens
-    ? data.map((document) =>
-        document.userId === user.id
-          ? document
-          : {
-              ...document,
-              formValues: null,
-              recipients: document.recipients.map((recipient) =>
-                recipient.email.toLowerCase() === user.email.toLowerCase() ? recipient : { ...recipient, token: '' },
-              ),
-            },
-      )
+  const visibleData = hideValues
+    ? data.map((document) => (document.userId === user.id ? document : { ...document, formValues: null }))
     : data;
 
-  const maskedData = visibleData.map((document) => maskRecipientTokensForDocument({ document, user }));
+  // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento. A máscara do upstream devolvia
+  // `Recipient`, e as rotas leem `recipients`: os links de todos saíam na resposta.
+  const maskedData = await hideOthersSigningLinks({ userId, teamId, envelopes: visibleData });
 
   return {
     data: maskedData,

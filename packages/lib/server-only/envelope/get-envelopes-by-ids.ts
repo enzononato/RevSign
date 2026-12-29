@@ -5,6 +5,7 @@ import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdsOptions } from '../../utils/envelope';
 import { unsafeBuildEnvelopeIdsQuery } from '../../utils/envelope';
+import { hideOthersSigningLinks } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 import { getRevalleOwnOnlyScopeForRole, revalleOwnOnlyPrismaWhere } from '../revalle/visibility/own-only'; // REVALLE:
 import { getTeamById } from '../team/get-team';
 
@@ -93,7 +94,10 @@ export const getEnvelopesByIds = async ({ ids, userId, teamId, type }: GetEnvelo
     },
   });
 
-  return envelopes.map((envelope) => ({
+  // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento.
+  const visibleEnvelopes = await hideOthersSigningLinks({ userId, teamId, envelopes });
+
+  return visibleEnvelopes.map((envelope) => ({
     ...envelope,
     user: {
       id: envelope.user.id,

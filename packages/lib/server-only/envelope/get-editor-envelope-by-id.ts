@@ -4,6 +4,7 @@ import type { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { hideOthersSigningLinks } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 
 export type GetEditorEnvelopeByIdOptions = {
   id: EnvelopeIdOptions;
@@ -92,8 +93,11 @@ export const getEditorEnvelopeById = async ({ id, userId, teamId, type }: GetEdi
     });
   }
 
+  // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento.
+  const [visibleEnvelope] = await hideOthersSigningLinks({ userId, teamId, envelopes: [envelope] });
+
   return {
-    ...envelope,
+    ...visibleEnvelope,
     attachments: envelope.envelopeAttachments,
     user: {
       id: envelope.user.id,

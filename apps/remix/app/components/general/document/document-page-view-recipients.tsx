@@ -52,7 +52,7 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
   const recipients = envelope.recipients;
   const [shouldHighlightCopyButtons, setShouldHighlightCopyButtons] = useState(false);
 
-  // REVALLE: Enviado / Visualizado / Assinado de cada destinatário, do histórico (comprovantes de envio e aberturas).
+  // REVALLE: Enviado / Abriu o link / Assinado de cada destinatário, do histórico (comprovantes de envio e aberturas).
   const team = useOptionalCurrentTeam();
   const isSent = envelope.status !== DocumentStatus.DRAFT;
   const { data: sendStatus } = useSendStatus({ teamUrl: team?.url, envelopeId: envelope.id, enabled: isSent });
@@ -162,7 +162,7 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
                       .with(RecipientRole.VIEWER, () => (
                         <>
                           <MailOpenIcon className="mr-1 h-3 w-3" />
-                          <Trans>Viewed</Trans>
+                          <Trans>Marcou como visto</Trans> {/* REVALLE: (v.71) não é "abriu o link" */}
                         </>
                       ))
                       .with(RecipientRole.ASSISTANT, () => (
@@ -229,6 +229,7 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
                 {envelope.status === DocumentStatus.PENDING &&
                   recipient.signingStatus === SigningStatus.NOT_SIGNED &&
                   recipient.role !== RecipientRole.CC &&
+                  recipient.token !== '' && // REVALLE: (v.71) o link dos outros só chega a quem manda no documento
                   !isRecipientExpired(recipient) && (
                     <TooltipProvider>
                       <Tooltip open={shouldHighlightCopyButtons && i === 0}>
@@ -266,7 +267,7 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
         ))}
       </ul>
 
-      {/* REVALLE: o que cada passo quer dizer (Enviado não é Visualizado). */}
+      {/* REVALLE: o que cada passo quer dizer (Enviado não é aberto). */}
       {isSent && recipients.some((recipient) => recipient.role !== RecipientRole.CC) && (
         <p className="border-t px-5 py-3 text-muted-foreground text-xs" data-testid="recipient-send-explanation">
           {SEND_STATUS_EXPLANATION}

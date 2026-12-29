@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { hideOtherSigningLink } from '@documenso/lib/server-only/revalle/document-permission/signing-links'; // REVALLE: v.71
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 
@@ -63,5 +64,5 @@ export const getEnvelopeRecipientRoute = authenticatedProcedure
       });
     }
 
-    return recipient;
+    return await hideOtherSigningLink({ userId: user.id, teamId, recipient }); // REVALLE: (v.71) o link só de quem é dele
   });

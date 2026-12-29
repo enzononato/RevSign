@@ -1,6 +1,6 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { isDocumentWaitingFor, isSignedDocument } from '@documenso/lib/revalle/document-deletion'; // REVALLE: v.69
-import { canManageDocument } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70
+import { canManageDocument, hasAllSigningLinks } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.70 e v.71
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
@@ -50,7 +50,7 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
   const isDeleted = envelope.deletedAt !== null;
   const isComplete = isDocumentCompleted(envelope);
   const isCurrentTeamDocument = team && envelope.teamId === team.id;
-  const canOpenDocument = Boolean(isOwner || isCurrentTeamDocument); // REVALLE: (v.70) só ver: baixar e links
+  const canOpenDocument = Boolean(isOwner || isCurrentTeamDocument); // REVALLE: (v.70) só ver: baixar
 
   // REVALLE: (v.70) alterar e reenviar: quem enviou ou Gerente/Administrador do time do documento, a mesma regra do servidor.
   const canChangeDocument = canManageDocument({
@@ -176,7 +176,8 @@ export const DocumentPageViewDropdown = ({ envelope }: DocumentPageViewDropdownP
           <Trans>Share</Trans>
         </DropdownMenuLabel>
 
-        {canOpenDocument && (
+        {/* REVALLE: (v.71) só para quem o servidor mandou os links: quem enviou e Gerente/Administrador do time. */}
+        {hasAllSigningLinks(envelope.recipients) && (
           <DocumentRecipientLinkCopyDialog
             recipients={envelope.recipients}
             trigger={

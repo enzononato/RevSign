@@ -5,7 +5,7 @@ import type { Expression, ExpressionBuilder, SelectQueryBuilder, SqlBool } from 
 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { FindResultResponse } from '../../types/search-params';
-import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
+import { hideOthersSigningLinks } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 import {
   getRevalleOwnOnlyScopeForRole,
   isPermissionOnlyTeamView,
@@ -295,16 +295,11 @@ export const findEnvelopes = async ({
   // REVALLE: (v.33) sem os valores de formulário para quem só vê o time inteiro pela permissão
   const hideValues = await isPermissionOnlyTeamView({ userId, teamRole: team.currentTeamRole });
 
-  const maskedData = data.map((envelope) =>
-    maskRecipientTokensForDocument({
-      document: envelope,
-      user,
-    }),
-  );
+  // REVALLE: (v.71) a mesma regra das outras respostas: antes, o Gerente ficava sem os links aqui.
+  const maskedData = await hideOthersSigningLinks({ userId, teamId, envelopes: data });
 
   const mappedData = maskedData.map((envelope) => ({
     ...envelope,
-    recipients: envelope.Recipient,
     formValues: hideValues && envelope.userId !== userId ? null : envelope.formValues, // REVALLE: v.33
     user: {
       id: envelope.user.id,

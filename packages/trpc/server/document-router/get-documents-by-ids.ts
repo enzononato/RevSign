@@ -1,4 +1,5 @@
 import { getMultipleEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelopes-by-ids';
+import { hideOthersSigningLinks } from '@documenso/lib/server-only/revalle/document-permission/signing-links'; // REVALLE: v.71
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
@@ -58,7 +59,10 @@ export const getDocumentsByIdsRoute = authenticatedProcedure
       },
     });
 
+    // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento.
+    const visibleEnvelopes = await hideOthersSigningLinks({ userId: user.id, teamId, envelopes });
+
     return {
-      data: envelopes.map((envelope) => mapEnvelopesToDocumentMany(envelope)),
+      data: visibleEnvelopes.map((envelope) => mapEnvelopesToDocumentMany(envelope)),
     };
   });

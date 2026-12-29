@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { hideOtherSigningLink } from '../revalle/document-permission/signing-links'; // REVALLE: v.71
 
 export type GetRecipientByIdOptions = {
   recipientId: number;
@@ -70,7 +71,7 @@ export const getRecipientById = async ({ recipientId, userId, teamId, type }: Ge
 
   // Backwards compatibility mapping.
   return {
-    ...recipient,
+    ...(await hideOtherSigningLink({ userId, teamId, recipient })), // REVALLE: (v.71) o link só de quem é dele
     ...legacyId,
 
     // eslint-disable-next-line unused-imports/no-unused-vars

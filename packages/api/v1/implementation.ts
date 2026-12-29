@@ -27,6 +27,7 @@ import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/u
 import { isContentRestrictedAdmin } from '@documenso/lib/server-only/revalle/content/permission'; // REVALLE: v.33
 import { recordPermissionAccess } from '@documenso/lib/server-only/revalle/content/team-access'; // REVALLE: v.33
 import { assertCanChangeDocument } from '@documenso/lib/server-only/revalle/document-permission/guard'; // REVALLE: v.70
+import { hideOthersSigningLinks } from '@documenso/lib/server-only/revalle/document-permission/signing-links'; // REVALLE: v.71
 import { assertRevalleFieldTypesAllowed } from '@documenso/lib/server-only/revalle/signature-only'; // REVALLE:
 import { isPersonalSpaceLockedTeam } from '@documenso/lib/server-only/revalle/visibility/unit-team'; // REVALLE:
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
@@ -134,7 +135,14 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         },
       });
 
-      const { fields, recipients } = envelope;
+      const { fields } = envelope;
+
+      // REVALLE: (v.71) o link de assinatura dos outros só para quem manda no documento.
+      const [{ recipients }] = await hideOthersSigningLinks({
+        userId: user.id,
+        teamId: team.id,
+        envelopes: [envelope],
+      });
 
       const parsedMetaFields = fields.map((field) => {
         let parsedMetaOrNull = null;
@@ -182,7 +190,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
             readStatus: recipient.readStatus,
             signingStatus: recipient.signingStatus,
             sendStatus: recipient.sendStatus,
-            signingUrl: `${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}`,
+            signingUrl: recipient.token ? `${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}` : '', // REVALLE: v.71
           })),
           fields: parsedMetaFields,
         },

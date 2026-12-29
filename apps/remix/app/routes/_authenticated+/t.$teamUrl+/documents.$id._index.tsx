@@ -2,6 +2,7 @@ import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/env
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { PDF_VIEWER_ERROR_MESSAGES } from '@documenso/lib/constants/pdf-viewer-i18n';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
+import { hasAllSigningLinks } from '@documenso/lib/revalle/document-permission'; // REVALLE: v.71
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
@@ -120,7 +121,8 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
   // (prévia do PDF num cartão à esquerda, coluna de cartões de 360px à direita) e uma coluna no celular.
   return (
     <div className="mx-auto -mt-4 w-full max-w-screen-xl px-4 md:px-8">
-      {envelope.status === DocumentStatus.PENDING && (
+      {/* REVALLE: (v.71) só para quem recebeu os links do servidor. */}
+      {envelope.status === DocumentStatus.PENDING && hasAllSigningLinks(envelope.recipients) && (
         <DocumentRecipientLinkCopyDialog recipients={envelope.recipients} />
       )}
 
