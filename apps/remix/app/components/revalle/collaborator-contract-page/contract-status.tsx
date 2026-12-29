@@ -1053,28 +1053,28 @@ const DateCell = ({ date, testId }: { date: Date | null; testId: string }) => {
 
 const RowsTable = (props: RowsProps) => (
   <div className="hidden overflow-x-auto rounded-card bg-card shadow-card md:block" data-testid="contract-rows-table">
-    <table className="w-full min-w-[1000px] table-fixed border-collapse text-left text-sm">
+    <table className="w-full min-w-[940px] table-fixed border-collapse text-left text-sm">
       <thead>
         <tr className="border-border border-b align-bottom text-muted-foreground">
-          <th scope="col" className="w-[22%] px-4 py-3 font-semibold">
+          <th scope="col" className="w-[19%] px-4 py-3 font-semibold">
             <Trans>Pessoa</Trans>
           </th>
-          <th scope="col" className="w-[14%] px-3 py-3 font-semibold">
+          <th scope="col" className="w-[13%] px-3 py-3 font-semibold">
             <Trans>Centro de custo</Trans>
           </th>
           <th scope="col" className="w-[12%] px-3 py-3 font-semibold">
             <Trans>Situação</Trans>
           </th>
-          <th scope="col" className="w-[11%] px-3 py-3 font-semibold">
+          <th scope="col" className="w-[10%] px-3 py-3 font-semibold">
             <Trans>Enviado em</Trans>
           </th>
-          <th scope="col" className="w-[11%] px-3 py-3 font-semibold">
+          <th scope="col" className="w-[10%] px-3 py-3 font-semibold">
             <Trans>Abriu em</Trans>
           </th>
-          <th scope="col" className="w-[12%] px-3 py-3 font-semibold">
+          <th scope="col" className="w-[10%] px-3 py-3 font-semibold">
             <Trans>Assinou ou recusou em</Trans>
           </th>
-          <th scope="col" className="w-[8%] px-3 py-3 text-right font-semibold">
+          <th scope="col" className="w-[7%] px-3 py-3 text-right font-semibold">
             <Trans>Reenvios</Trans>
           </th>
           <th scope="col" className="w-[160px] px-3 py-3">

@@ -452,6 +452,14 @@ if (payload.case === 'tracking') {
         report(!/\b\d{11}\b|\d{3}\.\d{3}\.\d{3}-\d{2}/.test(await text(list)), `${label}: CPF mascarado na lista`);
         report(await noSideScroll(page), `${label}: sem rolagem lateral com a lista`);
 
+        if (!isPhone) {
+          // v.72: a tabela inteira cabe (o corte escondia parte do "Ver histórico").
+          report(
+            await list.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+            `${label}: a tabela cabe sem rolar dentro do quadro`,
+          );
+        }
+
         // v.35: as datas e os reenvios de cada pessoa.
         const listText = await text(list);
 
@@ -481,12 +489,21 @@ if (payload.case === 'tracking') {
           await shot(page, `contrato-centro-de-custo-${label}`);
           await page.getByRole('option').filter({ hasText: center }).first().click();
           await page.getByTestId('contract-cost-center').filter({ hasText: center }).waitFor();
-          await page.waitForLoadState('networkidle');
 
-          const centers = await rowsSelector.getByTestId('row-cost-center').allInnerTexts();
+          // A lista anterior fica na tela até a filtrada chegar.
+          const readCenters = async () =>
+            (await rowsSelector.getByTestId('row-cost-center').allInnerTexts()).map((value) =>
+              value.replace(/\s+/g, ' ').trim(),
+            );
+          let centers = await readCenters();
+
+          for (let attempt = 0; attempt < 40 && centers.some((value) => value !== center); attempt += 1) {
+            await page.waitForTimeout(250);
+            centers = await readCenters();
+          }
 
           report(
-            centers.length > 0 && centers.every((value) => value.replace(/\s+/g, ' ').trim() === center),
+            centers.length > 0 && centers.every((value) => value === center),
             `${label}: o filtro mostra só "${center}"`,
           );
           report(await noSideScroll(page), `${label}: sem rolagem lateral com o filtro`);
@@ -494,7 +511,7 @@ if (payload.case === 'tracking') {
 
           await page.getByTestId('contract-cost-center').click();
           await page.getByRole('option', { name: 'Todos os centros de custo' }).click();
-          await page.waitForLoadState('networkidle');
+          await rowsSelector.nth(before - 1).waitFor();
           report((await rowsSelector.count()) === before, `${label}: "Todos os centros de custo" volta a lista`);
         }
 
