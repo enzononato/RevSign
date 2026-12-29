@@ -169,6 +169,7 @@ Função que a pessoa vê → artigo. Mudou, criou ou tirou função? Atualize o
 | Ver o conteúdo, acessos | Pessoas, Acessos ao conteúdo | `admin-conteudo-dos-documentos` |
 | Aviso no topo; bloqueio de domínio | Configurações do Site | `admin-aviso-no-topo`, `admin-bloquear-dominio` |
 | Servidores de e-mail | Menu do Admin | `admin-servidores-de-email` |
+| Aviso "envio de e-mails fora do ar", Testar agora, fila e resumo | Topo de todas as telas | `admin-email-fora-do-ar` |
 | Organizações, Reivindicações | Menu do Admin | `admin-organizacoes` |
 | Estatísticas e insights | Menu do Admin | `admin-estatisticas` |
 | Farol mensal; Verificações | Menu do Admin | `admin-farol-mensal`, `admin-verificacoes` |

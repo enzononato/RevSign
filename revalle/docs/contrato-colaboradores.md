@@ -183,7 +183,8 @@ puderam receber o documento".
 Abre ao clicar num contrato já enviado.
 - **Etapas**: Representante (assinou em tal data), Envio (enviados/total) e Assinaturas, com barra de progresso e "X de
   Y assinaram".
-- **Contagens e filtros**: Todos, Na fila, Enviado, Visualizado, Assinado, Recusado e Falhou (e, desde a v.46,
+- **Contagens e filtros**: Todos, Na fila, Enviado, Abriu o link (até a v.70,
+  "Visualizado"), Assinado, Recusado e Falhou (e, desde a v.46,
   **Encerrado**, e desde a v.47, **E-mail não saiu**, quando há algum).
 - **Busca** por nome, e-mail ou CPF. A tabela mostra o CPF **mascarado**. No celular a tabela vira cartões.
 - Desde a v.35, cada pessoa mostra também:
@@ -333,7 +334,7 @@ desatualizado) e o RH vai mandar um contrato novo: quem ainda não assinou o ant
 ## Trocar o e-mail de uma pessoa (v.49)
 
 "Trocar e-mail", na linha da pessoa, corrige o e-mail de quem já recebeu o convite e ainda não assinou nem recusou
-(situações Enviado, E-mail não saiu e Visualizado). Podem trocar o administrador e quem está num time que acompanha o
+(situações Enviado, E-mail não saiu e Abriu o link). Podem trocar o administrador e quem está num time que acompanha o
 contrato.
 
 - O convite sai na hora para o e-mail novo, sem "Lembrete" no assunto. O link mandado ao e-mail antigo para de funcionar

@@ -199,6 +199,12 @@ describe('busca do manual', () => {
     ['o e-mail mudou de dono', ['admin-email-mudou-de-dono'], true],
     ['desativar a conta de quem saiu da empresa', ['admin-desativar-reativar-conta'], true],
     ['ligar o chatgpt na ajuda', ['ajuda-no-claude-ou-chatgpt']],
+    // v.71
+    ['o convite não saiu', ['reenviar-e-lembretes', 'acompanhar-documento']],
+    ['o que quer dizer abriu o link', ['acompanhar-documento']],
+    ['só aparece visualizar e não consigo assinar', ['caixa-de-entrada']],
+    ['o codigo nao chega', ['assinar-documento', 'avisos-ao-abrir-para-assinar', 'codigo-por-email-formulario']],
+    ['parou de enviar email', ['admin-email-fora-do-ar'], true],
     // v.70
     ['por que não consigo renomear a pasta', ['pastas-de-documentos']],
     ['como saio da unidade', ['sair-da-unidade-ou-excluir-conta']],

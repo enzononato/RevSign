@@ -278,6 +278,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Com o app autenticador ligado, você digita o código do app no lugar do código por e-mail.',
       'Se o navegador pedir a sua localização, você pode recusar. É opcional.',
       'Com e-mail da empresa, o CPF e a data costumam ser pedidos só na primeira vez. Com e-mail de fora, em todo documento.',
+      'Se o envio de e-mails estiver fora do ar, a tela avisa e o código não sai. O documento continua guardado, e você pode tentar mais tarde pelo mesmo link.',
     ],
     limits: [
       'Com e-mail da empresa, não dá para assinar sem conta nem com a conta de outra pessoa.',
@@ -303,7 +304,8 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       },
       {
         question: 'O código não chegou. O que eu faço?',
-        answer: 'Olhe o Spam e o Lixo eletrônico. Depois clique em "Reenviar código" e use o código mais novo.',
+        answer:
+          'Se a tela diz que o RevSign não está conseguindo enviar e-mails agora, o problema não é seu: tente mais tarde pelo mesmo link. Sem esse aviso, olhe o Spam e o Lixo eletrônico, clique em "Reenviar código" e use o código mais novo.',
       },
       {
         question: 'Meu link foi bloqueado. Como desbloqueio?',
@@ -581,20 +583,26 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'histórico',
       'já abriu',
       'andamento',
+      'convite ainda não saiu',
+      'marcou como visto',
+      'abriu o link',
     ],
     steps: [
       'No menu, clique em "Documentos".',
       'Procure pelo nome em "Pesquisar documentos..." ou use os filtros "Status", "Remetente" e "Período".',
       'Clique no documento.',
-      'No quadro "Destinatários", veja os passos de cada pessoa: "Enviado", "Visualizado" e "Assinado".',
+      'No quadro "Destinatários", veja os passos de cada pessoa: "Enviado", "Abriu o link" e "Assinado".',
       'Em "Comprovantes de envio", clique em "Baixar comprovante" para guardar a prova do envio.',
       'Para ver tudo o que aconteceu, abra o menu de três pontos e clique em "Logs de Auditoria".',
     ],
     notes: [
-      '"Enviado" quer dizer que o RevSign mandou o e-mail. "Visualizado" quer dizer que a pessoa abriu o link.',
+      '"Enviado" quer dizer que o RevSign mandou o e-mail. "Abriu o link" quer dizer que ela abriu o documento, mas ainda pode faltar a parte dela.',
       'O documento passa por "Rascunho", "Pendente" e "Concluído". Também pode ficar "Recusado" ou "Cancelado".',
       'Se alguém recusou, passe o mouse em "Recusado" para ler o motivo. "Expirada" quer dizer que o prazo da pessoa acabou.',
       'Na nota fiscal, "Aguardando aprovação do Financeiro" quer dizer que todos já assinaram.',
+      'O último passo muda com o papel: "Ainda não assinou", "Ainda não aprovou" ou "Ainda não marcou como visto". Depois, vira "Assinado", "Aprovado" ou "Marcou como visto".',
+      '"Convite ainda não saiu" quer dizer que o envio de e-mails falhou. Leia a linha embaixo: ou o RevSign manda sozinho quando o envio voltar, ou pede para você usar "Reenviar" ou copiar o link.',
+      '"E-mail não enviado" quer dizer que nenhum convite saiu para a pessoa.',
     ],
     limits: [
       '"Enviado" não garante que a pessoa leu o e-mail.',
@@ -605,6 +613,16 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       {
         question: 'A pessoa diz que não recebeu. Como eu provo que enviei?',
         answer: 'Abra o documento e clique em "Baixar comprovante". Ele mostra para quem e quando o e-mail saiu.',
+      },
+      {
+        question: 'Aparece "Abriu o link" e "Ainda não marcou como visto". O que falta?',
+        answer:
+          'Essa pessoa recebeu só para ver, não para assinar. Falta ela abrir o documento e clicar em "Marcar como visto".',
+      },
+      {
+        question: 'Aparece "Convite ainda não saiu". Preciso reenviar?',
+        answer:
+          'Se a linha diz que o RevSign manda sozinho, não: o convite sai quando o envio de e-mails voltar, uma vez só. Se tiver pressa, copie o link da pessoa e mande por outro caminho.',
       },
     ],
     link: { label: 'Documentos', to: '/dashboard' },
@@ -627,7 +645,9 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Os lembretes automáticos seguem o ritmo do time ou o que você escolheu nas configurações do documento.',
       'Eles param depois de 5 lembretes ou de 30 dias do envio. Um reenvio seu recomeça a contagem.',
       'O reenvio também renova o prazo para assinar, mesmo de quem já estava com o prazo vencido. O link continua o mesmo.',
-      'Para mandar o link por outro caminho, use o ícone de copiar ao lado da pessoa, no quadro "Destinatários".',
+      'Para mandar o link por outro caminho, use o ícone de copiar ao lado da pessoa, no quadro "Destinatários". Só quem enviou, o Gerente ou o Administrador do time vê esse ícone.',
+      'Se um convite não saiu porque o RevSign não alcançou o servidor de e-mail, ele fica na fila e sai sozinho quando o envio voltar, em até 3 dias. Lembretes e avisos de conclusão também esperam a volta.',
+      'Se você reenviar antes da volta e o e-mail sair, o convite da fila é descartado: a pessoa recebe um só.',
       'Se o e-mail está errado, clique no lápis "Modificar destinatários", corrija e depois reenvie.',
       'Ao trocar o e-mail de alguém, o link antigo para de funcionar.',
     ],
@@ -636,12 +656,19 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Só dá para reenviar documento pendente, e só para quem ainda não assinou.',
       'Se o envio foi "Só gerar os links", o reenvio e os lembretes não mandam e-mail. Copie o link e mande você.',
       'Não dá para trocar o e-mail de quem já assinou.',
+      'O convite da fila não sai se o documento não está mais pendente, se a pessoa já concluiu ou foi tirada, se o e-mail dela mudou ou se o prazo dela acabou.',
+      'Depois de 3 dias na fila, ou quando não dá para saber se o e-mail chegou ao servidor, o RevSign não manda sozinho. A página do documento pede para usar "Reenviar".',
     ],
     questions: [
       {
         question: 'Mandei para o e-mail errado. Preciso cancelar?',
         answer:
           'Não, se a pessoa ainda não assinou. Troque o e-mail em "Modificar destinatários" e clique em "Reenviar".',
+      },
+      {
+        question: 'Ao reenviar, aparece que o RevSign não está conseguindo enviar e-mails. O que eu faço?',
+        answer:
+          'Espere o envio voltar. O convite que ainda não saiu fica na fila e vai sozinho. Se a pessoa já tinha recebido o convite, reenvie mais tarde. Com pressa, copie o link dela e mande por outro caminho.',
       },
     ],
     link: { label: 'Documentos', to: '/dashboard' },
@@ -855,6 +882,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Ver não é poder alterar: só quem enviou, o Gerente ou o Administrador do time muda o nome, os destinatários, os campos, as configurações, os anexos e a pasta, e também reenvia e cancela.',
       'Excluir também é só dessas pessoas, e só enquanto ninguém assinou.',
       'O documento que você arquivou sai só da sua lista. Os outros continuam vendo.',
+      'O link de assinatura de cada pessoa só aparece para ela mesma e para quem enviou, o Gerente ou o Administrador do time. Quem só recebeu não vê o link dos outros.',
     ],
     limits: [
       'O Membro não vê os documentos dos colegas.',
@@ -875,6 +903,11 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       {
         question: 'Sou chefe do setor e só vejo os meus documentos. Por quê?',
         answer: 'Você está como Membro. Peça ao TI para mudar o seu papel para Gerente do time.',
+      },
+      {
+        question: 'Por que não vejo mais os links de assinatura de um documento que recebi?',
+        answer:
+          'Cada link é pessoal. Quem recebeu vê só o próprio, na "Caixa de entrada". Se alguém perdeu o link, peça a quem enviou para reenviar ou copiar.',
       },
     ],
     link: { label: 'Caixa de entrada', to: '/inbox' },

@@ -1129,6 +1129,69 @@ representante (antes mostrava o administrador).
    em Word que ainda estiver criando documentos passaria a criá-los com o PDF do modelo (com os campos à mostra): termine
    ou pause esses contratos antes de voltar. O serviço `revsign-gotenberg` pode ficar parado.
 
+## Quando o envio de e-mails para (v.71)
+
+O administrador do sistema vê o aviso vermelho no topo de qualquer tela. Ele acende com 3 falhas de conexão seguidas em pelo
+menos 2 minutos, ou com 2 recusas de senha.
+
+| O aviso diz | O que conferir |
+|---|---|
+| Não consegue falar com o servidor de e-mail | Se o servidor de e-mail está no ar, e se o firewall dele bloqueou o IP da VPS (no cPanel/WHM, costuma ser o cPHulk ou o CSF) |
+| Recusou o usuário ou a senha | `NEXT_PRIVATE_SMTP_USERNAME` e `NEXT_PRIVATE_SMTP_PASSWORD`, no EasyPanel. Depois de corrigir, faça o deploy |
+
+**Testar a conexão pelo Console do serviço `revsign`** (EasyPanel → serviço → **Console**). Nenhum comando mostra usuário nem
+senha. Não cole senha no Console.
+
+1. A porta abre? O primeiro é o servidor configurado; o segundo serve de comparação:
+
+   ```sh
+   node -e "const e=process.env;for(const [h,p] of [[e.NEXT_PRIVATE_SMTP_HOST,+e.NEXT_PRIVATE_SMTP_PORT],['smtp.gmail.com',465]]){const n=h===e.NEXT_PRIVATE_SMTP_HOST?'servidor configurado':h;const s=require('net').connect(p,h);s.setTimeout(8000);s.on('connect',()=>{console.log(n,'OK');s.destroy()});s.on('timeout',()=>{console.log(n,'BLOQUEADO');s.destroy()});s.on('error',x=>console.log(n,x.code))}"
+   ```
+
+   - os dois `OK`: a rede está boa; siga para o passo 2;
+   - só o configurado `BLOQUEADO` ou `ETIMEDOUT`: o servidor de e-mail caiu ou o firewall dele bloqueou a VPS;
+   - `ECONNREFUSED`: o servidor responde, mas não nessa porta; `ENOTFOUND`: o nome está errado ou o DNS caiu;
+   - os dois `BLOQUEADO`: a VPS está sem saída para a porta 465. Fale com a hospedagem.
+2. Usuário e senha valem? Só entra no servidor, sem mandar e-mail:
+
+   ```sh
+   cd /app/apps/remix && node -e "const e=process.env;require('nodemailer').createTransport({host:e.NEXT_PRIVATE_SMTP_HOST,port:+e.NEXT_PRIVATE_SMTP_PORT,secure:e.NEXT_PRIVATE_SMTP_SECURE==='true',auth:{user:e.NEXT_PRIVATE_SMTP_USERNAME,pass:e.NEXT_PRIVATE_SMTP_PASSWORD},connectionTimeout:15000}).verify().then(()=>console.log('OK')).catch(x=>console.log('FALHOU',x.code))"
+   ```
+
+   `FALHOU EAUTH` = usuário ou senha; `ESOCKET` ou `ETIMEDOUT` = conexão (passo 1). Não repita muitas vezes: o provedor pode bloquear a conta.
+3. Clique em **Testar agora** no aviso (uma vez por minuto). Voltou: o aviso some, e a fila sai sozinha.
+
+**O que o RevSign faz sozinho**
+
+- Sem conexão, tenta depois de 2, 5, 10 e 15 minutos e, daí em diante, a cada 15. Com senha recusada, **não tenta**: só uma vez
+  quando o serviço sobe, ou pelo botão.
+- Convites e avisos de conclusão que não chegaram ao servidor ficam na fila (`RevalleHeldEmail`) por até 72 horas e saem a no
+  máximo 5 por minuto, dentro do `NEXT_PRIVATE_REVALLE_SMTP_PER_HOUR`. Os lembretes saem na próxima rodada deles.
+- O que ficou em dúvida (a conexão caiu no meio do envio) ou passou das 72 horas pede "Reenviar" na página do documento.
+- Na volta, os administradores recebem um resumo por e-mail.
+- O log do `revsign` traz `[RevSign] convite não saiu` e `[RevSign] fila do e-mail: não saiu`, sem o e-mail da pessoa.
+
+## Antes de atualizar (links de assinatura e e-mail parado, v.71)
+
+**Migração nova, só de acréscimo** (`20261229120000_revalle_v71_email_health`; roda sozinha na subida): colunas em
+`RevalleSmtpStatus` e as tabelas `RevalleSmtpOutage` e `RevalleHeldEmail`. **Sem variável nova.**
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.71` → **Deploy**.
+3. **Conferir na tela:**
+   - com o e-mail funcionando, nenhum aviso vermelho no topo, nem para o administrador;
+   - com uma conta de **Membro** que recebeu um documento de outra pessoa, o menu "…" não tem **Links de Assinatura** e o quadro
+     Destinatários não tem o ícone de copiar. Para quem enviou, os dois continuam;
+   - envie um documento de teste a você mesmo: o convite chega e o passo é **Enviado**.
+4. **Convites que falharam antes desta versão não entram na fila.** Reenvie esses à mão, na página de cada documento.
+5. **Integrações pela API:** o token age como a pessoa dele. Quem só recebeu o documento passa a receber `token` vazio dos
+   outros destinatários (e `signingUrl` vazio na v1). Integração que copia link tem de usar o token de quem enviou, ou de um
+   Gerente do time.
+6. **Voltar para a v.70:** a tag basta. As tabelas e colunas novas ficam no banco sem uso. O que estiver na fila **não sai** na
+   v.70: antes de voltar, espere o aviso dizer que não há convite na fila, ou anote os documentos com "Convite ainda não saiu" e
+   reenvie depois. Os links voltam a aparecer para quem só recebeu. Ao subir a v.71 de novo, a fila de menos de 72 horas continua,
+   e o que foi reenviado nesse meio-tempo não sai outra vez.
+
 ## Antes de atualizar (só altera quem pode, v.70)
 
 **Sem migração e sem variável nova.** Se a produção ainda está antes da v.69, siga também as seções dela, com um deploy só.

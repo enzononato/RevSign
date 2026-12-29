@@ -783,7 +783,7 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
       'No alto, veja a situação, a versão, quem enviou e quando.',
       'Se o envio tem várias notas, escolha no alto da página qual você quer ver.',
       'Para guardar o arquivo, clique em "Baixar PDF". Com vários arquivos, clique em "Baixar" e escolha na lista.',
-      'Em "Destinatários", veja quem assinou, quem só visualizou e quem recusou.',
+      'Em "Destinatários", veja quem assinou, quem aprovou, quem marcou como visto e quem recusou.',
       'Em "O que foi assinado", veja a conta contábil e o centro de custo.',
       'Em "Pagamento", veja se é boleto ou PIX, o vencimento e os avisos sobre a chave.',
       'No celular, use "Ir para os dados da nota" para pular o PDF.',
@@ -797,6 +797,7 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
       '"Lidos pela IA, confira no PDF" quer dizer que fornecedor, número e valor podem ter erro de leitura.',
       'Quem enviou a nota cai na página do documento. Lá também estão a conta, o centro e a situação no Financeiro.',
       'Se aparecer "Nota da unidade" com o nome de outra unidade, quem aprova é o Financeiro de lá.',
+      'Em "Destinatários", "Abriu o link" quer dizer que a pessoa abriu a nota, mas ainda pode faltar a parte dela. "Convite ainda não saiu" quer dizer que o envio de e-mails falhou.',
     ],
     limits: [
       'Quem só assina não vê os botões do Financeiro.',
@@ -806,11 +807,17 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
     questions: [
       {
         question: 'Como vejo quem ainda não assinou a nota?',
-        answer: 'No quadro "Destinatários". Quem falta aparece como "Ainda não assinou".',
+        answer:
+          'No quadro "Destinatários". Quem falta aparece como "Ainda não assinou", "Ainda não aprovou" ou "Ainda não marcou como visto", conforme o papel da pessoa.',
       },
       {
         question: 'Onde baixo o boleto da nota?',
         answer: 'Se ele foi enviado em arquivo separado, clique em "Baixar" no alto da página e escolha o boleto.',
+      },
+      {
+        question: 'Alguém abriu a nota e continua faltando. Por quê?',
+        answer:
+          'Abrir não basta. Quem recebeu para ver ainda precisa clicar em "Marcar como visto"; quem aprova, em "Aprovar"; quem assina, em "Assinar".',
       },
     ],
     link: { label: 'Abrir Notas fiscais', to: '/notas-fiscais' },
@@ -967,6 +974,7 @@ export const NOTAS_ARTICLES: HelpArticle[] = [
       'Não há e-mail avisando que um boleto vai vencer. Use a lista "Boletos por vencimento".',
       'Aprovar, lançar ou mudar o pagamento não manda e-mail.',
       'Com "Só gerar os links", o pedido e os lembretes não saem por e-mail. Mande você o link.',
+      'Se o envio de e-mails do RevSign parar, o convite para assinar e os lembretes saem sozinhos na volta. Os outros avisos da nota podem não sair: confira a situação na página da nota.',
     ],
     questions: [
       {

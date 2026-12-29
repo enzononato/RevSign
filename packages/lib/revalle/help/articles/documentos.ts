@@ -40,6 +40,11 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
         question: 'Recebi por e-mail e não aparece aqui. Por quê?',
         answer: 'Confira se o documento foi para o mesmo e-mail da sua conta. Se foi para outro, use o link do e-mail.',
       },
+      {
+        question: 'Só aparece "Visualizar" para mim. Por que não consigo assinar?',
+        answer:
+          'Ou você já fez a sua parte, ou recebeu o documento só para ver. Quem recebeu para ver abre o documento e clica em "Marcar como visto". Se era para você assinar, fale com quem enviou.',
+      },
     ],
     link: CAIXA_DE_ENTRADA,
   },
@@ -102,6 +107,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       '"Conta do remetente desativada" quer dizer que a conta de quem enviou não está mais ativa. Peça o documento a outra pessoa do time.',
       'Depois de assinar, "Aguardando os outros assinarem" é normal: a sua parte está feita.',
       'Na nota fiscal, "Aguardando aprovação do Financeiro" quer dizer que todos já assinaram.',
+      '"O RevSign não está conseguindo enviar e-mails agora": o código não saiu, e o problema não é com você. O documento continua guardado. Tente mais tarde pelo mesmo link.',
     ],
     limits: [
       'Você não renova o prazo nem passa na frente da ordem sozinho.',
@@ -187,6 +193,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'A busca não procura dentro do texto do PDF.',
       'As ações do menu mudam com a situação do documento e com o que você pode fazer.',
       '"Editar", "Renomear", "Mover para Pasta", "Reenviar", "Cancelar" e "Excluir" só aparecem para quem enviou e para o Gerente ou Administrador do time.',
+      '"Links de Assinatura" também só aparece para quem enviou e para o Gerente ou Administrador do time, porque cada link é pessoal.',
     ],
     questions: [
       {
@@ -357,6 +364,7 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Com a ordem marcada, o e-mail da próxima pessoa sai quando chega a vez dela.',
       '"Permitir que os signatários indiquem o próximo signatário" deixa quem assina informar o nome e o e-mail da pessoa seguinte.',
       'Para desfazer um grupo, clique em "Desagrupar".',
+      'Na página do documento, o que falta aparece pelo papel: "Ainda não assinou", "Ainda não aprovou" ou "Ainda não marcou como visto".',
     ],
     limits: [
       'A ordem precisa de pelo menos 2 pessoas.',
@@ -581,11 +589,13 @@ export const DOCUMENTOS_ARTICLES: HelpArticle[] = [
       'Quem recebeu o convite é avisado se o documento é cancelado, recusado por outra pessoa ou excluído antes de terminar.',
       'Quem recebe cópia só é avisado no fim.',
       'Com ordem de assinatura, o convite de cada pessoa sai na vez dela.',
+      'Se o RevSign não alcança o servidor de e-mail, o convite, o lembrete e o aviso de conclusão esperam e saem sozinhos na volta. A página do documento mostra "Convite ainda não saiu".',
     ],
     limits: [
       'Com "Só gerar os links", não saem convite, lembrete, aviso de assinatura, aviso de recusa nem cópia final para quem assina. Quem enviou ainda é avisado do prazo vencido e da conclusão.',
       'Se você desmarcar o e-mail de solicitação de assinatura em "Notificações", o aviso de recusa também não sai.',
       'O RevSign não avisa por WhatsApp nem por SMS.',
+      'Os avisos de assinatura, de recusa e de cancelamento que falham durante uma queda longa do e-mail podem não sair depois. Confira a situação na página do documento.',
     ],
     questions: [
       {

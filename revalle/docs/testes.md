@@ -101,6 +101,26 @@ assinar e excluir, conta, time e organização, o gatilho do banco, arquivar e d
 **O banco recusa apagar documento assinado**, também por SQL: a faxina de um teste que precisa disso usa
 `dbWithoutProofLock(sql)` (`helpers.mjs`), que desliga o gatilho só naquela transação. Não use em outro lugar.
 
+`signing-links.test.mjs` (v.71) confere quem recebe o link de cada pessoa: uma tabela de rotas (tRPC, API v1 e v2, incorporação e
+páginas) por papel, em documento pendente e em rascunho. **Rota nova que devolve destinatários entra nessa tabela.**
+
+`email-outage.test.mjs` (v.71) simula a queda do e-mail pelo servidor falso: o limiar em tempo real, o aviso, o código em
+documentos e Formulários, a fila na volta com dois processos, o reinício no meio, senha recusada, destinatário recusado e as telas
+a 1280 e 390 px (com `REVSIGN_F9_SHOTS`). Adianta datas por SQL para não esperar os intervalos.
+
+## Servidor de e-mail falso (v.71)
+
+`compose.test.yml` sobe também o `fake-smtp` (`scripts/revalle/tests/fake-smtp.mjs`, controle em `127.0.0.1:8026`). O app manda os
+e-mails a ele, com usuário e senha fictícios, e ele os entrega ao Mailpit, onde os testes continuam lendo.
+
+| Rota | Para que serve |
+|---|---|
+| `POST /__program {"mode": ..., "reject": [...], "delayMs": ...}` | `UP` (normal), `REFUSED` (porta fechada), `SILENT` (aceita e não responde), `AUTH` (recusa a senha), `DROP` (derruba a conexão no meio do envio). `reject`: destinatários recusados. `delayMs`: demora para aceitar |
+| `GET /__state` | Quantas conexões, senhas e mensagens recebeu |
+
+Um teste que muda o modo volta a `UP` no fim. Se a suíte for interrompida no meio, reinicie o container
+(`docker restart revsign-hml-fake-smtp-1`). Depois de editar o script, também.
+
 ## Relógio da máquina (WSL2)
 
 No WSL2 o relógio pode **saltar** enquanto a suíte roda. Na máquina de desenvolvimento, em 04/11/2026, a cada 32 s ele voltava de 9 a 12 s e adiantava de novo, quase sempre em menos de 1 s (em 2 de 68 ciclos, depois de 15 s). A hora do Windows estava 11,7 s atrasada: o `systemd-timesyncd` acerta o relógio pelo NTP, e algo o devolve à hora do Windows (provavelmente a sincronização do Hyper-V). App, banco, Mailpit e testes dividem esse relógio.

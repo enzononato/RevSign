@@ -31,7 +31,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Para levar a lista para o Excel, clique em "Baixar situação".',
     ],
     notes: [
-      'Situações de cada pessoa: "Na fila" (ainda vai receber), "Enviado", "E-mail não saiu", "Visualizado" (abriu e ' +
+      'Situações de cada pessoa: "Na fila" (ainda vai receber), "Enviado", "E-mail não saiu", "Abriu o link" (abriu e ' +
         'não assinou), "Assinado", "Recusado", "Falhou" e "Encerrado".',
       'Situações do contrato: "Aguardando representante" (falta a assinatura da empresa), "Enviando", "Pausado", ' +
         '"Concluído" (ninguém mais falta responder), "Recusado pelo representante" e "Encerrado".',
@@ -86,6 +86,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'No padrão, o RevSign também manda lembretes sozinho a quem recebeu e ainda não assinou.',
       'O reenvio renova o prazo para assinar.',
       'Se quem não recebeu foi o representante, use "Reenviar para o representante".',
+      'Se o envio de e-mails do RevSign inteiro parou, os convites do contrato esperam e saem sozinhos na volta, uma vez só. Num contrato pausado, eles esperam você retomar.',
     ],
     limits: [
       'Cada pessoa pode receber um reenvio a cada 10 minutos.',
@@ -763,6 +764,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'Se você informou outro e-mail, a resposta fica marcada e o e-mail do cadastro recebe um aviso.',
       'Quando há código, depois de responder você recebe um e-mail com o protocolo. Se não foi você, avise o DP.',
       'As perguntas com asterisco são obrigatórias.',
+      'Se o envio de e-mails estiver fora do ar, a tela avisa e o código não sai. O problema não é com você: tente mais tarde pelo mesmo link.',
     ],
     limits: [
       'Cada pessoa responde uma vez só. Não dá para mudar a resposta depois de enviar.',
@@ -1114,6 +1116,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'O código vale por 10 minutos. Para pedir outro, é preciso esperar o tempo que a tela mostra.',
       'Quem cria não vê o e-mail inteiro da pessoa.',
       'O código não vai por SMS nem por WhatsApp.',
+      'Se o envio de e-mails estiver fora do ar, ninguém recebe o código, e a tela diz isso à pessoa. Um pedido que falhou por isso não gasta o limite dela, até 10 vezes em 15 minutos.',
     ],
     questions: [
       {
@@ -1124,7 +1127,7 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       {
         question: 'A pessoa diz que o código não chega. O que ela faz?',
         answer:
-          'Peça para olhar o spam e tocar em "Reenviar o código". Se o e-mail mostrado não é dela, use "Usar outro e-mail".',
+          'Se a tela diz que o RevSign não está conseguindo enviar e-mails, é só tentar mais tarde. Senão, peça para olhar o spam e tocar em "Reenviar o código". Se o e-mail mostrado não é dela, use "Usar outro e-mail".',
       },
     ],
     link: { label: 'Abrir Formulários', to: '/formularios' },

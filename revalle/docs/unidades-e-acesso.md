@@ -211,6 +211,9 @@ Ver não é poder alterar. A regra é uma só, na tela e no servidor (`packages/
 - No lote, **Mover** leva os que a pessoa pode e diz quantos ficaram.
 - Continuam com as permissões próprias: times que acompanham contratos e formulários (o reenvio é na página deles), Financeiro
   nas notas das unidades que acompanha, Patrimônio e Admin.
+- **Links de assinatura (v.71):** o link de cada pessoa só chega a ela mesma e a quem altera o documento (a mesma regra). O
+  servidor manda o `token` dos outros vazio, na tela, no lote, na incorporação e na API v1 e v2 (o `signingUrl` da v1 fica
+  vazio). Vale para rascunho também. No **Admin → Documentos**, nenhuma linha leva link.
 - Modelos seguem como estavam: quem os vê no time, altera. Pasta de modelo segue a regra das pastas.
 - Pasta apagada: as subpastas somem, também as criadas por outras pessoas. Os documentos, inclusive os assinados, voltam para o
   Início. Nenhum é apagado.

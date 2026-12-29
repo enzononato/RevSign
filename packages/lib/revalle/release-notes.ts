@@ -23,6 +23,41 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.71',
+    tag: 'v2.21.1-revalle.71',
+    date: '2026-12-29',
+    title: 'E-mail parado não perde convite, e cada link só com o dono',
+    changes: [
+      'O convite que não saiu porque o servidor de e-mail estava fora do ar agora sai sozinho quando ele volta, uma vez só. Enquanto espera, a página do documento mostra "Convite ainda não saiu".',
+      'Se o envio de e-mails parar, quem pede o código lê na tela que o problema não é com ela e que o documento continua guardado.',
+      'O administrador do sistema vê um aviso no topo da tela quando o envio de e-mails para, com o que conferir, e recebe um resumo na volta.',
+      'O link de assinatura de cada pessoa só aparece para ela mesma e para quem enviou, o Gerente ou o Administrador do time.',
+      'A situação de cada pessoa usa o papel dela: "Ainda não assinou", "Ainda não aprovou" ou "Ainda não marcou como visto". O passo "Visualizado" virou "Abriu o link".',
+    ],
+    later: ['Fila também para os outros avisos, como os de recusa, de cancelamento e os do Financeiro.'],
+    help: {
+      articles: [
+        'admin-email-fora-do-ar',
+        'admin-servidores-de-email',
+        'assinar-documento',
+        'avisos-ao-abrir-para-assinar',
+        'acompanhar-documento',
+        'reenviar-e-lembretes',
+        'quem-ve-o-que',
+        'lista-de-documentos',
+        'caixa-de-entrada',
+        'papeis-e-ordem-de-assinatura',
+        'emails-do-documento',
+        'pagina-da-nota-fiscal',
+        'emails-da-nota-fiscal',
+        'acompanhar-contrato-colaboradores',
+        'reenviar-contrato-ou-trocar-email',
+        'responder-formulario',
+        'codigo-por-email-formulario',
+      ],
+    },
+  },
+  {
     version: 'v.70',
     tag: 'v2.21.1-revalle.70',
     date: '2026-12-28',

@@ -559,6 +559,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     notes: [
       'Adicionar um servidor não muda nada sozinho: ele só passa a valer quando é ligado a uma organização ou a um pacote.',
       'Ao excluir, a tela avisa quem está usando aquele servidor.',
+      'Se o envio padrão parar, aparece um aviso no topo de todas as telas. Veja o artigo "O que fazer quando o envio de e-mails para".',
+      'O aviso vigia só o servidor padrão, não os desta lista.',
       'Para ver se os e-mails de confirmação de conta estão falhando, use o quadro "Contas sem confirmar", em "Pessoas".',
     ],
     limits: [
@@ -568,6 +570,69 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       'Senhas e chaves salvas não aparecem de novo.',
     ],
     link: { label: 'Abrir Servidores de e-mail', to: '/admin/email-transports' },
+  },
+  {
+    id: 'admin-email-fora-do-ar',
+    title: 'O que fazer quando o envio de e-mails para',
+    area: 'ADMIN',
+    audience: ADMIN_AUDIENCE,
+    adminOnly: true,
+    summary:
+      'Quando o RevSign não consegue enviar e-mails, um aviso vermelho aparece no topo de todas as telas, só para o ' +
+      'administrador. Ele diz desde quando, quantos envios falharam e o que conferir.',
+    keywords: [
+      'e-mail parou',
+      'e-mail não sai',
+      'servidor de e-mail',
+      'fora do ar',
+      'senha do e-mail',
+      'firewall',
+      'aviso vermelho',
+      'testar agora',
+      'fila de convites',
+    ],
+    steps: [
+      'Leia o aviso no topo: ele diz se o problema é de conexão ou de senha.',
+      'Se é de conexão, confira se o servidor de e-mail está no ar e se o firewall dele não bloqueou o endereço do RevSign.',
+      'Se é de senha, confira o usuário e a senha do e-mail nas variáveis do serviço, no EasyPanel, e faça o deploy.',
+      'Clique em "Testar agora". Se voltou, o aviso some.',
+      'Espere a fila sair: os convites vão sozinhos, até 5 por minuto.',
+      'Veja no seu e-mail o resumo da queda e resolva o que ficou para reenviar à mão.',
+    ],
+    notes: [
+      'O aviso só acende depois de 3 falhas de conexão seguidas em pelo menos 2 minutos. Um tropeço isolado não acende.',
+      'Com senha recusada, acende na segunda falha. O RevSign não tenta de novo sozinho, para o provedor não bloquear a conta. Ele testa uma vez quando reinicia.',
+      'Sem conexão, o RevSign tenta sozinho depois de 2, 5, 10 e 15 minutos, e daí em diante a cada 15.',
+      'Endereço de um destinatário recusado pelo servidor não é queda e não acende o aviso.',
+      'Convites, lembretes e avisos de conclusão que não saíram vão na volta, uma vez só.',
+      'O convite da fila é descartado se o documento foi cancelado, se a pessoa já concluiu ou saiu do documento, ou se alguém já reenviou.',
+      'Enquanto o aviso está aceso, quem pede um código lê na hora que o e-mail está fora do ar, sem esperar.',
+      'Quem não é administrador do sistema não vê o aviso.',
+    ],
+    limits: [
+      '"Testar agora" funciona uma vez por minuto.',
+      'A fila guarda cada e-mail por até 3 dias. Depois disso, quem enviou precisa usar "Reenviar".',
+      'Se a conexão caiu no meio do envio, não dá para saber se o e-mail chegou. Nesse caso, só reenvio à mão.',
+      'Se o e-mail da pessoa mudou durante a queda, o convite não vai sozinho para o endereço novo.',
+      'Outros avisos, como os de recusa, de cancelamento e os do Financeiro, não entram na fila.',
+      'O aviso não mostra o servidor, o usuário nem a senha.',
+      'Um servidor próprio de uma organização, em "Servidores de e-mail", não entra nesta regra.',
+    ],
+    questions: [
+      {
+        question: 'Preciso reenviar os convites que falharam?',
+        answer:
+          'Quase nunca. Eles saem sozinhos na volta. Só reenvie os que mostram, na página do documento, que o RevSign não ' +
+          'vai mandar sozinho.',
+      },
+      {
+        question: 'O documento é urgente e o e-mail está fora. O que dá para fazer?',
+        answer:
+          'Quem enviou copia o link da pessoa na página do documento e manda por outro caminho. Mas o código para ' +
+          'concluir também vai por e-mail: sem ele, só conclui quem usa o app autenticador.',
+      },
+    ],
+    link: { label: 'Abrir Admin', to: '/admin' },
   },
   {
     id: 'admin-organizacoes',
