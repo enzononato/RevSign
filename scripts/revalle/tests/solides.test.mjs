@@ -3,7 +3,7 @@
 //   - cópia vazia = base fora do ar, e a própria consulta pede a primeira sincronização;
 //   - a cópia não guarda data de nascimento (só a chave) nem e-mail pessoal; setor, unidade e situação vêm certos;
 //   - cadastro e portão (e-mail de fora) com CPF + data de nascimento passando pela cópia;
-//   - e-mail da empresa no Sólides: cadastro sem CPF com ele; outro e-mail com o mesmo CPF dá conflito;
+//   - e-mail da empresa no Sólides: v.73: o cadastro com ele também pede CPF; outro e-mail com o mesmo CPF dá conflito;
 //   - "Unidade no RH" lista as unidades do Sólides;
 //   - token recusado, lista vazia, erro do servidor e queda grande de ativos: a cópia anterior fica;
 //   - CPF não achado pede uma atualização (no máximo uma a cada 10 minutos);
@@ -291,7 +291,7 @@ solidesTest('cadastro com CPF + data de nascimento pela cópia: data errada recu
 });
 
 solidesTest(
-  'e-mail da empresa no Sólides: cadastro sem CPF com ele; outro e-mail com o mesmo CPF dá conflito',
+  'e-mail da empresa no Sólides: v.73: o cadastro com ele também pede CPF; outro e-mail com o mesmo CPF dá conflito',
   async () => {
     db(`delete from "User" where email = '${EMPRESA.email}'`);
 
@@ -299,7 +299,9 @@ solidesTest(
 
     assert.equal(conflict.body?.code, 'SIGNUP_IDENTITY_CONFLICT', conflict.text);
 
-    const own = await signup(EMPRESA.email);
+    assert.equal((await signup(EMPRESA.email)).body?.code, 'SIGNUP_IDENTITY_REQUIRED');
+
+    const own = await signup(EMPRESA.email, withIdentity(EMPRESA));
 
     assert.equal(own.status, 201, own.text);
   },

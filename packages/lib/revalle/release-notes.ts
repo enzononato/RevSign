@@ -23,6 +23,28 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.73',
+    tag: 'v2.21.1-revalle.73',
+    date: '2026-12-31',
+    title: 'Ninguém assina com o nome de outra pessoa',
+    changes: [
+      'Para assinar, o RevSign só reconhece quem já confirmou CPF e data de nascimento. Antes, bastava o e-mail estar na ficha do RH, que podia ser de quem usava a caixa antes. Quem ainda não confirmou informa os dados uma vez, na próxima assinatura.',
+      'O cadastro sempre pede CPF e data de nascimento, mesmo quando o e-mail está no RH ou já foi usado no RevSign. Quem já tem outro e-mail no RevSign ou no RH não cria uma segunda conta, e a tela mostra qual é o e-mail, com uma parte escondida.',
+      'Administradores: em "E-mail mudou de dono" dá para escolher quem usa a conta agora. Só essa pessoa confirma, e o CPF dela passa do e-mail antigo para este.',
+      'Administradores: o filtro novo "Conferir identidade", em Pessoas, mostra contas que no RH são de outra pessoa e pessoas com duas contas.',
+    ],
+    later: [],
+    help: {
+      articles: [
+        'criar-conta',
+        'confirme-seus-dados',
+        'assinar-documento',
+        'admin-email-mudou-de-dono',
+        'admin-filtros-de-pessoas',
+      ],
+    },
+  },
+  {
     version: 'v.72',
     tag: 'v2.21.1-revalle.72',
     date: '2026-12-29',

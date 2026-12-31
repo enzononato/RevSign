@@ -21,10 +21,12 @@ import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { isRevalleIdentityCheckDisabled, logRevalleBaseUnavailable } from '../gate/get-gate-state';
+import { findIdentityConflict } from '../gate/identity-conflict';
 import { revokeUserHelpAiConnections } from '../help-ai/connections';
 import { ownerFlagBlock } from './eligibility';
+import { type ExpectedOwnerInput, findExpectedOwner } from './expected-owner';
 import { notifyOwnerCheck } from './notify';
-import { ownerCpfKey } from './state';
+import { moveLinkToExpectedOwner, ownerCpfKey, ownerCpfVerdict } from './state';
 
 /**
  * REVALLE (v.52): "E-mail mudou de dono". O admin marca a conta; enquanto a marca existir, a conta só abre a tela
@@ -61,13 +63,18 @@ export type OwnerCheckView = { pending: boolean; flaggedAt: Date | null };
  * Depois, as sessões caem e sai o e-mail de aviso. Marcar de novo refaz tudo sem repetir o histórico. Um vínculo nascido
  * depois da marca é de quem tem a conta agora (o portão exige a sessão dela): sai, mas não vira chave recusada.
  * As pessoas do RH com o e-mail não viram chave: o RH pode já ter posto o e-mail na pessoa nova.
+ *
+ * v.73: com `person`, o admin diz de quem a conta passa a ser. Só essa pessoa confirma, e o vínculo dela com o e-mail
+ * antigo passa para este (senão seria conflito). Ela ainda prova quem é, com CPF e data de nascimento.
  */
 export const flagOwnerChange = async ({
   userId,
   actorId,
+  person = null,
 }: {
   userId: number;
   actorId: number;
+  person?: ExpectedOwnerInput | null;
 }): Promise<OwnerCheckView> => {
   if (isRevalleIdentityCheckDisabled()) {
     throw flagError(OWNER_FLAG_ERRORS.IDENTITY_OFF);
@@ -86,20 +93,37 @@ export const flagOwnerChange = async ({
     throw flagError(block);
   }
 
+  const expected = person ? await findExpectedOwner(person) : null;
+
+  if (person && !expected) {
+    throw flagError(OWNER_FLAG_ERRORS.PERSON_NOT_FOUND);
+  }
+
+  const expectedData = { expectedCpfKey: expected?.key ?? null, expectedName: expected?.name ?? null };
+
   const flagOnce = () =>
     prisma.$transaction(async (tx) => {
       const link = await tx.revalleEmailLink.findUnique({ where: { email } });
+
+      if (link && expected && ownerCpfKey(link.cpf) === expected.key) {
+        throw flagError(OWNER_FLAG_ERRORS.ALREADY_OWNER);
+      }
 
       if (link) {
         await tx.revalleEmailLink.deleteMany({ where: { id: link.id } });
       }
 
       const existing = await tx.revalleOwnerCheck.findUnique({ where: { userId } });
-      const check =
-        existing ??
-        (await tx.revalleOwnerCheck.create({
-          data: { userId, flaggedById: actorId, previousCpfKeys: link ? [ownerCpfKey(link.cpf)] : [] },
-        }));
+      const check = existing
+        ? await tx.revalleOwnerCheck.update({ where: { userId }, data: expectedData })
+        : await tx.revalleOwnerCheck.create({
+            data: {
+              userId,
+              flaggedById: actorId,
+              previousCpfKeys: link ? [ownerCpfKey(link.cpf)] : [],
+              ...expectedData,
+            },
+          });
 
       await tx.user.update({
         where: { id: userId },
@@ -154,6 +178,7 @@ export const flagOwnerChange = async ({
     userId,
     hadLink: flagged.hadLink,
     pendingDocumentsReset: flagged.resetCount,
+    hasExpectedPerson: expected !== null,
   });
 
   await prisma.session.deleteMany({ where: { userId } }).catch((error: unknown) => {
@@ -205,6 +230,7 @@ const checkError = (error: (typeof OWNER_CHECK_ERRORS)[keyof typeof OWNER_CHECK_
 };
 
 class ConflictError extends Error {}
+class StaleCheckError extends Error {}
 
 /**
  * A pessoa da conta marcada confirma CPF e data de nascimento. Confere no RH (pessoa ativa, data certa), recusa o CPF do
@@ -223,7 +249,7 @@ export const confirmOwnerIdentity = async ({
 }): Promise<{ confirmed: boolean }> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, revalleOwnerCheck: { select: { previousCpfKeys: true } } },
+    select: { id: true, email: true, revalleOwnerCheck: { select: { previousCpfKeys: true, expectedCpfKey: true } } },
   });
 
   if (!user?.revalleOwnerCheck) {
@@ -269,35 +295,47 @@ export const confirmOwnerIdentity = async ({
     throw checkError(OWNER_CHECK_ERRORS.INVALID);
   }
 
-  if (user.revalleOwnerCheck.previousCpfKeys.includes(ownerCpfKey(colaborador.cpf))) {
+  const { expectedCpfKey } = user.revalleOwnerCheck;
+  const verdict = ownerCpfVerdict(user.revalleOwnerCheck, colaborador.cpf);
+
+  if (verdict === 'PREVIOUS') {
     throw checkError(OWNER_CHECK_ERRORS.PREVIOUS_OWNER);
   }
 
-  const email = normalizeEmail(user.email);
-
-  if (colaborador.email !== null && normalizeEmail(colaborador.email) !== email) {
-    throw checkError(OWNER_CHECK_ERRORS.CONFLICT);
+  if (verdict === 'OTHER') {
+    throw checkError(OWNER_CHECK_ERRORS.NOT_EXPECTED);
   }
+
+  const email = normalizeEmail(user.email);
 
   const hrName = colaborador.nome.trim();
 
   try {
     await prisma.$transaction(async (tx) => {
-      // Um vínculo pode ter nascido depois da marca (a pessoa confirmou o CPF num documento): só vale se é o mesmo CPF.
-      const existing = await tx.revalleEmailLink.findFirst({ where: { OR: [{ email }, { cpf: colaborador.cpf }] } });
+      // Primeiro a marca, a mesma que foi lida: se o admin a desfez ou indicou outra pessoa enquanto o RH respondia, nada
+      // muda (a tela recarrega e pergunta de novo, se for o caso).
+      const { count } = await tx.revalleOwnerCheck.deleteMany({
+        where: { userId, expectedCpfKey: expectedCpfKey ?? null },
+      });
 
-      if (existing && (existing.email !== email || existing.cpf !== colaborador.cpf)) {
+      if (count === 0) {
+        throw new StaleCheckError();
+      }
+
+      // Um vínculo pode ter nascido depois da marca (a pessoa confirmou o CPF num documento): só vale se é o mesmo CPF.
+      const { cpf: hrCpf } = colaborador;
+
+      if (verdict === 'EXPECTED') {
+        // v.73: indicada pelo admin: o vínculo sai do e-mail antigo dela e vem para este.
+        await moveLinkToExpectedOwner(tx, email, hrCpf);
+      } else if (await findIdentityConflict(tx, { cpf: hrCpf, email, hrEmail: colaborador.email })) {
         throw new ConflictError();
       }
 
+      const existing = await tx.revalleEmailLink.findUnique({ where: { email } });
+
       if (!existing) {
         await tx.revalleEmailLink.create({ data: { email, cpf: colaborador.cpf } });
-      }
-
-      const { count } = await tx.revalleOwnerCheck.deleteMany({ where: { userId } });
-
-      if (count === 0) {
-        return;
       }
 
       if (hrName) {
@@ -320,6 +358,10 @@ export const confirmOwnerIdentity = async ({
       });
     });
   } catch (error) {
+    if (error instanceof StaleCheckError) {
+      return { confirmed: false };
+    }
+
     if (
       error instanceof ConflictError ||
       (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -339,5 +381,5 @@ export const confirmOwnerIdentity = async ({
 export const findOwnerChecks = async (userIds: number[]) =>
   await prisma.revalleOwnerCheck.findMany({
     where: { userId: { in: userIds } },
-    select: { userId: true, createdAt: true },
+    select: { userId: true, createdAt: true, expectedName: true },
   });

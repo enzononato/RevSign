@@ -70,7 +70,14 @@ const ZPersonSchema = z.object({
   /** v.30: notas que enviou paradas em outra unidade que não a principal. */
   sentInvoicesOutsidePrimary: z.number(),
   /** v.52: "E-mail mudou de dono". */
-  ownerCheck: z.object({ pending: z.boolean(), flaggedAt: z.date().nullable(), canFlag: z.boolean() }),
+  ownerCheck: z.object({
+    pending: z.boolean(),
+    flaggedAt: z.date().nullable(),
+    canFlag: z.boolean(),
+    expectedName: z.string().nullable(),
+  }),
+  /** v.73: conferir de quem é a conta. */
+  identityAlert: z.object({ hrName: z.string().nullable(), otherEmails: z.array(z.string()) }).nullable(),
   /** v.56: a etapa do cadastro (o e-mail de confirmação só enquanto a conta não confirmou). */
   signup: z.object({
     createdAt: z.date(),
@@ -92,6 +99,7 @@ const ZPersonSchema = z.object({
     reviewRole: z.boolean(),
     profiles: z.boolean(),
     ownerCheck: z.boolean(),
+    checkIdentity: z.boolean(),
     unconfirmed: z.boolean(),
     confirmationFailed: z.boolean(),
     confirmedNoUnit: z.boolean(),
@@ -118,6 +126,7 @@ export const ZPeopleListResponseSchema = z.object({
     REVIEW_ROLE: z.number(),
     PROFILES: z.number(),
     OWNER_CHECK: z.number(),
+    CHECK_IDENTITY: z.number(),
     UNCONFIRMED: z.number(),
     CONFIRMATION_FAILED: z.number(),
     CONFIRMED_NO_UNIT: z.number(),

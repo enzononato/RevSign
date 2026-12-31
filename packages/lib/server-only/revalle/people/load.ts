@@ -13,6 +13,7 @@ import { latestConfirmationJobStatuses, sendFailureOfToken } from '../signup/unc
 import { defaultUnitOrder } from '../units/names';
 import { loadStandardTeamList, type StandardTeamList } from '../units/standard-team-names';
 import { loadPeopleHr, type PersonHr } from './hr';
+import { type IdentityAlert, loadIdentityAlerts } from './identity-alerts';
 import {
   differsFromHr,
   effectivePrimaryUnit,
@@ -128,7 +129,7 @@ const personSelect = {
   revalleHelpAiUser: { select: { userId: true } }, // v.67
   revalleUnitScopes: { select: { organisationId: true } },
   revalleVisibility: { select: { ownOnly: true } },
-  revalleOwnerCheck: { select: { createdAt: true } }, // v.52
+  revalleOwnerCheck: { select: { createdAt: true, expectedName: true } }, // v.52
   // v.56: etapas do cadastro (e-mail confirmado, os e-mails de confirmação e a fila).
   createdAt: true,
   emailVerified: true,
@@ -190,7 +191,9 @@ export type PersonView = {
   /** v.30: notas que enviou paradas em outra unidade que não a principal gravada (0 para o admin do sistema). */
   sentInvoicesOutsidePrimary: number;
   /** v.52: "E-mail mudou de dono", aguardando a pessoa confirmar os dados. */
-  ownerCheck: { pending: boolean; flaggedAt: Date | null; canFlag: boolean };
+  ownerCheck: { pending: boolean; flaggedAt: Date | null; canFlag: boolean; expectedName: string | null };
+  /** v.73: a conta parece ser de outra pessoa, ou há outra conta com o mesmo nome. */
+  identityAlert: IdentityAlert | null;
   /** v.56: a etapa do cadastro. `email` só existe enquanto a conta não confirmou. */
   signup: PersonSignupView;
   flags: PersonFlags;
@@ -260,7 +263,9 @@ const buildPerson = ({
   sentInvoicesByUnit,
   standardNames,
   confirmationJobStatus,
+  identityAlert,
 }: {
+  identityAlert: IdentityAlert | null;
   /** v.56: o estado do último job de confirmação (só de quem não confirmou). */
   confirmationJobStatus?: string;
   record: PersonRecord;
@@ -365,6 +370,7 @@ const buildPerson = ({
     v27At,
     sentInvoicesOutsidePrimary,
     ownerCheckPending: record.revalleOwnerCheck !== null,
+    identityAlert: identityAlert !== null,
     emailConfirmed: record.emailVerified !== null,
   };
 
@@ -421,7 +427,9 @@ const buildPerson = ({
       pending: record.revalleOwnerCheck !== null,
       flaggedAt: record.revalleOwnerCheck?.createdAt ?? null,
       canFlag: ownerFlagBlock({ email: record.email, roles: record.roles }) === null,
+      expectedName: record.revalleOwnerCheck?.expectedName ?? null,
     },
+    identityAlert,
     signup,
     flags,
   };
@@ -470,7 +478,7 @@ const loadSentInvoicesByUnit = async (userId: number | undefined): Promise<Map<n
 };
 
 export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): Promise<PeopleSnapshot> => {
-  const [units, records, attemptRows, v27At, sentInvoices, standard] = await Promise.all([
+  const [units, records, attemptRows, v27At, sentInvoices, standard, identityAlerts] = await Promise.all([
     loadPeopleUnits(),
     prisma.user.findMany({ where: { id: userId, ...excludeServiceAccounts(userId) }, select: personSelect }),
     prisma.revalleUnitTeamAttempt.findMany({
@@ -481,6 +489,7 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
     findV27At(),
     loadSentInvoicesByUnit(userId),
     loadStandardTeamList(),
+    loadIdentityAlerts(),
   ]);
   const standardNames = standard.active ? standard.names : null;
 
@@ -517,6 +526,7 @@ export const loadPeopleSnapshot = async ({ userId }: { userId?: number } = {}): 
       v27At,
       sentInvoicesByUnit: sentInvoices.get(record.id) ?? new Map(),
       standardNames,
+      identityAlert: identityAlerts.get(record.id) ?? null,
     }),
   );
 

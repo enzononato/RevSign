@@ -1294,12 +1294,16 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'substituição',
       'saiu da empresa',
       'CPF da pessoa antiga',
+      'assinou com o nome de outra pessoa',
+      'duas contas',
+      'trocar o e-mail da pessoa',
     ],
     steps: [
       'Abra "Admin" e depois "Pessoas", e busque pelo e-mail.',
       'Clique em "Editar".',
       'Em "E-mail mudou de dono?", clique em "E-mail mudou de dono".',
-      'Leia o que vai acontecer e clique em "Marcar".',
+      'Leia o que vai acontecer. Se a pessoa já tem outro e-mail no RevSign ou no RH, busque o nome dela em "Quem usa este e-mail agora?" e escolha.',
+      'Clique em "Marcar".',
       'Avise a pessoa nova para criar uma senha em "Esqueci minha senha".',
       'Confira os perfis e as permissões da conta e tire o que ela não deve ter.',
     ],
@@ -1307,6 +1311,9 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       'A senha antiga deixa de valer e quem estava na conta sai.',
       'Documentos ainda não assinados voltam a pedir o CPF. Os já assinados não mudam.',
       'O filtro "Aguardando confirmar" mostra as contas marcadas.',
+      'Se você escolheu a pessoa, só ela consegue confirmar. O CPF dela sai do e-mail antigo e passa para este.',
+      'Quando a pessoa escolhida confirma, os documentos deste e-mail que tinham sido bloqueados por conflito de CPF voltam a abrir.',
+      'A conta antiga dessa pessoa continua ativa, e a rotina do RH não a desativa mais. Se não for usada, desative em "Admin", "Usuários".',
       'O autenticador, as chaves de acesso e as ligações da conta com outros sistemas também são apagados.',
       'Marcou por engano? Clique em "Desfazer". O CPF será pedido de novo no próximo documento, e a senha antiga não volta.',
     ],
@@ -1319,6 +1326,18 @@ export const AREAS_ARTICLES: HelpArticle[] = [
       {
         question: 'A conta mostra o nome de quem saiu da empresa. Como corrijo?',
         answer: 'Marque "E-mail mudou de dono". O nome muda quando a pessoa nova entrar e confirmar os dados dela.',
+      },
+      {
+        question: 'Alguém assinou e saiu o nome de outra pessoa. Por quê?',
+        answer:
+          'Antes da v.73, o RevSign confiava no e-mail da ficha do RH, e a ficha podia ser de quem usava a caixa antes. ' +
+          'Agora ele só reconhece quem já confirmou CPF e data de nascimento. O documento já assinado não muda: se precisar, envie de novo.',
+      },
+      {
+        question: 'A pessoa já tem conta com outro e-mail e agora vai usar este. O que faço?',
+        answer:
+          'Marque "E-mail mudou de dono" na conta do e-mail que ela vai usar e escolha a pessoa em "Quem usa este e-mail ' +
+          'agora?". Peça também ao DP para corrigir o e-mail no Sólides.',
       },
     ],
     link: { label: 'Abrir Pessoas', to: '/admin/pessoas' },

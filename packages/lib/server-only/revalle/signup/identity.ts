@@ -5,6 +5,7 @@ import { AppError } from '../../../errors/app-error';
 import { parseBirthDateInput } from '../../../revalle/birth-date';
 import { isValidCpf } from '../../../revalle/cpf';
 import { normalizeEmail } from '../../../revalle/email-domain';
+import { signupConflictMessage } from '../../../revalle/signup-identity';
 import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import { createRateLimit } from '../../rate-limit/rate-limit';
@@ -13,6 +14,7 @@ import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
 import { revalleErrorCode } from '../error-code';
 import { isRevalleIdentityCheckDisabled, logRevalleBaseUnavailable } from '../gate/get-gate-state';
+import { findIdentityConflict } from '../gate/identity-conflict';
 import { hashCpfForRateLimit } from './cpf-key';
 
 export type SignupIdentityInput = { email: string; cpf?: string | null; birthDate?: string | null };
@@ -34,7 +36,7 @@ const SIGNUP_IDENTITY_ERRORS = {
   },
   CONFLICT: {
     code: 'SIGNUP_IDENTITY_CONFLICT',
-    message: 'Este CPF já está vinculado a outro e-mail. Fale com o administrador.',
+    message: signupConflictMessage(null),
     statusCode: 400,
   },
   UNAVAILABLE: {
@@ -73,13 +75,16 @@ const SIGNUP_IDENTITY_ERRORS = {
 // propósito: o contador por IP desta ação não limita nada e nenhum IP de verdade vai para o banco por causa dele.
 const signupIdentityRateLimit = createRateLimit({ action: 'revalle.signup-identity', max: 10, window: '24h' });
 
-const fail = (error: (typeof SIGNUP_IDENTITY_ERRORS)[keyof typeof SIGNUP_IDENTITY_ERRORS]) => {
+const fail = (
+  error: (typeof SIGNUP_IDENTITY_ERRORS)[keyof typeof SIGNUP_IDENTITY_ERRORS],
+  message: string = error.message,
+) => {
   // UNAVAILABLE já registra o próprio motivo (`logRevalleBaseUnavailable`). Aqui nunca vão CPF, data nem e-mail.
   if (error.code !== SIGNUP_IDENTITY_ERRORS.UNAVAILABLE.code) {
     logger.warn({ msg: '[RevSign] cadastro recusado pela conferência de identidade', code: error.code });
   }
 
-  return new AppError(error.code, { message: error.message, statusCode: error.statusCode });
+  return new AppError(error.code, { message, statusCode: error.statusCode });
 };
 
 export const isSignupIdentityRequired = (): boolean => !isRevalleIdentityCheckDisabled();
@@ -111,13 +116,6 @@ export const assertSignupIdentity = async ({
     return { required: false };
   }
 
-  // Quem já passou pelo portão (e-mail vinculado a um CPF): é o caso do "criar conta" da página de conclusão.
-  const existingLink = await prisma.revalleEmailLink.findUnique({ where: { email: normalizedEmail } });
-
-  if (existingLink) {
-    return { required: false };
-  }
-
   const repository = getColaboradoresRepository();
 
   if (!repository) {
@@ -126,16 +124,8 @@ export const assertSignupIdentity = async ({
     throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
   }
 
-  try {
-    if (await repository.findByEmail(normalizedEmail)) {
-      return { required: false };
-    }
-  } catch (error) {
-    logRevalleBaseUnavailable(error);
-
-    throw fail(SIGNUP_IDENTITY_ERRORS.UNAVAILABLE);
-  }
-
+  // v.73: o e-mail estar no RH ou já ligado a um CPF não prova quem está criando a conta (pode ser de quem usava a caixa
+  // antes): pede o CPF do mesmo jeito.
   const colaborador = await verifyTypedIdentity(repository, cpf, birthDate, SIGNUP_IDENTITY_ERRORS.REQUIRED);
 
   await assertCpfFreeForEmail(colaborador, normalizedEmail);
@@ -200,16 +190,15 @@ const verifyTypedIdentity = async (
 
 /** O CPF conferido não pode estar com outro e-mail (na base ou num vínculo). */
 const assertCpfFreeForEmail = async (colaborador: Colaborador, normalizedEmail: string) => {
-  // A base pode não ter e-mail para a pessoa: só vale como conflito quando existe e é de outro endereço.
-  const baseHasOtherEmail = colaborador.email !== null && normalizeEmail(colaborador.email) !== normalizedEmail;
-
-  const linkedElsewhere = await prisma.revalleEmailLink.findFirst({
-    where: { cpf: colaborador.cpf, email: { not: normalizedEmail } },
-    select: { id: true },
+  const conflict = await findIdentityConflict(prisma, {
+    cpf: colaborador.cpf,
+    email: normalizedEmail,
+    hrEmail: colaborador.email,
   });
 
-  if (baseHasOtherEmail || linkedElsewhere) {
-    throw fail(SIGNUP_IDENTITY_ERRORS.CONFLICT);
+  if (conflict) {
+    // v.73: quem chegou aqui acertou CPF e data de nascimento, então pode saber (mascarado) com que e-mail já está.
+    throw fail(SIGNUP_IDENTITY_ERRORS.CONFLICT, signupConflictMessage(conflict.otherEmail));
   }
 };
 

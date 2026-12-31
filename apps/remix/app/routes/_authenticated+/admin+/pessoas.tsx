@@ -52,6 +52,7 @@ const FILTER_SLUGS: Record<TPeopleFilter, string> = {
   REVIEW_ROLE: 'revisar-papel',
   PROFILES: 'perfis',
   OWNER_CHECK: 'aguardando-confirmar',
+  CHECK_IDENTITY: 'conferir-identidade',
   UNCONFIRMED: 'sem-confirmar',
   CONFIRMATION_FAILED: 'confirmacao-falhou',
   CONFIRMED_NO_UNIT: 'confirmado-sem-unidade',
@@ -70,6 +71,7 @@ const WARNING_FILTERS = new Set<TPeopleFilter>([
   'HR_DIFF',
   'REVIEW_ROLE',
   'OWNER_CHECK',
+  'CHECK_IDENTITY',
   'CONFIRMATION_FAILED',
   'CONFIRMED_NO_UNIT',
 ]);
@@ -84,6 +86,7 @@ const FILTER_FLAGS: Partial<Record<TPeopleFilter, keyof TPerson['flags']>> = {
   REVIEW_ROLE: 'reviewRole',
   PROFILES: 'profiles',
   OWNER_CHECK: 'ownerCheck',
+  CHECK_IDENTITY: 'checkIdentity',
   UNCONFIRMED: 'unconfirmed',
   CONFIRMATION_FAILED: 'confirmationFailed',
   CONFIRMED_NO_UNIT: 'confirmedNoUnit',
@@ -303,6 +306,17 @@ export default function AdminPessoasPage() {
         </Trans>
       ),
     },
+    // REVALLE (v.73)
+    {
+      value: 'CHECK_IDENTITY',
+      label: <Trans>Conferir identidade</Trans>,
+      hint: (
+        <Trans>
+          O e-mail da conta está no RH na ficha de outra pessoa, ou há duas contas com o mesmo nome ou CPF. Abra
+          "Editar" para ver o motivo e o que fazer.
+        </Trans>
+      ),
+    },
     // REVALLE (v.56): etapas do cadastro.
     {
       value: 'UNCONFIRMED',
@@ -380,6 +394,7 @@ export default function AdminPessoasPage() {
     REVIEW_ROLE: <Trans>Nenhum papel para revisar.</Trans>,
     PROFILES: <Trans>Ninguém com o perfil Financeiro ou Contabilidade.</Trans>,
     OWNER_CHECK: <Trans>Nenhuma conta aguardando confirmar os dados.</Trans>,
+    CHECK_IDENTITY: <Trans>Nenhuma conta para conferir.</Trans>,
     UNCONFIRMED: <Trans>Todas as contas já confirmaram o e-mail.</Trans>,
     CONFIRMATION_FAILED: <Trans>Nenhum e-mail de confirmação com falha.</Trans>,
     CONFIRMED_NO_UNIT: <Trans>Todo mundo que confirmou o e-mail já está numa unidade e num time.</Trans>,

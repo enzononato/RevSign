@@ -2207,6 +2207,9 @@ model RevalleOwnerCheck {
   userId          Int      @id
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   previousCpfKeys String[] @default([])
+  /// v.73: de quem a conta passa a ser, quando o admin indicou (HMAC do CPF, nunca o CPF). Só essa pessoa confirma.
+  expectedCpfKey  String?
+  expectedName    String?
   flaggedById     Int
   createdAt       DateTime @default(now())
 }

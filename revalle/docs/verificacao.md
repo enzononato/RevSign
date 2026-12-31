@@ -42,7 +42,10 @@ As telas, na ordem em que a pessoa vê:
 
 Depois da primeira confirmação ("Sim, sou eu"), o sistema guarda a ligação **e-mail ↔ CPF**. Isso é o vínculo. Nos documentos seguintes a pessoa não vê mais a tela de CPF: só o termo, o documento e o código por e-mail.
 
-Se o e-mail da pessoa já constar na base de colaboradores (coluna `email` da view), o vínculo é feito sozinho, sem pedir CPF. Desde a v.52, só vale o e-mail de quem está **ativo** (desligado, demitido, inativo nunca), e só quando é a única pessoa ativa com aquele e-mail: com duas, o portão pede o CPF. Conta marcada em "E-mail mudou de dono" também nunca é reconhecida pelo e-mail.
+**v.73:** o e-mail constar na base de colaboradores **não identifica mais ninguém sozinho**. A ficha pode ser de quem usava a
+caixa antes, e a assinatura sairia no nome errado. Quem ainda não tem vínculo confirma CPF e data uma vez, e aí o vínculo nasce.
+(Se o CPF já está ligado a outro e-mail e o RH diz que este também é da pessoa, ela assina, mas confirma os dados em cada
+documento: o vínculo não muda de lugar sozinho.)
 
 ### E-mail de fora da empresa (desde 16/11/2026)
 
@@ -163,7 +166,7 @@ Quem clica em **Criar conta** informa o e-mail da empresa (como antes) e também
 O que a pessoa vê:
 
 - **Dado errado** (CPF inválido, CPF que não está na base ou data diferente): sempre a mesma mensagem, `CPF ou data de nascimento não conferem com o cadastro de colaboradores.`, e a conta não é criada. Quem erra não descobre qual dos dois estava errado.
-- **CPF já ligado a outro e-mail** (ou que, na base, tem outro e-mail): `Este CPF já está vinculado a outro e-mail. Fale com o administrador.` O administrador resolve como em "Remover um vínculo", mais abaixo.
+- **CPF já ligado a outro e-mail** (ou que, na base, tem outro e-mail): `Você já está no RevSign ou no RH com o e-mail con********a2@... Use esse e-mail ou, se você mudou de e-mail, fale com o administrador.` (v.73: mostra o e-mail mascarado; só aparece a quem acertou CPF e data). O e-mail da base não conta quando já está ligado ao CPF de outra pessoa. O administrador resolve como em "Remover um vínculo", mais abaixo.
 - **Base fora do ar**: `Não foi possível conferir seus dados agora. Tente de novo em alguns minutos.` O cadastro não passa sem conferir.
 - **E-mail de fora da empresa**: continua a mensagem de cadastro indisponível, antes de olhar o CPF.
 
@@ -176,12 +179,12 @@ Quando o vínculo e-mail ↔ CPF nasce:
 Quem se cadastra **sem** informar CPF:
 
 - A conta de `NEXT_PRIVATE_REVALLE_ADMIN_EMAIL`, que pode nem estar na base de colaboradores (é a conta do passo "Criar a conta do administrador", no `deploy.md`).
-- O e-mail que **já passou pelo portão**: tem vínculo, ou já está na base de colaboradores. Se esse e-mail não se encaixa em nenhum dos dois, aparece a mensagem `Para criar a conta, informe o CPF e a data de nascimento na página de cadastro.` e a pessoa se cadastra em **Criar conta** com CPF e data. (Desde 16/11/2026 a página de conclusão não tem mais o botão **Criar conta**: quem assina pelo e-mail da empresa cria a conta antes de assinar.)
+- Mais ninguém. **v.73:** e-mail com vínculo ou na base de colaboradores não dispensa mais o CPF, porque a caixa pode ter passado para outra pessoa. Sem CPF, aparece a mensagem `Para criar a conta, informe o CPF e a data de nascimento na página de cadastro.` e a pessoa se cadastra em **Criar conta** com CPF e data. (Desde 16/11/2026 a página de conclusão não tem mais o botão **Criar conta**: quem assina pelo e-mail da empresa cria a conta antes de assinar.)
 
 Outras regras:
 
 - A situação na base (afastado, desligado) não bloqueia o cadastro, como na assinatura.
-- Os limites de tentativa são os do cadastro (`auth.signup`, por IP) e mais um **por CPF**: 10 conferências a cada 24 horas, não importa o IP (`revalle.signup-identity`, tabela mais abaixo). Só conta quando o CPF e a data têm formato válido; e-mail já vinculado ou que está na base não gasta tentativa. Passou do limite, a pessoa vê `Muitas tentativas com este CPF. Tente de novo amanhã ou fale com o administrador.` (também para quem acerta os dados) e o administrador pode liberar apagando as linhas dessa ação da tabela `RateLimit`. O limite existe porque, sem ele, o cadastro serviria para descobrir a data de nascimento de um CPF conhecido.
+- Os limites de tentativa são os do cadastro (`auth.signup`, por IP) e mais um **por CPF**: 10 conferências a cada 24 horas, não importa o IP (`revalle.signup-identity`, tabela mais abaixo). Só conta quando o CPF e a data têm formato válido. Passou do limite, a pessoa vê `Muitas tentativas com este CPF. Tente de novo amanhã ou fale com o administrador.` (também para quem acerta os dados) e o administrador pode liberar apagando as linhas dessa ação da tabela `RateLimit`. O limite existe porque, sem ele, o cadastro serviria para descobrir a data de nascimento de um CPF conhecido.
 - O cadastro por Google, Microsoft e OIDC não passa por esta conferência: mantenha esses logins desligados (ver `deploy.md`).
 - Com `NEXT_PRIVATE_REVALLE_IDENTITY_CHECK=disabled` os campos de CPF e data somem e o cadastro volta a pedir só e-mail e senha.
 - Contas criadas antes desta versão não precisam fazer nada: o portão cuida delas na primeira assinatura.
@@ -275,6 +278,24 @@ na conta (quem entra vê o que foi mandado para aquele e-mail, inclusive para a 
 ficam). Marcou por engano: **Desfazer**, na mesma seção. A marca sai, mas o vínculo removido não volta (o próximo
 documento pede o CPF). Conta de administrador do sistema, a do Patrimônio e conta de fora da empresa não podem ser
 marcadas.
+
+### Quem usa este e-mail agora? (v.73)
+
+Ao marcar, o admin pode buscar no RH e escolher de quem a conta passa a ser. Use quando a pessoa **já tem outro
+e-mail** no RevSign ou no RH: sem a escolha, o CPF dela dá conflito.
+
+- Só a pessoa escolhida confirma (tela "Confirme seus dados" ou um documento); outro CPF é recusado.
+- Ela ainda prova quem é, com CPF e data de nascimento. Aí o vínculo sai do e-mail antigo e vem para este.
+- A conta antiga continua existindo: desative-a em **Admin → Usuários** se não for mais usada. A inativação pela folha segue
+  o vínculo, então não alcança mais a conta antiga. Enquanto o RH trouxer o e-mail antigo para a pessoa, ela ainda assina os
+  documentos de lá, confirmando CPF e data em cada um.
+- Documentos deste e-mail bloqueados por conflito de CPF voltam a abrir quando a pessoa escolhida confirma.
+- O banco guarda o HMAC do CPF e o nome, nunca o CPF. A busca da tela também não mostra CPF.
+
+### Conferir identidade (v.73)
+
+Filtro de **Pessoas** com as contas ativas da empresa em que o CPF ligado (ou, sem ele, o e-mail) é, no RH, de alguém cujo nome
+não tem o primeiro nome da conta (ou só ele em comum), e as contas com o mesmo CPF ou o mesmo nome completo (a mesma pessoa duas vezes, ou homônimos).
 
 ## Base do RH pelo Sólides (v.55)
 

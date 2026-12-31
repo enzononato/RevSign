@@ -38,9 +38,9 @@ import { FcGoogle } from 'react-icons/fc';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 
-// REVALLE: CPF e data de nascimento (Fase 7). Os dois vazios vão ao servidor, que decide: o e-mail do administrador, os
-// já vinculados e os da base se cadastram sem CPF, e os demais recebem SIGNUP_IDENTITY_REQUIRED. Preenchido, o campo
-// precisa estar certo, e um preenchido sem o outro também é barrado aqui.
+// REVALLE: CPF e data de nascimento (Fase 7). Os dois vazios vão ao servidor, que decide: só o e-mail do
+// administrador se cadastra sem CPF (v.73); os demais recebem SIGNUP_IDENTITY_REQUIRED. Preenchido, o campo precisa estar
+// certo, e um preenchido sem o outro também é barrado aqui.
 export const createSignUpFormSchema = (identityRequired: boolean) =>
   z
     .object({
@@ -244,7 +244,8 @@ export const SignUpForm = ({
 
       toast({
         title: _(msg`An error occurred`),
-        description: _(errorMessage),
+        // REVALLE (v.73): no conflito de CPF, o servidor diz (mascarado) com que e-mail a pessoa já está.
+        description: error.code === 'SIGNUP_IDENTITY_CONFLICT' && error.message ? error.message : _(errorMessage),
         variant: 'destructive',
       });
 

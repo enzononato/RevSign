@@ -39,7 +39,8 @@ const FORA_DA_BASE = '52998224725';
 const MENSAGEM = {
   REQUIRED: 'Para criar a conta, informe o CPF e a data de nascimento na página de cadastro.',
   INVALID: 'CPF ou data de nascimento não conferem com o cadastro de colaboradores.',
-  CONFLICT: 'Este CPF já está vinculado a outro e-mail. Fale com o administrador.',
+  // v.73: diz, mascarado, com que e-mail a pessoa já está.
+  CONFLICT: /^Você já está no RevSign ou no RH com o e-mail \S+\*{2,}\S*@revalle\.com\.br\. Use esse e-mail/,
   LIMITED: 'Muitas tentativas com este CPF. Tente de novo amanhã ou fale com o administrador.',
 };
 
@@ -116,7 +117,6 @@ const cpfLimitKeys = () =>
     .filter(Boolean);
 
 const baseRows = [];
-const extraLinks = [];
 
 before(() => {
   assert.equal(
@@ -131,10 +131,6 @@ beforeEach(resetCpfLimit);
 
 after(() => {
   cleanUp();
-
-  for (const cpf of extraLinks) {
-    db(`delete from "RevalleEmailLink" where cpf = ${sql(cpf)}`);
-  }
 
   for (const email of baseRows) {
     baseSql(`delete from rh_colaboradores where email_corp = ${sql(email)}`);
@@ -298,7 +294,7 @@ test('CPF já vinculado a outro e-mail: SIGNUP_IDENTITY_CONFLICT, sem conta', as
 
   assert.equal(res.status, 400, res.text);
   assert.equal(res.body.code, 'SIGNUP_IDENTITY_CONFLICT');
-  assert.equal(res.body.message, MENSAGEM.CONFLICT);
+  assert.match(res.body.message, MENSAGEM.CONFLICT);
   assert.equal(userCount(email), 0);
   assert.equal(linkOf(owner), CADASTRO.cpf, 'o vínculo existente não pode mudar');
 });
@@ -309,7 +305,7 @@ test('CPF com outro e-mail na base: SIGNUP_IDENTITY_CONFLICT, sem conta', async 
 
   assert.equal(res.status, 400, res.text);
   assert.equal(res.body.code, 'SIGNUP_IDENTITY_CONFLICT');
-  assert.equal(res.body.message, MENSAGEM.CONFLICT);
+  assert.match(res.body.message, MENSAGEM.CONFLICT);
   assert.equal(userCount(email), 0);
 
   // Com a data errada o CONFLITO não aparece: quem não sabe a data não descobre que o CPF tem outro e-mail.
@@ -338,34 +334,32 @@ test('e-mail do admin cria a conta sem CPF', async () => {
   db(`delete from "User" where email = ${sql(adminEmail.toLowerCase())}`);
 });
 
-test('e-mail que já passou pelo portão (vínculo existente) cria a conta sem CPF, e ignora o que vier junto', async () => {
+test('v.73: e-mail já ligado a um CPF também pede CPF, e só a pessoa do vínculo cria a conta', async () => {
   const linked = newEmail('vinculado');
-  const cpf = `9${String(Math.floor(Math.random() * 1e10)).padStart(10, '0')}`;
 
-  db(`insert into "RevalleEmailLink" (id, email, cpf) values (${sql(randomUUID())}, ${sql(linked)}, ${sql(cpf)})`);
-  extraLinks.push(cpf);
+  db(`delete from "RevalleEmailLink" where cpf = ${sql(CADASTRO.cpf)}`);
+  db(
+    `insert into "RevalleEmailLink" (id, email, cpf) values (${sql(randomUUID())}, ${sql(linked)}, ${sql(CADASTRO.cpf)})`,
+  );
 
-  const res = await signup(linked);
+  const without = await signup(linked);
 
-  assert.equal(res.status, 201, res.text);
-  assert.equal(pendingOf(linked), '');
+  assert.equal(without.body.code, 'SIGNUP_IDENTITY_REQUIRED', without.text);
 
-  // Mandando CPF e data, mesmo errados: o vínculo já prova a identidade, nada é conferido nem guardado.
-  const other = newEmail('vinculado2');
-  const otherCpf = `8${String(Math.floor(Math.random() * 1e10)).padStart(10, '0')}`;
+  // Quem herdou a caixa não cria a conta por cima do vínculo de outra pessoa.
+  const heir = await signup(linked, withIdentity(MARIA));
 
-  db(`insert into "RevalleEmailLink" (id, email, cpf) values (${sql(randomUUID())}, ${sql(other)}, ${sql(otherCpf)})`);
-  extraLinks.push(otherCpf);
+  assert.equal(heir.body.code, 'SIGNUP_IDENTITY_CONFLICT', heir.text);
+  assert.match(heir.body.message, /^Este e-mail está ligado ao CPF de outra pessoa/);
+  assert.equal(userCount(linked), 0);
 
-  const withData = await signup(other, { revalleCpf: '11144477736', revalleBirthDate: '01/01/2000' });
+  const owner = await signup(linked, withIdentity(CADASTRO));
 
-  assert.equal(withData.status, 201, withData.text);
-  assert.equal(pendingOf(other), '');
-  assert.equal(linkOf(other), otherCpf);
-  assert.equal(cpfLimitKeys().length, 0, 'e-mail vinculado não deve gastar a trava por CPF');
+  assert.equal(owner.status, 201, owner.text);
+  assert.equal(linkOf(linked), CADASTRO.cpf);
 });
 
-test('e-mail presente na base cria a conta sem CPF', async () => {
+test('v.73: e-mail presente na base também pede CPF: outra pessoa não cria a conta nele', async () => {
   const email = newEmail('na-base');
 
   baseRows.push(email);
@@ -373,40 +367,21 @@ test('e-mail presente na base cria a conta sem CPF', async () => {
     `insert into rh_colaboradores (cpf_completo, nome_completo, nascimento, status_rh, email_corp) values ('00000000191', 'Teste Cadastro na Base', '1980-01-01', 'ativo', ${sql(email)})`,
   );
 
-  const res = await signup(email);
+  const without = await signup(email);
 
-  assert.equal(res.status, 201, res.text);
-  // Nada de CPF guardado: o vínculo só nasce na confirmação, e só para quem informou CPF.
-  assert.equal(pendingOf(email), '');
-  assert.equal(linkOf(email), '');
-});
+  assert.equal(without.body.code, 'SIGNUP_IDENTITY_REQUIRED', without.text);
 
-test('e-mail presente na base que manda CPF e data também: cria, não confere, não guarda e não gasta tentativa', async () => {
-  const email = newEmail('na-base-com-cpf');
+  // João tem outro e-mail na base: é a segunda conta da mesma pessoa.
+  const other = await signup(email, withIdentity(JOAO));
 
-  baseRows.push(email);
-  baseSql(
-    `insert into rh_colaboradores (cpf_completo, nome_completo, nascimento, status_rh, email_corp) values ('00000000272', 'Teste Cadastro na Base 2', '1981-02-02', 'ativo', ${sql(email)})`,
-  );
-  db(`delete from "RevalleEmailLink" where cpf = ${sql(MARIA.cpf)}`);
+  assert.equal(other.body.code, 'SIGNUP_IDENTITY_CONFLICT', other.text);
+  assert.equal(userCount(email), 0);
 
-  // CPF e data certos de outra pessoa (Maria) e, depois, dados errados: o e-mail da base prova a identidade nos dois casos.
-  const withOtherPerson = await signup(email, withIdentity(MARIA));
+  // A pessoa da ficha cria, com o CPF guardado até confirmar.
+  const owner = await signup(email, { revalleCpf: '00000000191', revalleBirthDate: '01/01/1980' });
 
-  assert.equal(withOtherPerson.status, 201, withOtherPerson.text);
-  assert.equal(pendingOf(email), '', 'o CPF que veio junto não deveria ser guardado');
-
-  const other = newEmail('na-base-com-cpf-2');
-
-  baseRows.push(other);
-  baseSql(
-    `insert into rh_colaboradores (cpf_completo, nome_completo, nascimento, status_rh, email_corp) values ('00000000353', 'Teste Cadastro na Base 3', '1982-03-03', 'ativo', ${sql(other)})`,
-  );
-
-  const wrong = await signup(other, { revalleCpf: '11144477736', revalleBirthDate: '01/01/2000' });
-
-  assert.equal(wrong.status, 201, wrong.text);
-  assert.equal(cpfLimitKeys().length, 0, 'e-mail da base não deve gastar a trava por CPF');
+  assert.equal(owner.status, 201, owner.text);
+  assert.equal(pendingOf(email), '00000000191');
 });
 
 test('colaborador desligado na base também se cadastra (a situação não bloqueia)', async () => {

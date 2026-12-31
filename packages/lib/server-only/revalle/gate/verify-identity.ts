@@ -8,7 +8,9 @@ import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { colaboradorBirthDateMatches } from '../colaboradores/birth-date-key';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
+import { getOwnerCpfVerdict } from '../owner-check/state';
 import { getRevalleGateState, logRevalleBaseUnavailable, previewOf } from './get-gate-state';
+import { findIdentityConflict } from './identity-conflict';
 import { getRevalleIdentityPolicy } from './identity-policy';
 import { lockRevalleGate } from './lock-gate';
 import { REVALLE_MAX_ATTEMPTS, type RevalleGateState } from './types';
@@ -102,7 +104,16 @@ export const verifyRevalleIdentity = async ({
 
   const policy = await getRevalleIdentityPolicy(recipient);
   const isAlwaysCpf = policy.mode === 'ALWAYS_CPF';
-  const result = await lookup(cpf, birthDate, isAlwaysCpf ? policy.expectedCpf : null);
+  let result = await lookup(cpf, birthDate, isAlwaysCpf ? policy.expectedCpf : null);
+  const ownerVerdict =
+    result.kind === 'FOUND' && !isAlwaysCpf
+      ? await getOwnerCpfVerdict(normalizeEmail(recipient.email), result.colaborador.cpf)
+      : 'NONE';
+
+  // v.73: o admin indicou outra pessoa para esta conta: o CPF não serve aqui (conta como dado errado).
+  if (ownerVerdict === 'OTHER') {
+    result = { kind: 'NOT_FOUND' };
+  }
 
   if (result.kind === 'UNAVAILABLE') {
     await giveBackAttempt(recipientId);
@@ -118,15 +129,18 @@ export const verifyRevalleIdentity = async ({
 
     // E-mail de fora da empresa e termo do Patrimônio: o e-mail não é ligado ao CPF, então não há conflito a conferir
     // (o CPF já ligado a um e-mail da empresa não trava; o e-mail da base é o da empresa, diferente por natureza).
-    const linkedElsewhere = !isAlwaysCpf
-      ? await prisma.revalleEmailLink.findFirst({
-          where: { cpf: colaborador.cpf, email: { not: email } },
-          select: { id: true },
-        })
-      : null;
-    const baseEmailDiffers = !isAlwaysCpf && colaborador.email !== null && normalizeEmail(colaborador.email) !== email;
+    // v.73: a pessoa que o admin indicou para esta conta também não tem conflito com o e-mail antigo dela.
+    const hasConflict =
+      !isAlwaysCpf &&
+      ownerVerdict !== 'EXPECTED' &&
+      (await findIdentityConflict(prisma, {
+        cpf: colaborador.cpf,
+        email,
+        hrEmail: colaborador.email,
+        allowHrEmail: true,
+      })) !== null;
 
-    if (linkedElsewhere || baseEmailDiffers) {
+    if (hasConflict) {
       await lockRevalleGate({
         recipientId,
         reason: 'CPF_CONFLICT',

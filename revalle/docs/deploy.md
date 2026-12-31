@@ -388,7 +388,7 @@ Legenda de "segredo?": **sim** = nunca no repositório, só no EasyPanel e no co
 | `NEXT_PRIVATE_REVALLE_RATE_LIMITS` | (Opcional) muda limites de tentativas. Sem ela valem os padrões do RevSign (cadastro, login, código por e-mail etc.; tabela em `verificacao.md`) | não definir | não |
 | `NEXT_PRIVATE_SIGNING_REASON` | Motivo gravado na assinatura digital do PDF (aparece no leitor de PDF, no painel de assinaturas) | `Selado pelo RevSign da Revalle`. Um EasyPanel que já tenha o valor antigo `Selado pelo RevSign (Revalle)` precisa ser atualizado (os parênteses saíam com barras no PDF) | não |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | E-mail de suporte mostrado nas telas (Suporte, avisos) e nos e-mails | `projetos.ti@revalle.com.br` | não |
-| `NEXT_PRIVATE_REVALLE_ADMIN_EMAIL` | Conta promovida a ADMIN quando o app sobe. Também é o e-mail que se cadastra sem CPF e data de nascimento mesmo sem estar na base (os e-mails que já têm vínculo ou estão na base de colaboradores também se cadastram sem CPF) | `projetos.ti@revalle.com.br` | não |
+| `NEXT_PRIVATE_REVALLE_ADMIN_EMAIL` | Conta promovida a ADMIN quando o app sobe. Também é o e-mail que se cadastra sem CPF e data de nascimento mesmo sem estar na base (v.73: é o único; os demais sempre informam CPF e data) | `projetos.ti@revalle.com.br` | não |
 | `NEXT_PRIVATE_REVALLE_IDENTITY_CHECK` | Confere CPF e data de nascimento na base de colaboradores no cadastro e na primeira assinatura. `required` (padrão) ou `disabled` (pula a etapa; só homologação sem a base, nunca em produção) | não definir (vale `required`) ou `disabled` enquanto não houver base | não |
 | `NEXT_PRIVATE_REVALLE_SOLIDES_TOKEN` | v.55: token da API do Sólides Gestão. Com ele, a base do RH é a cópia do Sólides (atualizada a cada hora) e as variáveis `COLABORADORES_*` ficam sem uso. Vazia: vale a base antiga (`COLABORADORES_DATABASE_URL`) | o token do Sólides | sim |
 | `NEXT_PRIVATE_REVALLE_SOLIDES_URL` | v.55: (Opcional) endereço da API do Sólides. Só para testes | não definir (vale `https://app.solides.com/pt-BR/api/v1`) | não |
@@ -1170,6 +1170,23 @@ senha. Não cole senha no Console.
 - O que ficou em dúvida (a conexão caiu no meio do envio) ou passou das 72 horas pede "Reenviar" na página do documento.
 - Na volta, os administradores recebem um resumo por e-mail.
 - O log do `revsign` traz `[RevSign] convite não saiu` e `[RevSign] fila do e-mail: não saiu`, sem o e-mail da pessoa.
+
+## Antes de atualizar (identidade de quem assina, v.73)
+
+**Migração nova** (`20261231120000_revalle_v73_identidade`; roda sozinha na subida): duas colunas em `RevalleOwnerCheck` e a
+revisão dos documentos **ainda não assinados** que tinham sido reconhecidos só pelo e-mail do RH: a pessoa confirma CPF e data
+ao abrir. Assinados não mudam. **Sem variável nova.** Se a produção está antes da v.72, siga também a seção dela.
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.73` → **Deploy**.
+3. **Conferir na tela:** em **Admin → Pessoas**, abra o filtro **Conferir identidade**. Cada conta mostra o motivo em **Editar**.
+4. **Conta usada por outra pessoa:** **Editar → E-mail mudou de dono**, busque o nome em **Quem usa este e-mail agora?**,
+   escolha e clique em **Marcar**. A pessoa cria uma senha em "Esqueci minha senha", entra e confirma CPF e data.
+5. **O que as pessoas vão notar:** quem era reconhecido só pelo e-mail do RH (sem "CPF vinculado" em Pessoas) informa CPF e data
+   **uma vez**, na próxima assinatura. O cadastro passa a pedir CPF e data de todos. Quem tem no RH um e-mail diferente do que usa
+   fica com o documento bloqueado: resolva pelo passo 4, que também desbloqueia.
+6. **Voltar para a v.72:** a tag basta, mas ela volta a confiar no e-mail do RH e ignora a pessoa escolhida no passo 4. Antes de
+   voltar, desfaça as marcas pendentes (filtro **Aguardando confirmar**).
 
 ## Antes de atualizar (centro de custo nos contratos, v.72)
 

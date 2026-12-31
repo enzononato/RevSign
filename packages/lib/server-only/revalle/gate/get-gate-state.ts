@@ -12,8 +12,7 @@ import { env } from '../../../utils/env';
 import { logger } from '../../../utils/logger';
 import type { Colaborador } from '../colaboradores/repository';
 import { getColaboradoresRepository } from '../colaboradores/repository';
-import { isOwnerCheckPendingForEmail } from '../owner-check/state';
-import { applyRevalleHrName, applyRevalleHrNameByCpf } from '../recipients/apply-hr-name';
+import { applyRevalleHrNameByCpf } from '../recipients/apply-hr-name';
 import { getRevalleIdentityPolicy } from './identity-policy';
 import { isSupersededPendingVersion } from './superseded-version';
 import { REVALLE_MAX_ATTEMPTS, type RevalleGateRecipient, type RevalleGateState } from './types';
@@ -79,12 +78,10 @@ export const previewOf = (colaborador: Colaborador): RevalleGateState => ({
   },
 });
 
-// `hrName`: o nome do RH, quando a base já foi consultada (e-mail na base); sem ele, o nome é buscado pelo CPF do vínculo.
 const markLinked = async (
   recipient: RevalleGateRecipient,
   cpf: string,
   requestMetadata: RequestMetadata | undefined,
-  hrName?: string | null,
 ) => {
   const updated = await prisma.revalleRecipientGate.updateMany({
     where: {
@@ -116,12 +113,8 @@ const markLinked = async (
     });
   }
 
-  // Identidade conferida (vínculo ou e-mail na base): o nome passa a ser o do RH.
-  if (hrName === undefined) {
-    await applyRevalleHrNameByCpf({ recipientId: recipient.id, cpf, requestMetadata });
-  } else {
-    await applyRevalleHrName({ recipientId: recipient.id, hrName, requestMetadata });
-  }
+  // Identidade conferida (vínculo): o nome passa a ser o do RH.
+  await applyRevalleHrNameByCpf({ recipientId: recipient.id, cpf, requestMetadata });
 };
 
 // Homologação sem base (IDENTITY_CHECK=disabled): a etapa fica registrada como não verificada, também na auditoria.
@@ -222,16 +215,8 @@ export const getRevalleGateState = async (
   }
 
   try {
-    // v.52: conta marcada em "E-mail mudou de dono" nunca é reconhecida pelo e-mail do RH (pede o CPF).
-    const byEmail =
-      isAlwaysCpf || (await isOwnerCheckPendingForEmail(email)) ? null : await repository.findByEmail(email);
-
-    if (byEmail) {
-      await markLinked(recipient, byEmail.cpf, requestMetadata, byEmail.nome);
-
-      return { status: 'PASSED' };
-    }
-
+    // v.73: o e-mail da ficha do RH não identifica ninguém sozinho (a caixa pode ter passado para outra pessoa sem a ficha
+    // mudar, e a assinatura sairia no nome errado). Sem vínculo, a pessoa confirma CPF e data uma vez; aí o vínculo nasce.
     if (gate.identityStatus === 'VERIFIED' && gate.pendingCpf) {
       const pending = await repository.findByCpf(gate.pendingCpf);
 

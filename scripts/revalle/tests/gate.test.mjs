@@ -149,12 +149,21 @@ test('linked-skips: segundo envelope para o mesmo e-mail passa direto depois do 
   );
 });
 
-test('base-email-skips: e-mail que está na base passa depois do termo', async () => {
-  const r = await newRecipient('com.email@revalle.com.br');
-  const res = await acceptTerm(r.token);
+test('v.73 base-email: e-mail que está na base também pede CPF; confirmado uma vez, não pede mais', async () => {
+  const email = 'com.email@revalle.com.br';
 
-  assert.equal(res.state.status, 'PASSED');
-  assert.equal(db(`select cpf from "RevalleRecipientGate" where "recipientId" = ${r.recipientId}`), JOAO.cpf);
+  db(`delete from "RevalleEmailLink" where cpf = '${JOAO.cpf}' or email = '${email}'`);
+
+  const first = await newRecipient(email);
+
+  assert.equal((await acceptTerm(first.token)).state.status, 'IDENTITY_REQUIRED');
+  assert.equal((await verify(first.token, JOAO.cpf, JOAO.birthDate)).state.status, 'IDENTITY_CONFIRM');
+  assert.equal((await call('confirmIdentity', { token: first.token, isMe: true })).state.status, 'PASSED');
+  assert.equal(db(`select cpf from "RevalleEmailLink" where email = '${email}'`), JOAO.cpf);
+
+  const second = await newRecipient(email);
+
+  assert.equal((await acceptTerm(second.token)).state.status, 'PASSED');
 });
 
 test('same-error: CPF fora da base e data errada têm a mesma resposta e consomem tentativa', async () => {

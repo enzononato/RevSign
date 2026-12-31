@@ -16,6 +16,8 @@ export const PEOPLE_FILTERS = [
   'REVIEW_ROLE',
   'PROFILES',
   'OWNER_CHECK',
+  // v.73: a conta parece ser de outra pessoa, ou a pessoa tem duas contas.
+  'CHECK_IDENTITY',
   // v.56: etapas do cadastro.
   'UNCONFIRMED',
   'CONFIRMATION_FAILED',
@@ -73,6 +75,8 @@ export type PersonFacts = {
   sentInvoicesOutsidePrimary?: number;
   /** v.52: o admin marcou "E-mail mudou de dono" e a pessoa ainda não confirmou os dados. */
   ownerCheckPending?: boolean;
+  /** v.73: ver `identity-alerts.ts`. */
+  identityAlert?: boolean;
   /** v.56: a conta já confirmou o e-mail do cadastro (sem o dado, conta como confirmada). */
   emailConfirmed?: boolean;
   /** v.56: o último e-mail de confirmação não saiu (o servidor de e-mail não aceitou). */
@@ -97,6 +101,8 @@ export type PersonFlags = {
   profiles: boolean;
   /** v.52: aguardando confirmar os dados ("E-mail mudou de dono"). */
   ownerCheck: boolean;
+  /** v.73: conferir de quem é a conta (só ativa, e não enquanto espera a confirmação). */
+  checkIdentity: boolean;
   /** v.56: conta ativa que ainda não confirmou o e-mail do cadastro. */
   unconfirmed: boolean;
   /** v.56: sem confirmar e o último e-mail de confirmação não saiu. */
@@ -225,6 +231,7 @@ export const personFlags = (facts: PersonFacts): PersonFlags => {
     reviewRole,
     profiles: facts.hasProfile,
     ownerCheck: facts.ownerCheckPending === true,
+    checkIdentity: facts.identityAlert === true && !facts.disabled && facts.ownerCheckPending !== true,
     unconfirmed,
     confirmationFailed: unconfirmed && facts.confirmationEmailFailed === true,
     confirmedNoUnit: facts.emailConfirmed !== false && facts.isCompany && !facts.disabled && (noUnit || noTeam),
@@ -249,6 +256,8 @@ export const matchesPeopleFilter = (flags: PersonFlags, filter: PeopleFilter): b
       return flags.profiles;
     case 'OWNER_CHECK':
       return flags.ownerCheck;
+    case 'CHECK_IDENTITY':
+      return flags.checkIdentity;
     case 'UNCONFIRMED':
       return flags.unconfirmed;
     case 'CONFIRMATION_FAILED':

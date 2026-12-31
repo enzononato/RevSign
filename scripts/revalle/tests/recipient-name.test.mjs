@@ -313,16 +313,15 @@ test('portão: nome já igual ao do RH não gera evento', async () => {
   assert.deepEqual(nameEvents(r.envelopeId), []);
 });
 
-test('portão (e-mail da empresa na base): passa sem CPF e o nome passa a ser o do RH', async () => {
+test('v.73: portão (e-mail da empresa na base, sem vínculo): pede o CPF e o nome não muda sozinho', async () => {
+  db(`delete from "RevalleEmailLink" where cpf = '${JOAO.cpf}'`);
+
   const r = await sentTo(JOAO.baseEmail, '');
+  const before = nameOf(r.recipientId);
 
-  assert.equal((await acceptTerm(r.token)).state.status, 'PASSED');
-  assert.equal(nameOf(r.recipientId), JOAO.nome);
-
-  const events = nameEvents(r.envelopeId);
-
-  assert.equal(events.length, 1);
-  assert.equal(events[0].to, JOAO.nome);
+  assert.equal((await acceptTerm(r.token)).state.status, 'IDENTITY_REQUIRED');
+  assert.equal(nameOf(r.recipientId), before);
+  assert.notEqual(before, JOAO.nome);
 });
 
 test('portão com a base fora do ar (vínculo salvo): o nome fica como estava e não há evento', async (t) => {

@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { PersonContentPermission } from './person-content-permission'; // REVALLE: v.33
 import { PersonFormCreator } from './person-form-creator'; // REVALLE: v.57
 import { PersonHelpAi } from './person-help-ai'; // REVALLE: v.67
+import { PersonIdentityAlert } from './person-identity-alert'; // REVALLE: v.73
 import { PersonOwnerCheck } from './person-owner-check'; // REVALLE: v.52
 import { PersonChips, PersonOrigin, personDisplayName } from './person-row';
 import { SentInvoicesQuestion } from './sent-invoices-question';
@@ -651,6 +652,7 @@ export const PersonEditDialog = ({
               <PersonContentPermission userId={person.userId} isSystemAdmin={person.isSystemAdmin} />
 
               {/* REVALLE (v.52): "E-mail mudou de dono" (vale na hora) */}
+              <PersonIdentityAlert person={person} />
               <PersonOwnerCheck person={person} />
 
               {hasProfile && units.length > 0 && (

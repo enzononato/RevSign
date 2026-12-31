@@ -30,7 +30,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     limits: [
       'Não dá para criar conta com e-mail pessoal ou de outra empresa.',
       'Não dá para criar conta se o CPF e a data de nascimento não conferem com o cadastro de colaboradores.',
-      'Um CPF já ligado a outro e-mail não pode ser usado. Nesse caso, fale com o administrador.',
+      'Cada pessoa tem uma conta só. Se o seu CPF já está em outro e-mail, a tela mostra qual é, com uma parte escondida.',
     ],
     questions: [
       {
@@ -42,6 +42,11 @@ export const BASICO_ARTICLES: HelpArticle[] = [
         question: 'Apareceu "CPF ou data de nascimento não conferem". O que eu faço?',
         answer:
           'Confira os números e tente de novo. Se estiver tudo certo, peça para conferir os seus dados no cadastro de colaboradores.',
+      },
+      {
+        question: 'Apareceu que eu já estou no RevSign ou no RH com outro e-mail. O que eu faço?',
+        answer:
+          'Use o e-mail que a tela mostra. Se você mudou de e-mail, fale com o administrador do RevSign: ele passa a sua identificação para o e-mail novo.',
       },
     ],
     link: { label: 'Criar conta', to: '/signup' },
@@ -214,6 +219,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
     ],
     notes: [
       'O nome da conta passa a ser o seu, como está no RH.',
+      'Se você já usava o RevSign com outro e-mail, o seu CPF passa para este quando o administrador indicou você.',
       'Os documentos já assinados antes não mudam.',
       'Se a conta não é sua, clique em "Não é você? Sair".',
     ],
@@ -222,6 +228,11 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Só o administrador marca que um e-mail mudou de dono.',
     ],
     questions: [
+      {
+        question: 'Apareceu que a conta foi indicada para outra pessoa. Por quê?',
+        answer:
+          'O administrador escolheu quem fica com a conta, e o CPF digitado não é dessa pessoa. Fale com o administrador.',
+      },
       {
         question: 'Recebi o e-mail de um colega que saiu, e a conta está no nome dele. O que eu faço?',
         answer: 'Não assine nada ainda. Peça ao administrador para marcar que o e-mail mudou de dono.',
@@ -278,6 +289,7 @@ export const BASICO_ARTICLES: HelpArticle[] = [
       'Com o app autenticador ligado, você digita o código do app no lugar do código por e-mail.',
       'Se o navegador pedir a sua localização, você pode recusar. É opcional.',
       'Com e-mail da empresa, o CPF e a data costumam ser pedidos só na primeira vez. Com e-mail de fora, em todo documento.',
+      'Desde a v.73, o e-mail estar no RH não basta: quem ainda não confirmou o CPF no RevSign confirma uma vez, na próxima assinatura.',
       'Se o envio de e-mails estiver fora do ar, a tela avisa e o código não sai. O documento continua guardado, e você pode tentar mais tarde pelo mesmo link.',
     ],
     limits: [

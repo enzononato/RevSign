@@ -7,9 +7,10 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import type { RequestMetadata } from '../../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
 import { getColaboradoresRepository } from '../colaboradores/repository';
-import { isPreviousOwnerCpf } from '../owner-check/state';
+import { getOwnerCpfVerdict, moveLinkToExpectedOwner } from '../owner-check/state';
 import { applyRevalleHrName, applyRevalleHrNameByCpf } from '../recipients/apply-hr-name';
 import { ensureRevalleGate, getRevalleGateState, logRevalleBaseUnavailable } from './get-gate-state';
+import { findIdentityConflict } from './identity-conflict';
 import { getRevalleIdentityPolicy } from './identity-policy';
 import { lockRevalleGate } from './lock-gate';
 import type { RevalleGateState } from './types';
@@ -49,8 +50,14 @@ export const confirmRevalleIdentity = async ({
   const cpf = gate.pendingCpf;
   const email = normalizeEmail(recipient.email);
 
+  const policy = await getRevalleIdentityPolicy(recipient);
+
   // v.52: conta marcada em "E-mail mudou de dono": quem usava o e-mail antes não confirma (o admin é avisado).
-  if (await isPreviousOwnerCpf(email, cpf)) {
+  // v.73: se o admin indicou de quem a conta passa a ser, só essa pessoa confirma (menos onde o CPF é
+  // pedido sempre: lá o e-mail não identifica ninguém e nenhum vínculo nasce).
+  const ownerVerdict = await getOwnerCpfVerdict(email, cpf);
+
+  if (ownerVerdict === 'PREVIOUS' || (ownerVerdict === 'OTHER' && policy.mode !== 'ALWAYS_CPF')) {
     await lockRevalleGate({ recipientId, reason: 'CPF_CONFLICT', conflictCpf: cpf, requestMetadata });
 
     return { status: 'LOCKED' };
@@ -59,7 +66,6 @@ export const confirmRevalleIdentity = async ({
   // E-mail de fora da empresa e termo do Patrimônio: confirma sem criar o vínculo e-mail ↔ CPF (o e-mail nunca vira
   // credencial para outros documentos) e sem comparar com o e-mail da base. O CPF fica na linha do portão, para a prova.
   // No termo, só o CPF que o Patrimônio informou.
-  const policy = await getRevalleIdentityPolicy(recipient);
 
   if (policy.mode === 'ALWAYS_CPF') {
     if (policy.expectedCpf !== null && cpf !== policy.expectedCpf) {
@@ -127,10 +133,6 @@ export const confirmRevalleIdentity = async ({
   let committed = false;
 
   const commit = async () => {
-    if (baseEmail && normalizeEmail(baseEmail) !== email) {
-      throw new ConflictError();
-    }
-
     await prisma.$transaction(async (tx) => {
       const confirmed = await tx.revalleRecipientGate.updateMany({
         where: { recipientId, identityStatus: 'VERIFIED', lockedAt: null, pendingCpf: cpf },
@@ -141,11 +143,21 @@ export const confirmRevalleIdentity = async ({
         throw new NotVerifiedError();
       }
 
-      const existing = await tx.revalleEmailLink.findFirst({ where: { OR: [{ email }, { cpf }] } });
+      // A marca mudou enquanto o RH respondia: volta atrás e a pessoa confirma de novo.
+      if ((await getOwnerCpfVerdict(email, cpf, tx)) !== ownerVerdict) {
+        throw new NotVerifiedError();
+      }
 
-      if (existing && (existing.email !== email || existing.cpf !== cpf)) {
+      if (ownerVerdict === 'EXPECTED') {
+        // Indicada pelo admin: o vínculo sai do e-mail antigo dela e vem para este.
+        await moveLinkToExpectedOwner(tx, email, cpf);
+      } else if (await findIdentityConflict(tx, { cpf, email, hrEmail: baseEmail, allowHrEmail: true })) {
         throw new ConflictError();
       }
+
+      // Sem conflito, o que pode existir é o vínculo deste mesmo par ou (e-mail do RH) o da pessoa em outro e-mail, que
+      // fica como está.
+      const existing = await tx.revalleEmailLink.findFirst({ where: { OR: [{ email }, { cpf }] } });
 
       if (!existing) {
         await tx.revalleEmailLink.create({ data: { email, cpf, createdByRecipientId: recipientId } });

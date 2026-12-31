@@ -31,6 +31,12 @@ export const OWNER_CHECK_ERRORS = {
     message: 'Este CPF já está vinculado a outro e-mail. Fale com o administrador.',
     statusCode: 400,
   },
+  // v.73: o admin indicou de quem a conta passa a ser, e não é esta pessoa.
+  NOT_EXPECTED: {
+    code: 'OWNER_CHECK_NOT_EXPECTED',
+    message: 'O administrador indicou esta conta para outra pessoa. Fale com o administrador.',
+    statusCode: 400,
+  },
   UNAVAILABLE: {
     code: 'OWNER_CHECK_UNAVAILABLE',
     message: 'Não foi possível conferir seus dados agora. Tente de novo em alguns minutos.',
@@ -56,6 +62,14 @@ export const OWNER_FLAG_ERRORS = {
   SERVICE: {
     code: 'OWNER_FLAG_SERVICE',
     message: 'A conta do Patrimônio não é de uma pessoa e não pode ser marcada.',
+  },
+  PERSON_NOT_FOUND: {
+    code: 'OWNER_FLAG_PERSON_NOT_FOUND',
+    message: 'Não achei essa pessoa ativa no RH. Busque de novo.',
+  },
+  ALREADY_OWNER: {
+    code: 'OWNER_FLAG_ALREADY_OWNER',
+    message: 'Esta conta já está ligada ao CPF dessa pessoa.',
   },
   IDENTITY_OFF: {
     code: 'OWNER_FLAG_IDENTITY_OFF',

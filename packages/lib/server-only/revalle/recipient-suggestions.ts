@@ -97,9 +97,9 @@ export const findRevalleRecipientSuggestions = async (query: string): Promise<Su
   return [...results.values()].slice(0, REVALLE_SUGGESTIONS_LIMIT);
 };
 
-/** E-mails vinculados: por vínculo gravado ou porque a base já traz o e-mail. */
+/** E-mails com vínculo gravado (v.73: a base trazer o e-mail não basta: a pessoa ainda confirma o CPF). */
 export const getRevalleEmailLinkStatus = async (emails: string[]): Promise<{ email: string; isLinked: boolean }[]> => {
-  // Só e-mails da empresa são consultados (vínculo e base); os demais respondem "não vinculado" sem consulta.
+  // Só e-mails da empresa são consultados; os demais respondem "não vinculado" sem consulta.
   const allowedDomains = getAllowedSignupDomains();
   const unique = [...new Set(emails.map(normalizeEmail))]
     .filter((email) => isEmailDomainAllowed(email, allowedDomains))
@@ -110,27 +110,6 @@ export const getRevalleEmailLinkStatus = async (emails: string[]): Promise<{ ema
     select: { email: true },
   });
   const linked = new Set(links.map((link) => link.email));
-
-  const repository = getRepository();
-
-  if (repository) {
-    await Promise.all(
-      unique
-        .filter((email) => !linked.has(email))
-        .map(async (email) => {
-          try {
-            if (await repository.findByEmail(email)) {
-              linked.add(email);
-            }
-          } catch (error) {
-            logger.error({
-              msg: '[RevSign] base de colaboradores indisponível para vínculos',
-              code: revalleErrorCode(error),
-            });
-          }
-        }),
-    );
-  }
 
   return emails.map((email) => ({ email, isLinked: linked.has(normalizeEmail(email)) }));
 };

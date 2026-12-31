@@ -1,3 +1,4 @@
+import { searchOwnerCandidates } from '@documenso/lib/server-only/revalle/owner-check/expected-owner';
 import {
   cancelOwnerChange,
   confirmOwnerIdentity,
@@ -10,18 +11,30 @@ import {
   ZOwnerCheckConfirmRequestSchema,
   ZOwnerCheckConfirmResponseSchema,
   ZOwnerCheckFlagRequestSchema,
+  ZOwnerCheckFlagWithPersonRequestSchema,
+  ZOwnerCheckSearchRequestSchema,
+  ZOwnerCheckSearchResponseSchema,
   ZOwnerCheckViewSchema,
 } from './owner-check.types';
 
 /**
- * REVALLE (v.52): `revalle.ownerCheck.{flag,cancel}` só o admin do sistema (sem sessão 401, sem ADMIN 403);
+ * REVALLE (v.52): `revalle.ownerCheck.{flag,cancel,searchPeople}` só o admin do sistema (sem sessão 401, sem ADMIN 403);
  * `confirm` a própria conta logada. Nada de CPF, data ou e-mail nos logs.
  */
 export const ownerCheckRouter = router({
   flag: financeAdminProcedure
-    .input(ZOwnerCheckFlagRequestSchema)
+    .input(ZOwnerCheckFlagWithPersonRequestSchema)
     .output(ZOwnerCheckViewSchema)
-    .mutation(async ({ ctx, input }) => await flagOwnerChange({ userId: input.userId, actorId: ctx.user.id })),
+    .mutation(
+      async ({ ctx, input }) =>
+        await flagOwnerChange({ userId: input.userId, actorId: ctx.user.id, person: input.person }),
+    ),
+
+  // v.73: a pessoa do RH para indicar em `flag`.
+  searchPeople: financeAdminProcedure
+    .input(ZOwnerCheckSearchRequestSchema)
+    .output(ZOwnerCheckSearchResponseSchema)
+    .query(async ({ input }) => await searchOwnerCandidates(input.query)),
 
   cancel: financeAdminProcedure
     .input(ZOwnerCheckFlagRequestSchema)

@@ -14,7 +14,17 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     summary:
       'Os filtros de "Pessoas" separam quem está com alguma pendência: sem unidade, sem time, diferente do RH ou sem ' +
       'confirmar a conta. Os selos ao lado do nome mostram o mesmo na lista.',
-    keywords: ['pendência', 'Revisar papel', 'Diferenças com o RH', 'Sem unidade', 'etiqueta', 'Origem', 'lista'],
+    keywords: [
+      'pendência',
+      'conta duplicada',
+      'Conferir identidade',
+      'Revisar papel',
+      'Diferenças com o RH',
+      'Sem unidade',
+      'etiqueta',
+      'Origem',
+      'lista',
+    ],
     steps: [
       'Abra "Admin" e depois "Pessoas".',
       'Leia primeiro os quadros do topo: eles avisam o que precisa de atenção.',
@@ -32,6 +42,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       '"Revisar papel": quem via o time todo antes de mudar de time. Abra "Editar", confira se é "Membro" ou "Gerente" ' +
         'e salve. Escolher o time na linha não tira a pessoa deste filtro.',
       '"Aguardando confirmar": contas em que o e-mail mudou de dono e a pessoa nova ainda não confirmou os dados.',
+      '"Conferir identidade": no RH, o e-mail ou o CPF da conta é de outra pessoa, ou há duas contas com o mesmo nome ou CPF. ' +
+        'Em "Editar" aparecem o motivo e o que fazer.',
       '"Sem confirmar" e "Confirmação falhou": contas que não abriram o e-mail de confirmação ou para as quais o ' +
         'e-mail não saiu.',
       'O selo "Conta de fora: só assina" marca quem não é da empresa. "Conta desativada" marca quem não consegue entrar.',

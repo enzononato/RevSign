@@ -64,6 +64,11 @@ export const PersonChips = ({ person }: { person: TPerson }) => {
           <Trans>Aguardando confirmar os dados</Trans>
         </Badge>
       )}
+      {flags.checkIdentity && (
+        <Badge variant="warning" size="small">
+          <Trans>Conferir identidade</Trans>
+        </Badge>
+      )}
       {person.isSystemAdmin && (
         <Badge variant="neutral" size="small">
           <Trans>Admin do sistema</Trans>

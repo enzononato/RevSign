@@ -16,6 +16,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { MailWarningIcon, Undo2Icon } from 'lucide-react';
 import { useState } from 'react';
 
+import { type OwnerCandidate, OwnerPersonPicker } from './owner-person-picker'; // REVALLE: v.73
 import { formatPeopleDay } from './use-people-error';
 
 /**
@@ -27,6 +28,7 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
   const { toast } = useToast();
   const utils = trpc.useUtils();
   const [confirming, setConfirming] = useState(false);
+  const [owner, setOwner] = useState<OwnerCandidate | null>(null);
 
   const { mutateAsync: flag, isPending: isFlagging } = trpc.revalle.ownerCheck.flag.useMutation();
   const { mutateAsync: cancel, isPending: isCancelling } = trpc.revalle.ownerCheck.cancel.useMutation();
@@ -46,7 +48,7 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
 
   const onFlag = async () => {
     try {
-      await flag({ userId: person.userId });
+      await flag({ userId: person.userId, person: owner ? { key: owner.key, name: owner.name } : null });
       toast({
         title: t`Conta marcada. Quem entrar vai confirmar CPF e data de nascimento.`,
         description: t`Enviamos um e-mail para ${person.email}.`,
@@ -70,7 +72,7 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
     }
   };
 
-  const { pending, flaggedAt } = person.ownerCheck;
+  const { pending, flaggedAt, expectedName } = person.ownerCheck;
   const flaggedDay = flaggedAt ? formatPeopleDay(flaggedAt) : '';
 
   return (
@@ -81,6 +83,11 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
             <p className="font-semibold text-sm text-warning-text">
               <Trans>Aguardando confirmar os dados (marcado em {flaggedDay})</Trans>
             </p>
+            {expectedName && (
+              <p className="text-sm">
+                <Trans>Só {expectedName} pode confirmar.</Trans>
+              </p>
+            )}
             <p className="text-muted-foreground text-xs">
               <Trans>
                 Quem entrar nesta conta confirma CPF e data de nascimento antes de usar o RevSign. Desfazer não traz de
@@ -112,7 +119,16 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
               </Trans>
             </p>
           </div>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setConfirming(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => {
+              setOwner(null);
+              setConfirming(true);
+            }}
+          >
             <MailWarningIcon className="mr-1.5 h-3.5 w-3.5" />
             <Trans>E-mail mudou de dono</Trans>
           </Button>
@@ -120,7 +136,7 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
       )}
 
       <AlertDialog open={confirming} onOpenChange={(open) => !isFlagging && setConfirming(open)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[92vh] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Marcar que {person.email} mudou de dono?</Trans>
@@ -160,6 +176,7 @@ export const PersonOwnerCheck = ({ person }: { person: TPerson }) => {
               </ul>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <OwnerPersonPicker value={owner} onChange={setOwner} />
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isFlagging}>
               <Trans>Cancelar</Trans>
