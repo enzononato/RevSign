@@ -4,15 +4,14 @@ import type { HelpArticle } from '../types';
 export const CONTA_ARTICLES: HelpArticle[] = [
   {
     id: 'meu-perfil',
-    title: 'Mudar o seu nome, a sua foto e a sua assinatura',
+    title: 'Mudar o seu nome e a sua foto',
     area: 'CONTA',
     audience: 'Todos que têm conta.',
-    summary: 'Em "Configurações", a página "Perfil" guarda o seu nome, a sua foto e a assinatura da sua conta.',
+    summary: 'Em "Configurações", a página "Perfil" guarda o seu nome e a sua foto.',
     keywords: [
       'perfil',
       'avatar',
       'imagem',
-      'rubrica',
       'corrigir nome',
       'nome errado',
       'dados pessoais',
@@ -23,27 +22,24 @@ export const CONTA_ARTICLES: HelpArticle[] = [
       'No menu, clique em "Configurações". A página "Perfil" abre primeiro.',
       'Para pôr uma foto, clique em "Enviar Avatar" e escolha a imagem. Ela é salva na hora.',
       'Para mudar o nome, corrija "Nome completo".',
-      'Para mudar a assinatura, clique no quadro "Assinatura" e escolha "Desenhar", "Digitar" ou "Enviar".',
-      'Clique em "Próximo" para usar essa assinatura.',
-      'Clique em "Atualizar perfil" para salvar o nome e a assinatura.',
+      'Clique em "Atualizar perfil" para salvar o nome.',
     ],
     notes: [
       'A foto pode ser PNG ou JPG, de até 1 MB.',
       'Para tirar a foto, passe o mouse sobre ela e clique em "Remover".',
-      'A imagem da assinatura precisa ter menos de 5 MB.',
-      'A assinatura salva já vem pronta quando você assina com a sua conta, se o documento aceita aquele tipo de assinatura.',
+      'Não há mais assinatura para guardar no perfil: todo documento assinado recebe o selo do RevSign.',
       'O quadro "Suas unidades", na mesma página, mostra as suas unidades e o seu time.',
     ],
     limits: [
       'Não dá para mudar o e-mail da conta por aqui. Fale com o TI.',
-      'Não dá para salvar o perfil sem uma assinatura no quadro.',
       'A mudança não altera documentos já assinados.',
       'O quadro "Suas unidades" é só para leitura.',
     ],
     questions: [
       {
-        question: 'Cliquei em "Atualizar perfil" e não salvou. Por quê?',
-        answer: 'Veja se o quadro "Assinatura" está vazio. Faça a assinatura, clique em "Próximo" e salve de novo.',
+        question: 'Mudei o nome no perfil. O selo da assinatura muda?',
+        answer:
+          'O selo usa o nome do cadastro de colaboradores, não o do perfil. Se o nome do selo está errado, fale com o DP.',
       },
     ],
     link: { label: 'Seu perfil', to: '/settings/profile' },

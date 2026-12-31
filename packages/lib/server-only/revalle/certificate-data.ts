@@ -1,7 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import type { RecipientRole } from '@prisma/client';
-import { RevalleFinanceStatus, RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
-
+import { RecipientRole, RevalleFinanceStatus, RevalleInvoiceFileKind, RevalleInvoiceStatus } from '@prisma/client';
 import {
   buildRevalleCertificateRows,
   buildRevalleInvoiceCertificateLine,
@@ -12,6 +10,7 @@ import {
 } from '../../revalle/certificate-rows';
 import { fileFinanceStatus, invoicePositions } from '../../revalle/invoice/invoice-files';
 import { revalleRoleVerb } from '../../revalle/role-verbs';
+import { REVALLE_APPROVAL_STAMP_ONLY_LABEL, REVALLE_STAMP_ONLY_LABEL } from '../../revalle/stamp';
 import { loadCollaboratorContractLine } from './collaborator-contract/marker';
 import { loadInvoiceFiles } from './invoice/invoice-files';
 
@@ -20,8 +19,8 @@ export type RevalleCertificateRecipient = {
   device: string | null;
   signedAt: Date;
   signedVerb: string;
-  /** SIGNER que concluiu sem desenho nem texto: a marca no documento é só o carimbo. */
-  isStampOnly: boolean;
+  /** Texto da caixa de assinatura de quem ficou só com o carimbo; `null` para quem desenhou ou digitou (até a v.73). */
+  stampOnlyLabel: string | null;
 };
 
 /** Linha do cabeçalho de cada página da tabela: o hash quebra em qualquer caractere, o texto da conta por palavra. */
@@ -37,6 +36,14 @@ type LoadRevalleCertificateDataOptions = {
   recipients: { id: number; role: RecipientRole; signingOrder: number | null }[];
   /** Na selagem cada item tem seu certificado; sem ele (download avulso), todos os itens do envelope. */
   envelopeItemId?: string;
+};
+
+const getStampOnlyLabel = (signatureKind: string, role: RecipientRole) => {
+  if (signatureKind !== 'NONE') {
+    return null;
+  }
+
+  return role === RecipientRole.APPROVER ? REVALLE_APPROVAL_STAMP_ONLY_LABEL : REVALLE_STAMP_ONLY_LABEL;
 };
 
 export const loadRevalleCertificateData = async ({
@@ -79,7 +86,7 @@ export const loadRevalleCertificateData = async ({
       device: proof.device,
       signedAt: proof.signedAt,
       signedVerb: revalleRoleVerb(role),
-      isStampOnly: role === 'SIGNER' && proof.signatureKind === 'NONE',
+      stampOnlyLabel: getStampOnlyLabel(proof.signatureKind, role),
     });
   }
 

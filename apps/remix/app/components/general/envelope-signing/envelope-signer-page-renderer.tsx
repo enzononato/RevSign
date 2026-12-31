@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { match } from 'ts-pattern';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
+import { REVALLE_STAMP_FIELD_TOAST } from '~/components/revalle/stamp-note'; // REVALLE:
 import { TextBoxesView } from '~/components/revalle/text-box/text-box-view'; // REVALLE: v.50
 import { handleCheckboxFieldClick } from '~/utils/field-signing/checkbox-field';
 import { handleDropdownFieldClick } from '~/utils/field-signing/dropdown-field';
@@ -38,10 +39,7 @@ import { handleEmailFieldClick } from '~/utils/field-signing/email-field';
 import { handleInitialsFieldClick } from '~/utils/field-signing/initial-field';
 import { handleNameFieldClick } from '~/utils/field-signing/name-field';
 import { handleNumberFieldClick } from '~/utils/field-signing/number-field';
-import { handleSignatureFieldClick } from '~/utils/field-signing/signature-field';
 import { handleTextFieldClick } from '~/utils/field-signing/text-field';
-
-import { useRequiredDocumentSigningAuthContext } from '../document-signing/document-signing-auth-provider';
 import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-signing-provider';
 
 type GenericLocalField = TEnvelope['fields'][number] & {
@@ -53,7 +51,6 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
   const { currentEnvelopeItem, setRenderError } = useCurrentEnvelopeRender();
   const { sessionData } = useOptionalSession();
 
-  const { executeActionAuthProcedure } = useRequiredDocumentSigningAuthContext();
   const { toast } = useToast();
   const analytics = useAnalytics();
 
@@ -68,8 +65,6 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     setEmail,
     fullName: fullNameState,
     setFullName,
-    signature: signatureState,
-    setSignature,
     selectedAssistantRecipientFields,
     selectedAssistantRecipient,
     isDirectTemplate,
@@ -78,18 +73,16 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
   // Note: We're using refs here due to the closure within the signField function.
   const fullName = useRef(fullNameState);
   const email = useRef(emailState);
-  const signature = useRef(signatureState);
 
   useEffect(() => {
     fullName.current = fullNameState;
     email.current = emailState;
-    signature.current = signatureState;
-  }, [fullNameState, emailState, signatureState]);
+  }, [fullNameState, emailState]);
 
   const cachedRenderFields = useRef<Map<number, Field & { signature?: Signature | null }>>(new Map());
   const prevShowPendingFieldTooltip = useRef(showPendingFieldTooltip);
 
-  const { onFieldSigned, onFieldUnsigned, onSignatureChanged } = useEmbedSigningContext() || {};
+  const { onFieldSigned, onFieldUnsigned } = useEmbedSigningContext() || {};
 
   const { stage, pageLayer, konvaContainer, unscaledViewport } = usePageRenderer(
     ({ stage, pageLayer }) => createPageCanvas(stage, pageLayer),
@@ -382,40 +375,21 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
          * SIGNATURE FIELD.
          */
         .with({ type: FieldType.SIGNATURE }, (field) => {
-          void handleSignatureFieldClick({
-            field,
-            fullName: fullName.current,
-            signature: signature.current,
-            typedSignatureEnabled: envelope.documentMeta.typedSignatureEnabled,
-            uploadSignatureEnabled: envelope.documentMeta.uploadSignatureEnabled,
-            drawSignatureEnabled: envelope.documentMeta.drawSignatureEnabled,
-          })
-            .then(async (payload) => {
-              if (!payload) {
-                return;
-              }
-
-              fieldGroup.add(loadingSpinnerGroup);
-
-              if (payload.value) {
-                await executeActionAuthProcedure({
-                  onReauthFormSubmit: async (authOptions) => {
-                    await signField(field.id, payload, authOptions);
-
-                    loadingSpinnerGroup.destroy();
-                  },
-                  actionTarget: field.type,
-                });
-
-                setSignature(payload.value);
-                onSignatureChanged?.(payload.value);
-              } else {
-                await signField(field.id, payload);
-              }
-            })
-            .finally(() => {
-              loadingSpinnerGroup.destroy();
+          // REVALLE: (v.74) o carimbo sai ao concluir. Um desenho feito antes da v.74 ainda pode ser tirado.
+          if (!field.inserted) {
+            toast({
+              title: i18n._(REVALLE_STAMP_FIELD_TOAST.title),
+              description: i18n._(REVALLE_STAMP_FIELD_TOAST.description),
             });
+
+            return;
+          }
+
+          fieldGroup.add(loadingSpinnerGroup);
+
+          void signField(field.id, { type: FieldType.SIGNATURE, value: null }).finally(() => {
+            loadingSpinnerGroup.destroy();
+          });
         })
         .exhaustive();
     };

@@ -10,7 +10,6 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -20,7 +19,7 @@ import { useId, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 
-import { RevalleOptionalDrawingNote } from '~/components/revalle/optional-drawing-note'; // REVALLE:
+import { RevalleStampNote } from '~/components/revalle/stamp-note'; // REVALLE:
 import { getSigningCompletionErrorMessage } from '~/utils/toast-error-messages';
 
 import { AssistantConfirmationDialog, type NextSigner } from '../../dialogs/assistant-confirmation-dialog';
@@ -65,7 +64,7 @@ export const DocumentSigningForm = ({
 
   const assistantSignersId = useId();
 
-  const { fullName, signature, setFullName, setSignature } = useRequiredDocumentSigningContext();
+  const { fullName, setFullName } = useRequiredDocumentSigningContext();
 
   const [validateUninsertedFields, setValidateUninsertedFields] = useState(false);
   const [isConfirmationDialogOpen, setIsConfirmationDialogOpen] = useState(false);
@@ -255,26 +254,7 @@ export const DocumentSigningForm = ({
                     />
                   </div>
 
-                  {hasSignatureField && (
-                    <div>
-                      <Label htmlFor="Signature">
-                        <Trans>Signature</Trans>
-                      </Label>
-
-                      <SignaturePadDialog
-                        className="mt-2"
-                        disabled={isSubmitting}
-                        fullName={fullName}
-                        value={signature ?? ''}
-                        onChange={(v) => setSignature(v ?? '')}
-                        typedSignatureEnabled={document.documentMeta?.typedSignatureEnabled}
-                        uploadSignatureEnabled={document.documentMeta?.uploadSignatureEnabled}
-                        drawSignatureEnabled={document.documentMeta?.drawSignatureEnabled}
-                      />
-
-                      <RevalleOptionalDrawingNote />
-                    </div>
-                  )}
+                  {hasSignatureField && <RevalleStampNote />}
                 </div>
               </fieldset>
 

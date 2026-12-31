@@ -21,7 +21,6 @@ import { ElementVisible } from '@documenso/ui/primitives/element-visible';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -30,9 +29,9 @@ import type { DocumentMeta, EnvelopeItem } from '@prisma/client';
 import { type Field, RecipientRole, SigningStatus } from '@prisma/client';
 import { LucideChevronDown, LucideChevronUp } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useState } from 'react';
-
 import { BrandingLogo } from '~/components/general/branding-logo';
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
+import { RevalleStampNote } from '~/components/revalle/stamp-note'; // REVALLE:
 import { injectCss } from '~/utils/css-vars';
 import { getSigningCompletionErrorMessage } from '~/utils/toast-error-messages';
 
@@ -44,7 +43,6 @@ import { EmbedClientLoading } from './embed-client-loading';
 import { EmbedDocumentCompleted } from './embed-document-completed';
 import { EmbedDocumentFields } from './embed-document-fields';
 import { EmbedDocumentRejected } from './embed-document-rejected';
-import { usePersistEmbedSignature } from './use-persist-embed-signature';
 
 export type EmbedSignDocumentV1ClientPageProps = {
   token: string;
@@ -60,7 +58,6 @@ export type EmbedSignDocumentV1ClientPageProps = {
   hidePoweredBy?: boolean;
   allowWhitelabelling?: boolean;
   allRecipients?: RecipientWithFields[];
-  clientUserId?: string | null;
 };
 
 export const EmbedSignDocumentV1ClientPage = ({
@@ -77,19 +74,12 @@ export const EmbedSignDocumentV1ClientPage = ({
   hidePoweredBy = false,
   allowWhitelabelling = false,
   allRecipients = [],
-  clientUserId = null,
 }: EmbedSignDocumentV1ClientPageProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
   const analytics = useAnalytics();
 
-  const { fullName, email, signature, setFullName, setEmail, setSignature } = useRequiredDocumentSigningContext();
-
-  const { persistSignature } = usePersistEmbedSignature({
-    token,
-    clientUserId,
-    initialSignature: signature,
-  });
+  const { fullName, email, setFullName, setEmail } = useRequiredDocumentSigningContext();
 
   const [hasFinishedInit, setHasFinishedInit] = useState(false);
   const [hasDocumentLoaded, setHasDocumentLoaded] = useState(false);
@@ -130,8 +120,6 @@ export const EmbedSignDocumentV1ClientPage = ({
   );
 
   const hasSignatureField = fields.some((field) => isSignatureFieldType(field.type));
-
-  const signatureValid = !hasSignatureField || (signature && signature.trim() !== '');
 
   const assistantSignersId = useId();
 
@@ -355,19 +343,7 @@ export const EmbedSignDocumentV1ClientPage = ({
   }
 
   if (hasCompletedDocument) {
-    return (
-      <EmbedDocumentCompleted
-        name={fullName}
-        signature={{
-          id: 1,
-          fieldId: 1,
-          recipientId: 1,
-          created: new Date(),
-          signatureImageAsBase64: signature?.startsWith('data:') ? signature : null,
-          typedSignature: signature?.startsWith('data:') ? null : signature,
-        }}
-      />
-    );
+    return <EmbedDocumentCompleted name={fullName} />;
   }
 
   return (
@@ -435,7 +411,7 @@ export const EmbedSignDocumentV1ClientPage = ({
                       variant="default"
                       size="sm"
                       className="md:hidden"
-                      disabled={isThrottled || (!isAssistantMode && hasSignatureField && !signatureValid)}
+                      disabled={isThrottled}
                       loading={isSubmitting}
                       onClick={() => throttledOnCompleteClick()}
                     >
@@ -544,28 +520,7 @@ export const EmbedSignDocumentV1ClientPage = ({
                         />
                       </div>
 
-                      {hasSignatureField && (
-                        <div>
-                          <Label htmlFor="Signature">
-                            <Trans>Signature</Trans>
-                          </Label>
-
-                          <SignaturePadDialog
-                            className="mt-2"
-                            disabled={isThrottled || isSubmitting}
-                            disableAnimation
-                            fullName={fullName}
-                            value={signature ?? ''}
-                            onChange={(v) => {
-                              setSignature(v ?? '');
-                              persistSignature(v);
-                            }}
-                            typedSignatureEnabled={metadata?.typedSignatureEnabled}
-                            uploadSignatureEnabled={metadata?.uploadSignatureEnabled}
-                            drawSignatureEnabled={metadata?.drawSignatureEnabled}
-                          />
-                        </div>
-                      )}
+                      {hasSignatureField && <RevalleStampNote />}
                     </>
                   )}
                 </div>
@@ -601,7 +556,7 @@ export const EmbedSignDocumentV1ClientPage = ({
           )}
 
           {/* Fields */}
-          <EmbedDocumentFields fields={fields} metadata={metadata} onSignatureChanged={persistSignature} />
+          <EmbedDocumentFields fields={fields} metadata={metadata} />
 
           {/* Completed fields */}
           <DocumentReadOnlyFields documentMeta={metadata || undefined} fields={completedFields} />

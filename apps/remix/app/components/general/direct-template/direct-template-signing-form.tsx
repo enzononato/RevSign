@@ -245,15 +245,7 @@ export const DirectTemplateSigningForm = ({
           {localFields.map((field) =>
             match(field.type)
               .with(FieldType.SIGNATURE, () => (
-                <DocumentSigningSignatureField
-                  key={field.id}
-                  field={field}
-                  onSignField={onSignField}
-                  onUnsignField={onUnsignField}
-                  typedSignatureEnabled={template.templateMeta?.typedSignatureEnabled}
-                  uploadSignatureEnabled={template.templateMeta?.uploadSignatureEnabled}
-                  drawSignatureEnabled={template.templateMeta?.drawSignatureEnabled}
-                />
+                <DocumentSigningSignatureField key={field.id} field={field} onUnsignField={onUnsignField} />
               ))
               .with(FieldType.INITIALS, () => (
                 <DocumentSigningInitialsField

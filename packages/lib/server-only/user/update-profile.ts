@@ -6,7 +6,7 @@ import type { RequestMetadata } from '../../universal/extract-request-metadata';
 export type UpdateProfileOptions = {
   userId: number;
   name: string;
-  signature: string;
+  signature?: string; // REVALLE: (v.74) opcional
   requestMetadata?: RequestMetadata;
 };
 

@@ -341,7 +341,7 @@ export const completeDocumentWithToken = async ({
     });
   }
 
-  // REVALLE: papel do destinatário (SIGNATURE só é opcional para SIGNER)
+  // REVALLE: com o papel do destinatário, SIGNATURE não é exigida (o servidor põe o carimbo ao concluir)
   if (fieldsContainUnsignedRequiredField(fields, recipient.role)) {
     throw new AppError(AppErrorCode.RECIPIENT_HAS_UNSIGNED_FIELDS, {
       message: `Recipient ${recipient.id} has unsigned fields`,
@@ -421,9 +421,8 @@ export const completeDocumentWithToken = async ({
       });
     }
 
-    // REVALLE: SIGNATURE sem desenho vira "só carimbo" antes de congelar a prova (drewSignature/signatureKind corretos).
-    // Só para SIGNER; APPROVER/ASSISTANT já foram barrados acima se deixaram o campo vazio.
-    if (recipient.role === RecipientRole.SIGNER) {
+    // REVALLE: (v.74) toda SIGNATURE vira o carimbo padrão antes de congelar a prova, seja quem assina ou quem aprova.
+    if (isRevalleActingRecipient) {
       await insertRevalleStampOnlySignatures(tx, recipient.id);
     }
 
@@ -440,8 +439,8 @@ export const completeDocumentWithToken = async ({
           : undefined,
     });
 
-    // REVALLE: desenhou ou não fica no log (só SIGNER com campo de assinatura, os únicos com carimbo)
-    if (recipient.role === RecipientRole.SIGNER && fields.some((field) => field.type === FieldType.SIGNATURE)) {
+    // REVALLE: o carimbo fica no log (só quem tem campo de assinatura)
+    if (isRevalleActingRecipient && fields.some((field) => field.type === FieldType.SIGNATURE)) {
       await tx.documentAuditLog.create({
         data: createDocumentAuditLogData({
           type: DOCUMENT_AUDIT_LOG_TYPE.REVALLE_SIGNATURE_STAMPED,

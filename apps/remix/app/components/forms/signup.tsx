@@ -21,7 +21,6 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
 import { Input } from '@documenso/ui/primitives/input';
 import { PasswordInput } from '@documenso/ui/primitives/password-input';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { MessageDescriptor } from '@lingui/core';
@@ -47,7 +46,6 @@ export const createSignUpFormSchema = (identityRequired: boolean) =>
       name: ZNameSchema,
       email: zEmail().min(1),
       password: ZPasswordSchema,
-      signature: z.string().min(1, { message: msg`We need your signature to sign documents`.id }),
       revalleCpf: z.string(),
       revalleBirthDate: z.string(),
     })
@@ -150,7 +148,6 @@ export const SignUpForm = ({
       name: '',
       email: initialEmail ?? '',
       password: '',
-      signature: '',
       revalleCpf: '',
       revalleBirthDate: '',
     },
@@ -176,14 +173,7 @@ export const SignUpForm = ({
 
   const availableLegalLinks = legalLinks.filter((link): link is { href: string; label: ReactNode } => !!link.href);
 
-  const onFormSubmit = async ({
-    name,
-    email,
-    password,
-    signature,
-    revalleCpf,
-    revalleBirthDate,
-  }: TSignUpFormSchema) => {
+  const onFormSubmit = async ({ name, email, password, revalleCpf, revalleBirthDate }: TSignUpFormSchema) => {
     try {
       let token: string | undefined;
 
@@ -205,7 +195,6 @@ export const SignUpForm = ({
         name,
         email,
         password,
-        signature,
         captchaToken: token ?? undefined,
         revalleCpf: identityRequired ? revalleCpf : undefined,
         revalleBirthDate: identityRequired ? revalleBirthDate : undefined,
@@ -443,27 +432,6 @@ export const SignUpForm = ({
 
                         <FormControl>
                           <PasswordInput {...field} />
-                        </FormControl>
-
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="signature"
-                    render={({ field: { onChange, value } }) => (
-                      <FormItem>
-                        <FormLabel>
-                          <Trans>Sign Here</Trans>
-                        </FormLabel>
-                        <FormControl>
-                          <SignaturePadDialog
-                            disabled={isSubmitting}
-                            value={value}
-                            onChange={(v) => onChange(v ?? '')}
-                          />
                         </FormControl>
 
                         <FormMessage />

@@ -5,16 +5,27 @@ import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { buildRevalleStampLines, type RevalleStamp } from '../../../revalle/stamp';
 
 /**
- * Carimbos por recipientId, montados só a partir da prova congelada. Só SIGNER tem carimbo; APPROVER/ASSISTANT e
- * destinatário sem prova (documento anterior à Fase 4) ficam fora do mapa e o campo sai como no upstream.
+ * Carimbos por recipientId, montados só a partir da prova congelada. Desde a v.74, todo
+ * campo de assinatura tem carimbo, inclusive o de quem aprova. Ficam fora do mapa, e o campo sai como no upstream: quem
+ * não tem prova (documento anterior à Fase 4) e quem aprovou desenhando ou digitando, antes da v.74.
  */
 export const loadRevalleStamps = async (envelopeId: string): Promise<Map<number, RevalleStamp>> => {
   const recipients = await prisma.recipient.findMany({
-    where: { envelopeId, role: RecipientRole.SIGNER, revalleProof: { isNot: null } },
+    where: {
+      envelopeId,
+      OR: [
+        { role: RecipientRole.SIGNER, revalleProof: { isNot: null } },
+        {
+          role: { in: [RecipientRole.APPROVER, RecipientRole.ASSISTANT] },
+          revalleProof: { is: { signatureKind: 'NONE' } },
+        },
+      ],
+    },
     select: {
       id: true,
       name: true,
       email: true,
+      role: true,
       revalleProof: { select: { verificationCode: true, signedAt: true, employee: true } },
     },
   });
@@ -43,6 +54,7 @@ export const loadRevalleStamps = async (envelopeId: string): Promise<Map<number,
         signedAt: proof.signedAt,
         verificationCode: proof.verificationCode,
         baseUrl,
+        isApproval: recipient.role === RecipientRole.APPROVER,
       }),
     });
   }

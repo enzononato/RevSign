@@ -1,9 +1,10 @@
 import type { PDFDocument, PDFFont, PDFPage } from '@cantoo/pdf-lib';
-import { degrees } from '@cantoo/pdf-lib';
+import { degrees, rgb } from '@cantoo/pdf-lib';
 import type { Signature } from '@prisma/client';
 
 import { DEFAULT_HANDWRITING_FONT_SIZE } from '../../../constants/pdf';
 import { layoutRevalleStamp, type RevalleStamp } from '../../../revalle/stamp';
+import { REVALLE_STAMP_LOGO } from '../../../revalle/stamp-logo';
 
 type AdjustPositionForRotation = (
   pageWidth: number,
@@ -25,6 +26,12 @@ const getStampFont = (pdf: PDFDocument, fontBytes: ArrayBuffer) => {
   }
 
   return font;
+};
+
+const hexToRgb = (hex: string) => {
+  const [red, green, blue] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
+
+  return rgb(red, green, blue);
 };
 
 type DrawRevalleStampPdfLibOptions = {
@@ -71,7 +78,7 @@ export const drawRevalleStampPdfLib = async ({
   const layout = layoutRevalleStamp(
     stamp.lines,
     { width: fieldWidth, height: fieldHeight },
-    Boolean(imageSignature || typedSignature),
+    imageSignature || typedSignature ? 'DRAWING' : 'LOGO',
     (text, size) => stampFont.widthOfTextAtSize(text, size),
   );
 
@@ -91,7 +98,17 @@ export const drawRevalleStampPdfLib = async ({
 
   const box = layout.drawingBox;
 
-  if (box && imageSignature) {
+  if (layout.logoBox) {
+    // O caminho SVG parte do topo da logo (y para baixo), então a altura do elemento aqui é zero.
+    for (const { d, fill } of REVALLE_STAMP_LOGO.paths) {
+      page.drawSvgPath(d, {
+        ...toPdf(layout.logoBox.x, layout.logoBox.y, 0),
+        scale: layout.logoBox.width / REVALLE_STAMP_LOGO.width,
+        color: hexToRgb(fill),
+        rotate,
+      });
+    }
+  } else if (box && imageSignature) {
     const image = await pdf.embedPng(imageSignature);
     const scale = Math.min(box.width / image.width, box.height / image.height, 1);
     const width = image.width * scale;

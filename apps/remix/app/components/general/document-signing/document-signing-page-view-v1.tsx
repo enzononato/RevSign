@@ -380,15 +380,7 @@ export const DocumentSigningPageViewV1 = ({
             .filter((field) => recipient.role !== RecipientRole.ASSISTANT || field.recipientId === selectedSigner?.id)
             .map((field) =>
               match(field.type)
-                .with(FieldType.SIGNATURE, () => (
-                  <DocumentSigningSignatureField
-                    key={field.id}
-                    field={field}
-                    typedSignatureEnabled={documentMeta?.typedSignatureEnabled}
-                    uploadSignatureEnabled={documentMeta?.uploadSignatureEnabled}
-                    drawSignatureEnabled={documentMeta?.drawSignatureEnabled}
-                  />
-                ))
+                .with(FieldType.SIGNATURE, () => <DocumentSigningSignatureField key={field.id} field={field} />)
                 .with(FieldType.INITIALS, () => <DocumentSigningInitialsField key={field.id} field={field} />)
                 .with(FieldType.NAME, () => <DocumentSigningNameField key={field.id} field={field} />)
                 .with(FieldType.DATE, () => (

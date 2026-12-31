@@ -1171,6 +1171,20 @@ senha. Não cole senha no Console.
 - Na volta, os administradores recebem um resumo por e-mail.
 - O log do `revsign` traz `[RevSign] convite não saiu` e `[RevSign] fila do e-mail: não saiu`, sem o e-mail da pessoa.
 
+## Antes de atualizar (assinatura padrão com o selo, v.74)
+
+**Sem migração e sem variável nova.** Se a produção está antes da v.73, siga também a seção dela (a migração dela roda na
+mesma subida, com um deploy só).
+
+1. **Backup antes** (seção "Backup antes de atualizar").
+2. **Trocar a tag** do `revsign` e do `revsign-backup` para `v2.21.1-revalle.74` → **Deploy**.
+3. **Conferir na tela:** abra um documento de teste para assinar. No lugar do quadro de desenhar há o aviso de que o selo entra
+   na conclusão. Conclua e baixe o PDF: o campo traz a logo e as 5 linhas.
+4. **O que as pessoas vão notar:** ninguém desenha, digita nem envia imagem, e o cadastro e o perfil não pedem assinatura. Quem
+   desenhou e não concluiu recebe só o selo. Documentos já concluídos não mudam.
+5. **Voltar para a v.73:** a tag basta. O que foi concluído na v.74 continua válido. Quem criou a conta na v.74 não tem
+   assinatura no perfil, e a v.73 pede uma para salvar o perfil.
+
 ## Antes de atualizar (identidade de quem assina, v.73)
 
 **Migração nova** (`20261231120000_revalle_v73_identidade`; roda sozinha na subida): duas colunas em `RevalleOwnerCheck` e a

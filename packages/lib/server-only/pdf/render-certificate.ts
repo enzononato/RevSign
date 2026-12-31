@@ -17,7 +17,6 @@ import { NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
 import { getSignatureFontFamily } from '../../constants/pdf';
 import { RECIPIENT_ROLE_SIGNING_REASONS, RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import { formatRevalleDateTime, REVALLE_TIME_ZONE_NOTE } from '../../revalle/date-format'; // REVALLE: datas dd/MM/yyyy HH:mm em America/Bahia
-import { REVALLE_STAMP_ONLY_LABEL } from '../../revalle/stamp'; // REVALLE:
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
 import type { RevalleCertificateHeaderLine, RevalleCertificateRecipient } from '../revalle/certificate-data'; // REVALLE:
@@ -326,11 +325,11 @@ const renderColumnTwo = (options: RenderColumnOptions) => {
       }
 
       signatureContainer.add(typedSig);
-    } else if (recipient.revalle?.isStampOnly) {
+    } else if (recipient.revalle?.stampOnlyLabel) {
       // REVALLE: sem desenho nem texto, a caixa diz que a marca no documento é o carimbo (não fica vazia)
       const stampOnlyLabel = new Konva.Text({
         x: 2,
-        text: REVALLE_STAMP_ONLY_LABEL,
+        text: recipient.revalle.stampOnlyLabel,
         padding: 4,
         fontFamily: 'Inter',
         fontSize: textSm,

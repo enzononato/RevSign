@@ -6,7 +6,7 @@
 //   1. o próprio remetente (conta com e-mail da empresa), já vinculado ao CPF dele: caminho do vínculo;
 //   2. um colaborador com e-mail já vinculado (vínculo feito antes, neste mesmo teste, num documento descartável);
 //   3. um colaborador na primeira assinatura: CPF + data de nascimento e "sou eu".
-// Só o 2 desenha. Localização do aparelho: 1 GRANTED, 2 DENIED, 3 não envia (NOT_REQUESTED).
+// O 2 manda um desenho pela API: desde a v.74 a conclusão o descarta, e todos ficam só com o carimbo. Localização do aparelho: 1 GRANTED, 2 DENIED, 3 não envia (NOT_REQUESTED).
 //
 // Variáveis: REVSIGN_SENDER_API_TOKEN (token de API do time pessoal do remetente, criado na tela Configurações → API
 // da conta dele) e REVSIGN_SENDER_EMAIL (padrão: REVSIGN_ADMIN_EMAIL). Sem elas, o teste é pulado.
@@ -638,50 +638,52 @@ test(
   },
 );
 
-test('prova congelada: só o 2º desenhou; localização GRANTED, DENIED e NOT_REQUESTED', opts, () => {
-  const [first, second, third] = fx.signers;
+test(
+  'prova congelada: ninguém fica com desenho (nem o 2º, que mandou um); localização GRANTED, DENIED e NOT_REQUESTED',
+  opts,
+  () => {
+    const [first, second, third] = fx.signers;
 
-  assert.equal(second.drawn.status, 200, 'o PNG do desenho foi recusado');
-  assert.ok(Number(second.signatureImage) > 100, 'imagem do desenho não gravada');
-  assert.equal(second.proof.signatureKind, 'IMAGE');
-  assert.equal(second.proof.drewSignature, true);
+    assert.equal(second.drawn.status, 200, 'o PNG do desenho foi recusado');
 
-  for (const signer of [first, third]) {
-    assert.equal(signer.proof.signatureKind, 'NONE', signer.key);
-    assert.equal(signer.proof.drewSignature, false, signer.key);
-    assert.equal(signer.signatureImage, '0', `${signer.key} não desenhou`);
-  }
+    for (const signer of fx.signers) {
+      assert.equal(signer.proof.signatureKind, 'NONE', signer.key);
+      assert.equal(signer.proof.drewSignature, false, signer.key);
+      assert.equal(signer.signatureImage, '0', `${signer.key} ficou com desenho`);
+    }
 
-  assert.deepEqual(first.proof.deviceLocation, { status: 'GRANTED', lat: -12.13562, lon: -38.41907, accuracyM: 30 });
-  assert.deepEqual(second.proof.deviceLocation, { status: 'DENIED' });
-  assert.deepEqual(third.proof.deviceLocation, { status: 'NOT_REQUESTED' });
+    assert.deepEqual(first.proof.deviceLocation, { status: 'GRANTED', lat: -12.13562, lon: -38.41907, accuracyM: 30 });
+    assert.deepEqual(second.proof.deviceLocation, { status: 'DENIED' });
+    assert.deepEqual(third.proof.deviceLocation, { status: 'NOT_REQUESTED' });
 
-  for (const signer of fx.signers) {
-    assert.equal(signer.proof.device, signer.device, `aparelho de ${signer.key}`);
-    assert.equal(signer.proof.ipAddress, signer.headers['X-Forwarded-For']);
-    assert.match(signer.proof.verificationCode, /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
-  }
+    for (const signer of fx.signers) {
+      assert.equal(signer.proof.device, signer.device, `aparelho de ${signer.key}`);
+      assert.equal(signer.proof.ipAddress, signer.headers['X-Forwarded-For']);
+      assert.match(signer.proof.verificationCode, /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+    }
 
-  assert.equal(new Set(fx.signers.map((signer) => signer.proof.verificationCode)).size, 3, 'códigos repetidos');
-  // IP público brasileiro: cidade/UF pela base offline; IP de documentação (TEST-NET): sem local.
-  assert.equal(first.proof.ipLocation?.countryIso, 'BR');
-  assert.match(first.proof.ipLocation?.region ?? '', /^[A-Z]{2}$/);
-  assert.equal(second.proof.ipLocation?.countryIso, 'BR');
-  assert.equal(third.proof.ipLocation, null);
-});
+    assert.equal(new Set(fx.signers.map((signer) => signer.proof.verificationCode)).size, 3, 'códigos repetidos');
+    // IP público brasileiro: cidade/UF pela base offline; IP de documentação (TEST-NET): sem local.
+    assert.equal(first.proof.ipLocation?.countryIso, 'BR');
+    assert.match(first.proof.ipLocation?.region ?? '', /^[A-Z]{2}$/);
+    assert.equal(second.proof.ipLocation?.countryIso, 'BR');
+    assert.equal(third.proof.ipLocation, null);
+  },
+);
 
 test('carimbo de cada signatário: as 5 linhas, com o CPF mascarado, dentro do próprio campo', opts, () => {
   const webapp = execFileSync('docker', ['exec', 'revsign-hml-documenso-1', 'printenv', 'NEXT_PUBLIC_WEBAPP_URL'], {
     encoding: 'utf8',
   })
     .trim()
+    .replace(/^https?:\/\//, '')
     .replace(/\/$/, '');
 
   for (const [index, signer] of fx.signers.entries()) {
     const lines = [
-      `Assinado eletronicamente por ${signer.hr.nome.toLocaleUpperCase('pt-BR')}`,
-      `CPF ${maskCpf(signer.person.cpf)}`,
-      `em ${brasilia(`${signer.proof.signedAt}Z`)} (horário de Brasília)`,
+      'Assinado eletronicamente por',
+      signer.hr.nome.toLocaleUpperCase('pt-BR'),
+      `CPF ${maskCpf(signer.person.cpf)} | ${brasilia(`${signer.proof.signedAt}Z`)}`,
       `Código de verificação: ${signer.proof.verificationCode}`,
       `Confira em ${webapp}/verificar`,
     ];
@@ -736,7 +738,7 @@ test('certificado: cada linha da tabela §7.3 para cada signatário, com os valo
       'Ordem de assinatura': `${index + 1}º de 3`,
       'Localização aproximada (IP)': ipLocation,
       'Localização do aparelho': signer.expectedDeviceLocation,
-      'Assinatura visual': signer.draws ? 'imagem (desenho/arquivo)' : 'somente carimbo',
+      'Assinatura visual': 'somente carimbo',
       'Código de verificação': signer.proof.verificationCode,
     };
     const context = `\n--- ${signer.key} ---\n${redact(row.details)}`;
@@ -757,10 +759,8 @@ test('certificado: cada linha da tabela §7.3 para cada signatário, com os valo
     assert.equal(signature['Endereço IP'], signer.headers['X-Forwarded-For'], `IP de ${signer.key}`);
     assert.equal(signature.Dispositivo, signer.device, `aparelho de ${signer.key}`);
 
-    // Caixa de assinatura: só carimbo diz "Assinado eletronicamente (carimbo)"; quem desenhou, não.
-    assert.equal(
+    assert.ok(
       squash(row.signature).includes('Assinado eletronicamente (carimbo)'),
-      !signer.draws,
       `caixa de assinatura de ${signer.key}:\n${redact(row.signature)}`,
     );
   }
@@ -783,7 +783,7 @@ test('certificado: SHA-256 do original igual ao do banco e ao do arquivo enviado
 
   assert.ok(fx.pdf.all.includes(fx.envelope.id), 'ID do envelope ausente');
 
-  // Imagens das páginas do certificado: o QR (quadrado) e o desenho do 2º na caixa de assinatura dele (60×20).
+  // Imagens das páginas do certificado: o QR (quadrado). O desenho que o 2º mandou (60×20) não entra em lugar nenhum.
   const certificateImages = fx.pdf.images.filter((image) => certificatePageNumbers.includes(image.page));
   const drawing = (image) => image.width === 60 && image.height === 20;
 
@@ -792,9 +792,7 @@ test('certificado: SHA-256 do original igual ao do banco e ao do arquivo enviado
     1,
     `QR nas páginas do certificado ${certificatePageNumbers.join(', ')}`,
   );
-  assert.equal(certificateImages.filter(drawing).length, 1, 'desenho do 2º na caixa de assinatura do certificado');
-  // Página 1: o desenho entra uma vez só (no campo do 2º), além das imagens do original.
-  assert.equal(fx.pdf.images.filter((image) => image.page === 1 && drawing(image)).length, 1, 'desenho na página 1');
+  assert.equal(fx.pdf.images.filter(drawing).length, 0, 'o desenho descartado saiu no PDF');
   assert.match(fx.qrToken, /^qr_/);
   assert.equal(fx.share.status, 200, 'link do QR');
   assert.ok(fx.share.text.includes(fx.title), 'a página do QR não mostra o documento');

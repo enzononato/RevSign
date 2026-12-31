@@ -78,7 +78,8 @@ const runHost = async () => {
   db('delete from "RateLimit"');
   db(`delete from "RevalleEmailLink" where cpf = '${FERNANDO.cpf}'`);
 
-  const email = `celular-${Date.now()}@revalle.com.br`;
+  // E-mail de fora: o da empresa exige conta desde 16/11/2026, e este passo não entra em conta nenhuma.
+  const email = `celular-${Date.now()}@example.com`;
   const created = await createEnvelope({
     title: `[TESTE] Celular ${new Date().toISOString()}`,
     recipients: [
@@ -903,25 +904,33 @@ const runBrowser = async () => {
       await page.getByRole('menuitem').filter({ hasText: pattern }).waitFor();
     };
 
-    const firstTapOpens = async (step, field) => {
+    // v.74: o campo não abre diálogo; o toque mostra o aviso de que o selo entra na conclusão.
+    const stampToast = page.getByText('O selo entra quando você concluir', { exact: true }).first();
+
+    const firstTapWarns = async (step, field) => {
       await clickField(field);
 
-      const isOpened = await page
-        .getByRole('dialog')
-        .waitFor({ timeout: 5000 })
-        .then(
-          () => true,
-          () => false,
-        );
+      const isShown = await stampToast.waitFor({ timeout: 5000 }).then(
+        () => true,
+        () => false,
+      );
 
-      if (!isOpened) {
-        const detail = 'depois de fechar o diálogo, o 1º toque no campo não o abriu';
+      if (!isShown) {
+        const detail = 'depois de fechar o diálogo, o 1º toque no campo não mostrou o aviso do selo';
 
         steps.push({ step, scrollWidth: null, problems: [{ kind: 'first-tap-lost', detail }] });
         console.log(`FALHA ${step}: ${detail}`);
-        await clickField(field);
-        await page.getByRole('dialog').waitFor();
+
+        return;
       }
+
+      await check(`${step}-aviso-do-selo`);
+
+      if ((await page.getByRole('dialog').count()) > 0) {
+        throw new Error('o campo de assinatura abriu um diálogo');
+      }
+
+      await stampToast.waitFor({ state: 'detached', timeout: 15_000 });
     };
 
     await openActionsItem(/baixar|download/i);
@@ -938,12 +947,7 @@ const runBrowser = async () => {
       .click();
     await page.getByRole('dialog').waitFor({ state: 'detached' });
     await check('07-baixar-fechado');
-    await firstTapOpens('07-baixar-fechado', FIELDS.second);
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /cancelar/i })
-      .click();
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await firstTapWarns('07-baixar-fechado', FIELDS.second);
 
     await openActionsItem(/recus|rejeit|reject/i);
     await page
@@ -957,57 +961,7 @@ const runBrowser = async () => {
       .getByRole('button', { name: /cancelar/i })
       .click();
     await page.getByRole('dialog').waitFor({ state: 'detached' });
-    await firstTapOpens('08-recusar', FIELDS.signature);
-
-    await check('09-dialogo-assinatura');
-
-    const canvas = page.getByRole('dialog').locator('canvas').first();
-    const box = await canvas.boundingBox();
-
-    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.3, { steps: 8 });
-    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.7, { steps: 8 });
-    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4, { steps: 8 });
-    await page.mouse.up();
-    await page
-      .getByRole('dialog')
-      .getByRole('button')
-      .filter({ hasText: /^(assinar|sign)$/i })
-      .click();
-    await page.getByRole('dialog').waitFor({ state: 'detached' });
-
-    // 7. Segunda assinatura (só existe o campo de assinatura). A tela pode reaproveitar a assinatura já feita, sem
-    // diálogo; se o diálogo abrir, desenha de novo.
-    await clickField(FIELDS.second);
-
-    const isSecondDialog = await page
-      .getByRole('dialog')
-      .waitFor({ timeout: 3000 })
-      .then(
-        () => true,
-        () => false,
-      );
-
-    if (isSecondDialog) {
-      await check('10-dialogo-segunda-assinatura');
-
-      const secondCanvas = page.getByRole('dialog').locator('canvas').first();
-      const secondBox = await secondCanvas.boundingBox();
-
-      await page.mouse.move(secondBox.x + secondBox.width * 0.2, secondBox.y + secondBox.height * 0.5);
-      await page.mouse.down();
-      await page.mouse.move(secondBox.x + secondBox.width * 0.7, secondBox.y + secondBox.height * 0.4, { steps: 8 });
-      await page.mouse.up();
-      await page
-        .getByRole('dialog')
-        .getByRole('button')
-        .filter({ hasText: /^(assinar|sign)$/i })
-        .click();
-      await page.getByRole('dialog').waitFor({ state: 'detached' });
-    }
-
-    await check('11-campos-preenchidos');
+    await firstTapWarns('08-recusar', FIELDS.signature);
 
     // 8. Concluir: diálogo, código por e-mail e conclusão.
     const seenMails = await mailIdsTo(SIGNER_EMAIL);

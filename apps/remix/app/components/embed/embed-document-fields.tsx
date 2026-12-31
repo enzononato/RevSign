@@ -37,31 +37,15 @@ export type EmbedDocumentFieldsProps = {
   > | null;
   onSignField?: (value: TSignFieldWithTokenMutationSchema) => Promise<void> | void;
   onUnsignField?: (value: TRemovedSignedFieldWithTokenMutationSchema) => Promise<void> | void;
-  onSignatureChanged?: (signature: string | null) => void;
 };
 
-export const EmbedDocumentFields = ({
-  fields,
-  metadata,
-  onSignField,
-  onUnsignField,
-  onSignatureChanged,
-}: EmbedDocumentFieldsProps) => {
+export const EmbedDocumentFields = ({ fields, metadata, onSignField, onUnsignField }: EmbedDocumentFieldsProps) => {
   return (
     <ElementVisible target={PDF_VIEWER_PAGE_SELECTOR}>
       {fields.map((field) =>
         match(field.type)
           .with(FieldType.SIGNATURE, () => (
-            <DocumentSigningSignatureField
-              key={field.id}
-              field={field}
-              onSignField={onSignField}
-              onUnsignField={onUnsignField}
-              onSignatureChanged={onSignatureChanged}
-              typedSignatureEnabled={metadata?.typedSignatureEnabled}
-              uploadSignatureEnabled={metadata?.uploadSignatureEnabled}
-              drawSignatureEnabled={metadata?.drawSignatureEnabled}
-            />
+            <DocumentSigningSignatureField key={field.id} field={field} onUnsignField={onUnsignField} />
           ))
           .with(FieldType.INITIALS, () => (
             <DocumentSigningInitialsField

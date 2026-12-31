@@ -306,7 +306,10 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
           <p className="mt-3 max-w-[46ch] text-[14.5px] text-muted-foreground">{status.detail}</p>
 
           {/* Card with recipient */}
-          <SigningCard className="mt-6 max-w-sm md:max-w-sm" name={recipientName} signature={signatures.at(0)} />
+          {/* REVALLE: (v.74) o cartão mostra a assinatura à mão; só fica para quem desenhou ou digitou antes */}
+          {(signatures.at(0)?.signatureImageAsBase64 || signatures.at(0)?.typedSignature) && (
+            <SigningCard className="mt-6 max-w-sm md:max-w-sm" name={recipientName} signature={signatures.at(0)} />
+          )}
 
           <div className="mt-6 flex w-full flex-col items-stretch gap-3">
             {/* REVALLE: sem o "Compartilhar" (cartão para X/Twitter e link público): documento interno não vai para rede social */}

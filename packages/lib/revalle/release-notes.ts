@@ -23,6 +23,29 @@ export type ReleaseNote = {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: 'v.74',
+    tag: 'v2.21.1-revalle.74',
+    date: '2026-12-31',
+    title: 'Assinatura padrão, com o selo do RevSign',
+    changes: [
+      'Toda assinatura agora é igual: um selo com a logo do RevSign, o nome, o CPF com uma parte escondida, a data, a hora e o código de verificação.',
+      'Ninguém mais desenha, digita nem envia imagem da assinatura. É só ler, clicar em "Concluir" e confirmar com o código.',
+      'Quem aprova também recebe o selo, com "Aprovado eletronicamente por".',
+      'O cadastro e o perfil não pedem mais uma assinatura.',
+      'Documentos já concluídos não mudam.',
+    ],
+    later: [],
+    help: {
+      articles: [
+        'desenhar-ou-digitar-assinatura',
+        'assinar-documento',
+        'criar-conta',
+        'meu-perfil',
+        'configuracoes-do-documento',
+      ],
+    },
+  },
+  {
     version: 'v.73',
     tag: 'v2.21.1-revalle.73',
     date: '2026-12-31',

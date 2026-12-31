@@ -226,6 +226,7 @@ describe('busca do manual', () => {
     ['quando chega o email de recusa', ['emails-do-documento', 'recusar-documento']],
     ['o link expirou', ['avisos-ao-abrir-para-assinar']],
     ['desenhar assinatura com o dedo', ['desenhar-ou-digitar-assinatura']],
+    ['selo da assinatura', ['desenhar-ou-digitar-assinatura']],
     ['onde vejo o que falta assinar', ['caixa-de-entrada']],
     ['baixar certificado', ['certificado-e-historico-do-documento', 'baixar-documento-assinado']],
     ['mudar o prazo para assinar', ['configuracoes-do-documento', 'prazo-e-lembretes-do-time']],

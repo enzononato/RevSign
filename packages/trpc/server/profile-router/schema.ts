@@ -10,7 +10,7 @@ export type TFindUserSecurityAuditLogsSchema = z.infer<typeof ZFindUserSecurityA
 
 export const ZUpdateProfileMutationSchema = z.object({
   name: ZNameSchema,
-  signature: z.string(),
+  signature: z.string().optional(), // REVALLE: (v.74) a tela não pede mais; sem ela, a guardada fica como está
 });
 
 export type TUpdateProfileMutationSchema = z.infer<typeof ZUpdateProfileMutationSchema>;

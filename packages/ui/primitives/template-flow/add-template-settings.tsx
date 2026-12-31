@@ -1,7 +1,7 @@
 import { useAutoSave } from '@documenso/lib/client-only/hooks/use-autosave';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { DATE_FORMATS, DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
-import { DOCUMENT_DISTRIBUTION_METHODS, DOCUMENT_SIGNATURE_TYPES } from '@documenso/lib/constants/document';
+import { DOCUMENT_DISTRIBUTION_METHODS } from '@documenso/lib/constants/document';
 import { SUPPORTED_LANGUAGES } from '@documenso/lib/constants/i18n';
 import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
@@ -43,7 +43,6 @@ import { match } from 'ts-pattern';
 
 import { DocumentEmailCheckboxes } from '../../components/document/document-email-checkboxes';
 import { DocumentReadOnlyFields, mapFieldsWithRecipients } from '../../components/document/document-read-only-fields';
-import { DocumentSignatureSettingsTooltip } from '../../components/document/document-signature-settings-tooltip';
 import { Combobox } from '../combobox';
 import {
   DocumentFlowFormContainerActions,
@@ -54,7 +53,6 @@ import {
 } from '../document-flow/document-flow-root';
 import type { DocumentFlowStep } from '../document-flow/types';
 import { Input } from '../input';
-import { MultiSelectCombobox } from '../multi-select-combobox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select';
 import { useStep } from '../stepper';
 import { Textarea } from '../textarea';
@@ -389,37 +387,6 @@ export const AddTemplateSettingsFormPartial = ({
                       </SelectContent>
                     </Select>
                   </FormControl>
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="meta.signatureTypes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex flex-row items-center">
-                    <Trans>Allowed Signature Types</Trans>
-                    <DocumentSignatureSettingsTooltip />
-                  </FormLabel>
-
-                  <FormControl>
-                    <MultiSelectCombobox
-                      options={Object.values(DOCUMENT_SIGNATURE_TYPES).map((option) => ({
-                        label: t(option.label),
-                        value: option.value,
-                      }))}
-                      selectedValues={field.value}
-                      onChange={(value) => {
-                        field.onChange(value);
-                        void handleAutoSave();
-                      }}
-                      className="w-full bg-background"
-                      emptySelectionPlaceholder={t`Select signature types`}
-                    />
-                  </FormControl>
-
-                  <FormMessage />
                 </FormItem>
               )}
             />

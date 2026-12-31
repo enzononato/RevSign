@@ -34,7 +34,7 @@ export const EmbedSignDocumentV2ClientPage = ({
   const { envelope, recipient, envelopeData, setFullName, setEmail, fullName, email, signature } =
     useRequiredEnvelopeSigningContext();
 
-  const { isCompleted, isRejected, recipientSignature } = envelopeData;
+  const { isCompleted, isRejected } = envelopeData;
 
   const { persistSignature } = usePersistEmbedSignature({
     token: recipient.token,
@@ -241,8 +241,7 @@ export const EmbedSignDocumentV2ClientPage = ({
   }
 
   if (hasCompletedDocument) {
-    const completedSignature =
-      recipient.fields.find((field) => field.signature)?.signature ?? recipientSignature ?? null;
+    const completedSignature = recipient.fields.find((field) => field.signature)?.signature ?? null;
 
     return (
       <EmbedDocumentCompleted

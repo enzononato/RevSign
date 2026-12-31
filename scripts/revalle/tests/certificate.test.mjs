@@ -39,7 +39,8 @@ beforeEach(() => {
   db(`delete from "RevalleEmailLink" where cpf in (${CPFS})`);
 });
 
-// Três destinatários (Task 9 depende da paginação): quem assina digitando, quem assina só com o carimbo
+// Três destinatários (Task 9 depende da paginação): quem manda um nome digitado pela API (a
+// conclusão descarta, v.74), quem assina só com o carimbo
 // (aparelho com localização) e quem aprova (aparelho recusou a localização).
 before(async () => {
   db('delete from "RateLimit"');
@@ -178,8 +179,8 @@ test('cada destinatário tem as linhas da prova com CPF mascarado e o código de
     );
   }
 
-  assert.match(text, /Assinatura visual:\s+texto digitado/);
-  assert.match(text, /Assinatura visual:\s+somente carimbo/);
+  assert.doesNotMatch(text, /texto digitado|desenho\/arquivo/);
+  assert.equal(text.match(/Assinatura visual:\s+somente carimbo/g)?.length, 2);
   assert.match(text, /Localização do aparelho:\s+não autorizada/);
   assert.match(text, /Localização do aparelho:\s+-9,4167, -40,5033/);
   assert.match(text, /\(±25[\s\u00a0]m\)/);
@@ -190,14 +191,13 @@ test('cada destinatário tem as linhas da prova com CPF mascarado e o código de
   assert.match(text, /Situação:\s+ativo/);
 });
 
-test('a caixa de assinatura de quem assinou só com o carimbo diz "Assinado eletronicamente (carimbo)"', () => {
-  const stampOnly = signers.filter((signer) => signer.role === 'SIGNER' && !signer.typed).length;
+test('a caixa de assinatura diz "Assinado eletronicamente (carimbo)", e "Aprovado…" para quem aprova', () => {
   // Na caixa estreita o rótulo quebra em linhas; cada pedaço é contado à parte.
   const count = (piece) => pages.certificateText.split(piece).length - 1;
 
-  assert.equal(stampOnly, 1);
-  assert.equal(count('eletronicamente'), stampOnly);
-  assert.equal(count('(carimbo)'), stampOnly);
+  assert.equal(count('eletronicamente'), 3);
+  assert.equal(count('(carimbo)'), 3);
+  assert.equal(pages.certificateText.match(/\bAprovado\b/g)?.length, 1);
 });
 
 test('nenhum destinatário é cortado entre páginas: nome, CPF e código ficam na mesma página', () => {

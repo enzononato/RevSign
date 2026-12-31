@@ -12,14 +12,17 @@ export type EmbedDocumentCompletedPageProps = {
 export const EmbedDocumentCompleted = ({ name, signature }: EmbedDocumentCompletedPageProps) => {
   return (
     <div className="embed--DocumentCompleted relative mx-auto flex min-h-[100dvh] max-w-screen-lg flex-col items-center justify-center overflow-hidden p-6">
-      <div className="embed--DocumentCompletedCard w-full max-w-sm md:max-w-md">
-        <SigningCard3D
-          className="mx-auto w-full"
-          name={name || 'RevSign'} // REVALLE: nome padrão
-          signature={signature}
-          signingCelebrationImage={signingCelebration}
-        />
-      </div>
+      {/* REVALLE: (v.74) o cartão mostrava o nome escrito à mão; só fica para quem desenhou ou digitou antes */}
+      {(signature?.signatureImageAsBase64 || signature?.typedSignature) && (
+        <div className="embed--DocumentCompletedCard w-full max-w-sm md:max-w-md">
+          <SigningCard3D
+            className="mx-auto w-full"
+            name={name || 'RevSign'} // REVALLE: nome padrão
+            signature={signature}
+            signingCelebrationImage={signingCelebration}
+          />
+        </div>
+      )}
 
       <h2 className="embed--DocumentCompletedTitle mt-8 max-w-[35ch] text-center font-semibold text-2xl text-foreground leading-normal md:text-3xl">
         <Trans>Document Completed</Trans>

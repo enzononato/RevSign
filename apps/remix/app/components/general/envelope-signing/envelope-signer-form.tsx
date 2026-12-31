@@ -2,23 +2,19 @@ import { isSignatureFieldType } from '@documenso/prisma/guards/is-signature-fiel
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { Plural, Trans } from '@lingui/react/macro';
 import { RecipientRole } from '@prisma/client';
 import { useMemo } from 'react';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
-import { RevalleOptionalDrawingNote } from '~/components/revalle/optional-drawing-note'; // REVALLE:
+import { RevalleStampNote } from '~/components/revalle/stamp-note'; // REVALLE:
 
 import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-signing-provider';
 
 export default function EnvelopeSignerForm() {
   const {
     fullName,
-    signature,
     setFullName,
-    setSignature,
-    envelope,
     recipientFields,
     recipient,
     assistantFields,
@@ -27,7 +23,7 @@ export default function EnvelopeSignerForm() {
     setSelectedAssistantRecipientId,
   } = useRequiredEnvelopeSigningContext();
 
-  const { isNameLocked, isEmailLocked, onSignatureChanged } = useEmbedSigningContext() || {};
+  const { isNameLocked } = useEmbedSigningContext() || {};
 
   const hasSignatureField = useMemo(() => {
     return recipientFields.some((field) => isSignatureFieldType(field.type));
@@ -107,29 +103,7 @@ export default function EnvelopeSignerForm() {
           />
         </div>
 
-        {hasSignatureField && (
-          <div>
-            <Label htmlFor="Signature">
-              <Trans>Signature</Trans>
-            </Label>
-
-            <SignaturePadDialog
-              className="mt-2"
-              disabled={isSubmitting}
-              fullName={fullName}
-              value={signature ?? ''}
-              onChange={(v) => {
-                setSignature(v ?? '');
-                onSignatureChanged?.(v ?? null);
-              }}
-              typedSignatureEnabled={envelope.documentMeta.typedSignatureEnabled}
-              uploadSignatureEnabled={envelope.documentMeta.uploadSignatureEnabled}
-              drawSignatureEnabled={envelope.documentMeta.drawSignatureEnabled}
-            />
-
-            <RevalleOptionalDrawingNote />
-          </div>
-        )}
+        {hasSignatureField && <RevalleStampNote />}
       </div>
     </fieldset>
   );

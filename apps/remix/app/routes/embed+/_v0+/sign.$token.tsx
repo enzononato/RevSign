@@ -473,7 +473,6 @@ const EmbedSignDocumentPageV1 = ({ data }: { data: Awaited<ReturnType<typeof han
     isRejected,
     hidePoweredBy,
     allowEmbedSigningWhitelabel,
-    clientUserId,
     persistedSignature,
   } = data;
 
@@ -501,7 +500,6 @@ const EmbedSignDocumentPageV1 = ({ data }: { data: Awaited<ReturnType<typeof han
           hidePoweredBy={hidePoweredBy}
           allowWhitelabelling={allowEmbedSigningWhitelabel}
           allRecipients={allRecipients}
-          clientUserId={clientUserId}
         />
       </DocumentSigningAuthProvider>
     </DocumentSigningProvider>

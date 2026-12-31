@@ -3,6 +3,7 @@ import Konva from 'konva';
 
 import { DEFAULT_SIGNATURE_TEXT_FONT_SIZE, getSignatureFontFamily } from '../../constants/pdf';
 import { layoutRevalleStamp, type RevalleStamp, type RevalleStampBox } from '../../revalle/stamp';
+import { REVALLE_STAMP_LOGO } from '../../revalle/stamp-logo';
 
 // Noto Sans tem os acentos do português e vira fonte TrueType embutida no PDF (texto extraível).
 export const REVALLE_STAMP_FONT_FAMILY = '"Noto Sans"';
@@ -48,8 +49,8 @@ const createTypedDrawing = (typedSignature: string, box: RevalleStampBox) => {
 };
 
 /**
- * Carimbo do PDF final: desenho (imagem ou texto digitado) na área reservada, se houver, e as linhas do carimbo
- * como texto real. O texto não recebe largura/altura fixas para o Konva nunca cortar uma linha.
+ * Carimbo do PDF final: a logo do RevSign (em vetor) e as linhas do carimbo como texto real. Quem concluiu com desenho ou
+ * nome digitado, antes da v.74, continua com ele no lugar da logo. O texto não recebe largura/altura fixas para o Konva nunca cortar uma linha.
  */
 export const createRevalleStampGroup = ({
   stamp,
@@ -71,7 +72,7 @@ export const createRevalleStampGroup = ({
   const layout = layoutRevalleStamp(
     stamp.lines,
     { width: fieldWidth, height: fieldHeight },
-    Boolean(imageSignature || typedSignature),
+    imageSignature || typedSignature ? 'DRAWING' : 'LOGO',
     measure,
   );
 
@@ -79,7 +80,23 @@ export const createRevalleStampGroup = ({
 
   const group = new Konva.Group({ name: 'revalle-stamp', listening: false });
 
-  if (layout.drawingBox && imageSignature) {
+  if (layout.logoBox) {
+    const scale = layout.logoBox.width / REVALLE_STAMP_LOGO.width;
+
+    for (const { d, fill } of REVALLE_STAMP_LOGO.paths) {
+      group.add(
+        new Konva.Path({
+          x: layout.logoBox.x,
+          y: layout.logoBox.y,
+          data: d,
+          fill,
+          scaleX: scale,
+          scaleY: scale,
+          listening: false,
+        }),
+      );
+    }
+  } else if (layout.drawingBox && imageSignature) {
     const holder = new Konva.Group({ x: layout.drawingBox.x, y: layout.drawingBox.y, listening: false });
 
     holder.add(createImage(imageSignature, layout.drawingBox.width, layout.drawingBox.height));

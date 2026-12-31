@@ -6,7 +6,6 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { msg } from '@lingui/core/macro';
@@ -17,7 +16,6 @@ import { z } from 'zod';
 
 export const ZProfileFormSchema = z.object({
   name: ZNameSchema,
-  signature: z.string().min(1, { message: msg`Signature Pad cannot be empty.`.id }),
 });
 
 export const ZTwoFactorAuthTokenSchema = z.object({
@@ -39,7 +37,6 @@ export const ProfileForm = ({ className }: ProfileFormProps) => {
   const form = useForm<TProfileFormSchema>({
     values: {
       name: user.name ?? '',
-      signature: user.signature || '',
     },
     resolver: zodResolver(ZProfileFormSchema),
   });
@@ -48,11 +45,10 @@ export const ProfileForm = ({ className }: ProfileFormProps) => {
 
   const { mutateAsync: updateProfile } = trpc.profile.updateProfile.useMutation();
 
-  const onFormSubmit = async ({ name, signature }: TProfileFormSchema) => {
+  const onFormSubmit = async ({ name }: TProfileFormSchema) => {
     try {
       await updateProfile({
         name,
-        signature,
       });
 
       await refreshSession();
@@ -62,7 +58,7 @@ export const ProfileForm = ({ className }: ProfileFormProps) => {
         description: _(msg`Your profile has been updated successfully.`),
         duration: 5000,
       });
-    } catch (err) {
+    } catch {
       toast({
         title: _(msg`An unknown error occurred`),
         description: _(
@@ -99,27 +95,6 @@ export const ProfileForm = ({ className }: ProfileFormProps) => {
             </Label>
             <Input id="email" type="email" className="mt-2 bg-muted" value={user.email} disabled />
           </div>
-
-          <FormField
-            control={form.control}
-            name="signature"
-            render={({ field: { onChange, value } }) => (
-              <FormItem>
-                <FormLabel>
-                  <Trans>Signature</Trans>
-                </FormLabel>
-                <FormControl>
-                  <SignaturePadDialog
-                    disabled={isSubmitting}
-                    fullName={user.name ?? ''}
-                    value={value}
-                    onChange={(v) => onChange(v ?? '')}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
         </fieldset>
 
         <Button type="submit" loading={isSubmitting} className="self-end">

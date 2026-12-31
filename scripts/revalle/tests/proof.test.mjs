@@ -167,7 +167,8 @@ test('base do RH fora do ar na conclusão: CPF mascarado presente, dados do RH n
 });
 
 test('o tipo de assinatura é registrado', () => {
-  assert.ok(['IMAGE', 'TYPED', 'NONE'].includes(proof.signatureKind));
+  // Assinou com um nome digitado pela API: desde a v.74 a conclusão o descarta.
+  assert.equal(proof.signatureKind, 'NONE');
 });
 
 test('reselagem admin executada', (t) => {

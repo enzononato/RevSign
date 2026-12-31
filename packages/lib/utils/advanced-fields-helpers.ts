@@ -1,4 +1,4 @@
-import { type Field, FieldType, RecipientRole } from '@prisma/client'; // REVALLE: RecipientRole
+import { type Field, FieldType, type RecipientRole } from '@prisma/client'; // REVALLE: RecipientRole
 
 import { ZFieldMetaSchema } from '../types/field-meta';
 
@@ -16,9 +16,9 @@ export const ADVANCED_FIELD_TYPES_WITH_OPTIONAL_SETTING: FieldType[] = [
  * Whether a field is required to be inserted.
  */
 export const isRequiredField = (field: Field, recipientRole?: RecipientRole) => {
-  // REVALLE: para o SIGNER, desenhar é opcional (o servidor insere o carimbo ao concluir). Sem papel informado,
-  // ou para APPROVER/ASSISTANT, a assinatura continua obrigatória como no upstream.
-  if (field.type === FieldType.SIGNATURE && recipientRole === RecipientRole.SIGNER) {
+  // REVALLE: (v.74) ninguém preenche a assinatura: o servidor põe o carimbo ao concluir. Sem papel informado, ela
+  // continua obrigatória como no upstream (a selagem confere que o campo ficou inserido).
+  if (field.type === FieldType.SIGNATURE && recipientRole) {
     return false;
   }
 

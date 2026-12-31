@@ -1,7 +1,6 @@
 import { useAutoSave } from '@documenso/lib/client-only/hooks/use-autosave';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { DATE_FORMATS, DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
-import { DOCUMENT_SIGNATURE_TYPES } from '@documenso/lib/constants/document';
 import { SUPPORTED_LANGUAGES } from '@documenso/lib/constants/i18n';
 import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import type { TDocument } from '@documenso/lib/types/document';
@@ -26,7 +25,6 @@ import {
 } from '@documenso/ui/components/document/document-visibility-select';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@documenso/ui/primitives/accordion';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
-import { MultiSelectCombobox } from '@documenso/ui/primitives/multi-select-combobox';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DocumentStatus, DocumentVisibility, type Field, SendStatus, TeamMemberRole } from '@prisma/client';
@@ -34,8 +32,6 @@ import { InfoIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { match } from 'ts-pattern';
-
-import { DocumentSignatureSettingsTooltip } from '../../components/document/document-signature-settings-tooltip';
 import { Combobox } from '../combobox';
 import { Input } from '../input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select';
@@ -356,37 +352,6 @@ export const AddSettingsFormPartial = ({
 
                           <FormControl>
                             <Input className="bg-background" {...field} onBlur={handleAutoSave} />
-                          </FormControl>
-
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="meta.signatureTypes"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="flex flex-row items-center">
-                            <Trans>Allowed Signature Types</Trans>
-                            <DocumentSignatureSettingsTooltip />
-                          </FormLabel>
-
-                          <FormControl>
-                            <MultiSelectCombobox
-                              options={Object.values(DOCUMENT_SIGNATURE_TYPES).map((option) => ({
-                                label: t(option.label),
-                                value: option.value,
-                              }))}
-                              selectedValues={field.value}
-                              onChange={(value) => {
-                                field.onChange(value);
-                                void handleAutoSave();
-                              }}
-                              className="w-full bg-background"
-                              emptySelectionPlaceholder={t`Select signature types`}
-                            />
                           </FormControl>
 
                           <FormMessage />

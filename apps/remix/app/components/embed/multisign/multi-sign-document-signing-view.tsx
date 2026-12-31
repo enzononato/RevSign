@@ -17,17 +17,16 @@ import { Button } from '@documenso/ui/primitives/button';
 import { ElementVisible } from '@documenso/ui/primitives/element-visible';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
-import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
-import { DocumentStatus, SigningStatus } from '@prisma/client';
+import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 import { Loader, LucideChevronDown, LucideChevronUp, X } from 'lucide-react';
 import { useState } from 'react';
 import { match, P } from 'ts-pattern';
-
 import PDFViewerLazy from '~/components/general/pdf-viewer/pdf-viewer-lazy';
+import { RevalleStampNote } from '~/components/revalle/stamp-note'; // REVALLE:
 import { getSigningCompletionErrorMessage } from '~/utils/toast-error-messages';
 
 import { useRequiredDocumentSigningContext } from '../../general/document-signing/document-signing-provider';
@@ -61,7 +60,7 @@ export const MultiSignDocumentSigningView = ({
   const { toast } = useToast();
   const analytics = useAnalytics();
 
-  const { fullName, email, signature, setFullName, setSignature } = useRequiredDocumentSigningContext();
+  const { fullName, email, setFullName } = useRequiredDocumentSigningContext();
 
   const [hasDocumentLoaded, setHasDocumentLoaded] = useState(false);
 
@@ -90,7 +89,7 @@ export const MultiSignDocumentSigningView = ({
     document?.fields.filter((field) => field.recipient.signingStatus === SigningStatus.SIGNED) ?? [],
   ];
 
-  const hasUnsignedRequiredFields = fieldsContainUnsignedRequiredField(document?.fields ?? []);
+  const hasUnsignedRequiredFields = fieldsContainUnsignedRequiredField(document?.fields ?? [], RecipientRole.SIGNER);
 
   const onSignField = async (payload: TSignFieldWithTokenMutationSchema) => {
     try {
@@ -338,25 +337,7 @@ export const MultiSignDocumentSigningView = ({
                                 <Input type="email" id="email" className="mt-2 bg-background" value={email} disabled />
                               </div>
 
-                              {hasSignatureField && (
-                                <div>
-                                  <Label htmlFor="Signature">
-                                    <Trans>Signature</Trans>
-                                  </Label>
-
-                                  <SignaturePadDialog
-                                    className="mt-2"
-                                    disabled={isSubmitting}
-                                    disableAnimation
-                                    fullName={fullName}
-                                    value={signature ?? ''}
-                                    onChange={(v) => setSignature(v ?? '')}
-                                    typedSignatureEnabled={document.documentMeta?.typedSignatureEnabled}
-                                    uploadSignatureEnabled={document.documentMeta?.uploadSignatureEnabled}
-                                    drawSignatureEnabled={document.documentMeta?.drawSignatureEnabled}
-                                  />
-                                </div>
-                              )}
+                              {hasSignatureField && <RevalleStampNote />}
                             </>
                           }
                         </div>

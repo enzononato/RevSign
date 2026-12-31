@@ -1,4 +1,4 @@
-// Carimbo de texto no PDF final, com desenho opcional (Task 6, Fase 4). Roda contra a stack local.
+// Carimbo de texto no PDF final, padrão, com a logo e sem desenho (Task 6, Fase 4; formato da v.74). Roda contra a stack local.
 // Extrai texto, fontes e imagens do PDF final com poppler num container alpine (como certificate.test.mjs).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -288,8 +288,7 @@ test('(a) sem assinar o campo: conclui, todo campo SIGNATURE ganha o carimbo com
 
   const lines = [
     'Assinado eletronicamente por MARIA TESTE DA SILVA',
-    `CPF ${proof.employee.cpfMasked}`,
-    `em ${brasilia(new Date(proof.signedAt))} (horário de Brasília)`,
+    `CPF ${proof.employee.cpfMasked} | ${brasilia(new Date(proof.signedAt))}`,
     `Código de verificação: ${proof.verificationCode}`,
   ];
 
@@ -299,7 +298,8 @@ test('(a) sem assinar o campo: conclui, todo campo SIGNATURE ganha o carimbo com
 
   assert.match(proof.employee.cpfMasked, /^\*\*\*\.\d{3}\.\d{3}-\*\*$/);
   assert.equal(count(pdf.page1, '/verificar'), 2);
-  assert.match(pdf.page1, /Confira em https?:\/\/\S+\/verificar/);
+  assert.match(pdf.page1, /Confira em (?!https?:)\S+\/verificar/);
+  assert.doesNotMatch(pdf.page1, /horário de Brasília/);
   assert.ok(!pdf.all.includes(MARIA.cpf), 'CPF completo no PDF');
 });
 
@@ -320,32 +320,19 @@ test('(a) a prova e o log registram que não desenhou; os campos ficam inseridos
   );
 });
 
-test('(b) com desenho: o carimbo continua, o desenho entra como imagem e drewSignature=true', () => {
-  const { completion, status, proof, pdf, audit } = fx.drawn;
-
-  assert.equal(completion.status, 200, completion.text);
-  assert.equal(status, 'COMPLETED');
-  assert.equal(proof.drewSignature, true);
-  assert.equal(proof.signatureKind, 'IMAGE');
-  assert.equal(audit, 'IMAGE');
-  assert.ok(pdf.page1.includes('Assinado eletronicamente por MARIA TESTE DA SILVA'), pdf.page1);
-  assert.ok(pdf.page1.includes(`CPF ${proof.employee.cpfMasked}`), pdf.page1);
-  assert.ok(pdf.page1.includes(`Código de verificação: ${proof.verificationCode}`));
-  assert.ok(pdf.images > pdf.originalImages, 'desenho ausente na página 1');
-});
-
-test('(b2) com nome digitado: kind TYPED, o carimbo continua e o texto digitado é desenhado', () => {
-  const { completion, status, proof, pdf, audit } = fx.typed;
-
-  assert.equal(completion.status, 200, completion.text);
-  assert.equal(status, 'COMPLETED');
-  assert.equal(proof.signatureKind, 'TYPED');
-  assert.equal(proof.drewSignature, false);
-  assert.equal(audit, 'TYPED');
-  assert.ok(pdf.page1.includes('Assinado eletronicamente por MARIA TESTE DA SILVA'), pdf.page1);
-  assert.ok(pdf.page1.includes(`CPF ${proof.employee.cpfMasked}`), pdf.page1);
-  assert.ok(pdf.page1.includes('Teste Digitado'), pdf.page1);
-  assert.match(pdf.fonts, /Caveat/i);
+test('(b) desenho ou nome digitado mandado pela API: a conclusão descarta e o PDF traz só o carimbo', () => {
+  for (const { completion, status, proof, pdf, audit } of [fx.drawn, fx.typed]) {
+    assert.equal(completion.status, 200, completion.text);
+    assert.equal(status, 'COMPLETED');
+    assert.equal(proof.signatureKind, 'NONE');
+    assert.equal(proof.drewSignature, false);
+    assert.equal(audit, 'NONE');
+    assert.equal(count(pdf.page1, 'Assinado eletronicamente por MARIA TESTE DA SILVA'), 1, pdf.page1);
+    assert.ok(pdf.page1.includes(`Código de verificação: ${proof.verificationCode}`));
+    assert.equal(pdf.images, pdf.originalImages, 'o desenho saiu na página 1');
+    assert.ok(!pdf.all.includes('Teste Digitado'), 'o nome digitado saiu no PDF');
+    assert.doesNotMatch(pdf.fonts, /Caveat/i);
+  }
 });
 
 test('(c) verify-signed-pdf.sh passa nos dois PDFs', () => {
@@ -367,8 +354,7 @@ test('(d) documento V1 (pdf-lib): concluído sem assinar, o carimbo sai como tex
 
   for (const line of [
     'Assinado eletronicamente por MARIA TESTE DA SILVA',
-    `CPF ${proof.employee.cpfMasked}`,
-    `em ${brasilia(new Date(proof.signedAt))} (horário de Brasília)`,
+    `CPF ${proof.employee.cpfMasked} | ${brasilia(new Date(proof.signedAt))}`,
     `Código de verificação: ${proof.verificationCode}`,
   ]) {
     assert.ok(pdf.page1.includes(line), `"${line}" ausente:\n${pdf.page1}`);
@@ -420,14 +406,10 @@ test('sem prova (documento anterior à Fase 4): a reselagem não inventa carimbo
   const field = created.envelope.fields.find((f) => f.recipientId === recipient.id && f.type === 'SIGNATURE');
 
   await gate(recipient.token);
-  await trpc('envelope.field.sign', {
-    token: recipient.token,
-    fieldId: field.id,
-    fieldValue: { type: 'SIGNATURE', value: 'Teste' },
-  });
   assert.equal((await completeWithCode({ token: recipient.token, documentId, email })).status, 200);
   assert.equal(await waitStatus(created.id, 'COMPLETED'), 'COMPLETED');
 
+  db(`update "Signature" set "typedSignature" = 'Teste' where "fieldId" = ${field.id}`);
   dbWithoutProofLock(`delete from "RevalleSignatureProof" where "recipientId" = ${recipient.id}`);
   await adminReseal(created.envelope);
 
@@ -435,6 +417,39 @@ test('sem prova (documento anterior à Fase 4): a reselagem não inventa carimbo
 
   assert.ok(!pdf.page1.includes('Assinado eletronicamente'), pdf.page1);
   assert.ok(pdf.page1.includes('Teste'), pdf.page1);
+});
+
+test('quem concluiu com desenho antes da v.74: a reselagem mantém o desenho ao lado do carimbo', async (t) => {
+  if (!admin.email || !admin.password) {
+    t.skip('sem credenciais de admin');
+
+    return;
+  }
+
+  const email = unique('antigo');
+  const created = await create({ recipients: [{ email }] });
+
+  assert.equal(created.status, 200, created.text);
+
+  const [recipient] = await distribute(created.id);
+  const documentId = Number.parseInt(created.envelope.secondaryId.split('_')[1], 10);
+  const field = created.envelope.fields.find((f) => f.recipientId === recipient.id && f.type === 'SIGNATURE');
+
+  await gate(recipient.token);
+  assert.equal((await completeWithCode({ token: recipient.token, documentId, email })).status, 200);
+  assert.equal(await waitStatus(created.id, 'COMPLETED'), 'COMPLETED');
+
+  // O estado que a v.73 deixava: a imagem no campo e o tipo IMAGE na prova.
+  db(`update "Signature" set "signatureImageAsBase64" = '${drawingPng()}' where "fieldId" = ${field.id}`);
+  dbWithoutProofLock(
+    `update "RevalleSignatureProof" set "signatureKind" = 'IMAGE', "drewSignature" = true where "recipientId" = ${recipient.id}`,
+  );
+  await adminReseal(created.envelope);
+
+  const pdf = extract(await fetchPdfs(created.envelope));
+
+  assert.ok(pdf.page1.includes('Assinado eletronicamente por MARIA TESTE DA SILVA'), pdf.page1);
+  assert.ok(pdf.images > pdf.originalImages, 'o desenho sumiu na reselagem');
 });
 
 test('adversarial V1: isBase64 com valor que não é PNG é recusado; um PNG de verdade passa', async () => {
@@ -465,7 +480,7 @@ test('adversarial V1: isBase64 com valor que não é PNG é recusado; um PNG de 
   assert.equal(valid.status, 200, valid.text);
 });
 
-test('APPROVER com campo SIGNATURE vazio não conclui; preenchido, conclui sem carimbo', async () => {
+test('APPROVER conclui sem preencher o campo e recebe o carimbo "Aprovado eletronicamente por"', async () => {
   const email = unique('approver');
   const created = await create({ recipients: [{ email, role: 'APPROVER' }] });
 
@@ -473,31 +488,20 @@ test('APPROVER com campo SIGNATURE vazio não conclui; preenchido, conclui sem c
 
   const [recipient] = await distribute(created.id);
   const documentId = Number.parseInt(created.envelope.secondaryId.split('_')[1], 10);
-  const field = created.envelope.fields.find((f) => f.recipientId === recipient.id && f.type === 'SIGNATURE');
 
   await gate(recipient.token);
 
-  const blocked = await completeWithCode({ token: recipient.token, documentId, email });
+  const completion = await completeWithCode({ token: recipient.token, documentId, email });
 
-  assert.notEqual(blocked.status, 200, 'APPROVER concluiu sem preencher a assinatura');
-  assert.match(blocked.text, /RECIPIENT_HAS_UNSIGNED_FIELDS/);
-  assert.equal(db(`select inserted::text from "Field" where id = ${field.id}`), 'false');
-
-  const signed = await trpc('envelope.field.sign', {
-    token: recipient.token,
-    fieldId: field.id,
-    fieldValue: { type: 'SIGNATURE', value: 'Aprovado' },
-  });
-
-  assert.equal(signed.status, 200, signed.text);
-  assert.equal((await completeWithCode({ token: recipient.token, documentId, email })).status, 200);
+  assert.equal(completion.status, 200, completion.text);
   assert.equal(await waitStatus(created.id, 'COMPLETED'), 'COMPLETED');
-  assert.equal(stampAudit(created.id), '');
+  assert.equal(stampAudit(created.id), 'NONE');
 
   const pdf = extract(await fetchPdfs(created.envelope));
 
   assert.ok(!pdf.page1.includes('Assinado eletronicamente'), pdf.page1);
-  assert.ok(pdf.page1.includes('Aprovado'), pdf.page1);
+  assert.equal(count(pdf.page1, 'Aprovado eletronicamente por MARIA TESTE DA SILVA'), 1, pdf.page1);
+  assert.ok(pdf.page1.includes(`Código de verificação: ${readProof(recipient.id).verificationCode}`), pdf.page1);
 });
 
 test('PDF em andamento: quem já concluiu aparece com o carimbo', async () => {

@@ -26,7 +26,6 @@ import { SignFieldEmailDialog } from '~/components/dialogs/sign-field-email-dial
 import { SignFieldInitialsDialog } from '~/components/dialogs/sign-field-initials-dialog';
 import { SignFieldNameDialog } from '~/components/dialogs/sign-field-name-dialog';
 import { SignFieldNumberDialog } from '~/components/dialogs/sign-field-number-dialog';
-import { SignFieldSignatureDialog } from '~/components/dialogs/sign-field-signature-dialog';
 import { SignFieldTextDialog } from '~/components/dialogs/sign-field-text-dialog';
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
 import { EnvelopeSignerPageRenderer } from '~/components/general/envelope-signing/envelope-signer-page-renderer';
@@ -97,7 +96,6 @@ export const DocumentSigningPageViewV2 = () => {
       <SignFieldNameDialog.Root />
       <SignFieldInitialsDialog.Root />
       <SignFieldDropdownDialog.Root />
-      <SignFieldSignatureDialog.Root />
       <SignFieldCheckboxDialog.Root />
 
       <EnvelopeSignerHeader showDesktopCompleteAction={isSidebarCollapsed} />

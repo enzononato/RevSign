@@ -12,28 +12,32 @@ O PDF final também é **selado** com o certificado digital da Revalle. O selo �
 
 ## 1. O carimbo
 
-Cada campo de assinatura do documento recebe estas 5 linhas:
+Cada campo de assinatura do documento recebe a logo do RevSign, à esquerda, e estas 5 linhas (formato da v.74):
 
 ```
-Assinado eletronicamente por FULANO DE TAL DA SILVA
-CPF ***.456.789-**
-em 29/10/2026 14:32 (horário de Brasília)
+Assinado eletronicamente por
+FULANO DE TAL DA SILVA
+CPF ***.456.789-** | 29/10/2026 14:32
 Código de verificação: 7KQ2-M9XA
-Confira em https://assinatura.revalle.com.br/verificar
+Confira em assinatura.revalle.com.br/verificar
 ```
 
 | Linha | O que é |
 |---|---|
-| `Assinado eletronicamente por …` | Nome da pessoa, em maiúsculas, como está na base de colaboradores no momento da assinatura |
-| `CPF ***.456.789-**` | CPF **mascarado**: só os 6 dígitos do meio aparecem. Se a verificação de identidade estiver desligada, sai `CPF não verificado` |
-| `em … (horário de Brasília)` | Data e hora em que a pessoa concluiu a assinatura |
+| `Assinado eletronicamente por` | Para quem aprova, `Aprovado eletronicamente por` |
+| Nome | Nome da pessoa, em maiúsculas, como está na base de colaboradores no momento da assinatura |
+| `CPF ***.456.789-** …` | CPF **mascarado**: só os 6 dígitos do meio aparecem. Se a verificação de identidade estiver desligada, sai `CPF não verificado` |
+| `… 29/10/2026 14:32` | Data e hora em que a pessoa concluiu a assinatura, no horário de Brasília |
 | `Código de verificação` | Código único daquela assinatura (8 letras e números). É o que se digita no `/verificar` |
 | `Confira em …/verificar` | Endereço da página de conferência |
 
-- **Desenhar é opcional.** Quem desenha (ou envia uma imagem) tem o desenho ao lado do carimbo. Quem só clica em "Assinar" fica só com o carimbo. As duas formas valem, e o certificado diz qual foi usada.
-- Em campo pequeno a letra diminui. No limite, a linha do CPF e a do endereço podem sair; nome, data e código ficam sempre.
+- **Ninguém desenha, digita nem envia imagem (v.74).** O carimbo é a assinatura. Um desenho feito antes da v.74 e não concluído, ou enviado direto pela API, é descartado na conclusão.
+- Quem concluiu antes da v.74 com desenho ou nome digitado continua com ele, também numa reselagem: a prova congelada diz o tipo. Nesse caso o carimbo sai sem a logo, ao lado do desenho.
+- Documento selado antes da v.74 só ganha o formato novo se for selado de novo.
+- Em campo pequeno a letra diminui, até 5 pt. Se ainda não couber, o texto quebra; depois saem a logo e, por último, o endereço. Nome, CPF, data e código ficam sempre.
+- A logo é vetorial (`packages/lib/revalle/stamp-logo.ts`, igual a `revalle/brand/logo.svg`; um teste compara as duas).
 - O carimbo é desenhado antes da selagem, então também fica protegido pelo selo.
-- Sem logo nem nome do gov.br.
+- A logo é a do RevSign. Sem logo nem nome do gov.br.
 
 ## 2. O certificado de assinatura
 
@@ -69,7 +73,7 @@ Cada pessoa ocupa um bloco com três colunas. Em ordem, para cada uma:
 
 | O que aparece | O que significa |
 |---|---|
-| Caixa verde | O desenho ou o nome digitado, se houver. Se a pessoa assinou só com o botão, a caixa diz `Assinado eletronicamente (carimbo)` |
+| Caixa verde | `Assinado eletronicamente (carimbo)`. Em assinatura anterior à v.74, o desenho ou o nome digitado, se houver |
 | ID da Assinatura | Identificador interno do campo assinado |
 | Endereço IP | Endereço de internet de onde a pessoa concluiu |
 | Dispositivo | Sistema e navegador usados, ex.: `Android 14 · Chrome 130` |
@@ -89,7 +93,7 @@ Cada pessoa ocupa um bloco com três colunas. Em ordem, para cada uma:
 | Ordem de assinatura | Só em documento com ordem definida: a posição da pessoa, ex.: `2º de 3`. Pessoas de um mesmo grupo (podem assinar em qualquer ordem entre si) têm a mesma posição | Ordem do documento |
 | Localização aproximada (IP) | Cidade/UF e país estimados pelo endereço IP, ex.: `Juazeiro/BA, Brasil`. A consulta é feita numa base dentro do próprio servidor; o IP não é enviado a ninguém. `não identificada` quando não dá para saber (rede interna, IP de teste) | Base DB-IP offline |
 | Localização do aparelho | Latitude, longitude e precisão, ex.: `-9,4167, -40,5033 (±25 m)`, **se a pessoa autorizou** no navegador. Senão: `não autorizada` (recusou), `indisponível` (o aparelho não respondeu a tempo, ou a assinatura foi feita dentro de outro site, onde o navegador não deixa perguntar) ou `não solicitada` (nada foi pedido: quem só visualiza ou recebe cópia não passa pelo termo, então a localização do aparelho nunca é pedida a essas pessoas) | Navegador, opcional |
-| Assinatura visual | `imagem (desenho/arquivo)`, `texto digitado` ou `somente carimbo`. Só para quem assina | Prova congelada |
+| Assinatura visual | `imagem (desenho/arquivo)`, `texto digitado` ou `somente carimbo` (sempre este, a partir da v.74). Só para quem assina | Prova congelada |
 | Conta contábil vista ao assinar | Só em nota fiscal (Fase 6): o número da conta contábil que a pessoa viu na tela ao assinar | Prova congelada |
 | Centro de custo visto ao assinar | Só em nota fiscal com centro (Fase 7): o número do centro de custo (101, 201, 301, 401 ou 501) que a pessoa viu na tela ao assinar, com ou sem conta contábil (numa nota fiscal sem conta, a tela mostra `Nota fiscal · Centro de custo: 101 – Puxada`). Vale a mesma regra da conta: só aparece se a página de assinatura mostrou esse centro. Quem assina sem abrir a página do RevSign (como pelo embed), ou com a página aberta antes de o centro ser definido, fica sem a linha | Prova congelada |
 | Conta contábil vista ao assinar (nota 1 de 3) | Envio com 2+ notas (Fase 9): no lugar da linha sem rótulo, uma por nota, com a conta que a pessoa viu **naquela nota** (a tela de assinatura mostra, em cada documento de nota, a conta e o centro dele). Mesma regra: só o que a página mostrou e ainda era o atual na hora de assinar | Prova congelada |
@@ -151,10 +155,10 @@ O aceite automatizado é o teste `scripts/revalle/tests/acceptance-f4.test.mjs`.
    2. um colaborador com e-mail já vinculado (o vínculo é feito antes, no próprio teste, com um documento descartável);
    3. um colaborador assinando pela primeira vez: CPF + data de nascimento e "Sim, sou eu".
 2. Antes da vez dele, o 3º tenta assinar: a página manda esperar e a conclusão é recusada.
-3. Cada um passa pelo portão, abre o documento e conclui com o código do e-mail (lido no Mailpit). Só o 2º desenha. Localização do aparelho: o 1º autoriza, o 2º recusa, o 3º não envia.
+3. Cada um passa pelo portão, abre o documento e conclui com o código do e-mail (lido no Mailpit). O 2º manda um desenho pela API, que a conclusão descarta. Localização do aparelho: o 1º autoriza, o 2º recusa, o 3º não envia.
 4. No PDF final:
    - o carimbo de cada um, na área do próprio campo, com as 5 linhas e o CPF mascarado;
-   - no certificado, cada linha da tabela acima com o valor esperado (dados do RH da base, fatores e horários, termo, ordem `1º de 3`/`2º de 3`/`3º de 3`, local por IP, `não autorizada`, `não solicitada`, `imagem (desenho/arquivo)`, `somente carimbo`, IP e aparelho);
+   - no certificado, cada linha da tabela acima com o valor esperado (dados do RH da base, fatores e horários, termo, ordem `1º de 3`/`2º de 3`/`3º de 3`, local por IP, `não autorizada`, `não solicitada`, `somente carimbo`, IP e aparelho);
    - `SHA-256 do original` igual ao do banco e ao do arquivo original;
    - nenhum CPF completo, nem no PDF nem no `/verificar`.
 5. No `/verificar`, com cada um dos três códigos: `Concluído em`, os três participantes e o SHA-256 final, igual ao do PDF baixado.
